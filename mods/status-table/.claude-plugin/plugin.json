@@ -1,0 +1,8 @@
+{
+  "name": "status-table",
+  "version": "0.1.0",
+  "description": "Draws a reply's status fenced block as a table with a check, bang or cross and green, orange or red per row, edged in the worst row's color.",
+  "author": {
+    "name": "mad01"
+  }
+}

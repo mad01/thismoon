@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+
+import { layoutStatus, levelOf, parseStatus } from '../lib/status.ts'
+
+describe('levelOf', () => {
+  test('maps state words to a level, any case', () => {
+    assert.equal(levelOf('ok'), 'ok')
+    assert.equal(levelOf(' Done '), 'ok')
+    assert.equal(levelOf('changed'), 'watch')
+    assert.equal(levelOf('WARN'), 'watch')
+    assert.equal(levelOf('broken'), 'bad')
+    assert.equal(levelOf('err'), 'bad')
+  })
+
+  test('an unknown word has no level', () => {
+    assert.equal(levelOf('maybe'), 'none')
+    assert.equal(levelOf(''), 'none')
+  })
+})
+
+describe('parseStatus', () => {
+  test('reads rows and the worst level', () => {
+    const table = parseStatus('ok | metrics collector | no restarts\nchanged | shard config | new value\n')
+    assert.equal(table.header, null)
+    assert.deepEqual(
+      table.rows.map(r => [r.level, r.cells]),
+      [
+        ['ok', ['ok', 'metrics collector', 'no restarts']],
+        ['watch', ['changed', 'shard config', 'new value']],
+      ],
+    )
+    assert.equal(table.worst, 'watch')
+  })
+
+  test('a first row starting with state is the header', () => {
+    const table = parseStatus('state | check | note\nbroken | terraform plan | locked')
+    assert.deepEqual(table.header, ['state', 'check', 'note'])
+    assert.equal(table.rows.length, 1)
+    assert.equal(table.worst, 'bad')
+  })
+
+  test('accepts a pasted markdown table', () => {
+    const table = parseStatus('| State | Check |\n|---|:---:|\n| ok | build |\n| fail | deploy |')
+    assert.deepEqual(table.header, ['State', 'Check'])
+    assert.deepEqual(
+      table.rows.map(r => r.level),
+      ['ok', 'bad'],
+    )
+  })
+
+  test('blank source has no rows', () => {
+    assert.equal(parseStatus('\n  \n').rows.length, 0)
+    assert.equal(parseStatus('').worst, 'none')
+  })
+})
+
+describe('layoutStatus', () => {
+  test('marks state words and pads all but the last column', () => {
+    const laid = layoutStatus(parseStatus('state | check | note\nok | a | fine\nbroken | longer name | x'))
+    assert.deepEqual(laid.header, ['state   ', 'check      ', 'note'])
+    assert.deepEqual(laid.rows[0].cells, ['✓ ok    ', 'a          ', 'fine'])
+    assert.deepEqual(laid.rows[1].cells, ['✗ broken', 'longer name', 'x'])
+    assert.equal(laid.width, '✗ broken │ longer name │ fine'.length)
+  })
+
+  test('short rows are filled to the column count', () => {
+    const laid = layoutStatus(parseStatus('ok | a | note\nmaybe'))
+    assert.deepEqual(laid.rows[1].cells, ['· maybe', ' ', ''])
+  })
+})
