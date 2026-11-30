@@ -13,7 +13,7 @@ broken  | deploy | rolled back
 ```
 ````
 
-The terminal shows it in a round box: `✓ ok` in green, `! changed` in orange, `✗ broken` in red, and the edge red because one row is broken.
+The terminal shows it in a box with a thick edge: `✓ ok` in green, `! changed` in orange, `✗ broken` in red, and the edge red because one row is broken.
 
 ## Rows
 
