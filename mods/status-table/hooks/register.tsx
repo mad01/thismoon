@@ -57,7 +57,7 @@ export const register: Register = on => {
     ))
 
     return (
-      <Box flexDirection="column" alignSelf="flex-start" borderStyle="round" borderColor={BORDER_COLORS[table.worst]} paddingX={1}>
+      <Box flexDirection="column" alignSelf="flex-start" borderStyle="bold" borderColor={BORDER_COLORS[table.worst]} paddingX={1}>
         {[...header, ...rows]}
       </Box>
     )
