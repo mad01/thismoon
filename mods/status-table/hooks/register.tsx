@@ -1,6 +1,6 @@
 import type { Register } from 'claude-code'
 
-import { COLUMN_SEPARATOR, layoutStatus, parseStatus } from '../lib/status'
+import { COLUMN_SEPARATOR, layoutStatus, parseStatus, splitLinks } from '../lib/status'
 import type { Level } from '../lib/status'
 
 type Logger = { ui: { log: (text: string, options: { to: 'debug' }) => void } }
@@ -30,40 +30,57 @@ const COLORS: Record<Level, string | undefined> = {
   none: undefined,
 }
 
+const STATUS = 'status'
+const STATUS_LINES = 'status-lines'
+
 const BORDER_COLORS: Record<Level, string> = { ...COLORS, none: 'subtle' } as Record<Level, string>
 
 export const register: Register = on => {
   // A ```status fence in a reply, terminal only. While the fence streams an
   // empty Box holds its source back; once closed the rows draw in a box as
-  // wide as its rows, whose edge takes the worst row's color. A fence with
-  // no rows draws as a normal code block.
-  on('ui.render', { component: 'CodeBlock', props: { language: 'status' } }, async ($, e, next) => {
-    const { Box, Text } = $.ui.resolve(e)
+  // wide as its rows, whose edge takes the worst row's color. A
+  // ```status-lines fence also draws a dim line between rows (the engine
+  // passes only the info string's first word, so it is a second name). A
+  // fence with no rows draws as a normal code block.
+  on('ui.render', { component: 'CodeBlock', props: { language: [STATUS, STATUS_LINES] } }, async ($, e, next) => {
+    const { Box, Link, Text } = $.ui.resolve(e)
     if (!e.props.isClosed) return <Box />
 
     const table = parseStatus(e.props.source)
     if (table.rows.length === 0) return next(e)
 
     const laid = layoutStatus(table)
+    const rule = <Text dimColor>{'─'.repeat(laid.width)}</Text>
     const header =
       laid.header === null
         ? []
         : [
             <Text bold>{laid.header.join(COLUMN_SEPARATOR)}</Text>,
-            <Text dimColor>{'─'.repeat(laid.width)}</Text>,
+            rule,
           ]
+    // One Text per cell, so a cell with a state prefix takes its own color;
+    // a `[label](url)` inside it draws as a clickable Link.
+    const drawCell = (cell: string) =>
+      splitLinks(cell).map(part => (part.href === undefined ? part.text : <Link href={part.href}>{part.text}</Link>))
     const rows = laid.rows.map(row => (
       <Box flexDirection="row">
-        <Text color={COLORS[row.level]} bold={row.level !== 'none'}>
-          {row.cells[0]}
-        </Text>
-        <Text>{row.cells.length > 1 ? COLUMN_SEPARATOR + row.cells.slice(1).join(COLUMN_SEPARATOR) : ''}</Text>
+        {row.cells.flatMap((cell, i) => {
+          const level = row.cellLevels[i] ?? 'none'
+          const text = (
+            <Text color={COLORS[level]} bold={level !== 'none'}>
+              {drawCell(cell)}
+            </Text>
+          )
+          return i === 0 ? [text] : [<Text>{COLUMN_SEPARATOR}</Text>, text]
+        })}
       </Box>
     ))
+    const lined = e.props.language === STATUS_LINES
+    const body = lined ? rows.flatMap((row, i) => (i === 0 ? [row] : [rule, row])) : rows
 
     return (
       <Box flexDirection="column" alignSelf="flex-start" borderStyle="bold" borderColor={BORDER_COLORS[table.worst]} paddingX={1}>
-        {[...header, ...rows]}
+        {[...header, ...body]}
       </Box>
     )
   }).catch(skipOnFailure)
