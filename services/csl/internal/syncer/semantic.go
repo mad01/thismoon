@@ -32,10 +32,13 @@ func runSemanticSync(ctx context.Context, w io.Writer, repos []finder.Repo, tty 
 	defer func() { _ = emb.Unload(context.Background()) }()
 
 	fmt.Fprintf(w, "\nSemantically indexing %d repo(s)...\n", len(repos))
-	files, chunks, failed := semanticSyncRepos(ctx, w, semDir, emb, repos, tty)
-	fmt.Fprintf(w, "semantic: %d file(s) embedded, %d chunk(s)", files, chunks)
-	if failed > 0 {
-		fmt.Fprintf(w, ", %d repo(s) failed", failed)
+	t := semanticSyncRepos(ctx, w, semDir, emb, repos, tty)
+	fmt.Fprintf(w, "semantic: %d file(s) embedded, %d chunk(s)", t.files, t.chunks)
+	if t.refused > 0 {
+		fmt.Fprintf(w, ", %d file(s) refused", t.refused)
+	}
+	if t.failed > 0 {
+		fmt.Fprintf(w, ", %d repo(s) failed", t.failed)
 	}
 	fmt.Fprintln(w)
 
@@ -44,10 +47,17 @@ func runSemanticSync(ctx context.Context, w io.Writer, repos []finder.Repo, tty 
 	_ = daemon.Shutdown(daemon.DefaultSocketPath())
 }
 
+// semanticSyncTotals is what one semantic sync pass did across its repos.
+type semanticSyncTotals struct {
+	files, chunks int
+	refused       int // files whose vector was refused, each logged
+	failed        int // repos that failed, each logged
+}
+
 // semanticSyncRepos re-embeds each repo into the semantic index at semDir using
 // emb. Indexing is incremental (only changed files are re-embedded) and
-// best-effort: a repo that fails is logged and skipped, never aborting the rest.
-// Returns the totals embedded and the count of repos that failed.
+// best-effort: a repo that fails is logged and skipped, never aborting the
+// rest, and so is a file whose vector is refused.
 func semanticSyncRepos(
 	ctx context.Context,
 	w io.Writer,
@@ -55,7 +65,8 @@ func semanticSyncRepos(
 	emb semantic.Embedder,
 	repos []finder.Repo,
 	tty bool,
-) (files, chunks, failed int) {
+) semanticSyncTotals {
+	var t semanticSyncTotals
 	repoWidth := len(fmt.Sprint(len(repos)))
 	for i, repo := range repos {
 		var progOpt semantic.IndexOption
@@ -78,15 +89,19 @@ func semanticSyncRepos(
 			fmt.Fprintf(w, "\r\033[K")
 		}
 		if err != nil {
-			failed++
+			t.failed++
 			fmt.Fprintf(w, "  semantic: %s failed: %v\n", repo.Name, err)
 			continue
 		}
-		files += stats.FilesEmbedded
-		chunks += stats.ChunksEmbedded
+		t.files += stats.FilesEmbedded
+		t.chunks += stats.ChunksEmbedded
+		t.refused += len(stats.Refused)
+		for _, msg := range stats.Refused {
+			fmt.Fprintf(w, "  semantic: warning: %s refused %s\n", repo.Name, msg)
+		}
 		fmt.Fprintf(w, "  [%*d/%d] %s — %d embedded, %d chunks\n",
 			repoWidth, i+1, len(repos), repo.Name,
 			stats.FilesEmbedded, stats.ChunksEmbedded)
 	}
-	return files, chunks, failed
+	return t
 }

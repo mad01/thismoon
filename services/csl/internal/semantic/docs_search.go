@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -35,7 +37,8 @@ type DocsQuery struct {
 	// Repo is a case-insensitive regex matched against the org/repo name;
 	// empty means every source.
 	Repo string
-	// Path is a repo-relative path prefix; empty means every file.
+	// Path is a repo-relative folder or file: a folder matches the files
+	// under it, a file matches itself. Empty means every file.
 	Path string
 }
 
@@ -95,11 +98,11 @@ func SearchDocs(ctx context.Context, q DocsQuery) (DocsResult, error) {
 		return res, fmt.Errorf("embed query: %w", err)
 	}
 
-	prefix := strings.TrimPrefix(q.Path, "./")
+	scope := docsQueryPath(q.Path)
 	var hits []Hit
 	for _, s := range stores {
 		for _, h := range s.Search(vec, 0, Filter{}) {
-			if strings.HasPrefix(h.Path, prefix) {
+			if underDocsPath(filepath.ToSlash(h.Path), scope) {
 				hits = append(hits, h)
 			}
 		}
@@ -110,6 +113,17 @@ func SearchDocs(ctx context.Context, q DocsQuery) (DocsResult, error) {
 	}
 	res.Files = groupDocsHits(hits, limit, docsSectionsPerFile)
 	return res, nil
+}
+
+// docsQueryPath cleans a search's path filter the way config load cleans a
+// source's paths, so "docs/adr/", "./docs/adr" and "docs/adr" name one
+// folder. Empty means the whole repo.
+func docsQueryPath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return "."
+	}
+	return path.Clean(filepath.ToSlash(p))
 }
 
 // openDocsStores loads the store of each configured source whose repo

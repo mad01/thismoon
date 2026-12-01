@@ -195,7 +195,11 @@ configured sources. Enabled, `available=false` means no store is built
 with the configured docs model: run `csl index --docs` with Ollama up
 and that model pulled (`qwen3-embedding:0.6b` by default). `csl index
 --docs --status` shows each source's store and model. A source reported as
-skipped has no main checkout under `dirs`, or more than one.
+skipped has no main checkout under `dirs`, or more than one. A warning
+that a path holds no markdown file usually means the path in
+`semantic.docs.sources` differs from the folder's name, letter case
+included. A file named as skipped is reached through a symlink, which the
+docs index never follows.
 
 Web UI unreachable: t-man typically supervises it. Run `t-man list` to see
 whether the csl-web agent exists, then `t-man restart csl-web`. For a quick

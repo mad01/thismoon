@@ -110,6 +110,11 @@ func printDocsStatus(cmd *cobra.Command) error {
 		}
 		fmt.Fprintf(w, "%-40s %-8s %-8d %-8d %s\n", r.Repo, built, r.Files, r.Chunks, r.Model)
 	}
+	for _, r := range rows {
+		for _, p := range r.EmptyPaths {
+			fmt.Fprintf(w, "warning: %s: %s\n", r.Repo, semantic.EmptyPathNote(p))
+		}
+	}
 	return nil
 }
 

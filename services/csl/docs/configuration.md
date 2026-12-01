@@ -84,7 +84,8 @@ semantic:
     embed_model: qwen3-embedding:0.6b     # default; must be pulled in ollama
     dim: 1024                             # must match docs.embed_model
     sources:                              # at least one when enabled is true
-      - repo: acme/standards              # the whole repo's markdown
+      - repo: acme/standards
+        paths: ["."]                      # the whole repo's markdown
       - repo: acme/platform
         paths: [docs/adr/, docs/standards/]  # only these folders
 
@@ -168,7 +169,7 @@ semantic:
 The docs index is semantic search over written-down knowledge: standards, decision records, runbooks. It holds the markdown (`.md`, `.markdown`) of the sources you list and nothing else, never code. It has its own model and its own store directory, apart from the code index above, and it needs only Ollama, not `semantic.enabled`.
 
 - `semantic.docs.enabled` (default `false`) turns it on. Off, sources listed or not, csl makes no docs model call, builds and prunes no docs store, skips the docs pass in `csl sync` and the background refresh, and registers no `csl_docs_search` tool. `csl index --docs` then prints one line saying the index is disabled and exits 0, and `csl semantic docs` prints the same line and exits 1. So a config shared across machines can list the sources while a machine without Ollama or without the model keeps the index off. `enabled: true` with no source fails the config load.
-- `semantic.docs.sources` lists the sources. Each is a `repo`, the `org/repo` name csl gives the checkout (`csl repo --list`), plus optional `paths`: folders or files relative to the repo root. No `paths` means the whole repo. A path must be relative and must not climb out of the repo with `..`; the config fails to load otherwise, and so does a repo listed twice.
+- `semantic.docs.sources` lists the sources. Each is a `repo`, the `org/repo` name csl gives the checkout (`csl repo --list`), plus `paths`: folders or files relative to the repo root, at least one. `paths: ["."]` takes the whole repo, and `"."` must stand alone. A path must be relative and must not climb out of the repo with `..`. The config fails to load otherwise, and so does a source with no `paths` or a repo listed twice. Paths match the letter case exactly; a path that holds no markdown file gets a warning in the build report and in `csl index --docs --status`.
 - `semantic.docs.embed_model` and `semantic.docs.dim` pick the model. The default is `qwen3-embedding:0.6b` at width 1024, chosen over the code model because it ranks prose better. It shares `semantic.ollama_url` with the code index. A store records its model, width and chunker version, and a change of any of them re-embeds that store on the next build.
 - Only main checkouts count. A source whose repo has no checkout under `dirs`, or more than one, is reported and skipped; the other sources still build.
 

@@ -139,10 +139,12 @@ zoekt index, which has no disable switch. Embedding goes through a local
     semantic docs` say it is disabled. `true` with no source fails the
     config load.
   - `semantic.docs.sources` (list): each entry is a `repo` (the org/repo
-    name csl gives the checkout) and optional `paths`, folders or files
-    relative to the repo root; no `paths` takes the whole repo. A path must
-    be relative and must not contain `..`, and a repo may appear once; the
-    config fails to load otherwise.
+    name csl gives the checkout) and `paths`, at least one folder or file
+    relative to the repo root; `paths: ["."]` takes the whole repo, and
+    `"."` stands alone. A path must be relative and must not contain `..`,
+    and a repo may appear once; the config fails to load otherwise, and on
+    a source with no `paths`. Paths match the letter case exactly, and the
+    build warns about a path that holds no markdown file.
   - `semantic.docs.embed_model` (string, default `qwen3-embedding:0.6b`):
     the docs model, set apart from the code model because it ranks prose
     better.
@@ -283,6 +285,7 @@ semantic:
     dim: 1024
     sources:
       - repo: acme/standards
+        paths: ["."]
       - repo: acme/platform
         paths: [docs/adr/, docs/standards/]
 

@@ -3,6 +3,7 @@ package semantic
 import (
 	"context"
 	"errors"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -125,7 +126,7 @@ func twoSources(t *testing.T) ([]config.DocsSource, []finder.Repo) {
 		"README.md": "# Unlisted\n\nNever embedded.\n",
 	})
 	sources := []config.DocsSource{
-		{Repo: "acme/standards"},
+		{Repo: "acme/standards", Paths: []string{"."}},
 		{Repo: "acme/platform", Paths: []string{"docs/adr", "docs/standards"}},
 	}
 	return sources, []finder.Repo{standards, platform, unlisted}
@@ -266,7 +267,8 @@ func TestBuildDocsRefusesZeroVector(t *testing.T) {
 	dir := t.TempDir()
 	emb := zeroOnEmbedder{inner: newFakeEmbedder(8), marker: "ZEROME"}
 	report := buildDocs(t, dir, "m1", emb,
-		[]config.DocsSource{{Repo: "acme/standards"}}, []finder.Repo{repo}, nil)
+		[]config.DocsSource{{Repo: "acme/standards", Paths: []string{"."}}},
+		[]finder.Repo{repo}, nil)
 
 	if report.Failed() != 1 {
 		t.Fatalf("Failed() = %d, want 1 refused file; report %+v", report.Failed(), report)
@@ -306,15 +308,215 @@ func TestCheckVector(t *testing.T) {
 	}
 }
 
-// TestIndexRepoSemanticRefusesZeroVector shows the code index gains the
-// guard too, since both paths embed through embedChunks.
+// TestIndexRepoSemanticRefusesZeroVector pins the code index's side of the
+// guard: a refused file fails alone. The repo's other files are stored, the
+// refused one has no entry (not even one an earlier pass stored for its old
+// content), the refusal names it, and the pass itself does not fail.
 func TestIndexRepoSemanticRefusesZeroVector(t *testing.T) {
 	root := fakeRepoTree(t)
+	writeFile(t, root, "other.go", "package main\n\nfunc Gamma() int { return 3 }\n")
+	repo := finder.Repo{Name: "x/y", Path: root}
+	indexDir := t.TempDir()
+	ctx := context.Background()
+	if _, err := IndexRepoSemantic(ctx, indexDir, repo, newFakeEmbedder(8)); err != nil {
+		t.Fatalf("first pass: %v", err)
+	}
+
+	// main.go changes, and its new content embeds to zeros.
+	writeFile(
+		t,
+		root,
+		"main.go",
+		"package main\n\n// Alpha changed.\nfunc Alpha() int { return 9 }\n",
+	)
 	emb := zeroOnEmbedder{inner: newFakeEmbedder(8), marker: "Alpha"}
-	_, err := IndexRepoSemantic(
-		context.Background(), t.TempDir(), finder.Repo{Name: "x/y", Path: root}, emb)
-	if !errors.Is(err, ErrBadVector) {
-		t.Errorf("IndexRepoSemantic error = %v, want ErrBadVector", err)
+	stats, err := IndexRepoSemantic(ctx, indexDir, repo, emb)
+	if err != nil {
+		t.Fatalf("IndexRepoSemantic = %v, want the pass to go on past the refused file", err)
+	}
+	if len(stats.Refused) != 1 || !strings.Contains(stats.Refused[0], "main.go") {
+		t.Errorf("Refused = %v, want one refusal naming main.go", stats.Refused)
+	}
+	store, err := LoadStore(StorePathForRepo(indexDir, repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := slices.Sorted(maps.Keys(store.Files())); !slices.Equal(got, []string{"other.go"}) {
+		t.Errorf("store = %v, want only other.go", got)
+	}
+}
+
+// TestIndexRepoSemanticSkipsSymlinks shows the code index reads no tracked
+// symlink, so a link to a file outside the repo never reaches its store.
+func TestIndexRepoSemanticSkipsSymlinks(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "secret.go")
+	if err := os.WriteFile(outside, []byte("package secret\n\nfunc Key() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	repo := docsRepo(t, "x/y", map[string]string{"main.go": "package main\n\nfunc Alpha() {}\n"})
+	if err := os.Symlink(outside, filepath.Join(repo.Path, "link.go")); err != nil {
+		t.Fatal(err)
+	}
+	gitStage(t, repo.Path)
+
+	indexDir := t.TempDir()
+	if _, err := IndexRepoSemantic(context.Background(), indexDir, repo, newFakeEmbedder(8)); err != nil {
+		t.Fatalf("IndexRepoSemantic: %v", err)
+	}
+	store, err := LoadStore(StorePathForRepo(indexDir, repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := slices.Sorted(maps.Keys(store.Files())); !slices.Equal(got, []string{"main.go"}) {
+		t.Errorf("store = %v, want only main.go", got)
+	}
+}
+
+// TestBuildDocsSkipsSymlinks pins that the docs index embeds only files
+// stored in the source repo itself: a relative link and an absolute link to
+// markdown outside it, and a folder a link stands in for after git tracked
+// its files, are each left out and reported, never stored.
+func TestBuildDocsSkipsSymlinks(t *testing.T) {
+	outside := t.TempDir()
+	writeFile(t, outside, "notes.md", "# Private\n\nNot in the source.\n")
+	writeFile(t, outside, "linked/x.md", "# Linked\n\nNot in the source either.\n")
+	repo := docsRepo(t, "acme/standards", map[string]string{
+		"docs/real.md":     "# Real\n\nIn the source.\n",
+		"docs/linked/x.md": "# Tracked\n\nReplaced by a link below.\n",
+	})
+	docs := filepath.Join(repo.Path, "docs")
+	rel, err := filepath.Rel(docs, filepath.Join(outside, "notes.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{
+		"policy.md": rel,
+		"abs.md":    filepath.Join(outside, "notes.md"),
+	} {
+		if err := os.Symlink(target, filepath.Join(docs, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitStage(t, repo.Path)
+	// git still lists docs/linked/x.md once the folder is a link.
+	if err := os.RemoveAll(filepath.Join(docs, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "linked"), filepath.Join(docs, "linked")); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	report := buildDocs(t, dir, "m1", newFakeEmbedder(8),
+		[]config.DocsSource{{Repo: "acme/standards", Paths: []string{"docs"}}},
+		[]finder.Repo{repo}, nil)
+
+	if got := storedFiles(t, dir, "acme/standards"); !slices.Equal(got, []string{"docs/real.md"}) {
+		t.Errorf("store = %v, want only docs/real.md", got)
+	}
+	stats := report.Sources[0].Stats
+	var skipped []string
+	for _, msg := range stats.Excluded {
+		path, reason, _ := strings.Cut(msg, ": ")
+		if !strings.Contains(reason, "symlink") {
+			t.Errorf("%s left out for %q, want a reason naming the symlink", path, reason)
+		}
+		skipped = append(skipped, path)
+	}
+	slices.Sort(skipped)
+	want := []string{"docs/abs.md", "docs/linked/x.md", "docs/policy.md"}
+	if !slices.Equal(skipped, want) {
+		t.Errorf("skipped = %v, want %v", skipped, want)
+	}
+	if report.Failed() != 0 || report.Quiet() {
+		t.Errorf("Failed() = %d, Quiet() = %v; want no failure and a report that speaks",
+			report.Failed(), report.Quiet())
+	}
+}
+
+// TestBuildDocsDropsRefusedFile pins that a stored file whose new content
+// is refused loses its entry, so search never serves vectors of the old
+// text against line ranges into the new one.
+func TestBuildDocsDropsRefusedFile(t *testing.T) {
+	repo := docsRepo(t, "acme/standards", map[string]string{
+		"good.md": "# Good\n\nFine text.\n",
+		"bad.md":  "# Bad\n\nFine for now.\n",
+	})
+	sources := []config.DocsSource{{Repo: "acme/standards", Paths: []string{"."}}}
+	dir := t.TempDir()
+	buildDocs(t, dir, "m1", newFakeEmbedder(8), sources, []finder.Repo{repo}, nil)
+	if got := storedFiles(t, dir, "acme/standards"); len(got) != 2 {
+		t.Fatalf("first build stored %v, want both files", got)
+	}
+
+	writeFile(t, repo.Path, "bad.md", "# Bad\n\nZEROME now.\n")
+	emb := zeroOnEmbedder{inner: newFakeEmbedder(8), marker: "ZEROME"}
+	report := buildDocs(t, dir, "m1", emb, sources, []finder.Repo{repo}, nil)
+
+	if report.Failed() != 1 {
+		t.Fatalf("Failed() = %d, want 1 refused file", report.Failed())
+	}
+	if got := storedFiles(t, dir, "acme/standards"); !slices.Equal(got, []string{"good.md"}) {
+		t.Errorf("store = %v, want only good.md, the refused file's old entry gone", got)
+	}
+}
+
+// TestBuildDocsWarnsEmptyPath pins that a configured path matching no
+// markdown file, here one in the wrong letter case, is named in the build
+// report and in the status, while matching stays case-sensitive.
+func TestBuildDocsWarnsEmptyPath(t *testing.T) {
+	repo := docsRepo(t, "acme/platform", map[string]string{
+		"docs/adr/0001-store.md": "# Use one store\n\nWe keep one store.\n",
+	})
+	sources := []config.DocsSource{
+		{Repo: "acme/platform", Paths: []string{"Docs/ADR", "docs/adr"}},
+	}
+	dir := t.TempDir()
+	report := buildDocs(t, dir, "m1", newFakeEmbedder(8), sources, []finder.Repo{repo}, nil)
+
+	if got := report.Sources[0].Stats.EmptyPaths; !slices.Equal(got, []string{"Docs/ADR"}) {
+		t.Errorf("EmptyPaths = %v, want [Docs/ADR]", got)
+	}
+	if got := storedFiles(t, dir, "acme/platform"); !slices.Equal(got,
+		[]string{"docs/adr/0001-store.md"}) {
+		t.Errorf("store = %v, want the one file under docs/adr", got)
+	}
+	var out strings.Builder
+	report.Write(&out)
+	if !strings.Contains(out.String(), "warning: acme/platform: path Docs/ADR holds no markdown") {
+		t.Errorf("report = %q, want a warning line for Docs/ADR", out.String())
+	}
+	if report.Failed() != 0 || report.Quiet() {
+		t.Errorf("Failed() = %d, Quiet() = %v; want no failure and a report that speaks",
+			report.Failed(), report.Quiet())
+	}
+
+	status := DocsStatus(dir, "m1", 8, sources)
+	if got := status[0].EmptyPaths; !slices.Equal(got, []string{"Docs/ADR"}) {
+		t.Errorf("status EmptyPaths = %v, want [Docs/ADR]", got)
+	}
+}
+
+// TestUnderDocsPath pins the one path rule build scope and the search
+// filter share: a folder holds itself and what is under it, never a
+// sibling that shares its prefix; a file matches itself; "." holds all.
+func TestUnderDocsPath(t *testing.T) {
+	tests := []struct {
+		rel, p string
+		want   bool
+	}{
+		{"docs/adr/x.md", "docs/adr", true},
+		{"docs/adr", "docs/adr", true},
+		{"docs/adr-old/x.md", "docs/adr", false},
+		{"docs/adr.md", "docs/adr", false},
+		{"docs/guide.md", "docs/guide.md", true},
+		{"README.md", ".", true},
+		{"Docs/adr/x.md", "docs/adr", false},
+	}
+	for _, tt := range tests {
+		if got := underDocsPath(tt.rel, tt.p); got != tt.want {
+			t.Errorf("underDocsPath(%q, %q) = %v, want %v", tt.rel, tt.p, got, tt.want)
+		}
 	}
 }
 
@@ -401,10 +603,14 @@ func searchFixture(t *testing.T) (string, []config.DocsSource, keywordEmbedder) 
 		"database.md": "# Storage\n\n## Database\n\nOne database per service.\n",
 	})
 	platform := docsRepo(t, "acme/platform", map[string]string{
-		"docs/adr/0002-policy.md": "# Decision\n\n## Retry policy\n\nOnly idempotent database calls.\n",
-		"docs/guide.md":           "# Guide\n\n## Database access\n\nUse the database pool.\n",
+		"docs/adr/0002-policy.md":  "# Decision\n\n## Retry policy\n\nOnly idempotent database calls.\n",
+		"docs/guide.md":            "# Guide\n\n## Database access\n\nUse the database pool.\n",
+		"docs/adr-old/0001-old.md": "# Old\n\n## Logging\n\nLog the old way.\n",
 	})
-	sources := []config.DocsSource{{Repo: "acme/standards"}, {Repo: "acme/platform"}}
+	sources := []config.DocsSource{
+		{Repo: "acme/standards", Paths: []string{"."}},
+		{Repo: "acme/platform", Paths: []string{"."}},
+	}
 	emb := keywordEmbedder{words: []string{"retry", "database", "log"}}
 	dir := t.TempDir()
 	buildDocs(t, dir, "m1", emb, sources, []finder.Repo{standards, platform}, nil)
@@ -468,8 +674,10 @@ func TestSearchDocsCollapsesPerFile(t *testing.T) {
 	}
 }
 
-// TestSearchDocsFilters covers the repo regex, the path prefix and the
-// limit.
+// TestSearchDocsFilters covers the repo regex, the path filter and the
+// limit. The path filter matches the way a source's paths do: a folder
+// holds what is under it and not a sibling that shares its prefix, and a
+// file matches itself.
 func TestSearchDocsFilters(t *testing.T) {
 	dir, sources, emb := searchFixture(t)
 	query := func(q DocsQuery) []string {
@@ -487,13 +695,27 @@ func TestSearchDocsFilters(t *testing.T) {
 		return got
 	}
 
-	if got := query(DocsQuery{Repo: "PLATFORM"}); !slices.Equal(got,
-		[]string{"acme/platform/docs/adr/0002-policy.md", "acme/platform/docs/guide.md"}) {
+	platform := []string{
+		"acme/platform/docs/adr-old/0001-old.md",
+		"acme/platform/docs/adr/0002-policy.md",
+		"acme/platform/docs/guide.md",
+	}
+	if got := query(DocsQuery{Repo: "PLATFORM"}); !slices.Equal(got, platform) {
 		t.Errorf("repo filter = %v, want acme/platform files only", got)
 	}
-	if got := query(DocsQuery{Path: "docs/adr/"}); !slices.Equal(got,
-		[]string{"acme/platform/docs/adr/0002-policy.md"}) {
-		t.Errorf("path filter = %v, want the one file under docs/adr/", got)
+	for _, tt := range []struct {
+		path string
+		want []string
+	}{
+		{"docs/adr/", []string{"acme/platform/docs/adr/0002-policy.md"}},
+		{"docs/adr", []string{"acme/platform/docs/adr/0002-policy.md"}},
+		{"./docs/guide.md", []string{"acme/platform/docs/guide.md"}},
+		{"docs", platform},
+		{"doc", nil},
+	} {
+		if got := query(DocsQuery{Path: tt.path}); !slices.Equal(got, tt.want) {
+			t.Errorf("path filter %q = %v, want %v", tt.path, got, tt.want)
+		}
 	}
 	if got := query(DocsQuery{Limit: 1}); len(got) != 1 {
 		t.Errorf("limit 1 returned %v", got)

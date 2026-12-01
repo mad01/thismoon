@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -163,14 +164,14 @@ type DocsConfig struct {
 	Sources []DocsSource `yaml:"sources"`
 }
 
-// DocsSource is one entry in semantic.docs.sources: a repo, and optionally
-// the folders inside it that hold its docs.
+// DocsSource is one entry in semantic.docs.sources: a repo, and the folders
+// inside it that hold its docs.
 type DocsSource struct {
 	// Repo is the org/repo name csl gives the checkout ('csl repo --list').
 	Repo string `yaml:"repo"`
-	// Paths narrows the source to these repo-relative folders (or files).
-	// Empty means the whole repo. Load cleans each entry, so "docs/adr/" and
-	// "docs/adr" are the same folder.
+	// Paths are the repo-relative folders (or files) the source covers, at
+	// least one; "." alone is the whole repo. Load cleans each entry, so
+	// "docs/adr/" and "docs/adr" are the same folder.
 	Paths []string `yaml:"paths"`
 }
 
@@ -576,9 +577,9 @@ func loadFrom(path string) (*Config, error) {
 }
 
 // cleanDocsSources validates the docs sources and cleans their paths in
-// place: every source names a repo, once, and every path is a relative
-// folder or file inside it. A path that climbs out of the repo or is
-// absolute would make the source mean something other than what it says.
+// place: every source names a repo, once, and lists its paths, each a
+// relative folder or file inside it. A path that climbs out of the repo or
+// is absolute would make the source mean something other than what it says.
 func cleanDocsSources(sources []DocsSource) error {
 	seen := make(map[string]bool, len(sources))
 	for i := range sources {
@@ -592,33 +593,48 @@ func cleanDocsSources(sources []DocsSource) error {
 			return fmt.Errorf("%s is listed twice; merge its paths into one entry", src.Repo)
 		}
 		seen[key] = true
-		for j, p := range src.Paths {
-			cleaned, err := cleanDocsPath(p)
-			if err != nil {
-				return fmt.Errorf("%s: %w", src.Repo, err)
-			}
-			src.Paths[j] = cleaned
+		if err := cleanDocsPaths(src.Paths); err != nil {
+			return fmt.Errorf("%s: %w", src.Repo, err)
 		}
 	}
 	return nil
 }
 
+// cleanDocsPaths cleans one source's paths in place. A source lists at
+// least one path, and "." (the whole repo) stands alone: beside other paths
+// it would make them pointless, which is almost surely a mistake.
+func cleanDocsPaths(paths []string) error {
+	if len(paths) == 0 {
+		return errors.New(`no paths; list its folders, or write paths: ["."] for the whole repo`)
+	}
+	for i, p := range paths {
+		cleaned, err := cleanDocsPath(p)
+		if err != nil {
+			return err
+		}
+		paths[i] = cleaned
+	}
+	if len(paths) > 1 && slices.Contains(paths, ".") {
+		return errors.New(`"." takes the whole repo, so the other paths add nothing; ` +
+			`keep "." alone or drop it`)
+	}
+	return nil
+}
+
 // cleanDocsPath returns p as a clean slash-separated path relative to the
-// repo root, or an error naming what is wrong with it.
+// repo root, "." for the root itself, or an error naming what is wrong
+// with it.
 func cleanDocsPath(p string) (string, error) {
 	raw := strings.TrimSpace(p)
 	switch {
 	case raw == "":
-		return "", errors.New("an empty path; leave paths out to take the whole repo")
+		return "", errors.New(`an empty path; write "." for the whole repo`)
 	case strings.Contains(raw, `\`):
 		return "", fmt.Errorf("%q uses a backslash; write paths with /", p)
 	case path.IsAbs(raw):
 		return "", fmt.Errorf("%q is absolute; paths are relative to the repo root", p)
 	}
 	cleaned := path.Clean(raw)
-	if cleaned == "." {
-		return "", fmt.Errorf("%q is the repo root; leave paths out to take the whole repo", p)
-	}
 	if cleaned == ".." || strings.HasPrefix(cleaned, "../") {
 		return "", fmt.Errorf("%q climbs out of the repo", p)
 	}

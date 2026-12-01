@@ -59,11 +59,13 @@ semantic:                    # optional vector search, independent of the
                              # Independent of semantic.enabled above.
     embed_model: ""          # its own model (empty: qwen3-embedding:0.6b)
     dim: 0                   # and width (0: 1024); changing either re-embeds.
-    sources:                 # each an org/repo as csl names it, optionally
-      - repo: acme/standards # narrowed to folders inside it. Paths are
-      - repo: acme/platform  # relative to the repo root, without '..'.
-        paths:               # Build with 'csl index --docs'; 'csl sync'
-          - docs/adr/        # keeps it fresh.
+    sources:                 # each an org/repo as csl names it, and the
+      - repo: acme/standards # folders (or files) in it that hold its docs,
+        paths: ["."]         # relative to the repo root, without '..'.
+      - repo: acme/platform  # Every source lists paths; "." alone takes
+        paths:               # the whole repo. Build with 'csl index
+          - docs/adr/        # --docs'; 'csl sync' keeps it fresh.
+          - docs/standards/
 
 daemon:
   idle_timeout_minutes: 10   # how long the search daemon stays alive with no

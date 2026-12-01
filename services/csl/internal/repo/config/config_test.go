@@ -380,9 +380,9 @@ func loadYAML(t *testing.T, body string) (*Config, error) {
 	return LoadFrom(cfgPath)
 }
 
-// TestDocsConfigLoads pins the docs block's shape: sources with optional
-// paths, cleaned at load, and the feature on with enabled: true and a
-// source, whatever semantic.enabled says.
+// TestDocsConfigLoads pins the docs block's shape: sources with their
+// paths, cleaned at load ("./" is "." for the whole repo), and the feature
+// on with enabled: true and a source, whatever semantic.enabled says.
 func TestDocsConfigLoads(t *testing.T) {
 	cfg, err := loadYAML(t, `semantic:
   enabled: false
@@ -392,6 +392,7 @@ func TestDocsConfigLoads(t *testing.T) {
     dim: 512
     sources:
       - repo: acme/standards
+        paths: [./]
       - repo: acme/platform
         paths: [docs/adr/, ./docs/standards, runbook.md]
 `)
@@ -408,7 +409,8 @@ func TestDocsConfigLoads(t *testing.T) {
 		t.Errorf("model, dim = %q, %d; want some-model, 512", docs.EmbedModel, docs.Dim)
 	}
 	src := cfg.DocsSources()
-	if len(src) != 2 || src[0].Repo != "acme/standards" || len(src[0].Paths) != 0 {
+	if len(src) != 2 || src[0].Repo != "acme/standards" ||
+		strings.Join(src[0].Paths, ",") != "." {
 		t.Fatalf("sources = %+v, want acme/standards whole and acme/platform", src)
 	}
 	want := []string{"docs/adr", "docs/standards", "runbook.md"}
@@ -427,10 +429,15 @@ func TestDocsConfigOff(t *testing.T) {
 	}{
 		{"no docs block", "dirs:\n  - /tmp\n", 0},
 		{"empty sources", "semantic:\n  docs:\n    embed_model: x\n    sources: []\n", 0},
-		{"sources, no enabled", "semantic:\n  docs:\n    sources:\n      - repo: acme/a\n", 1},
+		{
+			"sources, no enabled",
+			"semantic:\n  docs:\n    sources:\n      - repo: acme/a\n        paths: [.]\n",
+			1,
+		},
 		{
 			"sources, enabled false",
-			"semantic:\n  docs:\n    enabled: false\n    sources:\n      - repo: acme/a\n",
+			"semantic:\n  docs:\n    enabled: false\n    sources:\n" +
+				"      - repo: acme/a\n        paths: [.]\n",
 			1,
 		},
 	}
@@ -484,11 +491,21 @@ func TestDocsConfigRejects(t *testing.T) {
 	}{
 		{"no repo", "      - paths: [docs/]\n", "has no repo"},
 		{"blank repo", "      - repo: '  '\n", "has no repo"},
-		{"listed twice", "      - repo: acme/a\n      - repo: ACME/a\n", "listed twice"},
+		{
+			"listed twice",
+			"      - repo: acme/a\n        paths: [.]\n      - repo: ACME/a\n        paths: [.]\n",
+			"listed twice",
+		},
+		{"no paths", "      - repo: acme/a\n", `write paths: ["."] for the whole repo`},
+		{"empty paths", "      - repo: acme/a\n        paths: []\n", "list its folders"},
+		{
+			"dot beside others",
+			"      - repo: acme/a\n        paths: [docs, ./]\n",
+			`keep "." alone`,
+		},
 		{"absolute path", "      - repo: acme/a\n        paths: [/etc]\n", "absolute"},
 		{"climbs out", "      - repo: acme/a\n        paths: [docs/../../x]\n", "climbs out"},
 		{"dot dot", "      - repo: acme/a\n        paths: [..]\n", "climbs out"},
-		{"root", "      - repo: acme/a\n        paths: [./]\n", "repo root"},
 		{"empty path", "      - repo: acme/a\n        paths: ['']\n", "empty path"},
 		{"backslash", "      - repo: acme/a\n        paths: ['docs\\adr']\n", "backslash"},
 	}

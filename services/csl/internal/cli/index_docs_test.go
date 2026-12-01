@@ -40,7 +40,7 @@ func refusingOllama(t *testing.T) string {
 func docsOffConfigs(ollamaURL string) map[string]string {
 	return map[string]string{
 		"sources without enabled": "semantic:\n  ollama_url: " + ollamaURL +
-			"\n  docs:\n    sources:\n      - repo: acme/a\n",
+			"\n  docs:\n    sources:\n      - repo: acme/a\n        paths: [\".\"]\n",
 		"no docs block": "semantic:\n  ollama_url: " + ollamaURL + "\n",
 	}
 }
@@ -144,17 +144,17 @@ func TestMCPOptionsFollowDocsSwitch(t *testing.T) {
 	}{
 		{
 			"sources without enabled",
-			"semantic:\n  docs:\n    sources:\n      - repo: acme/a\n",
+			"semantic:\n  docs:\n    sources:\n      - repo: acme/a\n        paths: [\".\"]\n",
 			false,
 		},
 		{
 			"enabled false",
-			"semantic:\n  docs:\n    enabled: false\n    sources:\n      - repo: acme/a\n",
+			"semantic:\n  docs:\n    enabled: false\n    sources:\n      - repo: acme/a\n        paths: [\".\"]\n",
 			false,
 		},
 		{
 			"enabled with a source",
-			"semantic:\n  docs:\n    enabled: true\n    sources:\n      - repo: acme/a\n",
+			"semantic:\n  docs:\n    enabled: true\n    sources:\n      - repo: acme/a\n        paths: [\".\"]\n",
 			true,
 		},
 	}

@@ -21,7 +21,7 @@ type DocsSearchRequest struct {
 	Query string `json:"query"          jsonschema:"a question or topic in plain words, matched by meaning against the sections of the configured docs sources"`
 	Limit int    `json:"limit,omitempty" jsonschema:"maximum number of files to return (default 10)"`
 	Repo  string `json:"repo,omitempty"  jsonschema:"case-insensitive regex or substring matched against the org/repo name of a docs source"`
-	Path  string `json:"path,omitempty"  jsonschema:"repo-relative path prefix a file must start with, such as docs/adr/"`
+	Path  string `json:"path,omitempty"  jsonschema:"repo-relative folder or file, such as docs/adr/: a folder matches the files under it, a file matches itself"`
 }
 
 // docsSearchInput is the typed input of the csl_docs_search tool.
@@ -60,7 +60,7 @@ func registerDocsTools(s *mcp.Server) {
 		Description: "Search the docs index by meaning: the markdown of the repos and folders configured as docs sources (standards, decision records, runbooks), split into sections. " +
 			"Use it for questions such as 'what is our rule for retries' or 'why did we pick this database', where the answer is written down in prose rather than in code. " +
 			"Returns files best first, each with its best sections (heading trail, line range, score, snippet); read a section with csl_read. " +
-			"Filter by repo (regex) or path (prefix such as docs/adr/). " +
+			"Filter by repo (regex) or path (a folder such as docs/adr/, or one file). " +
 			"For exact words or code, use csl_search; csl_docs_search never sees code. " +
 			"Embedding runs on a local Ollama server, so a cold query pays the model load. " +
 			"When the index is not built yet it returns available=false with a note instead of an error.",

@@ -51,7 +51,7 @@ func init() {
 	semanticDocsCmd.Flags().
 		StringVar(&semanticDocsRepoFlag, "repo", "", "case-insensitive regex matched against the source's org/repo name")
 	semanticDocsCmd.Flags().
-		StringVar(&semanticDocsPathFlag, "path", "", "repo-relative path prefix, such as docs/adr/")
+		StringVar(&semanticDocsPathFlag, "path", "", "repo-relative folder (the files under it) or file, such as docs/adr/")
 	semanticDocsCmd.Flags().BoolVar(&semanticDocsJSONFlag, "json", false, "output as JSON")
 	semanticCmd.AddCommand(semanticDocsCmd)
 }

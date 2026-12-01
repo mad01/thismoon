@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/mad01/thismoon/services/csl"
@@ -48,7 +50,7 @@ type DocsSource struct {
 	// Repo is the main checkout the source resolved to.
 	Repo finder.Repo
 	// Paths are the clean repo-relative folders or files the source covers;
-	// empty means the whole repo.
+	// "." is the whole repo. Config load refuses a source without one.
 	Paths []string
 }
 
@@ -109,56 +111,121 @@ func isMainCheckout(dir string) bool {
 	return err == nil && info.IsDir()
 }
 
+// underDocsPath reports whether the slash-separated repo-relative path rel
+// is the clean path p or lies inside it: a folder holds itself and what is
+// under it, a file matches itself only, and "." holds the whole repo. It is
+// the one rule for a source's paths at build time and for the path filter
+// at search time.
+func underDocsPath(rel, p string) bool {
+	return p == "." || rel == p || strings.HasPrefix(rel, p+"/")
+}
+
 // inDocsScope reports whether the repo-relative path rel is markdown inside
-// one of paths, or anywhere in the repo when paths is empty.
+// one of paths.
 func inDocsScope(rel string, paths []string) bool {
 	if grammar.LangForPath(rel) != "markdown" {
 		return false
 	}
-	if len(paths) == 0 {
-		return true
-	}
 	slashed := filepath.ToSlash(rel)
-	for _, p := range paths {
-		if slashed == p || strings.HasPrefix(slashed, p+"/") {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(paths, func(p string) bool { return underDocsPath(slashed, p) })
 }
 
-// docsFiles lists the tracked markdown files of src, after the same name,
-// size and .cslignore rules the code index applies.
-func docsFiles(src DocsSource) ([]string, error) {
-	tracked, err := gitTrackedFiles(src.Repo.Path)
-	if err != nil {
-		return nil, fmt.Errorf("list files in %s: %w", src.Repo.Path, err)
-	}
-	var files []string
-	for _, rel := range tracked {
-		if inDocsScope(rel, src.Paths) {
-			files = append(files, rel)
+// emptyDocsPaths returns the paths that hold none of files.
+func emptyDocsPaths(paths, files []string) []string {
+	var empty []string
+	for _, p := range paths {
+		if !slices.ContainsFunc(files, func(rel string) bool {
+			return underDocsPath(filepath.ToSlash(rel), p)
+		}) {
+			empty = append(empty, p)
 		}
 	}
-	return files, nil
+	return empty
+}
+
+// docsListing is what docsFiles found in one source.
+type docsListing struct {
+	// files is the markdown to embed.
+	files []string
+	// excluded is the markdown in scope left out, one "path: reason" each.
+	excluded []string
+	// emptyPaths are the configured paths that hold no file to embed.
+	emptyPaths []string
+}
+
+// linkedReason is why docsFiles leaves out a file reached through a symlink.
+const linkedReason = "reached through a symlink, which the docs index never follows"
+
+// docsFiles lists the tracked markdown files inside src's paths, after the
+// same name, size and .cslignore rules the code index applies. A file reached
+// through a symlink is left out, since its real location can be outside the
+// repo: a tracked symlink, or a file under a folder a symlink stands in for.
+func docsFiles(src DocsSource) (docsListing, error) {
+	files, links, err := trackedFiles(src.Repo.Path)
+	if err != nil {
+		return docsListing{}, fmt.Errorf("list files in %s: %w", src.Repo.Path, err)
+	}
+	realRoot, err := filepath.EvalSymlinks(src.Repo.Path)
+	if err != nil {
+		return docsListing{}, fmt.Errorf("resolve %s: %w", src.Repo.Path, err)
+	}
+	var out docsListing
+	for _, rel := range files {
+		if !inDocsScope(rel, src.Paths) {
+			continue
+		}
+		if !linkFree(realRoot, src.Repo.Path, rel) {
+			out.excluded = append(out.excluded, rel+": "+linkedReason)
+			continue
+		}
+		out.files = append(out.files, rel)
+	}
+	for _, rel := range links {
+		if inDocsScope(rel, src.Paths) {
+			out.excluded = append(out.excluded, rel+": "+linkedReason)
+		}
+	}
+	out.emptyPaths = emptyDocsPaths(src.Paths, out.files)
+	return out, nil
+}
+
+// linkFree reports whether root/rel is reached through no symlink: its real
+// path is realRoot, root's own real path, joined with rel.
+func linkFree(realRoot, root, rel string) bool {
+	real, err := filepath.EvalSymlinks(filepath.Join(root, rel))
+	return err == nil && real == filepath.Join(realRoot, rel)
 }
 
 // DocsStats summarizes one source's pass.
 type DocsStats struct {
-	FilesScanned   int
-	FilesEmbedded  int
-	FilesSkipped   int // unchanged since the last pass
-	FilesRemoved   int // gone from the checkout or out of scope
+	FilesScanned  int
+	FilesEmbedded int
+	FilesSkipped  int // unchanged since the last pass
+	// FilesRemoved counts the store entries dropped: the file is gone from
+	// the checkout or out of scope, or its new content was refused.
+	FilesRemoved   int
 	ChunksEmbedded int
 	// Refused holds one error per file whose embed returned an unusable
-	// vector (ErrBadVector). Such a file is not stored; the next pass
-	// tries it again.
+	// vector (ErrBadVector). Such a file has no entry in the store after
+	// the pass; the next pass tries it again.
 	Refused []string
+	// Excluded holds one "path: reason" per markdown file in scope that the
+	// pass left out on purpose, such as one reached through a symlink.
+	Excluded []string
+	// EmptyPaths are the configured paths that hold no markdown file to
+	// embed, such as a path written in the wrong letter case.
+	EmptyPaths []string
 }
 
 // changed reports whether the pass altered the store's contents.
 func (s DocsStats) changed() bool {
 	return s.FilesEmbedded > 0 || s.FilesRemoved > 0
+}
+
+// warned reports whether the pass has something to say even when it
+// changed nothing: a file refused or left out, or a path that is empty.
+func (s DocsStats) warned() bool {
+	return len(s.Refused) > 0 || len(s.Excluded) > 0 || len(s.EmptyPaths) > 0
 }
 
 // DocsIndexer brings docs index stores in step with their sources: a file
@@ -218,11 +285,12 @@ func (x *DocsIndexer) IndexSource(ctx context.Context, src DocsSource) (DocsStat
 	moved := store.RepoName() != src.Repo.Name || store.RepoPath() != src.Repo.Path
 	store.setRepo(src.Repo.Name, src.Repo.Path)
 
-	files, err := docsFiles(src)
+	listing, err := docsFiles(src)
 	if err != nil {
 		return DocsStats{}, err
 	}
-	stats, err := x.embedChanged(ctx, store, src, files)
+	stats, err := x.embedChanged(ctx, store, src, listing.files)
+	stats.Excluded, stats.EmptyPaths = listing.excluded, listing.emptyPaths
 	if err != nil {
 		return stats, err
 	}
@@ -236,7 +304,9 @@ func (x *DocsIndexer) IndexSource(ctx context.Context, src DocsSource) (DocsStat
 
 // embedChanged embeds the files whose content hash differs from the store's
 // and drops the store's files that files no longer lists. A refused vector
-// fails only its own file; any other embed error ends the pass.
+// fails only its own file, and drops what an earlier pass stored for it,
+// whose vectors no longer match the text; any other embed error ends the
+// pass.
 func (x *DocsIndexer) embedChanged(
 	ctx context.Context,
 	store *Store,
@@ -267,6 +337,8 @@ func (x *DocsIndexer) embedChanged(
 		err = embedFile(ctx, store, x.Embedder, src.Repo.Name, rel, hash, content, &one)
 		switch {
 		case errors.Is(err, ErrBadVector):
+			// Unseen, so the prune below drops the file's old entry.
+			delete(seen, rel)
 			stats.Refused = append(stats.Refused, err.Error())
 		case err != nil:
 			return stats, err
@@ -349,14 +421,15 @@ func (r DocsReport) Failed() int {
 }
 
 // Quiet reports whether the run changed nothing and found nothing wrong:
-// no store removed, no source skipped or failed, no file embedded or
-// dropped. A periodic sync prints nothing for such a run.
+// no store removed, no source skipped or failed, no file embedded, dropped,
+// refused or left out, and no empty path. A periodic sync prints nothing
+// for such a run.
 func (r DocsReport) Quiet() bool {
 	if len(r.Pruned) > 0 || len(r.Skipped) > 0 || r.Failed() > 0 {
 		return false
 	}
 	for _, s := range r.Sources {
-		if s.Stats.changed() {
+		if s.Stats.changed() || s.Stats.warned() {
 			return false
 		}
 	}
@@ -386,9 +459,19 @@ func (r DocsReport) Write(w io.Writer) {
 		for _, msg := range s.Stats.Refused {
 			fmt.Fprintf(w, "docs: %s refused %s\n", s.Name, msg)
 		}
-		fmt.Fprintf(w, "docs: %s: %d files, %d embedded, %d chunks, %d removed\n",
+		for _, msg := range s.Stats.Excluded {
+			fmt.Fprintf(w, "docs: %s skipped %s\n", s.Name, msg)
+		}
+		for _, p := range s.Stats.EmptyPaths {
+			fmt.Fprintf(w, "docs: warning: %s: %s\n", s.Name, EmptyPathNote(p))
+		}
+		fmt.Fprintf(w, "docs: %s: %d files, %d embedded, %d chunks, %d removed",
 			s.Name, s.Stats.FilesScanned, s.Stats.FilesEmbedded,
 			s.Stats.ChunksEmbedded, s.Stats.FilesRemoved)
+		if n := len(s.Stats.Excluded); n > 0 {
+			fmt.Fprintf(w, ", %d skipped", n)
+		}
+		fmt.Fprintln(w)
 		files += s.Stats.FilesEmbedded
 		chunks += s.Stats.ChunksEmbedded
 	}
@@ -431,6 +514,18 @@ type DocsSourceStatus struct {
 	Model  string `json:"model,omitempty"`
 	Files  int    `json:"files"`
 	Chunks int    `json:"chunks"`
+	// EmptyPaths are the configured paths the store holds no file under,
+	// when a store exists.
+	EmptyPaths []string `json:"empty_paths,omitempty"`
+}
+
+// EmptyPathNote is the warning for a configured path that holds no
+// markdown file to embed.
+func EmptyPathNote(path string) string {
+	return fmt.Sprintf(
+		"path %s holds no markdown file to embed; paths match the letter case exactly",
+		path,
+	)
 }
 
 // DocsStatus reports each configured source's store, in config order.
@@ -441,10 +536,12 @@ func DocsStatus(dir, model string, dim int, sources []config.DocsSource) []DocsS
 		storePath := docsStorePath(dir, src.Repo)
 		if _, err := os.Stat(storePath); err == nil {
 			if store, err := LoadStore(storePath); err == nil {
+				files := slices.Collect(maps.Keys(store.Files()))
 				st.Built = store.builtWith(model, dim)
 				st.Model = store.Model()
-				st.Files = len(store.Files())
+				st.Files = len(files)
 				st.Chunks = store.chunkCount()
+				st.EmptyPaths = emptyDocsPaths(src.Paths, files)
 			}
 		}
 		out[i] = st

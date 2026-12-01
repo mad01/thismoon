@@ -638,7 +638,7 @@ Search the docs index by meaning: the markdown of the repos and folders `semanti
 | `query` | string | (required) | A question or topic in plain words |
 | `limit` | int | `10` | Maximum number of files |
 | `repo` | string | `""` | Case-insensitive regex or substring matched against the source's `org/repo` name |
-| `path` | string | `""` | Repo-relative path prefix a file must start with, such as `docs/adr/` |
+| `path` | string | `""` | Repo-relative folder or file, such as `docs/adr/`: a folder matches the files under it (not `docs/adr-old/`), a file matches itself |
 
 **Output:**
 

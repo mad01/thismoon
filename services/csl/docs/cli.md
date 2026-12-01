@@ -251,7 +251,7 @@ Search the docs index: the markdown of the repos and folders `semantic.docs.sour
 ### Synopsis
 
 ```sh
-csl semantic docs <question> [--limit N] [--repo <re>] [--path <prefix>] [--json]
+csl semantic docs <question> [--limit N] [--repo <re>] [--path <folder-or-file>] [--json]
 ```
 
 ### Description
@@ -266,7 +266,7 @@ The docs index is off by default: set `semantic.docs.enabled: true` beside `sema
 |---|---|---|
 | `--limit` | `10` | Maximum number of files |
 | `--repo` | `""` | Case-insensitive regex matched against the source's `org/repo` name |
-| `--path` | `""` | Repo-relative path prefix a file must start with, such as `docs/adr/` |
+| `--path` | `""` | Repo-relative folder or file, such as `docs/adr/`: a folder matches the files under it (not `docs/adr-old/`), a file matches itself |
 | `--json` | `false` | Print the `csl_docs_search` JSON object |
 
 ### Examples
@@ -519,7 +519,7 @@ Every `csl index` write, including `--repo` and `--drain`, takes the sync lock s
 
 `--repair` opens every `*.zoekt` shard, parses its metadata, and removes any that fail to read. Run `csl index` after repair to rebuild affected repos.
 
-`--docs` brings the docs index in step with `semantic.docs.sources`. It re-embeds the markdown whose content changed. It removes the store of a source no longer listed, and the files outside a narrowed path. A source with no checkout is reported, not a failure. It reaches Ollama only when a file needs embedding. A file whose vector comes back all zeros or with a NaN is refused, named in the output, and makes the command exit non-zero after the rest is saved. The docs index is off until `semantic.docs.enabled` is true (default `false`). While it is off, `--docs` prints one line saying it is disabled and how to turn it on, exits 0, and touches nothing: no Ollama call, and any docs store on disk stays. With `--status` it prints each source's store (built, files, chunks, model) instead, or, while disabled, that line and the configured sources; plain `--status` adds one docs line under the repo table when sources are configured.
+`--docs` brings the docs index in step with `semantic.docs.sources`. It re-embeds the markdown whose content changed. It removes the store of a source no longer listed, and the files outside a narrowed path. A source with no checkout is reported, not a failure. It reaches Ollama only when a file needs embedding. A file whose vector comes back all zeros or with a NaN is refused, named in the output, and makes the command exit non-zero after the rest is saved. A file reached through a symlink is skipped and named, and a configured path that holds no markdown file gets a warning line (paths match the letter case exactly); neither fails the command. The docs index is off until `semantic.docs.enabled` is true (default `false`). While it is off, `--docs` prints one line saying it is disabled and how to turn it on, exits 0, and touches nothing: no Ollama call, and any docs store on disk stays. With `--status` it prints each source's store (built, files, chunks, model) and a warning for each configured path its store holds no file under, instead, or, while disabled, that line and the configured sources; plain `--status` adds one docs line under the repo table when sources are configured.
 
 ### Flags
 
