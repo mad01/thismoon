@@ -1,0 +1,8 @@
+{
+  "name": "ask-box",
+  "version": "0.1.0",
+  "description": "Draws a reply's ask fenced block as a purple box, so a go-ahead word or an open question stands out from the rest of the reply.",
+  "author": {
+    "name": "mad01"
+  }
+}
