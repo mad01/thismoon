@@ -399,7 +399,9 @@ func TestDocsConfigLoads(t *testing.T) {
 		t.Fatalf("LoadFrom: %v", err)
 	}
 	if !cfg.DocsEnabled() {
-		t.Error("DocsEnabled() = false with enabled: true, two sources and semantic.enabled off, want true")
+		t.Error(
+			"DocsEnabled() = false with enabled: true, two sources and semantic.enabled off, want true",
+		)
 	}
 	docs := cfg.Semantic.Docs
 	if docs.EmbedModel != "some-model" || docs.Dim != 512 {

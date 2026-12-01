@@ -247,7 +247,12 @@ func TestEveryToolAcceptsResponseFormat(t *testing.T) {
 			t.Fatalf("%s: decode response_format schema: %v", tool.Name, err)
 		}
 		if !slices.Equal(withEnum.Enum, mcpformat.Names()) {
-			t.Errorf("%s: response_format enum = %v, want %v", tool.Name, withEnum.Enum, mcpformat.Names())
+			t.Errorf(
+				"%s: response_format enum = %v, want %v",
+				tool.Name,
+				withEnum.Enum,
+				mcpformat.Names(),
+			)
 		}
 		for _, r := range required {
 			if r == "response_format" {

@@ -142,7 +142,11 @@ func TestMCPOptionsFollowDocsSwitch(t *testing.T) {
 		name, body string
 		want       bool
 	}{
-		{"sources without enabled", "semantic:\n  docs:\n    sources:\n      - repo: acme/a\n", false},
+		{
+			"sources without enabled",
+			"semantic:\n  docs:\n    sources:\n      - repo: acme/a\n",
+			false,
+		},
 		{
 			"enabled false",
 			"semantic:\n  docs:\n    enabled: false\n    sources:\n      - repo: acme/a\n",
