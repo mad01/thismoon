@@ -33,6 +33,11 @@ type Options struct {
 	// client never sees a tool that would answer available=false on a machine
 	// with no embedding backend. The web UI gates its modes the same way.
 	SemanticEnabled bool
+	// DocsEnabled mirrors config.Config.DocsEnabled: semantic.docs.enabled
+	// with at least one source. Only then is csl_docs_search registered; it
+	// is independent of SemanticEnabled, since the docs index has its own
+	// model and its own store.
+	DocsEnabled bool
 	// AskWorkerResolved says a csl_ask worker backend resolved from the
 	// ask keys when the server started. Only then is csl_ask alwaysLoad: on a
 	// machine with no backend every call would fail naming what to set, so
@@ -56,6 +61,9 @@ func New(version string, opts Options) *mcp.Server {
 	if opts.SemanticEnabled {
 		registerSemanticTools(s)
 		registerHybridTools(s)
+	}
+	if opts.DocsEnabled {
+		registerDocsTools(s)
 	}
 	registerReadTools(s)
 	registerOutlineTools(s)

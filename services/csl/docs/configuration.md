@@ -79,6 +79,15 @@ semantic:
   ollama_url: http://localhost:11434      # default
   embed_model: unclemusclez/jina-embeddings-v2-base-code:f16  # default; must be pulled in ollama
   dim: 768                                # must match embed_model
+  docs:                                   # the docs index; see "Docs index" below
+    enabled: true                         # default false: off, even with sources
+    embed_model: qwen3-embedding:0.6b     # default; must be pulled in ollama
+    dim: 1024                             # must match docs.embed_model
+    sources:                              # at least one when enabled is true
+      - repo: acme/standards
+        paths: ["."]                      # the whole repo's markdown
+      - repo: acme/platform
+        paths: [docs/adr/, docs/standards/]  # only these folders
 
 # `csl sync` pull parallelism.
 sync:
@@ -116,6 +125,11 @@ mcp:
   it when `semantic.enabled: true`; and it only auto-refreshes during
   `csl sync` when `semantic.sync: true`. Leave everything off and csl never
   talks to Ollama.
+- **The docs index is off by default.** `semantic.docs.enabled: true`
+  turns it on, and it then holds only the markdown of the repos and folders
+  `semantic.docs.sources` names. It works whatever `semantic.enabled`
+  says. Off, csl never calls the docs model and registers no
+  `csl_docs_search` tool, even with sources listed.
 - **Hybrid has no switch of its own.** `csl hybrid` fuses whatever is
   available and degrades to lexical-only when the semantic index isn't
   built.
@@ -149,6 +163,17 @@ semantic:
   # embed_model: unclemusclez/jina-embeddings-v2-base-code:f16    # default; must be pulled in ollama
   # dim: 768                             # must match embed_model
 ```
+
+### Docs index
+
+The docs index is semantic search over written-down knowledge: standards, decision records, runbooks. It holds the markdown (`.md`, `.markdown`) of the sources you list and nothing else, never code. It has its own model and its own store directory, apart from the code index above, and it needs only Ollama, not `semantic.enabled`.
+
+- `semantic.docs.enabled` (default `false`) turns it on. Off, sources listed or not, csl makes no docs model call, builds and prunes no docs store, skips the docs pass in `csl sync` and the background refresh, and registers no `csl_docs_search` tool. `csl index --docs` then prints one line saying the index is disabled and exits 0, and `csl semantic docs` prints the same line and exits 1. So a config shared across machines can list the sources while a machine without Ollama or without the model keeps the index off. `enabled: true` with no source fails the config load.
+- `semantic.docs.sources` lists the sources. Each is a `repo`, the `org/repo` name csl gives the checkout (`csl repo --list`), plus `paths`: folders or files relative to the repo root, at least one. `paths: ["."]` takes the whole repo, and `"."` must stand alone. A path must be relative and must not climb out of the repo with `..`. The config fails to load otherwise, and so does a source with no `paths` or a repo listed twice. Paths match the letter case exactly; a path that holds no markdown file gets a warning in the build report and in `csl index --docs --status`.
+- `semantic.docs.embed_model` and `semantic.docs.dim` pick the model. The default is `qwen3-embedding:0.6b` at width 1024, chosen over the code model because it ranks prose better. It shares `semantic.ollama_url` with the code index. A store records its model, width and chunker version, and a change of any of them re-embeds that store on the next build.
+- Only main checkouts count. A source whose repo has no checkout under `dirs`, or more than one, is reported and skipped; the other sources still build.
+
+Build it with `csl index --docs`, after setting `enabled: true` and pulling the model (`ollama pull qwen3-embedding:0.6b`). `csl sync` and the background refresh in `csl web` keep it fresh while it is enabled. They re-embed the files whose content changed and drop the store of a source you removed, along with the files outside a narrowed path. They call Ollama only when a file needs embedding. Search it with `csl semantic docs '<question>'` or the `csl_docs_search` MCP tool.
 
 ### Discovery rules
 
@@ -194,6 +219,7 @@ All paths below are relative to that directory.
 | `search-index/state.json` | Per-repo fingerprints used to decide which repos need re-indexing. |
 | `search-index/.csl-sync.lock` | Lock file coordinating index writers across processes. A manual `csl sync` and the background refresh in `csl web` take it before pulling or indexing. The ad-hoc builds (`csl search` reindex, the web fallback's first build) hold it or skip, so no two writers race each other on working trees, shards, or `state.json`. |
 | `semantic-index/` | Per-repo vector stores (`<org>_<repo>.gob`), written by `csl index --semantic*`. No model files live here — embedding goes through Ollama. |
+| `docs-index/` | The docs index: one vector store per docs source (`<org>_<repo>.gob`), written by `csl index --docs` and `csl sync`. A store whose source leaves the config is removed on the next build; with the docs index disabled the stores stay as they are. |
 | `reindex.queue` | Repo paths appended by the suspenders `csl-reindex` post-merge hook, drained by `csl sync` or `csl index --drain`. |
 | `search-daemon.sock` | Unix socket the in-memory gRPC search daemon listens on. |
 | `search-daemon.pid` | PID file for the running daemon process. |

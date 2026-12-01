@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mad01/thismoon/services/csl/internal/daemon"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/repo/repopath"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 	"github.com/mad01/thismoon/services/csl/internal/semantic"
@@ -32,6 +33,17 @@ type semanticInfo struct {
 	ModelPresent bool `json:"model_present" jsonschema:"true when Ollama is reachable and the configured embedding model is pulled; when false run: ollama pull unclemusclez/jina-embeddings-v2-base-code:f16"`
 }
 
+// docsIndexInfo describes the docs index inside csl_index_info output.
+type docsIndexInfo struct {
+	Enabled bool     `json:"enabled"         jsonschema:"true when semantic.docs.enabled is true and a source is listed; false means the docs index is disabled: no build, no sync pass, no csl_docs_search"`
+	Model   string   `json:"model"           jsonschema:"the docs embedding model (semantic.docs.embed_model, default qwen3-embedding:0.6b)"`
+	Sources int      `json:"sources"         jsonschema:"docs sources configured, counted whether or not the index is enabled"`
+	Repos   []string `json:"repos,omitempty" jsonschema:"the org/repo of each configured source"`
+	Built   int      `json:"built"           jsonschema:"sources whose store is built with the configured model; fewer than sources means run csl index --docs. Always 0 while disabled, since the stores are not read"`
+	Chunks  int      `json:"chunks"          jsonschema:"embedded sections across the built stores"`
+	Note    string   `json:"note,omitempty"  jsonschema:"set while disabled: how to turn the docs index on"`
+}
+
 // indexInfoOutput is the typed output of the csl_index_info tool.
 type indexInfoOutput struct {
 	ReposIndexed    int          `json:"repos_indexed"               jsonschema:"repos tracked in the index state"`
@@ -43,6 +55,8 @@ type indexInfoOutput struct {
 	OldestIndexedAt string       `json:"oldest_indexed_at,omitempty" jsonschema:"least recent per-repo index time (RFC3339); a very old value means some repo isn't being reindexed"`
 	DaemonRunning   bool         `json:"daemon_running"              jsonschema:"true when the search daemon answered a ping; false means the next query pays daemon startup"`
 	Semantic        semanticInfo `json:"semantic"`
+	// Docs is a pointer so a config that does not load leaves it out.
+	Docs *docsIndexInfo `json:"docs,omitempty" jsonschema:"the docs index, enabled or disabled; absent when config.yaml does not load"`
 }
 
 // lsInput is the typed input for the csl_ls tool.
@@ -75,7 +89,8 @@ func registerInfoTools(s *mcp.Server) {
 	addFormattedTool(s, &mcp.Tool{
 		Name: "csl_index_info",
 		Description: "Report the health of the csl search index in one call: repo count, shard count and size, corrupt shards, " +
-			"newest/oldest per-repo index times, whether the search daemon is running, and semantic index status (stores, chunks, model presence). " +
+			"newest/oldest per-repo index times, whether the search daemon is running, semantic index status (stores, chunks, model presence), " +
+			"and the docs index (enabled or disabled, model, sources, sources built, chunks). " +
 			"Use to answer 'is the index healthy', 'is semantic search ready', or 'why is search slow' before falling back to per-repo csl_repo_info calls. " +
 			"Reads state from disk and pings the daemon; it doesn't scan repos, so it returns in well under a second.",
 		Annotations: &mcp.ToolAnnotations{
@@ -152,8 +167,48 @@ func handleIndexInfo(
 		}
 	}
 	out.Semantic.ModelPresent = semantic.NewDefaultEmbedder().CheckModel(ctx) == nil
+	out.Docs = docsIndexSummary()
 
 	return nil, out, nil
+}
+
+// docsIndexSummary reports the docs index, or nil when the config does not
+// load. Disabled, it names the configured sources and how to turn the index
+// on, and reads no store; enabled, it counts the stores on disk.
+func docsIndexSummary() *docsIndexInfo {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil
+	}
+	return docsIndexSummaryFor(cfg)
+}
+
+// docsIndexSummaryFor is docsIndexSummary for a loaded cfg.
+func docsIndexSummaryFor(cfg *config.Config) *docsIndexInfo {
+	emb := semantic.NewDocsEmbedder(cfg)
+	info := &docsIndexInfo{
+		Enabled: cfg.DocsEnabled(),
+		Model:   emb.Model,
+		Sources: len(cfg.DocsSources()),
+	}
+	for _, src := range cfg.DocsSources() {
+		info.Repos = append(info.Repos, src.Repo)
+	}
+	if !info.Enabled {
+		info.Note = DocsDisabledNote(cfg)
+		return info
+	}
+	dir, err := semantic.DefaultDocsIndexDir()
+	if err != nil {
+		return info
+	}
+	for _, st := range semantic.DocsStatus(dir, emb.Model, emb.Dim(), cfg.DocsSources()) {
+		if st.Built {
+			info.Built++
+			info.Chunks += st.Chunks
+		}
+	}
+	return info
 }
 
 const maxLsEntries = 500

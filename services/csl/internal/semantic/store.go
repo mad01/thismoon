@@ -36,7 +36,8 @@ type fileEntry struct {
 type Store struct {
 	mu         sync.RWMutex
 	dim        int
-	chunkerVer int // chunkerVersion the stored embeddings were chunked with
+	chunkerVer int    // chunkerVersion the stored embeddings were chunked with
+	model      string // embedding model; "" in code index stores, which never set it
 	repoName   string
 	repoPath   string               // absolute path to the repo on disk
 	files      map[string]fileEntry // key: repo-relative file path
@@ -46,6 +47,41 @@ type Store struct {
 // stamped with the current chunker version.
 func NewStore(dim int) *Store {
 	return &Store{dim: dim, chunkerVer: chunkerVersion, files: make(map[string]fileEntry)}
+}
+
+// newModelStore returns an empty store stamped with the model its vectors
+// come from as well as their width, so a later run can tell a swap to
+// another model of the same width.
+func newModelStore(model string, dim int) *Store {
+	s := NewStore(dim)
+	s.model = model
+	return s
+}
+
+// Model returns the embedding model the store's vectors come from, or ""
+// for a store that never recorded one.
+func (s *Store) Model() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.model
+}
+
+// builtWith reports whether the store's vectors come from model at width
+// dim, chunked by the current chunker. Any other store must be rebuilt
+// before a per-file content hash can be trusted to skip a file.
+func (s *Store) builtWith(model string, dim int) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.model == model && s.dim == dim && s.chunkerVer == chunkerVersion
+}
+
+// setRepo records the repo the store covers, so a store with no files yet
+// still names its repo.
+func (s *Store) setRepo(name, path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.repoName = name
+	s.repoPath = path
 }
 
 // Dim returns the embedding dimensionality.
@@ -232,7 +268,8 @@ func langMatcher(langs []string) func(string) bool {
 // (KISS); a denser binary format is a future optimization.
 type persisted struct {
 	Dim            int
-	ChunkerVersion int // 0 in stores written before chunker versioning
+	ChunkerVersion int    // 0 in stores written before chunker versioning
+	Model          string // "" in stores written before models were recorded
 	RepoName       string
 	RepoPath       string
 	Files          map[string]fileEntry
@@ -244,6 +281,7 @@ func (s *Store) Save(path string) error {
 	snap := persisted{
 		Dim:            s.dim,
 		ChunkerVersion: s.chunkerVer,
+		Model:          s.model,
 		RepoName:       s.repoName,
 		RepoPath:       s.repoPath,
 		Files:          s.files,
@@ -297,6 +335,7 @@ func LoadStore(path string) (*Store, error) {
 	return &Store{
 		dim:        snap.Dim,
 		chunkerVer: snap.ChunkerVersion,
+		model:      snap.Model,
 		repoName:   snap.RepoName,
 		repoPath:   snap.RepoPath,
 		files:      snap.Files,

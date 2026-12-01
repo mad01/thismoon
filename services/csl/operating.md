@@ -135,6 +135,10 @@ does not parse is an error. Everything csl writes sits under {{.StorePath}}:
   call, or by the next full `csl sync` or web refresh.
 - `semantic-index/`: per-repo vector stores, present only after a
   `csl index --semantic-all` run.
+- `docs-index/`: one vector store per docs source, present only when
+  `semantic.docs.enabled` is true, `semantic.docs.sources` lists sources,
+  and `csl index --docs` or a sync has run. Switching the docs index off
+  leaves it in place.
 - `search-daemon.sock` / `.pid` / `.log`: the search server's socket, PID
   file, and rotated log.
 - `reindex.queue`: repo paths queued for reindex, drained by `csl sync`.
@@ -181,6 +185,21 @@ with the configured embedding model pulled. `csl config` shows the model in
 effect. The csl_semantic_search and csl_hybrid_search tools are registered
 only when `semantic.enabled` is true, so a client that lists neither is
 looking at a machine with semantic search turned off.
+
+Docs search unavailable: the docs index is off by default.
+csl_docs_search is registered only when `semantic.docs.enabled` is true
+and `semantic.docs.sources` lists a source; while it is off, `csl semantic
+docs` and `csl index --docs` print one line saying it is disabled, and
+`csl index --docs --status` and csl_index_info report it disabled with the
+configured sources. Enabled, `available=false` means no store is built
+with the configured docs model: run `csl index --docs` with Ollama up
+and that model pulled (`qwen3-embedding:0.6b` by default). `csl index
+--docs --status` shows each source's store and model. A source reported as
+skipped has no main checkout under `dirs`, or more than one. A warning
+that a path holds no markdown file usually means the path in
+`semantic.docs.sources` differs from the folder's name, letter case
+included. A file named as skipped is reached through a symlink, which the
+docs index never follows.
 
 Web UI unreachable: t-man typically supervises it. Run `t-man list` to see
 whether the csl-web agent exists, then `t-man restart csl-web`. For a quick

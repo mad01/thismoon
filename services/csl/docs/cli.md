@@ -11,6 +11,7 @@ Every command that reads repos loads the config file — `--config`, else `$CSL_
 | [`csl search`](#csl-search) | Search code across all indexed repos |
 | [`csl count`](#csl-count) | Count matches, optionally grouped by repo or language |
 | [`csl hybrid`](#csl-hybrid) | Fuse lexical and semantic results with Reciprocal Rank Fusion |
+| [`csl semantic docs`](#csl-semantic-docs) | Search the configured docs sources' markdown by meaning |
 | [`csl read`](#csl-read) | Read a file from a named repo by relative path |
 | [`csl ask`](#csl-ask) | Answer a question over the files a search selects, with a hosted worker model |
 | [`csl outline`](#csl-outline) | Rank a repo's definitions by how many other files reference them |
@@ -243,6 +244,61 @@ csl hybrid "error handling middleware" --limit 10 --json
 
 ---
 
+## `csl semantic docs`
+
+Search the docs index: the markdown of the repos and folders `semantic.docs.sources` lists, by meaning.
+
+### Synopsis
+
+```sh
+csl semantic docs <question> [--limit N] [--repo <re>] [--path <folder-or-file>] [--json]
+```
+
+### Description
+
+The docs index holds only the markdown of the configured sources, cut into sections and embedded with the docs model (`qwen3-embedding:0.6b` by default). It never holds code: for exact words or code use `csl search`. Results are files, best first, each with up to three of its best sections: the heading trail, the line range, the score and the start of the section's text.
+
+The docs index is off by default: set `semantic.docs.enabled: true` beside `semantic.docs.sources` in `config.yaml`, then build it with `csl index --docs`. While it is off the command prints one line saying the index is disabled and which key turns it on, and exits 1; enabled with no built store, it says to run `csl index --docs` and exits 0. A store built with another model is left out of the search, with a note, until the next build. The search runs in process, not through the daemon. See [semantic search](semantic.md#the-docs-index).
+
+### Flags
+
+| Flag | Default | Description |
+|---|---|---|
+| `--limit` | `10` | Maximum number of files |
+| `--repo` | `""` | Case-insensitive regex matched against the source's `org/repo` name |
+| `--path` | `""` | Repo-relative folder or file, such as `docs/adr/`: a folder matches the files under it (not `docs/adr-old/`), a file matches itself |
+| `--json` | `false` | Print the `csl_docs_search` JSON object |
+
+### Examples
+
+```sh
+csl semantic docs "what is our rule for retries"
+```
+
+Output:
+
+```
+acme/standards/reliability.md score=0.71
+  42-60 0.71 Reliability > Retries
+    Retry with backoff, at most three times, and only idempotent calls.
+  61-75 0.64 Reliability > Retry budgets
+    A retry budget caps the extra load retries put on a service.
+
+acme/platform/docs/adr/0007-retry-policy.md score=0.58
+  1-24 0.58 Retry policy
+    We retry idempotent calls only, with jittered backoff.
+
+2 files
+```
+
+**Only decision records:**
+
+```sh
+csl semantic docs "why did we pick postgres" --path docs/adr/
+```
+
+---
+
 ## `csl read`
 
 Read a file from a named local repo.
@@ -451,6 +507,8 @@ csl index --repo <path>     # re-index a single repo by absolute path
 csl index --status          # report per-repo freshness
 csl index --repair          # validate and drop corrupted shards
 csl index --clean           # delete the entire index directory
+csl index --docs            # build or refresh the docs index
+csl index --docs --status   # each docs source's store
 ```
 
 ### Description
@@ -461,6 +519,8 @@ Every `csl index` write, including `--repo` and `--drain`, takes the sync lock s
 
 `--repair` opens every `*.zoekt` shard, parses its metadata, and removes any that fail to read. Run `csl index` after repair to rebuild affected repos.
 
+`--docs` brings the docs index in step with `semantic.docs.sources`. It re-embeds the markdown whose content changed. It removes the store of a source no longer listed, and the files outside a narrowed path. A source with no checkout is reported, not a failure. It reaches Ollama only when a file needs embedding. A file whose vector comes back all zeros or with a NaN is refused, named in the output, and makes the command exit non-zero after the rest is saved. A file reached through a symlink is skipped and named, and a configured path that holds no markdown file gets a warning line (paths match the letter case exactly); neither fails the command. The docs index is off until `semantic.docs.enabled` is true (default `false`). While it is off, `--docs` prints one line saying it is disabled and how to turn it on, exits 0, and touches nothing: no Ollama call, and any docs store on disk stays. With `--status` it prints each source's store (built, files, chunks, model) and a warning for each configured path its store holds no file under, instead, or, while disabled, that line and the configured sources; plain `--status` adds one docs line under the repo table when sources are configured.
+
 ### Flags
 
 | Flag | Default | Description |
@@ -470,7 +530,8 @@ Every `csl index` write, including `--repo` and `--drain`, takes the sync lock s
 | `--status` | `false` | Print a status table instead of indexing |
 | `--clean` | `false` | Remove `search-index/` from the state directory entirely |
 | `--repair` | `false` | Validate shards, remove corrupted ones |
-| `--json` | `false` | JSON output for `--status` and `--repair` |
+| `--docs` | `false` | Build the docs index from `semantic.docs.sources` (needs `semantic.docs.enabled: true`); with `--status`, report it |
+| `--json` | `false` | JSON output for `--status` (and `--docs --status`) and `--repair` |
 
 ### Examples
 

@@ -15,11 +15,17 @@ import (
 // semanticTools are the two tools gated on semantic.enabled in config.yaml.
 var semanticTools = []string{"csl_semantic_search", "csl_hybrid_search"}
 
+// docsTool is the tool gated on semantic.docs.sources listing a source.
+const docsTool = "csl_docs_search"
+
+// allTools is the option set that registers every tool.
+var allTools = Options{SemanticEnabled: true, DocsEnabled: true}
+
 // TestToolAnnotations is the annotation gate: every registered tool must state
 // whether it writes and whether it reaches outside this machine, so a client
 // deciding what to auto-approve reads a hint rather than a tool name.
 func TestToolAnnotations(t *testing.T) {
-	mcptest.VerifyToolAnnotations(t, New("test", Options{SemanticEnabled: true}))
+	mcptest.VerifyToolAnnotations(t, New("test", allTools))
 }
 
 // TestNew_SemanticEnabledRegistersSemanticTools pins the enabled half of the
@@ -58,6 +64,22 @@ func TestNew_SemanticDisabledHidesOnlySemanticTools(t *testing.T) {
 	}
 }
 
+// TestNew_DocsGate pins the docs tool's own gate: it follows DocsEnabled
+// alone, whatever SemanticEnabled says, and turning it off hides nothing else.
+func TestNew_DocsGate(t *testing.T) {
+	for _, semantic := range []bool{true, false} {
+		on := toolNames(t, Options{SemanticEnabled: semantic, DocsEnabled: true})
+		off := toolNames(t, Options{SemanticEnabled: semantic, DocsEnabled: false})
+		if !slices.Contains(on, docsTool) {
+			t.Errorf("semantic=%v: %s is not registered with docs on", semantic, docsTool)
+		}
+		want := slices.DeleteFunc(slices.Clone(on), func(n string) bool { return n == docsTool })
+		if !slices.Equal(off, want) {
+			t.Errorf("semantic=%v: tools with docs off = %v, want %v", semantic, off, want)
+		}
+	}
+}
+
 // TestAlwaysLoadMeta pins which tools ask Claude Code to skip tool-search
 // deferral: the four nearly every session calls carry
 // _meta["anthropic/alwaysLoad"] = true in tools/list, and csl_ask joins them
@@ -76,7 +98,8 @@ func TestAlwaysLoadMeta(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			opts := Options{SemanticEnabled: true, AskWorkerResolved: tt.worker}
+			opts := allTools
+			opts.AskWorkerResolved = tt.worker
 			var got []string
 			tools := mcptest.ListTools(t, New("test", opts))
 			if !slices.ContainsFunc(
@@ -124,7 +147,7 @@ func TestInstructionsNameEveryWriteTool(t *testing.T) {
 		}
 	}
 	var writers []string
-	for _, tool := range mcptest.ListTools(t, New("test", Options{SemanticEnabled: true})) {
+	for _, tool := range mcptest.ListTools(t, New("test", allTools)) {
 		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
 			writers = append(writers, tool.Name)
 		}
@@ -146,7 +169,7 @@ func TestInstructionsNameEveryWriteTool(t *testing.T) {
 func TestParallelCallsNote(t *testing.T) {
 	want := []string{"csl_hybrid_search", "csl_outline", "csl_read", "csl_search"}
 	var got []string
-	for _, tool := range mcptest.ListTools(t, New("test", Options{SemanticEnabled: true})) {
+	for _, tool := range mcptest.ListTools(t, New("test", allTools)) {
 		if !strings.Contains(tool.Description, "this tool is read-only and runs concurrently") {
 			continue
 		}

@@ -613,18 +613,18 @@ func TestSemanticSyncRepos_BestEffort(t *testing.T) {
 	}
 
 	var w bytes.Buffer
-	files, chunks, failed := semanticSyncRepos(
+	got := semanticSyncRepos(
 		context.Background(), &w, semDir,
 		fakeSyncEmbedder{dim: 8},
 		[]finder.Repo{goodRepo, badRepo},
 		false,
 	)
 
-	if failed != 1 {
-		t.Fatalf("failed = %d, want 1 (the corrupt bad repo)", failed)
+	if got.failed != 1 {
+		t.Fatalf("failed = %d, want 1 (the corrupt bad repo)", got.failed)
 	}
-	if files < 1 || chunks < 1 {
-		t.Fatalf("good repo not embedded: files=%d chunks=%d", files, chunks)
+	if got.files < 1 || got.chunks < 1 {
+		t.Fatalf("good repo not embedded: files=%d chunks=%d", got.files, got.chunks)
 	}
 	if _, err := semantic.LoadStore(semantic.StorePathForRepo(semDir, goodRepo)); err != nil {
 		t.Fatalf("good repo store missing: %v", err)

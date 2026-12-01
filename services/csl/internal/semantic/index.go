@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path"
@@ -34,6 +36,10 @@ type IndexStats struct {
 	FilesEmbedded  int
 	FilesSkipped   int
 	ChunksEmbedded int
+	// Refused holds one error per file whose embed returned an unusable
+	// vector (ErrBadVector), naming the file. Such a file has no entry in
+	// the store after the pass; the next pass tries it again.
+	Refused []string
 }
 
 // IndexProgress is emitted during IndexRepoSemantic for each file processed.
@@ -77,6 +83,9 @@ func SemanticStatePath(indexDir string) string {
 // IndexRepoSemantic embeds a repo's source into its per-repo vector store,
 // incrementally: unchanged files (same content hash) keep their existing
 // vectors, changed/new files are re-embedded, and vanished files are pruned.
+// A file whose vector is refused (ErrBadVector) is left out of the store and
+// listed in the stats' Refused, and the pass goes on; any other embed error
+// ends it before the store is saved.
 func IndexRepoSemantic(
 	ctx context.Context,
 	indexDir string,
@@ -118,7 +127,13 @@ func IndexRepoSemantic(
 		if existing[rel] == hash {
 			stats.FilesSkipped++
 		} else if err := embedFile(ctx, store, emb, repo.Name, rel, hash, content, &stats); err != nil {
-			return err
+			if !errors.Is(err, ErrBadVector) {
+				return err
+			}
+			// Unseen, so the prune below drops what an earlier pass stored
+			// for the file: its old vectors no longer match the text.
+			delete(seen, rel)
+			stats.Refused = append(stats.Refused, err.Error())
 		}
 		if o.onProgress != nil {
 			o.onProgress(IndexProgress{
@@ -168,7 +183,32 @@ func embedFile(
 	return nil
 }
 
-// embedChunks embeds every chunk's EmbedText in batches of embedBatch.
+// ErrBadVector reports an embedding that cannot rank anything: all zeros, or
+// holding a NaN or an infinity. A store that kept one would score its chunk
+// the same against every query, so the file's embed fails instead.
+var ErrBadVector = errors.New("semantic: embedder returned an unusable vector")
+
+// checkVector returns ErrBadVector, wrapped with what is wrong, when v is
+// all zeros or holds a NaN or an infinity.
+func checkVector(v []float32) error {
+	nonZero := false
+	for _, x := range v {
+		f := float64(x)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return fmt.Errorf("%w: it holds a NaN or an infinity", ErrBadVector)
+		}
+		if x != 0 {
+			nonZero = true
+		}
+	}
+	if !nonZero {
+		return fmt.Errorf("%w: every value is zero", ErrBadVector)
+	}
+	return nil
+}
+
+// embedChunks embeds every chunk's EmbedText in batches of embedBatch. A
+// vector checkVector refuses fails the call, naming the chunk's lines.
 func embedChunks(ctx context.Context, emb Embedder, chunks []Chunk) ([][]float32, error) {
 	out := make([][]float32, 0, len(chunks))
 	for i := 0; i < len(chunks); i += embedBatch {
@@ -190,6 +230,18 @@ func embedChunks(ctx context.Context, emb Embedder, chunks []Chunk) ([][]float32
 				len(vecs),
 				len(texts),
 			)
+		}
+		for j, v := range vecs {
+			if err := checkVector(v); err != nil {
+				c := chunks[i+j]
+				return nil, fmt.Errorf(
+					"embed %s lines %d-%d: %w",
+					c.Path,
+					c.StartLine,
+					c.EndLine,
+					err,
+				)
+			}
 		}
 		out = append(out, vecs...)
 	}
@@ -366,27 +418,38 @@ func rawGitFiles(root string) ([]string, error) {
 }
 
 // gitTrackedFiles returns the list of git-tracked files under root, filtered
-// to exclude binary extensions and oversized files. Falls back to a filesystem
+// to exclude binary extensions and oversized files. A tracked symlink is left
+// out, since its target can lie outside the repo. Falls back to a filesystem
 // walk for non-git directories.
 func gitTrackedFiles(root string) ([]string, error) {
+	files, _, err := trackedFiles(root)
+	return files, err
+}
+
+// trackedFiles is gitTrackedFiles that also returns the tracked symlinks it
+// left out, for a caller that reports them. The filesystem walk for a non-git
+// directory never lists a symlink, so it returns none.
+func trackedFiles(root string) (files, links []string, err error) {
 	raw, err := rawGitFiles(root)
 	if err != nil {
-		return fallbackWalkFiles(root)
+		files, err := fallbackWalkFiles(root)
+		return files, nil, err
 	}
 	ignore := cslignore.Load(root)
-	var files []string
 	for _, rel := range raw {
 		if ignore.Match(rel) || isSkippedFile(rel) {
 			continue
 		}
-		abs := filepath.Join(root, rel)
-		info, err := os.Stat(abs)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > maxFileSize {
-			continue
+		info, err := os.Lstat(filepath.Join(root, rel))
+		switch {
+		case err != nil:
+		case info.Mode()&os.ModeSymlink != 0:
+			links = append(links, rel)
+		case info.Mode().IsRegular() && info.Size() <= maxFileSize:
+			files = append(files, rel)
 		}
-		files = append(files, rel)
 	}
-	return files, nil
+	return files, links, nil
 }
 
 // fallbackWalkFiles walks the filesystem for non-git repos, applying the same
@@ -470,7 +533,7 @@ func AuditRepoFiles(root string) ([]FileDecision, error) {
 			continue
 		}
 		abs := filepath.Join(root, rel)
-		info, statErr := os.Stat(abs)
+		info, statErr := os.Lstat(abs)
 		if statErr != nil || !info.Mode().IsRegular() {
 			d.Reason = "not a regular file"
 			out = append(out, d)

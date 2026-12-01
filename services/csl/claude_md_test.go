@@ -77,7 +77,9 @@ func TestClaudeMDNamesEveryTool(t *testing.T) {
 // csl mcp is not registered, so a csl_* name in it would send the agent to
 // a tool it does not have.
 func TestClaudeMDCLINamesNoTool(t *testing.T) {
-	if names := regexp.MustCompile(`csl_[a-z][a-z_]*`).FindAllString(csl.ClaudeMDCLI, -1); len(names) > 0 {
+	if names := regexp.MustCompile(`csl_[a-z][a-z_]*`).FindAllString(csl.ClaudeMDCLI, -1); len(
+		names,
+	) > 0 {
 		t.Errorf("claude-md-cli.md names MCP tools: %v", names)
 	}
 }
@@ -90,7 +92,10 @@ func TestClaudeMDCLISharesSections(t *testing.T) {
 	for _, name := range []string{"### CLI", "### Query syntax"} {
 		want := sectionOf(t, csl.ClaudeMD, name)
 		if !strings.Contains(csl.ClaudeMDCLI, want) {
-			t.Errorf("the %q section of claude-md-cli.md differs from claude-md.md; edit claude-md.md and copy it", name)
+			t.Errorf(
+				"the %q section of claude-md-cli.md differs from claude-md.md; edit claude-md.md and copy it",
+				name,
+			)
 		}
 	}
 }
@@ -123,9 +128,9 @@ func registeredToolNames(t *testing.T) []string {
 	defer cancel()
 
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	// Semantic enabled: the fragment documents the full tool set, including the
-	// two tools a machine with semantic.enabled off never sees.
-	opts := mcpserver.Options{SemanticEnabled: true}
+	// Semantic and docs on: the fragment documents the full tool set,
+	// including the tools a machine with either off never sees.
+	opts := mcpserver.Options{SemanticEnabled: true, DocsEnabled: true}
 	serverSession, err := mcpserver.New("test", opts).Connect(ctx, serverTransport, nil)
 	if err != nil {
 		t.Fatalf("connect server: %v", err)

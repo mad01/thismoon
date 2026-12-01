@@ -223,6 +223,44 @@ func TestRenderSemanticText_Unavailable(t *testing.T) {
 	wantLines(t, renderSemanticText(semanticSearchOutput{Available: true}), "0 hits")
 }
 
+func TestRenderDocsText(t *testing.T) {
+	out := DocsSearchOutput{Available: true, Note: "not built yet: acme/new", Files: []DocsFile{
+		{Repo: "acme/standards", Path: "retries.md", Score: 0.912, Sections: []DocsSection{
+			{
+				Heading:   "Reliability > Retries",
+				StartLine: 5,
+				EndLine:   9,
+				Score:     0.912,
+				Snippet:   "Retry with backoff.",
+			},
+			{StartLine: 1, EndLine: 3, Score: 0.4},
+		}},
+		{Repo: "acme/platform", Path: "docs/adr/0002.md", Score: 0.5, Sections: []DocsSection{
+			{Heading: "Decision", StartLine: 3, EndLine: 6, Score: 0.5},
+		}},
+	}}
+	wantLines(
+		t, RenderDocsText(out),
+		"note: not built yet: acme/new",
+		"",
+		"acme/standards/retries.md score=0.91",
+		"  5-9 0.91 Reliability > Retries",
+		"    Retry with backoff.",
+		"  1-3 0.40",
+		"",
+		"acme/platform/docs/adr/0002.md score=0.50",
+		"  3-6 0.50 Decision",
+		"",
+		"2 files",
+	)
+}
+
+func TestRenderDocsText_Unavailable(t *testing.T) {
+	wantLines(t, RenderDocsText(DocsSearchOutput{Note: "build it"}), "build it")
+	wantLines(t, RenderDocsText(DocsSearchOutput{}), docsNotBuiltNote)
+	wantLines(t, RenderDocsText(DocsSearchOutput{Available: true}), "0 files")
+}
+
 func TestRenderHybridText(t *testing.T) {
 	out := hybridSearchOutput{SemanticAvailable: true, Hits: []hybridHit{
 		{

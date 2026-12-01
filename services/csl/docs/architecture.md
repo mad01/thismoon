@@ -215,6 +215,30 @@ Without the daemon, callers load stores in-process for the one query. See
 [semantic.md](semantic.md) for the chunking/query pipeline and model
 selection.
 
+### The docs index
+
+A second vector index, for the markdown of the sources `semantic.docs.sources`
+lists, sits beside the code index. It is off unless `semantic.docs.enabled`
+is true, and `config.Config.DocsEnabled` is the one check every build,
+search, sync pass and tool registration makes:
+
+```
+<state dir>/docs-index/
+└── <org>_<repo>.gob      # one store per docs source
+```
+
+It reuses the code index's store format, chunker and Ollama embedder, with
+its own model (`qwen3-embedding:0.6b` by default). Each store also records
+the model name, so a model swap re-embeds even when the width stays the same.
+`semantic.BuildDocs` prunes the stores of sources no longer listed, resolves
+each source to one main checkout, and re-embeds the files whose hash
+changed. `csl index --docs`, `csl sync` and the `csl web` refresh run it
+under the sync lock, only while the docs index is enabled. Its queries carry
+an instruction for prose (`NewDocsEmbedder`) where the code index's ask for
+code. The daemon does not hold these stores: `csl_docs_search`
+and `csl semantic docs` load them in process for each query
+(`semantic.SearchDocs`).
+
 ## Hybrid search (RRF)
 
 `csl hybrid` and `csl_hybrid_search` compose the two existing backends (zoekt and the semantic vector index) without modifying the daemon protocol. The daemon already holds both indexes; no new gRPC messages are needed.

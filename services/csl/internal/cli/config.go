@@ -51,6 +51,21 @@ semantic:                    # optional vector search, independent of the
   dim: 0                     # the model's embedding width; 0 means the default
                              # model's. Must match the model: changing either
                              # re-embeds every store on the next index run.
+  docs:                      # the docs index: semantic search over the
+    enabled: true            # markdown of the sources below only. Off by
+                             # default: false (or unset) means no docs model
+                             # call, no docs store and no csl_docs_search tool,
+                             # even with sources listed. true needs a source.
+                             # Independent of semantic.enabled above.
+    embed_model: ""          # its own model (empty: qwen3-embedding:0.6b)
+    dim: 0                   # and width (0: 1024); changing either re-embeds.
+    sources:                 # each an org/repo as csl names it, and the
+      - repo: acme/standards # folders (or files) in it that hold its docs,
+        paths: ["."]         # relative to the repo root, without '..'.
+      - repo: acme/platform  # Every source lists paths; "." alone takes
+        paths:               # the whole repo. Build with 'csl index
+          - docs/adr/        # --docs'; 'csl sync' keeps it fresh.
+          - docs/standards/
 
 daemon:
   idle_timeout_minutes: 10   # how long the search daemon stays alive with no
@@ -192,6 +207,9 @@ func effectiveConfig(cfg *config.Config) config.Config {
 	eff.Semantic.OllamaURL = emb.Endpoint
 	eff.Semantic.EmbedModel = emb.Model
 	eff.Semantic.Dim = emb.Dim()
+	docsEmb := semantic.NewDocsEmbedder(cfg)
+	eff.Semantic.Docs.EmbedModel = docsEmb.Model
+	eff.Semantic.Docs.Dim = docsEmb.Dim()
 
 	return eff
 }
