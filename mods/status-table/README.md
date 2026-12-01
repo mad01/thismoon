@@ -15,6 +15,8 @@ broken  | deploy | rolled back
 
 The terminal shows it in a box with a thick edge: `✓ ok` in green, `! changed` in orange, `✗ broken` in red, and the edge red because one row is broken.
 
+Write the fence as `status-lines` instead of `status` to draw a dim line between rows as well. It is a second name because the engine passes the mod only the first word of the fence's info string.
+
 ## Rows
 
 - One row per line, cells split on `|`. The first cell is the state word; the rest are free text.
@@ -23,12 +25,28 @@ The terminal shows it in a box with a thick edge: `✓ ok` in green, `! changed`
 
 | Level | Mark | Color | Words |
 |---|---|---|---|
+| todo | ○ | blue `#4589ff` | todo, planned, later |
 | ok | ✓ | theme `success` | ok, good, pass, passed, done, green, healthy, up, ready |
 | watch | ! | orange `#ff832b` | watch, changed, change, warn, warning, pending, check, orange, degraded, slow, wip |
 | bad | ✗ | theme `error` | bad, broken, err, error, fail, failed, failing, down, blocked, red, critical |
 | none | · | plain | any other word |
 
 The mark and the word stay, so a row reads the same without color. Orange is a fixed color because the theme's `warning` is amber, close to green for some readers.
+
+Use `todo` for work that is planned but not built yet, and keep `bad` for a real failure. `todo` ranks below `ok` when the edge takes its color, so a table of done and planned rows is edged green.
+
+## Cells
+
+- Any cell after the first can start with a state word and a colon, such as `broken: rolled back` or `todo: next week`. The cell draws in that level's color with its mark, and the prefix is dropped. It also counts toward the edge color. An unknown word, or no space after the colon, stays plain text.
+- A markdown link `[label](url)` in any cell draws as its label, clickable in terminals that support hyperlinks. Column widths count the label, not the URL.
+
+````
+```status-lines
+state | pr                                        | deploy
+ok    | [#576](https://github.com/o/r/pull/576)   | ok: live
+todo  | [#577](https://github.com/o/r/pull/577)   | todo: after review
+```
+````
 
 ## Where it draws
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import { layoutStatus, levelOf, parseStatus } from '../lib/status.ts'
+import { layoutStatus, levelOf, parseStatus, splitLinks } from '../lib/status.ts'
 
 describe('levelOf', () => {
   test('maps state words to a level, any case', () => {
@@ -11,6 +11,9 @@ describe('levelOf', () => {
     assert.equal(levelOf('WARN'), 'watch')
     assert.equal(levelOf('broken'), 'bad')
     assert.equal(levelOf('err'), 'bad')
+    assert.equal(levelOf('todo'), 'todo')
+    assert.equal(levelOf('Planned'), 'todo')
+    assert.equal(levelOf('later'), 'todo')
   })
 
   test('an unknown word has no level', () => {
@@ -49,9 +52,41 @@ describe('parseStatus', () => {
     )
   })
 
+  test('todo ranks below ok, so planned rows never raise the table', () => {
+    assert.equal(parseStatus('todo | a\nplanned | b').worst, 'todo')
+    assert.equal(parseStatus('todo | a\nok | b').worst, 'ok')
+    assert.equal(parseStatus('todo | a\nmaybe | b').worst, 'todo')
+    assert.equal(parseStatus('todo | a\nchanged | b').worst, 'watch')
+  })
+
   test('blank source has no rows', () => {
     assert.equal(parseStatus('\n  \n').rows.length, 0)
     assert.equal(parseStatus('').worst, 'none')
+  })
+})
+
+describe('cell levels', () => {
+  test('a state word and a colon give a cell its level', () => {
+    const table = parseStatus('ok | ok: green | Broken: rolled back | plain')
+    const row = table.rows[0]
+    assert.deepEqual(row.cells, ['ok', 'green', 'rolled back', 'plain'])
+    assert.deepEqual(row.cellLevels, ['ok', 'ok', 'bad', 'none'])
+  })
+
+  test('an unknown word or no space after the colon stays text', () => {
+    const row = parseStatus('ok | note: keep | ok:tight | https://x').rows[0]
+    assert.deepEqual(row.cells, ['ok', 'note: keep', 'ok:tight', 'https://x'])
+    assert.deepEqual(row.cellLevels, ['ok', 'none', 'none', 'none'])
+  })
+
+  test('a cell level counts toward the worst level', () => {
+    assert.equal(parseStatus('ok | build | broken: deploy').worst, 'bad')
+  })
+
+  test('a marked cell draws with its mark', () => {
+    const laid = layoutStatus(parseStatus('ok | todo: docs | x'))
+    assert.deepEqual(laid.rows[0].cells, ['✓ ok', '○ docs', 'x'])
+    assert.deepEqual(laid.rows[0].cellLevels, ['ok', 'todo', 'none'])
   })
 })
 
@@ -64,8 +99,36 @@ describe('layoutStatus', () => {
     assert.equal(laid.width, '✗ broken │ longer name │ fine'.length)
   })
 
+  test('a todo row gets its own mark', () => {
+    const laid = layoutStatus(parseStatus('todo | a'))
+    assert.deepEqual(laid.rows[0].cells, ['○ todo', 'a'])
+  })
+
   test('short rows are filled to the column count', () => {
     const laid = layoutStatus(parseStatus('ok | a | note\nmaybe'))
     assert.deepEqual(laid.rows[1].cells, ['· maybe', ' ', ''])
+  })
+})
+
+describe('links', () => {
+  test('splitLinks cuts a cell into text and named links', () => {
+    assert.deepEqual(splitLinks('see [PR #5](https://x/5) now'), [
+      { text: 'see ' },
+      { text: 'PR #5', href: 'https://x/5' },
+      { text: ' now' },
+    ])
+    assert.deepEqual(splitLinks('plain'), [{ text: 'plain' }])
+  })
+
+  test('columns are as wide as the label, not the URL', () => {
+    const laid = layoutStatus(parseStatus('state | pr\nok | [#5](https://github.com/o/r/pull/5)\nok | longer'))
+    assert.deepEqual(laid.header, ['state', 'pr'])
+    assert.equal(laid.width, 'state │ longer'.length)
+  })
+
+  test('a link works after a state prefix', () => {
+    const row = parseStatus('ok | broken: [deploy](https://x/d)').rows[0]
+    assert.deepEqual(row.cellLevels, ['ok', 'bad'])
+    assert.equal(row.cells[1], '[deploy](https://x/d)')
   })
 })
