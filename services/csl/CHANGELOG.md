@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.0](https://github.com/mad01/thismoon/compare/csl/v0.40.0...csl/v0.41.0) (2026-12-01)
+
+
+### Features
+
+* **csl:** add an opt-in docs index for semantic search over markdown ([#578](https://github.com/mad01/thismoon/issues/578)) ([3b19a52](https://github.com/mad01/thismoon/commit/3b19a52ec9d55062c178f165c35b7dc4d08b778b))
+
 ## [0.40.0](https://github.com/mad01/thismoon/compare/csl/v0.39.1...csl/v0.40.0) (2026-11-22)
 
 
