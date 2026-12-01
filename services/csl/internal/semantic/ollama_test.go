@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 )
 
 // capturedEmbed records one /api/embed request body for assertions.
@@ -115,6 +117,53 @@ func TestOllamaEmbedQueryBareForNonInstructionModels(t *testing.T) {
 	}
 	if in := got[0].Input[0]; in != "find retries" {
 		t.Errorf("query input altered for non-instruction model: %q", in)
+	}
+}
+
+// TestOllamaQueryInstructionPerIndex pins the query text each index's
+// embedder sends: the code index asks for code, the docs index for passages
+// that answer the question, and a model that is not instruction-tuned gets
+// the bare query from both.
+func TestOllamaQueryInstructionPerIndex(t *testing.T) {
+	const (
+		q        = "why did we pick postgres"
+		codeWant = "Instruct: Given a code search query, retrieve the most relevant code\nQuery: " + q
+		docsWant = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:" + q
+	)
+	code := func(url, model string) *OllamaEmbedder { return NewOllamaEmbedder(url, model, 4) }
+	docs := func(url, model string) *OllamaEmbedder {
+		cfg := &config.Config{}
+		cfg.Semantic.OllamaURL = url
+		cfg.Semantic.Docs.EmbedModel = model
+		cfg.Semantic.Docs.Dim = 4
+		return NewDocsEmbedder(cfg)
+	}
+	tests := []struct {
+		name  string
+		build func(url, model string) *OllamaEmbedder
+		model string
+		want  string
+	}{
+		{"code, qwen3", code, "qwen3-embedding:0.6b", codeWant},
+		{"docs, qwen3", docs, "qwen3-embedding:0.6b", docsWant},
+		{"docs, default model", docs, "", docsWant},
+		{"code, not instruction-tuned", code, "nomic-embed-text", q},
+		{"docs, not instruction-tuned", docs, "nomic-embed-text", q},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []capturedEmbed
+			srv := fakeOllama(t, 4, nil, &got)
+			if _, err := tt.build(srv.URL, tt.model).EmbedQuery(context.Background(), q); err != nil {
+				t.Fatalf("EmbedQuery: %v", err)
+			}
+			if len(got) != 1 || len(got[0].Input) != 1 {
+				t.Fatalf("unexpected requests: %+v", got)
+			}
+			if in := got[0].Input[0]; in != tt.want {
+				t.Errorf("query input = %q, want %q", in, tt.want)
+			}
+		})
 	}
 }
 

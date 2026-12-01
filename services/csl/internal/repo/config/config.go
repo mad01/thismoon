@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"strings"
 	"time"
 
@@ -136,6 +137,41 @@ type SemanticConfig struct {
 	// own width set here. Stores record the dimensionality they were built
 	// with, so a mismatch is detected as a model swap and re-embeds.
 	Dim int `yaml:"dim"`
+	// Docs is the docs index: semantic search over the markdown of the
+	// sources it lists, with a model of its own. It has its own switch,
+	// Docs.Enabled, and works whether or not Enabled is set.
+	Docs DocsConfig `yaml:"docs"`
+}
+
+// DocsConfig configures the docs index. It shares OllamaURL with the code
+// index and nothing else: its own model, its own store directory.
+type DocsConfig struct {
+	// Enabled turns the docs index on; it is off by default. Off, csl never
+	// calls the docs model, builds no docs store and registers no docs tool,
+	// even with sources listed, so a shared config can carry the source list
+	// to a machine that cannot run the model. On needs at least one source.
+	Enabled bool `yaml:"enabled"`
+	// EmbedModel is the Ollama model the docs index embeds with. Empty means
+	// the compiled-in default (qwen3-embedding:0.6b, see
+	// semantic.DefaultDocsModel).
+	EmbedModel string `yaml:"embed_model"`
+	// Dim is the embedding width of EmbedModel. Zero means the default
+	// model's width (1024).
+	Dim int `yaml:"dim"`
+	// Sources are the repos whose markdown the docs index holds. A repo not
+	// listed here is never embedded into it.
+	Sources []DocsSource `yaml:"sources"`
+}
+
+// DocsSource is one entry in semantic.docs.sources: a repo, and optionally
+// the folders inside it that hold its docs.
+type DocsSource struct {
+	// Repo is the org/repo name csl gives the checkout ('csl repo --list').
+	Repo string `yaml:"repo"`
+	// Paths narrows the source to these repo-relative folders (or files).
+	// Empty means the whole repo. Load cleans each entry, so "docs/adr/" and
+	// "docs/adr" are the same folder.
+	Paths []string `yaml:"paths"`
 }
 
 // IndexConfig holds configuration that controls which repos are included in the search index.
@@ -351,6 +387,23 @@ func (c *Config) SemanticSyncEnabled() bool {
 	return c != nil && c.Semantic.Sync
 }
 
+// DocsSources returns the configured docs index sources, whether or not the
+// docs index is on. Safe to call on a nil receiver (returns nil).
+func (c *Config) DocsSources() []DocsSource {
+	if c == nil {
+		return nil
+	}
+	return c.Semantic.Docs.Sources
+}
+
+// DocsEnabled reports whether the docs index is on: semantic.docs.enabled
+// is true and at least one source is listed. It is the one place that
+// decides; every docs build, search, sync pass and tool registration asks
+// it. Safe to call on a nil receiver (returns false).
+func (c *Config) DocsEnabled() bool {
+	return c != nil && c.Semantic.Docs.Enabled && len(c.Semantic.Docs.Sources) > 0
+}
+
 // EffectiveWebBaseURL returns the web UI base URL without a trailing slash.
 // An explicit web.base_url always wins; otherwise the URL is derived from
 // the port csl resolves (CSL_PORT, else the default), so moving the UI off
@@ -508,8 +561,68 @@ func loadFrom(path string) (*Config, error) {
 	if err := validateHiddenDirs(cfg.Index.AllowHiddenDirs); err != nil {
 		return nil, fmt.Errorf("parsing %s: index.allow_hidden_dirs: %w", path, err)
 	}
+	if err := cleanDocsSources(cfg.Semantic.Docs.Sources); err != nil {
+		return nil, fmt.Errorf("parsing %s: semantic.docs.sources: %w", path, err)
+	}
+	if cfg.Semantic.Docs.Enabled && len(cfg.Semantic.Docs.Sources) == 0 {
+		return nil, fmt.Errorf(
+			"parsing %s: semantic.docs.enabled is true but semantic.docs.sources "+
+				"lists no source; list at least one, or set enabled: false",
+			path,
+		)
+	}
 
 	return &cfg, nil
+}
+
+// cleanDocsSources validates the docs sources and cleans their paths in
+// place: every source names a repo, once, and every path is a relative
+// folder or file inside it. A path that climbs out of the repo or is
+// absolute would make the source mean something other than what it says.
+func cleanDocsSources(sources []DocsSource) error {
+	seen := make(map[string]bool, len(sources))
+	for i := range sources {
+		src := &sources[i]
+		src.Repo = strings.TrimSpace(src.Repo)
+		if src.Repo == "" {
+			return fmt.Errorf("entry %d has no repo", i+1)
+		}
+		key := strings.ToLower(src.Repo)
+		if seen[key] {
+			return fmt.Errorf("%s is listed twice; merge its paths into one entry", src.Repo)
+		}
+		seen[key] = true
+		for j, p := range src.Paths {
+			cleaned, err := cleanDocsPath(p)
+			if err != nil {
+				return fmt.Errorf("%s: %w", src.Repo, err)
+			}
+			src.Paths[j] = cleaned
+		}
+	}
+	return nil
+}
+
+// cleanDocsPath returns p as a clean slash-separated path relative to the
+// repo root, or an error naming what is wrong with it.
+func cleanDocsPath(p string) (string, error) {
+	raw := strings.TrimSpace(p)
+	switch {
+	case raw == "":
+		return "", errors.New("an empty path; leave paths out to take the whole repo")
+	case strings.Contains(raw, `\`):
+		return "", fmt.Errorf("%q uses a backslash; write paths with /", p)
+	case path.IsAbs(raw):
+		return "", fmt.Errorf("%q is absolute; paths are relative to the repo root", p)
+	}
+	cleaned := path.Clean(raw)
+	if cleaned == "." {
+		return "", fmt.Errorf("%q is the repo root; leave paths out to take the whole repo", p)
+	}
+	if cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return "", fmt.Errorf("%q climbs out of the repo", p)
+	}
+	return cleaned, nil
 }
 
 // validateHiddenDirs rejects allow_hidden_dirs entries the walk could not

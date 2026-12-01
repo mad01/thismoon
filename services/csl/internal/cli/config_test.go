@@ -143,6 +143,8 @@ func TestConfigLongDocumentsEveryKey(t *testing.T) {
 		"sync:",
 		"index:",
 		"semantic:",
+		"docs:",
+		"sources:",
 		"daemon:",
 		"refresh:",
 		"web:",

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path"
@@ -168,7 +170,32 @@ func embedFile(
 	return nil
 }
 
-// embedChunks embeds every chunk's EmbedText in batches of embedBatch.
+// ErrBadVector reports an embedding that cannot rank anything: all zeros, or
+// holding a NaN or an infinity. A store that kept one would score its chunk
+// the same against every query, so the file's embed fails instead.
+var ErrBadVector = errors.New("semantic: embedder returned an unusable vector")
+
+// checkVector returns ErrBadVector, wrapped with what is wrong, when v is
+// all zeros or holds a NaN or an infinity.
+func checkVector(v []float32) error {
+	nonZero := false
+	for _, x := range v {
+		f := float64(x)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return fmt.Errorf("%w: it holds a NaN or an infinity", ErrBadVector)
+		}
+		if x != 0 {
+			nonZero = true
+		}
+	}
+	if !nonZero {
+		return fmt.Errorf("%w: every value is zero", ErrBadVector)
+	}
+	return nil
+}
+
+// embedChunks embeds every chunk's EmbedText in batches of embedBatch. A
+// vector checkVector refuses fails the call, naming the chunk's lines.
 func embedChunks(ctx context.Context, emb Embedder, chunks []Chunk) ([][]float32, error) {
 	out := make([][]float32, 0, len(chunks))
 	for i := 0; i < len(chunks); i += embedBatch {
@@ -190,6 +217,18 @@ func embedChunks(ctx context.Context, emb Embedder, chunks []Chunk) ([][]float32
 				len(vecs),
 				len(texts),
 			)
+		}
+		for j, v := range vecs {
+			if err := checkVector(v); err != nil {
+				c := chunks[i+j]
+				return nil, fmt.Errorf(
+					"embed %s lines %d-%d: %w",
+					c.Path,
+					c.StartLine,
+					c.EndLine,
+					err,
+				)
+			}
 		}
 		out = append(out, vecs...)
 	}

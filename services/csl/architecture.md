@@ -94,6 +94,8 @@ Everything lives under `~/.config/csl/`:
 - `semantic-index/`: one gob-encoded vector store per repo (`<repo>.gob`,
   written atomically via temp file and rename) plus a semantic state file.
   Embeddings come from Ollama at query/index time; no model files land here.
+- `docs-index/`: one store per configured docs source, in the same format,
+  built with the docs model while `semantic.docs.enabled` is true.
 - `search-daemon.sock` / `.pid` / `.log`: the search server's socket, PID
   file, and rotated log.
 - `reindex.queue`: repo paths appended by the suspenders post-merge hook,
@@ -106,11 +108,12 @@ The web server exposes `GET /api/search`, `/api/semantic_search`,
 (service git sha), `/webkit/*` (shared chrome), and `/assets/*` (csl's own).
 The CLI mirrors the same paths: `search`, `count`, `query`, `read`, `outline`, `repo`,
 `doctor`, `index`, `semantic`, `hybrid`, `sync`, plus `web`, `mcp`,
-`version`, and the deprecated `hooks`. `csl mcp` registers eighteen tools:
+`version`, and the deprecated `hooks`. `csl mcp` registers nineteen tools:
 `csl_repo_lookup`, `csl_repo_info`, `csl_repo_health`, `csl_repo_pull`,
 `csl_repo_reindex`, `csl_search`, `csl_search_multi`, `csl_count`, `csl_query_validate`,
-`csl_semantic_search`, `csl_hybrid_search`, `csl_read`, `csl_ls`,
-`csl_outline`, `csl_show_file`, `csl_index_info`, and `csl_doctor`.
+`csl_ask`, `csl_semantic_search`, `csl_hybrid_search`, `csl_docs_search`,
+`csl_read`, `csl_ls`, `csl_outline`, `csl_show_file`, `csl_index_info`, and
+`csl_doctor`.
 `csl_repo_lookup` also takes `component`, `owner`, and `system` filters
 (case-insensitive regex, matched against the repo's root catalog descriptor)
 and returns those fields on each match alongside `name`, `path`, `remote`,

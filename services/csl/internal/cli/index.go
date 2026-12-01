@@ -32,6 +32,7 @@ var (
 	indexRepoFlag        string
 	indexSemanticFlag    bool
 	indexSemanticAllFlag bool
+	indexDocsFlag        bool
 )
 
 var indexCmd = &cobra.Command{
@@ -48,6 +49,10 @@ Use --status to view the current index state.
 Use --repair to validate and fix corrupted shard files.
 Use --clean to delete the entire index directory.
 Use --drain to batch-index repos queued by post-merge hooks.
+Use --docs to build the docs index from semantic.docs.sources (only those
+repos and folders, markdown only, with the docs model); with --status it shows
+each source's store instead. The docs index is off until
+semantic.docs.enabled is true; while off, --docs says so and changes nothing.
 
 Every index write takes the sync lock shared with csl sync and the csl web
 refresher. While one of those runs, the command fails fast instead of racing
@@ -73,6 +78,8 @@ func init() {
 		BoolVar(&indexSemanticFlag, "semantic", false, "also build the semantic embedding index for discovered repos")
 	indexCmd.Flags().
 		BoolVar(&indexSemanticAllFlag, "semantic-all", false, "re-embed all repos, incremental per file (fetches the model on first run)")
+	indexCmd.Flags().
+		BoolVar(&indexDocsFlag, "docs", false, "build the docs index from semantic.docs.sources; with --status, show it")
 	rootCmd.AddCommand(indexCmd)
 }
 
@@ -125,6 +132,13 @@ func dispatchIndex(cmd *cobra.Command, status *progstatus.Reporter) error {
 		return runIndexDrain(cmd, indexDir, status)
 	}
 
+	if indexDocsFlag && indexStatusFlag {
+		return printDocsStatus(cmd)
+	}
+	if indexDocsFlag {
+		return runIndexDocs(cmd, status)
+	}
+
 	// --semantic-all alone: semantic only, no lexical.
 	if indexSemanticAllFlag && !indexAllFlag {
 		return runIndexSemantic(cmd, indexRepoFlag, status)
@@ -160,7 +174,7 @@ func dispatchIndex(cmd *cobra.Command, status *progstatus.Reporter) error {
 	}
 
 	if indexStatusFlag {
-		return printIndexStatus(cmd, repos, state, staleness)
+		return printIndexStatus(cmd, cfg, repos, state, staleness)
 	}
 
 	// Determine what to index.
@@ -191,6 +205,7 @@ func dispatchIndex(cmd *cobra.Command, status *progstatus.Reporter) error {
 
 func printIndexStatus(
 	cmd *cobra.Command,
+	cfg *config.Config,
 	repos []finder.Repo,
 	state *search.IndexState,
 	staleness *search.StalenessResult,
@@ -267,6 +282,9 @@ func printIndexStatus(
 			indexed,
 			rs.Branch,
 		)
+	}
+	if line := docsStatusLine(cfg); line != "" {
+		fmt.Fprintf(w, "\n%s\n", line)
 	}
 	return nil
 }

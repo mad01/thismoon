@@ -155,6 +155,36 @@ func renderSemanticText(out semanticSearchOutput) string {
 	return strings.Join(lines, "\n")
 }
 
+// RenderDocsText prints one block per file: a `repo/path score=0.71` header,
+// then each section as `  START-END 0.71 Heading > Trail` with its snippet
+// indented below, a blank line, and a file count. A note for left-out
+// sources leads the output; with nothing built the note is all there is.
+func RenderDocsText(out DocsSearchOutput) string {
+	if !out.Available {
+		if out.Note == "" {
+			return docsNotBuiltNote
+		}
+		return out.Note
+	}
+	var lines []string
+	if out.Note != "" {
+		lines = append(lines, "note: "+out.Note, "")
+	}
+	for _, f := range out.Files {
+		lines = append(lines, fmt.Sprintf("%s/%s score=%.2f", f.Repo, f.Path, f.Score))
+		for _, s := range f.Sections {
+			lines = append(lines, strings.TrimRight(
+				fmt.Sprintf("  %d-%d %.2f %s", s.StartLine, s.EndLine, s.Score, s.Heading), " "))
+			if s.Snippet != "" {
+				lines = append(lines, "    "+s.Snippet)
+			}
+		}
+		lines = append(lines, "")
+	}
+	lines = append(lines, count(len(out.Files), "file", "files"))
+	return strings.Join(lines, "\n")
+}
+
 // renderHybridText prints the fused hits with each backend's evidence. When
 // the semantic side is unavailable the hits are lexical-only, so the note
 // leads the output instead of replacing it.

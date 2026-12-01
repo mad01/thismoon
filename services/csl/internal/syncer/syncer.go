@@ -1,7 +1,8 @@
 // Package syncer pulls the discovered repos and batch-reindexes the ones that
 // changed or whose index went stale. It is the shared engine behind the
 // `csl sync` command and the background refresh loop in `csl web`. Both invocations run the same phases (discover,
-// pull, queue drain, index, optional semantic re-embed) under the same lock,
+// pull, queue drain, index, optional semantic re-embed, docs index refresh when
+// semantic.docs.enabled is on) under the same lock,
 // so a manual sync and a background refresh can never double-pull or race on
 // state.json.
 package syncer
@@ -61,8 +62,9 @@ type Options struct {
 // Run executes one sync: discover repos, pull them in parallel, drain the
 // reindex queue, prune the index entries of repos discovery no longer returns
 // and the worktree indexes whose worktree is gone (full runs only), reindex
-// what changed or has a stale fingerprint, and (when semantic.sync is on)
-// re-embed the same repos. It posts a summary event only when the run changed
+// what changed or has a stale fingerprint, (when semantic.sync is on)
+// re-embed the same repos, and (when semantic.docs.enabled is on) bring
+// the docs index in step with its sources. It posts a summary event only when the run changed
 // something or a pull failed. It holds the sync lock for the pull and index
 // phases and returns ErrLocked without touching anything when another run
 // already holds it.
@@ -185,6 +187,13 @@ func Run(ctx context.Context, cfg *config.Config, opts Options) (*Report, error)
 		if cfg.SemanticSyncEnabled() {
 			runSemanticSync(ctx, errw, indexed, opts.TTY)
 		}
+	}
+
+	// The docs index has its own opt-in, semantic.docs.enabled, and its own
+	// trigger: it checks every source, not only the repos reindexed above.
+	// Disabled, the pass is skipped without a word and no store is touched.
+	if cfg.DocsEnabled() {
+		runDocsSync(ctx, errw, cfg, discovered)
 	}
 
 	fmt.Fprintf(out, "\n%s\n", syncSummary(counts))

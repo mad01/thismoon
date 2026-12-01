@@ -370,6 +370,140 @@ func TestSemanticConfigNilReceiver(t *testing.T) {
 	}
 }
 
+// loadYAML writes body to a config file and loads it.
+func loadYAML(t *testing.T, body string) (*Config, error) {
+	t.Helper()
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(cfgPath, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return LoadFrom(cfgPath)
+}
+
+// TestDocsConfigLoads pins the docs block's shape: sources with optional
+// paths, cleaned at load, and the feature on with enabled: true and a
+// source, whatever semantic.enabled says.
+func TestDocsConfigLoads(t *testing.T) {
+	cfg, err := loadYAML(t, `semantic:
+  enabled: false
+  docs:
+    enabled: true
+    embed_model: some-model
+    dim: 512
+    sources:
+      - repo: acme/standards
+      - repo: acme/platform
+        paths: [docs/adr/, ./docs/standards, runbook.md]
+`)
+	if err != nil {
+		t.Fatalf("LoadFrom: %v", err)
+	}
+	if !cfg.DocsEnabled() {
+		t.Error("DocsEnabled() = false with enabled: true, two sources and semantic.enabled off, want true")
+	}
+	docs := cfg.Semantic.Docs
+	if docs.EmbedModel != "some-model" || docs.Dim != 512 {
+		t.Errorf("model, dim = %q, %d; want some-model, 512", docs.EmbedModel, docs.Dim)
+	}
+	src := cfg.DocsSources()
+	if len(src) != 2 || src[0].Repo != "acme/standards" || len(src[0].Paths) != 0 {
+		t.Fatalf("sources = %+v, want acme/standards whole and acme/platform", src)
+	}
+	want := []string{"docs/adr", "docs/standards", "runbook.md"}
+	if strings.Join(src[1].Paths, ",") != strings.Join(want, ",") {
+		t.Errorf("acme/platform paths = %v, want cleaned %v", src[1].Paths, want)
+	}
+}
+
+// TestDocsConfigOff covers the ways the feature is off: no config at all, no
+// docs block, an empty source list, and sources listed without enabled: true
+// or with enabled: false. Off still reports the listed sources.
+func TestDocsConfigOff(t *testing.T) {
+	tests := []struct {
+		name, body  string
+		wantSources int
+	}{
+		{"no docs block", "dirs:\n  - /tmp\n", 0},
+		{"empty sources", "semantic:\n  docs:\n    embed_model: x\n    sources: []\n", 0},
+		{"sources, no enabled", "semantic:\n  docs:\n    sources:\n      - repo: acme/a\n", 1},
+		{
+			"sources, enabled false",
+			"semantic:\n  docs:\n    enabled: false\n    sources:\n      - repo: acme/a\n",
+			1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadYAML(t, tt.body)
+			if err != nil {
+				t.Fatalf("LoadFrom: %v", err)
+			}
+			if cfg.DocsEnabled() {
+				t.Error("DocsEnabled() = true, want false")
+			}
+			if got := len(cfg.DocsSources()); got != tt.wantSources {
+				t.Errorf("DocsSources() has %d entries, want %d", got, tt.wantSources)
+			}
+		})
+	}
+	if (&Config{}).DocsEnabled() {
+		t.Error("an empty config (no config file) reports the docs index on, want off")
+	}
+	var nilCfg *Config
+	if nilCfg.DocsEnabled() || nilCfg.DocsSources() != nil {
+		t.Error("a nil config reports docs sources, want none")
+	}
+}
+
+// TestDocsConfigEnabledNeedsSources pins that switching the docs index on
+// with nothing to index is a load error naming both keys.
+func TestDocsConfigEnabledNeedsSources(t *testing.T) {
+	for _, body := range []string{
+		"semantic:\n  docs:\n    enabled: true\n",
+		"semantic:\n  docs:\n    enabled: true\n    sources: []\n",
+	} {
+		_, err := loadYAML(t, body)
+		if err == nil {
+			t.Fatalf("LoadFrom(%q) accepted enabled: true with no source, want an error", body)
+		}
+		for _, want := range []string{"semantic.docs.enabled", "semantic.docs.sources"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %v, want it to name %s", err, want)
+			}
+		}
+	}
+}
+
+// TestDocsConfigRejects names each malformed source the load refuses, and
+// checks the error points at the key.
+func TestDocsConfigRejects(t *testing.T) {
+	tests := []struct {
+		name, sources, want string
+	}{
+		{"no repo", "      - paths: [docs/]\n", "has no repo"},
+		{"blank repo", "      - repo: '  '\n", "has no repo"},
+		{"listed twice", "      - repo: acme/a\n      - repo: ACME/a\n", "listed twice"},
+		{"absolute path", "      - repo: acme/a\n        paths: [/etc]\n", "absolute"},
+		{"climbs out", "      - repo: acme/a\n        paths: [docs/../../x]\n", "climbs out"},
+		{"dot dot", "      - repo: acme/a\n        paths: [..]\n", "climbs out"},
+		{"root", "      - repo: acme/a\n        paths: [./]\n", "repo root"},
+		{"empty path", "      - repo: acme/a\n        paths: ['']\n", "empty path"},
+		{"backslash", "      - repo: acme/a\n        paths: ['docs\\adr']\n", "backslash"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadYAML(t, "semantic:\n  docs:\n    sources:\n"+tt.sources)
+			if err == nil {
+				t.Fatal("LoadFrom accepted the source, want an error")
+			}
+			if !strings.Contains(err.Error(), "semantic.docs.sources") ||
+				!strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error = %v, want it to name semantic.docs.sources and %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestLoadFromGlobalConfig(t *testing.T) {
 	tmp := t.TempDir()
 

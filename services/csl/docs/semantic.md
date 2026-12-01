@@ -186,8 +186,99 @@ config, the same mechanism reaches a model served on another machine.
 That's useful for pushing a bulk index build off a laptop, as long as
 queries and index builds keep hitting the same model.
 
+## The docs index
+
+The code index embeds every repo csl finds. The docs index embeds only
+what you list: the markdown of a few repos or folders that hold written-down
+knowledge, such as standards, decision records and runbooks. It answers
+questions like "what is our rule for retries" with the files and sections
+that say so.
+
+It is off by default. Turn it on with its own switch and a source list:
+
+```yaml
+semantic:
+  docs:
+    enabled: true
+    sources:
+      - repo: acme/standards
+      - repo: acme/platform
+        paths: [docs/adr/]
+```
+
+It differs from the code index in four ways:
+
+- **Opt-in by switch and source list.** `semantic.docs.enabled: true`
+  turns it on, and `semantic.docs.sources` names each repo, and optionally
+  the folders inside it. A repo not on the list is never embedded.
+  `enabled: true` with no source is a config error. With `enabled` false
+  or unset, sources listed or not, csl never calls the docs model, builds
+  and prunes no store, skips the docs pass in `csl sync`, and registers no
+  `csl_docs_search` tool; `csl index --docs` and `csl semantic docs` say it
+  is disabled. A shared config can carry the source list to a machine that
+  keeps the index off. It does not depend on `semantic.enabled`.
+- **Markdown only.** Files ending in `.md` or `.markdown`, never code. The
+  same name, size and `.cslignore` rules as the code index apply. The
+  long-line data sniff does not, since a paragraph of prose can sit on one
+  line.
+- **Its own model.** `qwen3-embedding:0.6b` at width 1024 by default, set
+  apart from the code model because a measured test ranked prose better
+  with it. Each store records the model name as well as the width and the
+  chunker version, so a swap between two models of the same width
+  re-embeds too.
+- **Its own store.** `docs-index/` in the state directory, one file per
+  source. Only a repo's main checkout counts, never a linked worktree.
+
+Chunks are markdown sections, cut by the same chunker as the code index (a
+heading and its body, up to 6000 characters). The embed requests keep the
+8192-token window. Do not raise it: with Ollama 0.31.1, a 32k window
+returned all-zero vectors for every input.
+
+Build and refresh:
+
+```sh
+ollama pull qwen3-embedding:0.6b
+csl index --docs            # build or bring up to date
+csl index --docs --status   # each source's store, model and chunk count
+```
+
+A build re-embeds only the files whose content changed. It removes the
+store of a source that left the list and the files that fell outside a
+narrowed path. A source with no checkout is reported and skipped. `csl
+sync` and the background refresh run the same pass whenever the docs index
+is enabled, and reach Ollama only when a file needs embedding. Switching it
+off removes nothing: the stores stay on disk for when it is switched on
+again.
+
+The indexer refuses a vector that is all zeros or holds a NaN. That file's
+embed fails with an error naming it. The file stays out of the store until a
+later build embeds it cleanly. A stored zero vector would score the
+same against every query and push wrong files up the ranking. The code
+index embeds through the same step, so it refuses such vectors too, there
+as an error for the whole repo.
+
+A query embeds the question with the same model and ranks every section of
+the configured sources. With the default model the question carries an
+instruction written for prose ("Given a web search query, retrieve relevant
+passages that answer the query"), not the code index's one; documents are
+embedded bare, so the instruction never touches a stored vector. Several hits in one file collapse under it. Files
+come back best first, each with its best three sections. A section shows its
+heading trail (`Reliability > Retries`), line range, score and opening text. `--repo` (a regex) and `--path` (a prefix such as
+`docs/adr/`) narrow it. A store built with another model is left out of
+the search, with a note, until the next build.
+
+```sh
+csl semantic docs "what is our rule for retries"
+csl semantic docs "why did we pick postgres" --path docs/adr/ --json
+```
+
+The search runs in the calling process, not the daemon: the stores are
+small, and the cost of a query is the embed call.
+
 ## See also
 
 - [Architecture](architecture.md): daemon lifecycle and hybrid fusion.
-- [Configuration](configuration.md): every `semantic.*` key.
-- [CLI reference](cli.md): `csl index`, `csl semantic`, `csl hybrid` flags.
+- [Configuration](configuration.md): every `semantic.*` key, including
+  `semantic.docs`.
+- [CLI reference](cli.md): `csl index`, `csl semantic`, `csl semantic docs`,
+  `csl hybrid` flags.

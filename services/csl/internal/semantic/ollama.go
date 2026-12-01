@@ -32,19 +32,25 @@ const (
 	// 2048-token physical batch, and an embedding input larger than that
 	// crashes the runner (EOF mid-request) instead of erroring.
 	ollamaNumCtx = 8192
-	// queryInstruction is prefixed to query embeddings only, and only for
-	// instruction-tuned models (qwen3-embedding): retrieval improves when the
-	// query side states the task while documents are embedded bare. Models
-	// without instruction tuning (jina-code, nomic-embed-text) embed the
-	// prefix as literal text, which hurts ranking, so they get bare queries.
-	queryInstruction = "Instruct: Given a code search query, retrieve the most relevant code\nQuery: "
+	// codeQueryInstruction is prefixed to the code index's query embeddings
+	// only, and only for instruction-tuned models (qwen3-embedding):
+	// retrieval improves when the query side states the task while documents
+	// are embedded bare. Models without instruction tuning (jina-code,
+	// nomic-embed-text) embed the prefix as literal text, which hurts
+	// ranking, so they get bare queries.
+	codeQueryInstruction = "Instruct: Given a code search query, retrieve the most relevant code\nQuery: "
+	// docsQueryInstruction is the docs index's query instruction, for prose
+	// rather than code, under the same instruction-tuned-only rule. It is
+	// the wording, with the question right after "Query:", that the measured
+	// test which picked the docs model ran with.
+	docsQueryInstruction = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
 )
 
-// queryPrefixFor returns the query-side instruction prefix for a model, or ""
-// when the model is not instruction-tuned.
-func queryPrefixFor(model string) string {
+// queryPrefixFor returns instruction as the query-side prefix for model, or
+// "" when the model is not instruction-tuned.
+func queryPrefixFor(model, instruction string) string {
 	if strings.HasPrefix(model, "qwen3-embedding") {
-		return queryInstruction
+		return instruction
 	}
 	return ""
 }
@@ -81,7 +87,7 @@ func NewOllamaEmbedder(endpoint, model string, dim int) *OllamaEmbedder {
 		Model:       model,
 		HTTPClient:  &http.Client{Timeout: 120 * time.Second},
 		dim:         dim,
-		queryPrefix: queryPrefixFor(model),
+		queryPrefix: queryPrefixFor(model, codeQueryInstruction),
 	}
 }
 
@@ -94,6 +100,31 @@ func NewDefaultEmbedder() *OllamaEmbedder {
 		return NewOllamaEmbedder("", "", 0)
 	}
 	return NewOllamaEmbedder(cfg.Semantic.OllamaURL, cfg.Semantic.EmbedModel, cfg.Semantic.Dim)
+}
+
+// NewDocsEmbedder builds the docs index's embedder from cfg: the code
+// index's Ollama server, and semantic.docs.embed_model and dim, which
+// default to DefaultDocsModel and DefaultDocsDim rather than the code model.
+// Its queries carry docsQueryInstruction instead of the code one; documents
+// are embedded bare either way, so the instruction never reaches a store.
+// Safe to call on a nil cfg.
+func NewDocsEmbedder(cfg *config.Config) *OllamaEmbedder {
+	var url, model string
+	var dim int
+	if cfg != nil {
+		url = cfg.Semantic.OllamaURL
+		model = cfg.Semantic.Docs.EmbedModel
+		dim = cfg.Semantic.Docs.Dim
+	}
+	if model == "" {
+		model = DefaultDocsModel
+	}
+	if dim <= 0 {
+		dim = DefaultDocsDim
+	}
+	emb := NewOllamaEmbedder(url, model, dim)
+	emb.queryPrefix = queryPrefixFor(emb.Model, docsQueryInstruction)
+	return emb
 }
 
 type ollamaEmbedRequest struct {

@@ -21,7 +21,7 @@ The registration stores the command name (not an absolute path), so `csl` must b
 
 ## Tools
 
-Eighteen tools are registered, grouped into five areas. The areas are `csl_repo_*` for repo management, `csl_search` / `csl_search_multi` / `csl_semantic_search` / `csl_hybrid_search` / `csl_count` / `csl_query_validate` for search, and `csl_ask` for questions over the files a search selects. The last two are `csl_read` / `csl_ls` / `csl_outline` / `csl_show_file` / `csl_index_info` for file reads and info, and `csl_doctor` for diagnosing csl itself. `csl_semantic_search` and `csl_hybrid_search` are registered only when `semantic.enabled` is true in `config.yaml`; with it off the server advertises the other sixteen.
+Nineteen tools are registered, grouped into five areas. The areas are `csl_repo_*` for repo management, `csl_search` / `csl_search_multi` / `csl_semantic_search` / `csl_hybrid_search` / `csl_docs_search` / `csl_count` / `csl_query_validate` for search, and `csl_ask` for questions over the files a search selects. The last two are `csl_read` / `csl_ls` / `csl_outline` / `csl_show_file` / `csl_index_info` for file reads and info, and `csl_doctor` for diagnosing csl itself. `csl_semantic_search` and `csl_hybrid_search` are registered only when `semantic.enabled` is true in `config.yaml`. `csl_docs_search` has its own gate: it is registered only when `semantic.docs.enabled` is true (default `false`) and `semantic.docs.sources` lists at least one source, whatever `semantic.enabled` says. With all three off the server advertises the other sixteen.
 
 `csl_search`, `csl_read`, `csl_repo_lookup`, and `csl_repo_info` set `_meta["anthropic/alwaysLoad"]: true`, so Claude Code loads their schemas at session start instead of deferring them behind tool search. `csl_ask` sets it too when a worker resolved as `csl mcp` started, so its advice to pick it over a whole-file read is in view before the first read. With no worker configured, or a config that fails to load, `csl_ask` stays registered but deferred, since every call would fail.
 
@@ -37,6 +37,7 @@ Eighteen tools are registered, grouped into five areas. The areas are `csl_repo_
 | [`csl_ask`](#csl_ask) | Answer a question over the files a search selects, with a hosted worker model |
 | [`csl_semantic_search`](#csl_semantic_search) | Search code by meaning (vector embeddings) |
 | [`csl_hybrid_search`](#csl_hybrid_search) | Fuse lexical and semantic results with Reciprocal Rank Fusion |
+| [`csl_docs_search`](#csl_docs_search) | Search the configured docs sources' markdown by meaning |
 | [`csl_count`](#csl_count) | Count matches, optionally grouped by repo or language |
 | [`csl_read`](#csl_read) | Read a file from a named local repo |
 | `csl_ls` | List files and directories in a repo (contract in the service CLAUDE.md) |
@@ -623,6 +624,49 @@ Find code by fusing lexical (zoekt) and semantic (vector) results using Reciproc
 ```
 
 The tool degrades to lexical-only rather than returning an error, matching the behaviour of `csl hybrid` on the CLI.
+
+### `csl_docs_search`
+
+Search the docs index by meaning: the markdown of the repos and folders `semantic.docs.sources` lists (standards, decision records, runbooks), split into sections. Off by default: registered only when `semantic.docs.enabled` is true and that list names a source. See [semantic search](semantic.md#the-docs-index).
+
+**When to call:** a question whose answer is written down in prose, such as "what is our rule for retries" or "why did we pick this database". It never sees code: for exact words or code use `csl_search`, and for code by meaning `csl_semantic_search`.
+
+**Input:**
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `query` | string | (required) | A question or topic in plain words |
+| `limit` | int | `10` | Maximum number of files |
+| `repo` | string | `""` | Case-insensitive regex or substring matched against the source's `org/repo` name |
+| `path` | string | `""` | Repo-relative path prefix a file must start with, such as `docs/adr/` |
+
+**Output:**
+
+```json
+{
+  "available": true,
+  "files": [
+    {
+      "repo": "acme/standards",
+      "path": "reliability.md",
+      "score": 0.71,
+      "sections": [
+        {
+          "heading": "Reliability > Retries",
+          "start_line": 42,
+          "end_line": 60,
+          "score": 0.71,
+          "snippet": "Retry with backoff, at most three times, and only idempotent calls."
+        }
+      ]
+    }
+  ]
+}
+```
+
+Files come back best first, ranked by their best section. Several hits in one file collapse under it, up to three sections each, best first. `heading` is the trail of headings that hold the section. `snippet` is the start of the section's text on one line; read the full section with `csl_read` and the line range.
+
+**When the index is not built,** or every store was built with another model, the tool returns `available: false` with a `note` naming `csl index --docs`, not an error. When some sources are built and others are not, the results come back with a `note` naming the ones left out. The text form prints a `repo/path score=0.71` header per file, then each section as `START-END SCORE Heading > Trail` with its snippet indented below, and an `N files` trailer.
 
 ### `csl_count`
 

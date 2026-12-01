@@ -47,6 +47,7 @@ csl ask '<question>' -q '<query>' --repo <re>     # a worker model answers over 
 csl ask '<question>' -q '<q1>' -q '<q2>' --per-repo # one answer per repo
 csl search '<query>' --limit 5000 | csl ask '<question>' --files-from -
 csl outline <repo> [path] --kinds struct,function # definitions ranked by use
+csl semantic docs '<question>' --path docs/adr/   # the docs sources' sections, by meaning (semantic.docs.enabled)
 csl query '<query>'                               # how zoekt parsed it
 csl doctor                                        # when a call errors or comes back empty
 ```

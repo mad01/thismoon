@@ -39,6 +39,7 @@ Tools exposed:
   csl_query_validate    Validate a zoekt query before running it
   csl_semantic_search   Search by meaning over the vector index
   csl_hybrid_search     Lexical + semantic, fused by RRF
+  csl_docs_search       Search the configured docs sources' markdown by meaning
   csl_read              Read a file from a named local repo
   csl_ls                List files and directories in a repo
   csl_outline           Rank a repo's definitions by cross-file references
@@ -47,8 +48,9 @@ Tools exposed:
   csl_doctor            Run the csl self-checks and return them as JSON
 
 csl_semantic_search and csl_hybrid_search are only registered when
-semantic.enabled is true in config.yaml; with it off the server exposes the
-other fifteen tools.
+semantic.enabled is true in config.yaml, and csl_docs_search only when
+semantic.docs.enabled is true and semantic.docs.sources lists at least one
+source; with all three off the server exposes the other sixteen tools.
 
 ` + agentdoc.RegistrationSnippet(csl.Facts()) + `
 
@@ -71,15 +73,23 @@ func runMCP(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "csl mcp: load config: %v (semantic tools hidden)\n", err)
 	}
-	server := mcpserver.New(buildinfo.Get().Version, mcpserver.Options{
-		SemanticEnabled:   cfg.SemanticEnabled(),
-		AskWorkerResolved: err == nil && askWorkerResolves(cfg),
-	})
+	server := mcpserver.New(buildinfo.Get().Version, mcpOptions(cfg, err))
 	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		fmt.Fprintf(os.Stderr, "csl mcp: %v\n", err)
 		return err
 	}
 	return nil
+}
+
+// mcpOptions derives the server's tool gates from cfg, which is nil when
+// loading it failed with loadErr: the semantic and docs switches come from
+// the config's own accessors, so the tool list follows them exactly.
+func mcpOptions(cfg *config.Config, loadErr error) mcpserver.Options {
+	return mcpserver.Options{
+		SemanticEnabled:   cfg.SemanticEnabled(),
+		DocsEnabled:       cfg.DocsEnabled(),
+		AskWorkerResolved: loadErr == nil && askWorkerResolves(cfg),
+	}
 }
 
 // askWorkerResolves reports whether a csl_ask worker backend resolves from

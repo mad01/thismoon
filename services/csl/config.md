@@ -128,6 +128,30 @@ zoekt index, which has no disable switch. Embedding goes through a local
   `embed_model`. Must match the model; changing it (like changing the
   model) drops the existing vector stores and re-embeds everything on the
   next index run.
+- `semantic.docs` (map): the docs index, semantic search over the markdown
+  of the sources it lists and nothing else. It works whatever
+  `semantic.enabled` says, shares `semantic.ollama_url`, and keeps its
+  own stores in `docs-index/`.
+  - `semantic.docs.enabled` (bool, default `false`): turns the docs index
+    on. Off, sources listed or not, csl makes no docs model call, builds
+    and prunes no docs store, skips the docs pass in `csl sync`, and
+    registers no `csl_docs_search` tool; `csl index --docs` and `csl
+    semantic docs` say it is disabled. `true` with no source fails the
+    config load.
+  - `semantic.docs.sources` (list): each entry is a `repo` (the org/repo
+    name csl gives the checkout) and optional `paths`, folders or files
+    relative to the repo root; no `paths` takes the whole repo. A path must
+    be relative and must not contain `..`, and a repo may appear once; the
+    config fails to load otherwise.
+  - `semantic.docs.embed_model` (string, default `qwen3-embedding:0.6b`):
+    the docs model, set apart from the code model because it ranks prose
+    better.
+  - `semantic.docs.dim` (int, default `1024`): the width of the docs model.
+    A store records the model, the width and the chunker version, and a
+    change of any of them re-embeds it on the next build.
+
+  Build with `csl index --docs` once it is enabled; `csl sync` and the
+  background refresh keep it fresh. Search with `csl semantic docs` or `csl_docs_search`.
 
 ### `daemon`
 
@@ -253,6 +277,14 @@ semantic:
   ollama_url: http://localhost:11434
   embed_model: unclemusclez/jina-embeddings-v2-base-code:f16
   dim: 768
+  docs:
+    enabled: true
+    embed_model: qwen3-embedding:0.6b
+    dim: 1024
+    sources:
+      - repo: acme/standards
+      - repo: acme/platform
+        paths: [docs/adr/, docs/standards/]
 
 daemon:
   idle_timeout_minutes: 10
