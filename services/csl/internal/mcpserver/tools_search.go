@@ -2,7 +2,9 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -32,6 +34,7 @@ type searchInput struct {
 	Limit         int    `json:"limit,omitempty"          jsonschema:"maximum number of file results (default 50)"`
 	Offset        int    `json:"offset,omitempty"         jsonschema:"skip this many ranked file results before applying limit, to page past the first limit results (default 0); ranking is stable across calls, so successive pages line up"`
 	CaseSensitive bool   `json:"case_sensitive,omitempty" jsonschema:"force case-sensitive matching; default is smart case (case-insensitive unless the query has uppercase)"`
+	Docs          bool   `json:"docs,omitempty"           jsonschema:"keep the search to the markdown of the docs sources in semantic.docs.sources; needs no model"`
 	worktreeParam
 	formatParam
 }
@@ -68,7 +71,7 @@ type searchOutput struct {
 	RelaxedQuery   string            `json:"relaxed_query,omitempty"    jsonschema:"set when the original query matched nothing and the search reran once without the AND terms that match no file at all; the query these results come from"`
 	DroppedTerms   []string          `json:"dropped_terms,omitempty"    jsonschema:"the AND terms removed to form relaxed_query, each matching zero files under the same filters; do not add them back"`
 	ZeroHint       *lexical.ZeroHint `json:"zero_result_hint,omitempty" jsonschema:"set only on zero results: how the query was parsed, files per AND term, how many repos the filters covered, and index age; read it before assuming the code doesn't exist"`
-	Note           string            `json:"note,omitempty"             jsonschema:"set when a worktree's results come from its previous index build, saying why"`
+	Note           string            `json:"note,omitempty"             jsonschema:"set when a worktree's results come from its previous index build, or when docs leaves out a listed source, saying why"`
 }
 
 // countInput is the typed input for the csl_count tool.
@@ -135,6 +138,7 @@ func registerSearchTools(s *mcp.Server) {
 			"A query that is empty, only quotes, or has an unbalanced quote is rejected with the fix instead of searched. " +
 			"The results come from a persistent in-memory zoekt index maintained by the csl search daemon, so calls are fast across a session. " +
 			"It holds each repo's main checkout; in a linked git worktree, pass worktree to search your branch's copy. " +
+			"Set docs to keep the search to the markdown of the docs sources listed in the config (semantic.docs.sources), by word, with no model; repo and file narrow it further. " +
 			"Set response_format to pick the encoding (text, the default, is ripgrep-style: `repo/path` headers, `LINE:match`, `LINE-context`; json restores the structured object); every csl tool accepts it. " +
 			"Several independent queries: " + parallelCallsTail,
 		Annotations: &mcp.ToolAnnotations{
@@ -187,7 +191,9 @@ func handleSearch(
 	if err != nil {
 		return nil, searchOutput{}, err
 	}
-	out.Note = env.note
+	if env.note != "" {
+		out.Note = env.note
+	}
 	return nil, out, nil
 }
 
@@ -245,6 +251,10 @@ type searchEnv struct {
 	note string
 	// release ends the worktree index's lease; nil over the main index.
 	release func()
+	// cfg and dropped, the repos a config filter removed, resolve the docs
+	// sources a search with docs set keeps to; nil over a worktree.
+	cfg     *config.Config
+	dropped []finder.Dropped
 }
 
 // close releases what the setup holds: the worktree index's lease, which
@@ -273,7 +283,7 @@ func newSearchEnvIn(cfg *config.Config) (searchEnv, error) {
 	if err != nil {
 		return searchEnv{}, fmt.Errorf("resolve index dir: %w", err)
 	}
-	repos, err := cfg.DiscoverRepos()
+	repos, dropped, err := cfg.DiscoverReposReport()
 	if err != nil {
 		return searchEnv{}, fmt.Errorf("walk repos: %w", err)
 	}
@@ -290,6 +300,8 @@ func newSearchEnvIn(cfg *config.Config) (searchEnv, error) {
 		repoPaths: repoPaths,
 		indexDir:  indexDir,
 		surface:   mcpSurface,
+		cfg:       cfg,
+		dropped:   dropped,
 	}, nil
 }
 
@@ -297,6 +309,10 @@ func newSearchEnvIn(cfg *config.Config) (searchEnv, error) {
 // csl_search returns it, and on an empty page the zero-result diagnosis with
 // its one relaxation.
 func (e searchEnv) search(ctx context.Context, r searchRequest) (searchOutput, error) {
+	docs, err := e.docsScope(r.in.Docs)
+	if err != nil {
+		return searchOutput{}, err
+	}
 	if len(e.repos) == 0 {
 		return searchOutput{OutputMode: r.mode, ZeroHint: &lexical.ZeroHint{
 			Notes: []string{noReposNote},
@@ -317,15 +333,45 @@ func (e searchEnv) search(ctx context.Context, r searchRequest) (searchOutput, e
 		ContextLines:  r.in.ContextLines,
 		OutputMode:    r.mode,
 	}
+	var note string
+	if docs != nil {
+		if opts, err = docs.Apply(opts); err != nil {
+			return searchOutput{}, err
+		}
+		note = strings.Join(docs.Notes, "; ")
+	}
 	matches, err := e.backend.Search(ctx, opts)
 	if err != nil {
 		return searchOutput{}, err
 	}
-	if out := buildSearchOutput(r.mode, r.limit, r.offset, matches); out.Total > 0 {
-		return out, nil
+	out := buildSearchOutput(r.mode, r.limit, r.offset, matches)
+	if out.Total == 0 {
+		req := lexical.Request{
+			Options:  opts,
+			Repo:     repo,
+			Repos:    e.repos,
+			IndexDir: e.indexDir,
+			Docs:     docs,
+		}
+		out = explainZero(ctx, e.backend, e.surface, req)
 	}
-	req := lexical.Request{Options: opts, Repo: repo, Repos: e.repos, IndexDir: e.indexDir}
-	return explainZero(ctx, e.backend, e.surface, req), nil
+	out.Note = note
+	return out, nil
+}
+
+// docsScope resolves the docs sources a search with docs set keeps to, and
+// returns nil without it. The sources are main checkouts, so a search over a
+// worktree's own index refuses it.
+func (e searchEnv) docsScope(docs bool) (*lexical.DocsScope, error) {
+	if !docs {
+		return nil, nil
+	}
+	if e.worktree {
+		return nil, errors.New(
+			"docs searches the docs sources in the main index; drop worktree to use it",
+		)
+	}
+	return lexical.NewDocsScope(e.cfg, e.repos, e.dropped)
 }
 
 // mcpSurface points the csl_search hint notes at the MCP tools, and the

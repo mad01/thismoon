@@ -2,6 +2,8 @@ package grammar
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -32,6 +34,23 @@ func TestLangForPath(t *testing.T) {
 	for _, tt := range tests {
 		if got := LangForPath(tt.path); got != tt.want {
 			t.Errorf("LangForPath(%q) = %q, want %q", tt.path, got, tt.want)
+		}
+	}
+}
+
+// TestExtensions pins that Extensions lists exactly the extensions
+// LangForPath maps to a language, so a rule built from the list agrees with
+// LangForPath.
+func TestExtensions(t *testing.T) {
+	if got, want := Extensions("markdown"), []string{".markdown", ".md"}; !slices.Equal(got, want) {
+		t.Errorf("Extensions(markdown) = %v, want %v", got, want)
+	}
+	if got := Extensions("dockerfile"); got != nil {
+		t.Errorf("Extensions(dockerfile) = %v, want none: dockerfiles match by name", got)
+	}
+	for _, ext := range Extensions("typescript") {
+		if got := LangForPath("x" + strings.ToUpper(ext)); got != "typescript" {
+			t.Errorf("LangForPath(x%s) = %q, want typescript", strings.ToUpper(ext), got)
 		}
 	}
 }

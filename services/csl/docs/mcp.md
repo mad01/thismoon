@@ -329,6 +329,7 @@ Search code across locally checked-out repos using zoekt query syntax.
 | `limit` | int | `50` | Maximum number of file results |
 | `offset` | int | `0` | Skip this many ranked file results before applying `limit`; the next page is `offset + limit` |
 | `case_sensitive` | bool | `false` | Force case-sensitive matching; default is smart case |
+| `docs` | bool | `false` | Keep the search to the markdown of the docs sources in `semantic.docs.sources`; needs no model (see below) |
 | `response_format` | string | `text` | `text`, `json`, `jsonl`, `toon`, `csv`, `markdown-kv`, or `xml`; see [Response formats](#response-formats). The output examples below are the `json` form |
 
 **Output (`files_with_matches`):**
@@ -406,6 +407,8 @@ A search that matches nothing carries `zero_result_hint`: the query as zoekt par
 }
 ```
 
+**Docs sources.** With `docs: true` the search keeps to the docs sources listed under `semantic.docs.sources` in `config.yaml`: the listed repos, the listed paths inside them, and markdown files only. These are the files [`csl_docs_search`](#csl_docs_search) searches by meaning, searched here by word, so `docs` needs no embedding model and works while `semantic.docs.enabled` or `semantic.enabled` is off and `csl_docs_search` is not registered. The other parameters still apply, and `repo`, `file` and `lang` narrow the scope further, never past it. A listed source that is not in the index (no checkout, or one a config filter drops) is named in `note`, and the other sources still answer. With no source listed the call is a tool error naming the config file, and with `worktree` set it is a tool error too: the docs sources are main checkouts. A zero-result hint under `docs` adds a note naming the sources, and its `repos_searched` counts their repos only. An untracked markdown file inside a source is found here and not by `csl_docs_search`, which lists the files git tracks.
+
 **Malformed queries.** A query that is empty, made only of quote characters, or has an unbalanced double quote is refused before any search runs. So is one that contains an empty `""` phrase or ends in a lone backslash. The error names the problem and the fix. `csl_query_validate` reports the same shapes as `valid: false`.
 
 **Query syntax:**
@@ -437,7 +440,7 @@ Run several independent `csl_search` queries in one call and get one entry per q
 |---|---|---|---|
 | `queries` | array | (required) | 1 to 10 queries; more is refused as a tool error |
 | `queries[].query` | string | (required) | Zoekt query, same syntax as `csl_search` |
-| `queries[].repo`, `.lang`, `.file`, `.output_mode`, `.context_lines`, `.limit`, `.case_sensitive` | | as `csl_search` | The `csl_search` parameters, per query. There is no `offset`: every query reads the first page |
+| `queries[].repo`, `.lang`, `.file`, `.output_mode`, `.context_lines`, `.limit`, `.case_sensitive`, `.docs` | | as `csl_search` | The `csl_search` parameters, per query. There is no `offset`: every query reads the first page |
 | `queries[].read_top_hit` | bool | `false` | Also return the first 60 lines of the query's top-ranked file as `top_hit` |
 | `response_format` | string | `text` | See [Response formats](#response-formats) |
 
@@ -629,7 +632,7 @@ The tool degrades to lexical-only rather than returning an error, matching the b
 
 Search the docs index by meaning: the markdown of the repos and folders `semantic.docs.sources` lists (standards, decision records, runbooks), split into sections. Off by default: registered only when `semantic.docs.enabled` is true and that list names a source. See [semantic search](semantic.md#the-docs-index).
 
-**When to call:** a question whose answer is written down in prose, such as "what is our rule for retries" or "why did we pick this database". It never sees code: for exact words or code use `csl_search`, and for code by meaning `csl_semantic_search`.
+**When to call:** a question whose answer is written down in prose, such as "what is our rule for retries" or "why did we pick this database". It never sees code: for exact words or code use `csl_search`, for exact words in the same sources `csl_search` with `docs: true`, and for code by meaning `csl_semantic_search`.
 
 **Input:**
 

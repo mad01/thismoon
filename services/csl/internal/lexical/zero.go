@@ -45,6 +45,9 @@ type Request struct {
 	// Repos are the repos discovery found under the configured dirs.
 	Repos    []finder.Repo
 	IndexDir string
+	// Docs is the docs scope Options were kept to, nil for a search over
+	// every repo.
+	Docs *DocsScope
 }
 
 // Result is what ExplainZero found: the relaxed rerun's matches, or the hint
@@ -196,16 +199,18 @@ func plural(n int, one, many string) string {
 }
 
 // termCountOptions builds the count that measures one term alone: the term,
-// the query's fixed atoms, and the search's filters, wrapped in type:filename
-// so zoekt returns one match per file and the total is a file count.
+// the query's fixed atoms, and the search's scope and filters, wrapped in
+// type:filename so zoekt returns one match per file and the total is a file
+// count. type:filename leads the whole string rather than the pattern, so a
+// scope's group never takes it out of the top level.
 func termCountOptions(
 	term string,
 	parts Parts,
 	opts search.SearchOptions,
 ) search.CountOptions {
 	single := opts
-	single.Pattern = strings.Join(append([]string{"type:filename", term}, parts.Fixed...), " ")
-	return search.CountOptions{Pattern: search.BuildQueryString(single)}
+	single.Pattern = strings.Join(append([]string{term}, parts.Fixed...), " ")
+	return search.CountOptions{Pattern: "type:filename " + search.BuildQueryString(single)}
 }
 
 // buildZeroHint assembles the hint for a search that ran cleanly but matched
@@ -244,7 +249,12 @@ func buildZeroHint(s Surface, req Request, diag termDiagnosis) *ZeroHint {
 		}
 	}
 
-	searched, notes := repoFilterHint(s, req.Repo, req.Repos, indexed)
+	searchable, noun := req.Repos, "locally discovered repos"
+	if req.Docs != nil {
+		searchable, noun = req.Docs.Repos, "docs source repos"
+		hint.Notes = append(hint.Notes, req.Docs.note())
+	}
+	searched, notes := repoFilterHint(s, req.Repo, searchable, noun, indexed)
 	hint.ReposSearched = searched
 	hint.Notes = append(hint.Notes, notes...)
 	return hint
@@ -268,9 +278,10 @@ func zeroNotes(s Surface, opts search.SearchOptions, diag termDiagnosis) []strin
 	return append(notes, overConstraintNotes(opts.Pattern, opts.FileFilter)...)
 }
 
-// repoFilterHint reports how many discovered repos the repo filter matches
-// AND the index actually covers — zoekt cannot return hits from a repo that
-// is discovered on disk but not yet indexed. It mirrors the case-insensitive
+// repoFilterHint reports how many of repos, the repos the search could
+// reach, the repo filter matches AND the index actually covers — zoekt
+// cannot return hits from a repo that is discovered on disk but not yet
+// indexed. noun names repos in the notes. It mirrors the case-insensitive
 // matching the repo tools use; the whitespace case is called out instead of
 // diagnosed, because the search itself space-splits the filter into separate
 // zoekt terms and no repo-name count describes what actually ran.
@@ -278,6 +289,7 @@ func repoFilterHint(
 	s Surface,
 	repoFilter string,
 	repos []finder.Repo,
+	noun string,
 	indexed map[string]struct{},
 ) (int, []string) {
 	countIndexed := func(rs []finder.Repo) (n int) {
@@ -311,9 +323,10 @@ func repoFilterHint(
 	}
 	if len(matched) == 0 {
 		return 0, []string{fmt.Sprintf(
-			"repo filter %q matched none of the %d locally discovered repos; check the name with %s — if the repo is not checked out locally, csl cannot see it, so search it where it is hosted instead of retrying here",
+			"repo filter %q matched none of the %d %s; check the name with %s — if the repo is not checked out locally, csl cannot see it, so search it where it is hosted instead of retrying here",
 			repoFilter,
 			len(repos),
+			noun,
 			s.RepoLookup,
 		)}
 	}

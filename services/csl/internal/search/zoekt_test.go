@@ -661,6 +661,15 @@ func TestBuildQueryString(t *testing.T) {
 			},
 			want: "foo lang:python",
 		},
+		{
+			name: "scope",
+			opts: SearchOptions{
+				Pattern:    "a or b",
+				Scope:      "repo:^x/y$",
+				FileFilter: "main",
+			},
+			want: "( a or b ) ( repo:^x/y$ ) file:main",
+		},
 	}
 
 	for _, tc := range tests {
@@ -670,6 +679,35 @@ func TestBuildQueryString(t *testing.T) {
 				t.Errorf("BuildQueryString() = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestScopedPatternKeepsThePattern pins that wrapping a pattern for a scope
+// leaves its meaning alone: for a pattern with no top-level or, the scoped
+// query parses to the same tree as the scope written after the pattern, so
+// a sym: prefix, a phrase, a negation, a group and an inline case: work as
+// they do unscoped. A top-level or stays inside its group, where written
+// after the pattern the scope would bind to its last branch only.
+func TestScopedPatternKeepsThePattern(t *testing.T) {
+	const scope = "repo:^x/y$"
+	for _, pattern := range []string{
+		"sym:Walk",
+		`"exact phrase"`,
+		"foo -test",
+		"(a or b) c",
+		"Foo case:yes",
+		`func\(`,
+	} {
+		scoped := ValidateQuery(BuildQueryString(SearchOptions{Pattern: pattern, Scope: scope}))
+		after := ValidateQuery(pattern + " " + scope)
+		if !scoped.Valid || scoped.Parsed != after.Parsed {
+			t.Errorf("%q: scoped parse %+v, want %s", pattern, scoped, after.Parsed)
+		}
+	}
+	scoped := ValidateQuery(BuildQueryString(SearchOptions{Pattern: "a or b", Scope: scope}))
+	want := `(and (or file_substr:"a" content_substr:"a" file_substr:"b" content_substr:"b") repo:^x/y$)`
+	if scoped.Parsed != want {
+		t.Errorf("a or b: scoped parse %s, want %s", scoped.Parsed, want)
 	}
 }
 

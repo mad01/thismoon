@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -28,6 +29,26 @@ import (
 // ErrNoGrammar reports a language tag with no linked grammar.
 var ErrNoGrammar = errors.New("grammar: no grammar for language")
 
+// langByExt maps a lowercased file extension to its language tag. It is
+// read-only after init.
+var langByExt = map[string]string{
+	".go":       "go",
+	".ts":       "typescript",
+	".tsx":      "typescript",
+	".py":       "python",
+	".java":     "java",
+	".tf":       "hcl",
+	".hcl":      "hcl",
+	".sh":       "bash",
+	".bash":     "bash",
+	".md":       "markdown",
+	".markdown": "markdown",
+	".proto":    "protobuf",
+	".sql":      "sql",
+	".yml":      "yaml",
+	".yaml":     "yaml",
+}
+
 // LangForPath derives a language tag from a file extension (or, for
 // dockerfiles, the file name). It returns an empty string for files without a
 // tree-sitter grammar.
@@ -37,30 +58,20 @@ func LangForPath(path string) string {
 		strings.HasSuffix(base, ".dockerfile") {
 		return "dockerfile"
 	}
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".go":
-		return "go"
-	case ".ts", ".tsx":
-		return "typescript"
-	case ".py":
-		return "python"
-	case ".java":
-		return "java"
-	case ".tf", ".hcl":
-		return "hcl"
-	case ".sh", ".bash":
-		return "bash"
-	case ".md", ".markdown":
-		return "markdown"
-	case ".proto":
-		return "protobuf"
-	case ".sql":
-		return "sql"
-	case ".yml", ".yaml":
-		return "yaml"
-	default:
-		return ""
+	return langByExt[strings.ToLower(filepath.Ext(path))]
+}
+
+// Extensions returns the lowercased extensions, dot included, that
+// LangForPath maps to lang, sorted. Dockerfiles, matched by name, have none.
+func Extensions(lang string) []string {
+	var exts []string
+	for ext, l := range langByExt {
+		if l == lang {
+			exts = append(exts, ext)
+		}
 	}
+	slices.Sort(exts)
+	return exts
 }
 
 // Lookup returns the tree-sitter grammar for a language tag. Markdown is the

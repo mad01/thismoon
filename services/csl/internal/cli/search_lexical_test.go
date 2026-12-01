@@ -25,15 +25,15 @@ func keepSearchFlags(t *testing.T) {
 	t.Helper()
 	mode, asJSON, toon := searchOutputModeFlag, searchJSONFlag, searchToonFlag
 	repo, file, limit := searchRepoFlag, searchFileFlag, searchLimitFlag
-	reindex := searchReindexFlag
+	reindex, docs := searchReindexFlag, searchDocsFlag
 	t.Cleanup(func() {
 		searchOutputModeFlag, searchJSONFlag, searchToonFlag = mode, asJSON, toon
 		searchRepoFlag, searchFileFlag, searchLimitFlag = repo, file, limit
-		searchReindexFlag = reindex
+		searchReindexFlag, searchDocsFlag = reindex, docs
 	})
 	searchOutputModeFlag, searchJSONFlag, searchToonFlag = "files_with_matches", false, false
 	searchRepoFlag, searchFileFlag, searchLimitFlag = "", "", 50
-	searchReindexFlag = false
+	searchReindexFlag, searchDocsFlag = false, false
 }
 
 // runReport runs reportSearch for pattern against the shared fixture index
@@ -73,7 +73,10 @@ func TestRunSearch_RefusesMalformedQuery(t *testing.T) {
 	isolateConfigEnv(t, t.TempDir())
 	tests := []struct{ query, want string }{
 		{query: "  ", want: "query is empty; put the text to search for in the <pattern> argument"},
-		{query: `""`, want: "only quote characters; put the search term itself in the <pattern> argument;"},
+		{
+			query: `""`,
+			want:  "only quote characters; put the search term itself in the <pattern> argument;",
+		},
 		{query: `foo "bar`, want: "unbalanced double quote; close the phrase"},
 		{query: `foo\`, want: "lone backslash; double it"},
 	}

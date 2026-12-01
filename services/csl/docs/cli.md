@@ -58,6 +58,10 @@ Otherwise stdout says `no matches` and stderr carries the zero-result hint. The 
 
 There is no `--offset`. To see past the first page, raise `--limit` and slice the output in the shell, for example `csl search "TODO" --limit 200 | sed -n '51,100p'` for files 51 to 100.
 
+`--docs` keeps the search to the docs sources listed under `semantic.docs.sources` in `config.yaml`: the listed repos, the listed paths inside them, and markdown files only. These are the files the [docs index](semantic.md#the-docs-index) holds, searched by word instead of by meaning, so `--docs` needs no embedding model and works while `semantic.docs.enabled` or `semantic.enabled` is off. Every other flag still works, and `--repo`, `--file` and `--lang` narrow the scope further, never past it.
+
+A listed source that is not in the index (no checkout, or one a config filter drops) is named on a `docs:` line on stderr, and the other sources still answer. With no source listed the command fails with one line naming the config file. It searches the main index, so it cannot be combined with `--worktree`, and a `--repo` that selects the worktree you are in does not pick the worktree. One difference from the docs index remains. The docs index lists the files git tracks, while the lexical index walks the checkout. So an untracked markdown file inside a source shows up here and not there. Both leave out symlinks.
+
 ### Flags
 
 | Flag | Default | Description |
@@ -70,6 +74,7 @@ There is no `--offset`. To see past the first page, raise `--limit` and slice th
 | `--limit <n>` | `50` | Maximum number of file results |
 | `--case-sensitive` | `false` | Force case-sensitive matching. Default is smart case (case-insensitive unless the query has uppercase) |
 | `--reindex` | `false` | Synchronously re-index before searching |
+| `--docs` | `false` | Keep the search to the markdown of the docs sources in `semantic.docs.sources` (see above); needs no model |
 | `--json` | `false` | Emit a JSON object: `matches` holds the match objects. After an empty first search it also carries `relaxed_query` and `dropped_terms` (the rerun's results are in `matches`) or `zero_result_hint` |
 | `--toon` | `false` | Emit results as [TOON](https://github.com/alpkeskin/gotoon), a compact format designed for LLM consumption |
 | `--serve` | `false` | Run the search daemon in the foreground (blocks until `SIGINT` or idle timeout) |
@@ -121,6 +126,12 @@ csl search "import.*cobra" --file "\.go$" --limit 10 --json | jq -r '.matches[].
 
 ```sh
 csl search --reindex "NewBuilder"
+```
+
+**Search the docs sources by word, with no embedding model:**
+
+```sh
+csl search "retention" --docs -o content
 ```
 
 ---
@@ -256,7 +267,7 @@ csl semantic docs <question> [--limit N] [--repo <re>] [--path <folder-or-file>]
 
 ### Description
 
-The docs index holds only the markdown of the configured sources, cut into sections and embedded with the docs model (`qwen3-embedding:0.6b` by default). It never holds code: for exact words or code use `csl search`. Results are files, best first, each with up to three of its best sections: the heading trail, the line range, the score and the start of the section's text.
+The docs index holds only the markdown of the configured sources, cut into sections and embedded with the docs model (`qwen3-embedding:0.6b` by default). It never holds code: for exact words or code use `csl search`, and `csl search --docs` for exact words in the same sources. Results are files, best first, each with up to three of its best sections: the heading trail, the line range, the score and the start of the section's text.
 
 The docs index is off by default: set `semantic.docs.enabled: true` beside `semantic.docs.sources` in `config.yaml`, then build it with `csl index --docs`. While it is off the command prints one line saying the index is disabled and which key turns it on, and exits 1; enabled with no built store, it says to run `csl index --docs` and exits 0. A store built with another model is left out of the search, with a note, until the next build. The search runs in process, not through the daemon. See [semantic search](semantic.md#the-docs-index).
 

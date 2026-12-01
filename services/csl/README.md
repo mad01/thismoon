@@ -99,6 +99,7 @@ csl search "func Walk"                   # search all indexed repos
 csl search "TODO" --repo myrepo          # filter by repo name (case-insensitive)
 csl search "fmt\.Errorf" --lang go --output-mode content -C 3
 csl search "TODO" --worktree ~/.worktrees/myrepo/my-branch  # one linked worktree
+csl search "retention" --docs            # the configured docs sources, by word (no model)
 csl hybrid "retry failed HTTP requests"  # fuse lexical + semantic (RRF)
 csl semantic "where do we retry failed requests"  # meaning-based search
 csl semantic docs "what is our rule for retries"  # the configured docs sources, by meaning
@@ -111,6 +112,8 @@ csl config                               # which config file is read, and the se
 ```
 
 An empty `csl search` explains itself on stderr with the same zero-result hint the `csl_search` tool returns. The hint shows how zoekt parsed the query, how many files each AND term matches on its own, and the repos and index age it covered. When some AND terms match no file and others do, it reruns once without them and names the dropped terms above the results. `--json` carries the same facts as `zero_result_hint`, `relaxed_query`, and `dropped_terms` beside `matches`. A query that is empty, only quotes, or has an unbalanced quote fails with the fix. There is no `--offset`: raise `--limit` and slice with a pipe such as `| sed -n '51,100p'`.
+
+`--docs` keeps a search to the markdown of the docs sources listed under `semantic.docs.sources`, the files the docs index holds, found by word. It needs no embedding model, so it works on a machine that keeps the docs index off. `csl_search` takes the same switch as `docs`.
 
 A linked git worktree is not in the main index, which holds each repo's main checkout. Pass `--worktree <path>` to `csl search`, `count`, `read`, `outline` or `ask` (`--worktree .` for the one you are in). The command then covers that worktree alone, from an index of its own, built on first use and rebuilt whole when the worktree's files change. Results name the repo `org/repo@branch`. The working directory narrows nothing on its own, so a fleet-wide search run from a worktree still covers the fleet. The one exception is a `--repo` that selects only the worktree's repo, which answers from the worktree and says so on stderr; `--no-worktree` keeps it on the main index. The MCP tools take the same thing as a `worktree` parameter. At most 16 worktree indexes stay on disk, the least recently used going first.
 
@@ -157,7 +160,7 @@ The MCP server exposes nineteen `csl_*` tools:
 - Search: `csl_search`, `csl_search_multi` (up to ten independent queries in one call), `csl_count`, `csl_query_validate`
 - Ask: `csl_ask` (a question over the files up to ten queries select, answered by a hosted worker model so the files stay out of the agent's context)
 - Semantic and hybrid: `csl_semantic_search`, `csl_hybrid_search`
-- Docs: `csl_docs_search` (the markdown of the repos and folders listed as docs sources, by meaning)
+- Docs: `csl_docs_search` (the markdown of the repos and folders listed as docs sources, by meaning); `csl_search` with `docs` searches the same files by word, with no model
 - Read and info: `csl_read`, `csl_ls`, `csl_outline` (a repo's definitions ranked by cross-file references), `csl_show_file`, `csl_index_info`
 - Diagnosis: `csl_doctor`, the `csl doctor` checks as JSON, for a client with no shell
 

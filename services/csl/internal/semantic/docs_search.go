@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mad01/thismoon/services/csl/internal/docscope"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/repo/repopath"
 )
@@ -102,7 +103,7 @@ func SearchDocs(ctx context.Context, q DocsQuery) (DocsResult, error) {
 	var hits []Hit
 	for _, s := range stores {
 		for _, h := range s.Search(vec, 0, Filter{}) {
-			if underDocsPath(filepath.ToSlash(h.Path), scope) {
+			if docscope.UnderPath(filepath.ToSlash(h.Path), scope) {
 				hits = append(hits, h)
 			}
 		}

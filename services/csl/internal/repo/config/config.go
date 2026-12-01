@@ -397,6 +397,12 @@ func (c *Config) DocsSources() []DocsSource {
 	return c.Semantic.Docs.Sources
 }
 
+// NoDocsSourcesHint says where to list the docs sources, for a search kept
+// to them when none is listed. Safe to call on a nil receiver.
+func (c *Config) NoDocsSourcesHint() string {
+	return "no docs sources to search: list them under semantic.docs.sources in " + c.hintPath()
+}
+
 // DocsEnabled reports whether the docs index is on: semantic.docs.enabled
 // is true and at least one source is listed. It is the one place that
 // decides; every docs build, search, sync pass and tool registration asks

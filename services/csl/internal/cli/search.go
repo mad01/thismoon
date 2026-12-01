@@ -33,6 +33,7 @@ var (
 	searchReindexFlag       bool
 	searchServeFlag         bool
 	searchStopFlag          bool
+	searchDocsFlag          bool
 	searchWorktreeFlags     worktreeFlags
 )
 
@@ -69,6 +70,17 @@ Examples:
   csl search "fmt\.Errorf" --lang go --output-mode content -C 3
   csl search "import.*cobra" --file "\.go$" --limit 10
   csl search --reindex "NewBuilder"
+  csl search "retention" --docs -o content
+
+Docs sources:
+  --docs keeps the search to the markdown of the docs sources listed under
+  semantic.docs.sources in the config: the listed repos, the listed paths
+  inside them, markdown files only. It is the set of files the docs index
+  holds, searched by word, so it needs no embedding model and works with
+  semantic.docs.enabled off. --repo, --file and --lang narrow it further.
+  A listed source that is not in the index is named on stderr and the
+  others still answer. It searches the main index, so it takes no
+  --worktree.
 
 Indexing behavior:
   On first run, all configured repos are indexed (this may take a moment).
@@ -112,7 +124,10 @@ func init() {
 	searchCmd.Flags().
 		BoolVar(&searchServeFlag, "serve", false, "start the search daemon (foreground)")
 	searchCmd.Flags().BoolVar(&searchStopFlag, "stop", false, "stop the running search daemon")
+	searchCmd.Flags().
+		BoolVar(&searchDocsFlag, "docs", false, "keep the search to the markdown of the docs sources (semantic.docs.sources); needs no model")
 	searchWorktreeFlags.register(searchCmd)
+	searchCmd.MarkFlagsMutuallyExclusive("docs", "worktree")
 	rootCmd.AddCommand(searchCmd)
 }
 
@@ -165,15 +180,23 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
 
-	choice, err := searchWorktreeFlags.choose(cfg, searchRepoFlag)
-	if err != nil {
-		return err
-	}
-	if choice != nil {
-		return searchWorktree(cmd, cfg, choice, pattern)
+	// --docs searches the main index: the docs sources are main checkouts,
+	// so a --repo that selects the worktree's repo does not pick it.
+	if !searchDocsFlag {
+		choice, err := searchWorktreeFlags.choose(cfg, searchRepoFlag)
+		if err != nil {
+			return err
+		}
+		if choice != nil {
+			return searchWorktree(cmd, cfg, choice, pattern)
+		}
 	}
 
 	repos, dropped, err := cfg.DiscoverReposReport()
+	if err != nil {
+		return err
+	}
+	docs, err := searchDocsScope(cmd, cfg, repos, dropped)
 	if err != nil {
 		return err
 	}
@@ -203,6 +226,12 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		Repo:     searchRepoFlag,
 		Repos:    repos,
 		IndexDir: indexDir,
+		Docs:     docs,
+	}
+	if docs != nil {
+		if req.Options, err = docs.Apply(req.Options); err != nil {
+			return err
+		}
 	}
 
 	// Try daemon first (auto-starts if not running).
@@ -261,6 +290,28 @@ func searchWorktree(
 	return reportSearch(ctx, cmd, local, req, matches)
 }
 
+// searchDocsScope resolves the docs sources --docs keeps the search to, and
+// names on stderr each listed source the search leaves out. It returns nil
+// without --docs.
+func searchDocsScope(
+	cmd *cobra.Command,
+	cfg *config.Config,
+	repos []finder.Repo,
+	dropped []finder.Dropped,
+) (*lexical.DocsScope, error) {
+	if !searchDocsFlag {
+		return nil, nil
+	}
+	docs, err := lexical.NewDocsScope(cfg, repos, dropped)
+	if err != nil {
+		return nil, err
+	}
+	for _, note := range docs.Notes {
+		fmt.Fprintln(cmd.ErrOrStderr(), "docs: "+note)
+	}
+	return docs, nil
+}
+
 // searchOptions builds the search the flags ask for. The repo filter is
 // widened to case-insensitive, the way csl_search's repo parameter matches.
 func searchOptions(pattern string) search.SearchOptions {
@@ -278,9 +329,9 @@ func searchOptions(pattern string) search.SearchOptions {
 
 // searchInProcess runs the search without the daemon: it indexes first when
 // there is no index yet or --reindex asks for it, searches the shards, and
-// re-indexes stale repos in the background afterwards. With --repo set, only
-// the repos the filter matches are checked and indexed, none when it matches
-// no discovered repo.
+// re-indexes stale repos in the background afterwards. With --docs, only the
+// docs sources' repos are checked and indexed; with --repo set, only the
+// repos the filter matches, none when it matches no discovered repo.
 func searchInProcess(
 	ctx context.Context,
 	cmd *cobra.Command,
@@ -290,6 +341,9 @@ func searchInProcess(
 ) ([]search.Match, error) {
 	indexDir := local.IndexDir
 	repos := req.Repos
+	if req.Docs != nil {
+		repos = req.Docs.Repos
+	}
 	if req.Repo != "" {
 		matched, err := reposMatching(repos, req.Repo)
 		if err != nil {

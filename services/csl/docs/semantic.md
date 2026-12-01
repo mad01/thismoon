@@ -219,7 +219,9 @@ It differs from the code index in four ways:
   and prunes no store, skips the docs pass in `csl sync`, and registers no
   `csl_docs_search` tool; `csl index --docs` and `csl semantic docs` say it
   is disabled. A shared config can carry the source list to a machine that
-  keeps the index off. It does not depend on `semantic.enabled`.
+  keeps the index off. It does not depend on `semantic.enabled`. The
+  switch gates the model part only: the source list also scopes the word
+  search below, which works with the switch off.
 - **Markdown only.** Files ending in `.md` or `.markdown`, never code. The
   same name, size and `.cslignore` rules as the code index apply. The
   long-line data sniff does not, since a paragraph of prose can sit on one
@@ -284,6 +286,29 @@ csl semantic docs "why did we pick postgres" --path docs/adr/ --json
 
 The search runs in the calling process, not the daemon: the stores are
 small, and the cost of a query is the embed call.
+
+### Word search over the same sources
+
+`csl search --docs` (and `docs: true` on `csl_search` and on each
+`csl_search_multi` query) runs a normal lexical search kept to the files
+the docs index holds: the listed repos, the listed paths, markdown only. It
+needs the source list and nothing else: no Ollama, no docs store, and
+`semantic.docs.enabled` or `semantic.enabled` can be off. A machine that
+cannot run the embedding model still gets the vetted list, by word.
+
+```sh
+csl search "retention" --docs -o content
+```
+
+Both searches take their scope from one rule, so they agree on the files.
+A folder holds itself and what is under it, and `docs/adr` does not match
+`docs/adr-old/`. `"."` is the whole repo, paths match the letter case
+exactly, and a file is markdown by the same extensions. Each source
+resolves to one main checkout the same way. A source the lexical index does
+not hold is named in a note and the others still answer. One difference
+remains: the docs index lists the files git tracks, and the lexical index
+walks the checkout. An untracked markdown file inside a source shows up in
+the word search only. Neither follows a symlink.
 
 ## See also
 
