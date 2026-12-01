@@ -11,6 +11,9 @@ describe('levelOf', () => {
     assert.equal(levelOf('WARN'), 'watch')
     assert.equal(levelOf('broken'), 'bad')
     assert.equal(levelOf('err'), 'bad')
+    assert.equal(levelOf('todo'), 'todo')
+    assert.equal(levelOf('Planned'), 'todo')
+    assert.equal(levelOf('later'), 'todo')
   })
 
   test('an unknown word has no level', () => {
@@ -49,6 +52,13 @@ describe('parseStatus', () => {
     )
   })
 
+  test('todo ranks below ok, so planned rows never raise the table', () => {
+    assert.equal(parseStatus('todo | a\nplanned | b').worst, 'todo')
+    assert.equal(parseStatus('todo | a\nok | b').worst, 'ok')
+    assert.equal(parseStatus('todo | a\nmaybe | b').worst, 'todo')
+    assert.equal(parseStatus('todo | a\nchanged | b').worst, 'watch')
+  })
+
   test('blank source has no rows', () => {
     assert.equal(parseStatus('\n  \n').rows.length, 0)
     assert.equal(parseStatus('').worst, 'none')
@@ -62,6 +72,11 @@ describe('layoutStatus', () => {
     assert.deepEqual(laid.rows[0].cells, ['✓ ok    ', 'a          ', 'fine'])
     assert.deepEqual(laid.rows[1].cells, ['✗ broken', 'longer name', 'x'])
     assert.equal(laid.width, '✗ broken │ longer name │ fine'.length)
+  })
+
+  test('a todo row gets its own mark', () => {
+    const laid = layoutStatus(parseStatus('todo | a'))
+    assert.deepEqual(laid.rows[0].cells, ['○ todo', 'a'])
   })
 
   test('short rows are filled to the column count', () => {

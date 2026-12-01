@@ -23,12 +23,15 @@ The terminal shows it in a box with a thick edge: `✓ ok` in green, `! changed`
 
 | Level | Mark | Color | Words |
 |---|---|---|---|
+| todo | ○ | blue `#4589ff` | todo, planned, later |
 | ok | ✓ | theme `success` | ok, good, pass, passed, done, green, healthy, up, ready |
 | watch | ! | orange `#ff832b` | watch, changed, change, warn, warning, pending, check, orange, degraded, slow, wip |
 | bad | ✗ | theme `error` | bad, broken, err, error, fail, failed, failing, down, blocked, red, critical |
 | none | · | plain | any other word |
 
 The mark and the word stay, so a row reads the same without color. Orange is a fixed color because the theme's `warning` is amber, close to green for some readers.
+
+Use `todo` for work that is planned but not built yet, and keep `bad` for a real failure. `todo` ranks below `ok` when the edge takes its color, so a table of done and planned rows is edged green.
 
 ## Where it draws
 

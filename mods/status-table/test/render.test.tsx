@@ -32,3 +32,12 @@ test('a fence with no rows draws as the engine draws it', async $ => {
   expect(await ui.find({ type: 'Box', props: { borderStyle: 'bold' } })).toBeUndefined()
   await ui.unmount()
 })
+
+test('a table of done and planned rows is edged green', async $ => {
+  const source = 'state | step\nok | build\ntodo | docs\n'
+  const ui = await $.ui.mount({ ...BLOCK, props: { language: 'status', source, isClosed: true } })
+
+  const box = await ui.find({ type: 'Box' })
+  expect(box?.props.borderColor).toBe('success')
+  await ui.unmount()
+})

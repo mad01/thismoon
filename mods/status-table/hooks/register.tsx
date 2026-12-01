@@ -18,7 +18,12 @@ const skipOnFailure = <E, R>($: Logger, e: E, next: Failed<E, R>): R => {
 // themes, too close to green for some readers. Carbon's status orange.
 const WATCH_ORANGE = '#ff832b'
 
+// Blue for planned work that is not built yet: calm, and far from both
+// red and orange. Carbon's blue 50.
+const TODO_BLUE = '#4589ff'
+
 const COLORS: Record<Level, string | undefined> = {
+  todo: TODO_BLUE,
   ok: 'success',
   watch: WATCH_ORANGE,
   bad: 'error',

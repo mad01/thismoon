@@ -6,7 +6,7 @@
 // `state` is the header. Markdown-style outer pipes and `---|---` separator
 // lines are accepted and dropped, so a markdown table pasted in still reads.
 
-export type Level = 'ok' | 'watch' | 'bad' | 'none'
+export type Level = 'todo' | 'ok' | 'watch' | 'bad' | 'none'
 
 export type StatusRow = { level: Level; cells: string[] }
 
@@ -17,21 +17,24 @@ export type StatusTable = {
 }
 
 const LEVEL_WORDS: Record<Exclude<Level, 'none'>, readonly string[]> = {
+  todo: ['todo', 'planned', 'later'],
   ok: ['ok', 'good', 'pass', 'passed', 'done', 'green', 'healthy', 'up', 'ready'],
   watch: ['watch', 'changed', 'change', 'warn', 'warning', 'pending', 'check', 'orange', 'degraded', 'slow', 'wip'],
   bad: ['bad', 'broken', 'err', 'error', 'fail', 'failed', 'failing', 'down', 'blocked', 'red', 'critical'],
 }
 
 // The mark drawn before the state word, so the level reads without color.
-export const MARKS: Record<Level, string> = { ok: '✓', watch: '!', bad: '✗', none: '·' }
+export const MARKS: Record<Level, string> = { todo: '○', ok: '✓', watch: '!', bad: '✗', none: '·' }
 
-const SEVERITY: Record<Level, number> = { none: 0, ok: 1, watch: 2, bad: 3 }
+// todo ranks below ok: planned work is no news, so a table of done and
+// planned rows reads as fine.
+const SEVERITY: Record<Level, number> = { none: 0, todo: 1, ok: 2, watch: 3, bad: 4 }
 
 export const COLUMN_SEPARATOR = ' │ '
 
 export function levelOf(word: string): Level {
   const key = word.trim().toLowerCase()
-  for (const level of ['ok', 'watch', 'bad'] as const) {
+  for (const level of ['todo', 'ok', 'watch', 'bad'] as const) {
     if (LEVEL_WORDS[level].includes(key)) return level
   }
   return 'none'
