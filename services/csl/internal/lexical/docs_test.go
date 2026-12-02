@@ -91,6 +91,22 @@ func TestDocsScopeApply(t *testing.T) {
 	}
 }
 
+// TestDocsScopeApplyCount: a count gets the scope and the check a search
+// gets, and the same error for a pattern that does not parse alone.
+func TestDocsScopeApplyCount(t *testing.T) {
+	scope := &DocsScope{Query: "repo:^acme/a$"}
+	opts, err := scope.ApplyCount(search.CountOptions{Pattern: "retention", GroupBy: "repo"})
+	if err != nil || opts.Scope != scope.Query || opts.GroupBy != "repo" {
+		t.Errorf("ApplyCount(retention) = %+v, %v; want the scope set", opts, err)
+	}
+	const bad = "foo ) or ( bar"
+	_, countErr := scope.ApplyCount(search.CountOptions{Pattern: bad})
+	_, searchErr := scope.Apply(search.SearchOptions{Pattern: bad})
+	if countErr == nil || searchErr == nil || countErr.Error() != searchErr.Error() {
+		t.Errorf("ApplyCount(unbalanced) err = %v, want Apply's %v", countErr, searchErr)
+	}
+}
+
 // docsFixtureRequest indexes the docs fixture and returns a request for
 // pattern kept to its sources, with its backend.
 func docsFixtureRequest(t *testing.T, pattern, repo string) (Local, Request) {

@@ -412,6 +412,10 @@ ok
 {
   "additionalProperties": false,
   "properties": {
+    "docs": {
+      "description": "keep the count to the markdown of the docs sources in semantic.docs.sources; needs no model",
+      "type": "boolean"
+    },
     "group_by": {
       "description": "group matches by: repo or language; empty returns a single total",
       "type": "string"

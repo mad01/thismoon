@@ -83,22 +83,33 @@ func TestDocsSearchUnderPinMismatch(t *testing.T) {
 }
 
 // TestIndexInfoDocsModelCheck pins csl_index_info's docs.model_check: the
-// check's state while enabled, and no check, and no Ollama call, while
-// disabled.
+// check's state while enabled, a manifest that lists a second weight file
+// included, and no check, and no Ollama call, while disabled.
 func TestIndexInfoDocsModelCheck(t *testing.T) {
 	const wrongPin = "1111111111111111111111111111111111111111111111111111111111111111"
+	secondWeights := func(t *testing.T, s *pintest.Server) {
+		s.SetLayers(t, pintest.WeightLayer(s.SHA256), pintest.WeightLayer(wrongPin))
+	}
 	tests := []struct {
-		name  string
-		pin   func(*pintest.Server) string
-		state string
+		name    string
+		arrange func(*testing.T, *pintest.Server)
+		pin     func(*pintest.Server) string
+		state   string
 	}{
-		{"match", func(s *pintest.Server) string { return s.SHA256 }, semantic.PinMatch},
-		{"mismatch", func(*pintest.Server) string { return wrongPin }, semantic.PinMismatch},
-		{"no pin", func(*pintest.Server) string { return "" }, semantic.PinOff},
+		{"match", nil, func(s *pintest.Server) string { return s.SHA256 }, semantic.PinMatch},
+		{"mismatch", nil, func(*pintest.Server) string { return wrongPin }, semantic.PinMismatch},
+		{
+			"second weight file", secondWeights,
+			func(s *pintest.Server) string { return s.SHA256 }, semantic.PinMismatch,
+		},
+		{"no pin", nil, func(*pintest.Server) string { return "" }, semantic.PinOff},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := pintest.New(t)
+			if tt.arrange != nil {
+				tt.arrange(t, srv)
+			}
 			cfg, _ := pinEnv(t, srv, tt.pin(srv), true)
 			info := docsIndexSummaryFor(context.Background(), cfg)
 			if c := info.ModelCheck; c == nil || c.State != tt.state || c.Seen != srv.SHA256 {

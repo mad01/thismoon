@@ -126,7 +126,8 @@ func CountVia(
 	defer cancel()
 
 	resp, err := client.Count(ctx, &pb.CountRequest{
-		Pattern:    opts.Pattern,
+		// The scope travels inside the pattern, as SearchVia sends it.
+		Pattern:    opts.ScopedPattern(),
 		RepoFilter: opts.RepoFilter,
 		Lang:       opts.Lang,
 		GroupBy:    opts.GroupBy,

@@ -146,7 +146,8 @@ zoekt index, which has no disable switch. Embedding goes through a local
     a source with no `paths`. Paths match the letter case exactly, and the
     build warns about a path that holds no markdown file. The list also
     scopes `csl search --docs` (`docs` on `csl_search`), a word search over
-    the same files that needs no model and works with `enabled` off.
+    the same files that needs no model and works with `enabled` off, and
+    `csl count --docs` (`docs` on `csl_count`) the same way.
   - `semantic.docs.embed_model` (string, default `qwen3-embedding:0.6b`):
     the docs model, set apart from the code model because it ranks prose
     better.

@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/mad01/thismoon/services/csl/internal/daemon"
+	"github.com/mad01/thismoon/services/csl/internal/lexical"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 	"github.com/mad01/thismoon/services/csl/internal/worktree"
@@ -20,8 +21,13 @@ var (
 	countLangFlag    string
 	countGroupByFlag string
 	countNamesFlag   bool
+	countDocsFlag    bool
 	countWorktree    worktreeFlags
 )
+
+// ensureCountDaemon starts the search daemon a count asks first. Tests
+// replace it to keep the count in-process.
+var ensureCountDaemon = daemon.EnsureDaemon
 
 var countCmd = &cobra.Command{
 	Use:   "count <pattern>",
@@ -41,10 +47,18 @@ Examples:
   csl count "uses: .*/deploy" --group-by repo --names
   csl count "FIXME" --repo thismoon --json
   csl count "TODO" --worktree ~/.worktrees/thismoon/my-branch
+  csl count "retention" --docs --group-by repo
 
 With --worktree, the count covers that linked worktree alone, from its own
 index (see 'csl search --help'). Inside a worktree, a --repo that selects
-only its repo counts the worktree too; --no-worktree counts the main index.`,
+only its repo counts the worktree too; --no-worktree counts the main index.
+
+--docs keeps the count to the markdown of the docs sources listed under
+semantic.docs.sources, the files 'csl search --docs' searches. It needs no
+embedding model and works with semantic.docs.enabled off. --repo and --lang
+narrow it further. A listed source that is not in the index is named on
+stderr and the others still count. It counts the main index, so it takes
+no --worktree.`,
 	Args: cobra.ExactArgs(1),
 	RunE: runCount,
 }
@@ -52,12 +66,15 @@ only its repo counts the worktree too; --no-worktree counts the main index.`,
 func init() {
 	countCmd.Flags().BoolVar(&countJSONFlag, "json", false, "output as JSON")
 	countCmd.Flags().
-		StringVarP(&countRepoFlag, "repo", "r", "", "filter to repos matching this name")
+		StringVarP(&countRepoFlag, "repo", "r", "", "restrict to repo names matching this case-insensitive regex (a plain substring also works)")
 	countCmd.Flags().StringVarP(&countLangFlag, "lang", "l", "", "filter to a specific language")
 	countCmd.Flags().StringVar(&countGroupByFlag, "group-by", "", "group counts by: repo, language")
 	countCmd.Flags().
 		BoolVar(&countNamesFlag, "names", false, "with --group-by: print only the group names, one per line")
+	countCmd.Flags().
+		BoolVar(&countDocsFlag, "docs", false, "keep the count to the markdown of the docs sources (semantic.docs.sources); needs no model")
 	countWorktree.register(countCmd)
+	countCmd.MarkFlagsMutuallyExclusive("docs", "worktree")
 	rootCmd.AddCommand(countCmd)
 }
 
@@ -72,10 +89,14 @@ func runCount(cmd *cobra.Command, args []string) error {
 	if countNamesFlag && countGroupByFlag == "" {
 		return fmt.Errorf("--names needs --group-by repo or --group-by language")
 	}
+	if m := lexical.CheckShape(pattern, cliSurface); m != nil {
+		return m
+	}
 
+	// The repo filter is widened to case-insensitive, as csl search's is.
 	opts := search.CountOptions{
 		Pattern:    pattern,
-		RepoFilter: countRepoFlag,
+		RepoFilter: lexical.RepoFilter(countRepoFlag),
 		Lang:       countLangFlag,
 		GroupBy:    countGroupByFlag,
 	}
@@ -83,6 +104,12 @@ func runCount(cmd *cobra.Command, args []string) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
+	}
+	if countDocsFlag {
+		if opts, err = countDocsOptions(cmd, cfg, opts); err != nil {
+			return err
+		}
+		return countMainIndex(cmd, opts)
 	}
 	choice, err := countWorktree.choose(cfg, countRepoFlag)
 	if err != nil {
@@ -92,6 +119,25 @@ func runCount(cmd *cobra.Command, args []string) error {
 		return countWorktreeIndex(cmd, cfg, choice, opts)
 	}
 	return countMainIndex(cmd, opts)
+}
+
+// countDocsOptions keeps opts to the docs sources, the scope 'csl search
+// --docs' applies. The sources are main checkouts, so the count runs on the
+// main index and a --repo that selects the worktree's repo does not pick it.
+func countDocsOptions(
+	cmd *cobra.Command,
+	cfg *config.Config,
+	opts search.CountOptions,
+) (search.CountOptions, error) {
+	repos, dropped, err := cfg.DiscoverReposReport()
+	if err != nil {
+		return opts, err
+	}
+	docs, err := docsScope(cmd, true, cfg, repos, dropped)
+	if err != nil {
+		return opts, err
+	}
+	return docs.ApplyCount(opts)
 }
 
 // countMainIndex counts in the main index, through the daemon when it runs
@@ -106,7 +152,7 @@ func countMainIndex(cmd *cobra.Command, opts search.CountOptions) error {
 	socketPath := daemon.DefaultSocketPath()
 	var results []search.CountResult
 	var total int
-	if err := daemon.EnsureDaemon(indexDir, socketPath); err == nil {
+	if err := ensureCountDaemon(indexDir, socketPath); err == nil {
 		results, total, err = daemon.CountVia(context.Background(), socketPath, opts)
 		if err != nil {
 			// Daemon failed — fall through to in-process.

@@ -226,15 +226,17 @@ index --docs --status` shows the pin, the hash seen and the verdict.
 Docs by word, with no model: `csl search '<words>' --docs` (docs on
 csl_search and on each csl_search_multi query) searches the same sources
 lexically and needs only `semantic.docs.sources`, so it answers while the
-docs index is off or Ollama is down. No source listed fails with the config
-path to edit. A `docs:` line on stderr, or the note in the tool result,
-names a source left out (no main checkout, more than one, or dropped by a
-config filter); the other sources still answer. It refuses a worktree,
-since the sources are main checkouts. The two searches can differ on a
-file, since each reads its own index. A markdown file found here and not in
-the docs index is untracked, over 1 MiB, or under a build folder such as
-`out`. A source under a hidden folder gives nothing here until its name is
-in `index.allow_hidden_dirs`. `docs/semantic.md` has the full list.
+docs index is off or Ollama is down. `csl count '<words>' --docs` (docs on
+csl_count) counts in the same files, with the same refusals and notes. No
+source listed fails with the config path to edit. A `docs:` line on stderr,
+or the note in the tool result, names a source left out (no main checkout,
+more than one, or dropped by a config filter); the other sources still
+answer. It refuses a worktree, since the sources are main checkouts. The
+two searches can differ on a file, since each reads its own index. A
+markdown file found here and not in the docs index is untracked, over
+1 MiB, or under a build folder such as `out`. A source under a hidden
+folder gives nothing here until its name is in `index.allow_hidden_dirs`.
+`docs/semantic.md` has the full list.
 
 Web UI unreachable: t-man typically supervises it. Run `t-man list` to see
 whether the csl-web agent exists, then `t-man restart csl-web`. For a quick

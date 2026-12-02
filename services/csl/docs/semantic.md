@@ -353,20 +353,30 @@ How the check works:
   Ollama's registry host and every stored name that differs only in letter
   case, plus each entry of a manifest list whose manifest is on disk. Each
   must list the pinned file as its one model layer, beside text and settings
-  layers only. A second model layer, a projector, adapter, draft or tensor
-  layer, or a layer type csl does not know is refused.
-- What csl cannot place is refused, never passed: no manifest found, one that
-  does not parse, a manifest or layer type csl does not know, a model file
-  outside a `blobs` folder, or an entry in the models folder other than
-  `blobs`, `manifests`, `manifests-v2` and `metadata`. Each such message
-  ends "the Ollama version may be newer than csl knows". An Ollama upgrade
-  that changes the layout stops docs embedding on a pinned machine until csl
-  learns the new layout; it never lets an unchecked file through.
+  layers only. A second model layer, another model layer in place of the
+  pinned file, or a projector, adapter, draft or tensor layer is a
+  mismatch. csl read the manifest and found weights it does not cover.
+- What csl cannot place is refused as `unchecked`, never passed: no manifest
+  found, one that does not parse, one with no model layer, a manifest or
+  layer type csl does not know, a model file outside a `blobs` folder, or an
+  entry in the models folder other than `blobs`, `manifests`, `manifests-v2`
+  and `metadata`. Dot entries such as `.DS_Store` are ignored. So is a
+  `lost+found` folder, which a Linux file system keeps at its root when
+  `OLLAMA_MODELS` is the root of its own disk. A `lost+found` that is a file
+  or a link is refused, since the file system only makes the folder. Most
+  of these messages end "the Ollama version may be newer than csl knows". An
+  Ollama upgrade that changes the layout stops docs embedding on a pinned
+  machine until csl learns the new layout; it never lets an unchecked file
+  through.
 - A cloud model is refused. A name with a `:cloud` or `-cloud` suffix is
   refused before Ollama is asked, since Ollama sends both `/api/show` and
   `/api/embed` for it to its cloud. So is a model whose `/api/show` answer
   carries `remote_host` or `remote_model`. A name that is a blob digest is
   refused too, since csl cannot read its manifest.
+- A name that ends in a colon, such as `acme:`, is refused. Ollama 0.40.19
+  does not read it as `acme:latest`: it marks the empty tag as missing and
+  rejects the whole name, so `/api/show` and `/api/embed` fail for it too.
+  csl refuses it the same way instead of guessing a tag.
 - The hash is cached in `docs-index/model-file.json` with the file's path,
   size and modification time. Each embed request checks the name and the
   manifests and uses the cache while those three stay the same; every `csl
@@ -389,6 +399,8 @@ pin fails before the question is embedded: `csl semantic docs` exits 1 and
 `csl_docs_search` returns a tool error. Each message starts `docs model
 pin:` and says what differed. `csl index --docs --status` shows the pin,
 the hash seen and the verdict, and `csl doctor` fails `docs-model-pin`. The
+verdict is `mismatch` when csl found another file or other weights, and
+`unchecked` when it could not decide; both refuse every embed. The
 status check uses the cache and waits 2 seconds, so a file not hashed yet
 can show `unchecked` with a note to run `csl doctor` or `csl index --docs`,
 which hash it.
@@ -406,8 +418,9 @@ model is safe.
 
 `csl search --docs` (and `docs: true` on `csl_search` and on each
 `csl_search_multi` query) runs a normal lexical search kept to the files
-the docs index holds: the listed repos, the listed paths, markdown only. It
-needs the source list and nothing else: no Ollama, no docs store, and
+the docs index holds: the listed repos, the listed paths, markdown only.
+`csl count --docs` (`docs: true` on `csl_count`) counts in the same files.
+Both need the source list and nothing else: no Ollama, no docs store, and
 `semantic.docs.enabled` or `semantic.enabled` can be off. A machine that
 cannot run the embedding model still gets the vetted list, by word.
 

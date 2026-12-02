@@ -685,6 +685,7 @@ Count matches across locally checked-out repos, optionally grouped.
 | `repo` | string | Restrict to repos matching this regex |
 | `lang` | string | Restrict to files of this language |
 | `group_by` | string | `repo`, `language`, or empty for a single total |
+| `docs` | bool | Keep the count to the markdown of the docs sources in `semantic.docs.sources`; needs no model (see below) |
 
 **Output:**
 
@@ -699,6 +700,8 @@ Count matches across locally checked-out repos, optionally grouped.
 ```
 
 `groups` is empty when `group_by` is not set.
+
+**Docs sources.** With `docs: true` the count keeps to the files `csl_search` with `docs` searches, by the same rule: the listed repos, the listed paths inside them, markdown files only. It needs no embedding model and works while `semantic.docs.enabled` is off. `repo` and `lang` narrow the scope further, never past it. A listed source that is not in the index is named in `note`, and the other sources still count. With no source listed, or with `worktree` set, the call is the tool error `csl_search` gives.
 
 ### `csl_read`
 
@@ -906,7 +909,7 @@ A check can also come back `skipped`, which counts as a pass with something to r
 
 `ask-backend` is `skipped` with the worker `csl_ask` would use in `detail`, or with what to set when none resolves, since search works without one. It fails only on an `ask.backend` or `ask.effort` value that does not exist.
 
-`docs-model-pin` hashes the file Ollama loads for the docs model and compares it with `semantic.docs.model_sha256`. A match is `skipped` with `file sha256 <hash> matches the pin` in `detail`, so the hash is in the report; no pin is `skipped` with the digest in the file name Ollama reports; a disabled docs index is `skipped` with no model call. A mismatch, or a check that cannot decide (a remote Ollama, a cloud model, an unreadable file, a second weight file, a manifest csl cannot read), is `fail`, and docs embedding stays refused until it passes. See [semantic search](semantic.md#pinning-the-model-file).
+`docs-model-pin` hashes the file Ollama loads for the docs model and compares it with `semantic.docs.model_sha256`. A match is `skipped` with `file sha256 <hash> matches the pin` in `detail`, so the hash is in the report; no pin is `skipped` with the digest in the file name Ollama reports; a disabled docs index is `skipped` with no model call. A mismatch (another file, or a manifest that lists a second weight file), or a check that cannot decide (a remote Ollama, a cloud model, an unreadable file, a modelfile with a second `FROM`, `ADAPTER` or `DRAFT` line, a manifest csl cannot read), is `fail`, and docs embedding stays refused until it passes. See [semantic search](semantic.md#pinning-the-model-file).
 
 ## Response formats
 

@@ -152,14 +152,17 @@ csl count [flags] <pattern>
 
 Takes the same query syntax as `csl search`. Always goes through the daemon first, falling back to in-process. Exits with a single total unless `--group-by` is set.
 
+`--docs` keeps the count to the docs sources listed under `semantic.docs.sources`, the same files [`csl search --docs`](#csl-search) searches, by the same rule. It needs no embedding model and works while `semantic.docs.enabled` is off. `--repo` and `--lang` narrow the scope further, never past it. A listed source that is not in the index is named on a `docs:` line on stderr, and the other sources still count. With no source listed the command fails with the line `csl search --docs` gives. It counts the main index, so it cannot be combined with `--worktree`, and a `--repo` that selects the worktree you are in does not pick the worktree.
+
 ### Flags
 
 | Flag | Default | Description |
 |---|---|---|
-| `-r, --repo <regex>` | `""` | Restrict to repos matching |
+| `-r, --repo <regex>` | `""` | Restrict to repo names matching this regex or substring, case-insensitive, the same match as `csl search --repo` and the `csl_count` `repo` parameter |
 | `-l, --lang <name>` | `""` | Restrict to a language |
 | `--group-by <key>` | `""` | Group counts by `repo` or `language` |
 | `--names` | `false` | With `--group-by`: print only the group names, one per line, no counts and no total |
+| `--docs` | `false` | Keep the count to the markdown of the docs sources in `semantic.docs.sources` (see above); needs no model |
 | `--json` | `false` | Emit results as JSON |
 
 ### Examples
@@ -205,6 +208,12 @@ myorg/service-a
 ```
 
 A count has no result cap, unlike `csl search --limit`, so this is the way to build a complete repo list from a pattern. Pipe it on: `csl count "<pattern>" --group-by repo --names | xargs -n1 ...`.
+
+**Count in the docs sources only, per repo:**
+
+```sh
+csl count "retention" --docs --group-by repo
+```
 
 ---
 
@@ -532,7 +541,7 @@ Every `csl index` write, including `--repo` and `--drain`, takes the sync lock s
 
 `--repair` opens every `*.zoekt` shard, parses its metadata, and removes any that fail to read. Run `csl index` after repair to rebuild affected repos.
 
-`--docs` brings the docs index in step with `semantic.docs.sources`. It re-embeds the markdown whose content changed. It removes the store of a source no longer listed, and the files outside a narrowed path. A source with no checkout is reported, not a failure. It reaches Ollama only when a file needs embedding, or, with a model pin set, once at the start to check the model file. A file whose vector comes back all zeros or with a NaN is refused, named in the output, and makes the command exit non-zero after the rest is saved. A file reached through a symlink is skipped and named, and a configured path that holds no markdown file gets a warning line (paths match the letter case exactly); neither fails the command. The docs index is off until `semantic.docs.enabled` is true (default `false`). While it is off, `--docs` prints one line saying it is disabled and how to turn it on, exits 0, and touches nothing: no Ollama call, and any docs store on disk stays. With `--status` it prints the model file check and each source's store (built, files, chunks, pin, model) and a warning for each configured path its store holds no file under, instead, or, while disabled, that line and the configured sources; plain `--status` adds one docs line under the repo table when sources are configured. The model file check is three lines: `model file pinned:` (the pin, or `none`), `model file seen:` (the file's hash, marked `hashed` or `name only, not hashed`) and `model file check:` (`match`, `MISMATCH`, `unchecked: <why>` or `off`); `--json` carries the same as `model_check`, and each source's `model_sha256`. The status check uses the hash cache and gives up after 2 seconds, so a file not hashed yet shows `unchecked` with a note to run `csl doctor` or `csl index --docs`, which hash the file afresh.
+`--docs` brings the docs index in step with `semantic.docs.sources`. It re-embeds the markdown whose content changed. It removes the store of a source no longer listed, and the files outside a narrowed path. A source with no checkout is reported, not a failure. It reaches Ollama only when a file needs embedding, or, with a model pin set, once at the start to check the model file. A file whose vector comes back all zeros or with a NaN is refused, named in the output, and makes the command exit non-zero after the rest is saved. A file reached through a symlink is skipped and named, and a configured path that holds no markdown file gets a warning line (paths match the letter case exactly); neither fails the command. The docs index is off until `semantic.docs.enabled` is true (default `false`). While it is off, `--docs` prints one line saying it is disabled and how to turn it on, exits 0, and touches nothing: no Ollama call, and any docs store on disk stays. With `--status` it prints the model file check and each source's store (built, files, chunks, pin, model) and a warning for each configured path its store holds no file under, instead, or, while disabled, that line and the configured sources; plain `--status` adds one docs line under the repo table when sources are configured. The model file check is three lines: `model file pinned:` (the pin, or `none`), `model file seen:` (the file's hash, marked `hashed` or `name only, not hashed`) and `model file check:` (`match`, `MISMATCH: <why>`, `unchecked: <why>` or `off`); `--json` carries the same as `model_check`, and each source's `model_sha256`. The status check uses the hash cache and gives up after 2 seconds, so a file not hashed yet shows `unchecked` with a note to run `csl doctor` or `csl index --docs`, which hash the file afresh.
 
 With `semantic.docs.model_sha256` set, `--docs` hashes the model file at the start of every run, whether or not a file needs embedding, and checks it again before every embed request. A mismatch, or a check that cannot decide, ends the run with exit 1 and `embedding backend not ready: docs model pin: ...`; a failure at the start comes before any store is pruned or written, and one mid-run leaves that source's store as it was. See [semantic search](semantic.md#pinning-the-model-file).
 
@@ -632,7 +641,7 @@ csl doctor [--repair]
 | `search-server-responsive` | a running search server answers on its socket (a stopped server passes — it auto-starts) |
 | `catalog-descriptors` | every catalog descriptor discovery found reads cleanly. Passes with a note when no repo carries one (`--owner`/`--system` lookups then match nothing); FAILs naming each repo and descriptor it couldn't read or follow; skipped when `repos-discovered` already failed |
 | `ask-backend` | the worker model `csl ask` and `csl_ask` would use. Passes with a note naming the backend, model and effort, or naming what to set when none resolves (search works without one). FAILs only on an `ask.backend` or `ask.effort` value that does not exist |
-| `docs-model-pin` | the file Ollama loads for the docs model against `semantic.docs.model_sha256`, hashed afresh. Passes with `file sha256 <hash> matches the pin`; with no pin, passes naming the digest in the file name Ollama reports, not hashed; with the docs index disabled, passes with a note and calls no model. FAILs on a mismatch, or when the check cannot decide (a remote Ollama, a cloud model, a file it cannot read, a second weight file, a manifest it cannot read), naming the cause. See [semantic search](semantic.md#pinning-the-model-file) |
+| `docs-model-pin` | the file Ollama loads for the docs model against `semantic.docs.model_sha256`, hashed afresh. Passes with `file sha256 <hash> matches the pin`; with no pin, passes naming the digest in the file name Ollama reports, not hashed; with the docs index disabled, passes with a note and calls no model. FAILs on a mismatch (another file, or a manifest that lists a second weight file), or when the check cannot decide (a remote Ollama, a cloud model, a file it cannot read, a modelfile with a second `FROM`, `ADAPTER` or `DRAFT` line, a manifest it cannot read), naming the cause. See [semantic search](semantic.md#pinning-the-model-file) |
 | `web-ui-reachable` | the `csl web` process answers on its effective base URL — `web.base_url`, else `http://127.0.0.1:$CSL_PORT` (web-only; search works without it) |
 | `web-ui-version-skew` | the running web process was built from the same commit as this binary (web-only) |
 

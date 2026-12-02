@@ -44,6 +44,22 @@ var modelsEntries = map[string]bool{
 	"metadata":     true,
 }
 
+// fsckFolder is the folder mkfs makes at the root of an ext2, ext3 or ext4
+// file system for fsck to put recovered files in. A models folder at the
+// root of its own disk holds it. The file system owns the name, so no
+// Ollama keeps a manifest store under it; csl allows it as a folder only,
+// the one form mkfs makes.
+const fsckFolder = "lost+found"
+
+// extraWeightsError is a manifest csl read whole that lists weights beside
+// or instead of the pinned file: a second model layer, another model layer,
+// or a projector, adapter, draft or tensor layer. It is a definite finding,
+// which the pin check reports as a mismatch; any other manifest refusal is
+// a check that could not decide.
+type extraWeightsError struct{ detail string }
+
+func (e *extraWeightsError) Error() string { return e.detail }
+
 // inertLayers are the layer types Ollama 0.40.19 never loads as weights:
 // text and settings, and the manifest references a legacy manifest carries
 // beside a manifests-v2 one so an older Ollama keeps those blobs
@@ -242,14 +258,19 @@ func modelsDir(weightPath string) (string, error) {
 
 // checkModelsLayout refuses a models folder holding an entry Ollama 0.40.19
 // does not make: a newer Ollama may keep manifests there that csl does not
-// read. Dot files are left alone.
+// read. Dot files and a lost+found folder are left alone. The entry type
+// comes from the folder listing, so a lost+found only root may open passes,
+// and a lost+found that is a file or a link refuses.
 func checkModelsLayout(models string) error {
 	entries, err := os.ReadDir(models)
 	if err != nil {
 		return fmt.Errorf("read the Ollama models folder: %w", err)
 	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".") || modelsEntries[e.Name()] {
+		switch {
+		case strings.HasPrefix(e.Name(), "."), modelsEntries[e.Name()]:
+			continue
+		case e.Name() == fsckFolder && e.IsDir():
 			continue
 		}
 		return fmt.Errorf(
@@ -420,7 +441,8 @@ func readManifest(path string) (ollamaManifest, error) {
 // blob want, and otherwise only inert ones. Ollama loads every model layer
 // after the first as a shard of it, and a projector, adapter, draft or
 // tensor layer as weights of its own; a layer type csl does not know may be
-// weights too.
+// weights too. Known weights other than want are an *extraWeightsError; no
+// model layer, an unreadable digest or an unknown type is a plain error.
 func checkWeightLayers(layers []manifestLayer, want string) error {
 	var models []string
 	for _, l := range layers {
@@ -429,9 +451,9 @@ func checkWeightLayers(layers []manifestLayer, want string) error {
 			models = append(models, l.Digest)
 		case inertLayers[l.MediaType]:
 		case weightLayers[l.MediaType]:
-			return fmt.Errorf(
+			return &extraWeightsError{fmt.Sprintf(
 				"holds a %s layer, which Ollama loads beside the pinned file", l.MediaType,
-			)
+			)}
 		default:
 			return fmt.Errorf(
 				"holds a layer of type %s, which csl does not know; %s",
@@ -441,10 +463,22 @@ func checkWeightLayers(layers []manifestLayer, want string) error {
 		}
 	}
 	if len(models) != 1 {
-		return fmt.Errorf("holds %d model layers; a pin covers a model of exactly one", len(models))
+		detail := fmt.Sprintf(
+			"holds %d model layers; a pin covers a model of exactly one", len(models),
+		)
+		if len(models) == 0 {
+			return errors.New(detail)
+		}
+		return &extraWeightsError{detail}
 	}
-	if m := blobName.FindStringSubmatch(models[0]); m == nil || m[1] != want {
-		return fmt.Errorf("names model layer %s, not the pinned file", models[0])
+	m := blobName.FindStringSubmatch(models[0])
+	if m != nil && m[1] == want {
+		return nil
 	}
-	return nil
+	detail := fmt.Sprintf("names model layer %s, not the pinned file", models[0])
+	if m == nil {
+		// A digest csl cannot read may still be the pinned file to Ollama.
+		return errors.New(detail)
+	}
+	return &extraWeightsError{detail}
 }

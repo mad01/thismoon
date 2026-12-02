@@ -199,7 +199,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	docs, err := searchDocsScope(cmd, cfg, repos, dropped)
+	docs, err := docsScope(cmd, searchDocsFlag, cfg, repos, dropped)
 	if err != nil {
 		return err
 	}
@@ -301,16 +301,17 @@ func searchWorktree(
 	return reportSearch(ctx, cmd, local, req, matches)
 }
 
-// searchDocsScope resolves the docs sources --docs keeps the search to, and
-// names on stderr each listed source the search leaves out. It returns nil
-// without --docs.
-func searchDocsScope(
+// docsScope resolves the docs sources --docs keeps a search or a count to,
+// and names on stderr each listed source it leaves out. It returns nil when
+// on, the command's --docs, is false.
+func docsScope(
 	cmd *cobra.Command,
+	on bool,
 	cfg *config.Config,
 	repos []finder.Repo,
 	dropped []finder.Dropped,
 ) (*lexical.DocsScope, error) {
-	if !searchDocsFlag {
+	if !on {
 		return nil, nil
 	}
 	docs, err := lexical.NewDocsScope(cfg, repos, dropped)

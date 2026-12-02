@@ -19,12 +19,14 @@ func pinConfig(srv *pintest.Server, pin string, enabled bool) string {
 }
 
 // TestDocsModelPin covers docs-model-pin in each state: disabled and no pin
-// pass with a note, a match passes with the file's hash as its note, and a
-// mismatch fails naming both hashes.
+// pass with a note, a match passes with the file's hash as its note, a
+// mismatch fails naming both hashes, and a manifest that lists a second
+// weight file fails naming it.
 func TestDocsModelPin(t *testing.T) {
 	const wrongPin = "1111111111111111111111111111111111111111111111111111111111111111"
 	tests := []struct {
 		name      string
+		arrange   func(*testing.T, *pintest.Server)
 		pin       func(*pintest.Server) string
 		enabled   bool
 		wantSkip  bool
@@ -70,10 +72,26 @@ func TestDocsModelPin(t *testing.T) {
 			},
 			wantShows: true,
 		},
+		{
+			name: "second weight file",
+			arrange: func(t *testing.T, s *pintest.Server) {
+				s.SetLayers(t, pintest.WeightLayer(s.SHA256), pintest.WeightLayer(wrongPin))
+			},
+			pin:     func(s *pintest.Server) string { return s.SHA256 },
+			enabled: true,
+			want: func(s *pintest.Server) string {
+				return "the manifest for " + pintest.Model + " at " + s.ManifestPath +
+					" holds 2 model layers; a pin covers a model of exactly one"
+			},
+			wantShows: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := pintest.New(t)
+			if tt.arrange != nil {
+				tt.arrange(t, srv)
+			}
 			configureCSL(t, pinConfig(srv, tt.pin(srv), tt.enabled))
 			err := docsModelPin(newShared()).Run(context.Background())
 			if err == nil {
