@@ -303,11 +303,9 @@ type indexWrite struct {
 }
 
 // writeIndex rebuilds the shards for w.repos and records their fingerprints
-// in state.json. The caller holds the sync lock (see withIndexLock), and the
-// state is reloaded under it: a sync may have saved state.json after this
-// command loaded it for the staleness check, and those entries must survive.
-// As the one path every lexical writer takes, it is also where the terminal
-// hears that the write started, how far it is, and that it ended.
+// in state.json. The caller holds the sync lock (see withIndexLock). As the
+// one path every lexical writer takes, it is also where the terminal hears
+// that the write started, how far it is, and that it ended.
 func writeIndex(indexDir string, w indexWrite) error {
 	w.status.Working(indexMsg("indexing", w.repos))
 	steps := w.status.Steps(len(w.repos))
@@ -320,13 +318,33 @@ func writeIndex(indexDir string, w indexWrite) error {
 	if err := search.IndexRepos(indexDir, w.repos, w.hiddenDirs, progress); err != nil {
 		return fmt.Errorf("indexing failed: %w", err)
 	}
+	if err := recordIndexed(indexDir, w.repos, w.fingerprint); err != nil {
+		return err
+	}
+	w.status.Done(indexMsg("indexed", w.repos))
+	return nil
+}
+
+// recordIndexed records in state.json the fingerprints of repos, whose
+// shards were just written; a repo fingerprint has no value for keeps its
+// old entry. The caller holds the sync lock, and the state is reloaded under
+// it: another writer may have saved state.json after the caller loaded it,
+// and only these repos' entries may change. No repos writes nothing.
+func recordIndexed(
+	indexDir string,
+	repos []finder.Repo,
+	fingerprint func(finder.Repo) (search.RepoState, bool),
+) error {
+	if len(repos) == 0 {
+		return nil
+	}
 	state, err := search.LoadState(indexDir)
 	if err != nil {
 		return err
 	}
 	now := time.Now()
-	for _, repo := range w.repos {
-		fp, ok := w.fingerprint(repo)
+	for _, repo := range repos {
+		fp, ok := fingerprint(repo)
 		if !ok {
 			continue
 		}
@@ -336,7 +354,6 @@ func writeIndex(indexDir string, w indexWrite) error {
 	if err := state.Save(indexDir); err != nil {
 		return fmt.Errorf("failed to save index state: %w", err)
 	}
-	w.status.Done(indexMsg("indexed", w.repos))
 	return nil
 }
 

@@ -2,15 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
-	"github.com/mad01/thismoon/services/csl/internal/search"
 	"github.com/mad01/thismoon/services/csl/internal/syncer"
 )
 
@@ -21,13 +19,7 @@ func TestIndexForSearch(t *testing.T) {
 	}
 	repos := []finder.Repo{{Name: "test/repo", Path: repoDir}}
 
-	newCmd := func(errOut *bytes.Buffer) *cobra.Command {
-		cmd := &cobra.Command{}
-		cmd.SetErr(errOut)
-		return cmd
-	}
-
-	t.Run("skips with a note while another process holds the lock", func(t *testing.T) {
+	t.Run("builds nothing while another process holds the lock", func(t *testing.T) {
 		indexDir := t.TempDir()
 		unlock, err := syncer.Lock(indexDir)
 		if err != nil {
@@ -36,19 +28,12 @@ func TestIndexForSearch(t *testing.T) {
 		defer unlock()
 
 		var errBuf bytes.Buffer
-		err = indexForSearch(
-			newCmd(&errBuf),
-			indexDir,
-			repos,
-			nil,
-			&search.StalenessResult{},
-			search.EmptyState(),
-		)
-		if err != nil {
-			t.Fatalf("indexForSearch: %v", err)
+		built, err := indexForSearch(&errBuf, indexDir, repos, nil, nil)
+		if !errors.Is(err, syncer.ErrLocked) {
+			t.Fatalf("indexForSearch error = %v, want one matching syncer.ErrLocked", err)
 		}
-		if !strings.Contains(errBuf.String(), "another sync or background refresh") {
-			t.Errorf("stderr = %q, want a skip note", errBuf.String())
+		if len(built) != 0 {
+			t.Errorf("built %v, want nothing while locked", built)
 		}
 		entries, readErr := os.ReadDir(indexDir)
 		if readErr != nil {
@@ -65,16 +50,12 @@ func TestIndexForSearch(t *testing.T) {
 		indexDir := t.TempDir()
 
 		var errBuf bytes.Buffer
-		err := indexForSearch(
-			newCmd(&errBuf),
-			indexDir,
-			repos,
-			nil,
-			&search.StalenessResult{},
-			search.EmptyState(),
-		)
+		built, err := indexForSearch(&errBuf, indexDir, repos, nil, nil)
 		if err != nil {
 			t.Fatalf("indexForSearch: %v", err)
+		}
+		if len(built) != 1 || built[0].Name != "test/repo" {
+			t.Errorf("built %v, want test/repo", built)
 		}
 		if !strings.Contains(errBuf.String(), "Indexing 1 repo(s)") {
 			t.Errorf("stderr = %q, want indexing progress", errBuf.String())
