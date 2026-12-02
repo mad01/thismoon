@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.0](https://github.com/mad01/thismoon/compare/csl/v0.42.0...csl/v0.43.0) (2026-12-02)
+
+
+### Features
+
+* **csl:** pin the docs model by file hash ([#582](https://github.com/mad01/thismoon/issues/582)) ([9c0b3ff](https://github.com/mad01/thismoon/commit/9c0b3ff6d876379b22c7e809ccd09e615942470a))
+
 ## [0.42.0](https://github.com/mad01/thismoon/compare/csl/v0.41.0...csl/v0.42.0) (2026-12-02)
 
 
