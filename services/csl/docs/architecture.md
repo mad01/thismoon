@@ -224,12 +224,33 @@ search, sync pass and tool registration makes:
 
 ```
 <state dir>/docs-index/
-└── <org>_<repo>.gob      # one store per docs source
+├── <org>_<repo>.gob      # one store per docs source
+└── model-file.json       # the model pin's hash cache, when a pin is set
 ```
 
 It reuses the code index's store format, chunker and Ollama embedder, with
 its own model (`qwen3-embedding:0.6b` by default). Each store also records
-the model name, so a model swap re-embeds even when the width stays the same.
+the model name and the model pin it was built under, so a model swap
+re-embeds even when the width stays the same, and setting or changing the
+pin re-embeds too.
+
+The model pin (`semantic.docs.model_sha256`) lives in the docs embedder
+(`semantic/modelpin.go`). Before every embed request, from a build, a sync
+pass or a query, the embedder asks Ollama which file the model name loads
+(`POST /api/show`). It reads the first `FROM` line of the modelfile Ollama
+prints and checks that file's SHA-256 against the pin. Since that line names
+only the first model layer, it then reads the manifests Ollama could resolve
+for the name in the models folder that holds the file
+(`semantic/modelpin_manifest.go`) and requires the pinned file as the one
+weight layer; whatever it cannot place is a refusal. A cloud model is
+refused. A refusal is a `semantic.PinError`, and no request goes out. The
+check runs per request with no memo in memory, so a model swapped mid-build
+stops the build. The SHA-256 itself comes from `model-file.json`, a
+best-effort cache, while the file's resolved path, size and modification
+time are unchanged; `CheckModel`, the `Prepare` hook of a build, and `csl
+doctor` hash the file afresh. Under a pin, `BuildDocs` runs `Prepare` first
+on every run, so a run with nothing to embed still checks. The code index's
+embedder never carries a pin.
 `semantic.BuildDocs` prunes the stores of sources no longer listed, resolves
 each source to one main checkout, and re-embeds the files whose hash
 changed. `csl index --docs`, `csl sync` and the `csl web` refresh run it

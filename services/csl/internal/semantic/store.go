@@ -38,9 +38,12 @@ type Store struct {
 	dim        int
 	chunkerVer int    // chunkerVersion the stored embeddings were chunked with
 	model      string // embedding model; "" in code index stores, which never set it
-	repoName   string
-	repoPath   string               // absolute path to the repo on disk
-	files      map[string]fileEntry // key: repo-relative file path
+	// modelSHA256 is the docs model pin the vectors were embedded under; ""
+	// for a store built with no pin, and in every code index store.
+	modelSHA256 string
+	repoName    string
+	repoPath    string               // absolute path to the repo on disk
+	files       map[string]fileEntry // key: repo-relative file path
 }
 
 // NewStore returns an empty store of the given embedding dimensionality,
@@ -50,11 +53,13 @@ func NewStore(dim int) *Store {
 }
 
 // newModelStore returns an empty store stamped with the model its vectors
-// come from as well as their width, so a later run can tell a swap to
-// another model of the same width.
-func newModelStore(model string, dim int) *Store {
+// come from, their width and the pin they are embedded under, so a later
+// run can tell a swap to another model of the same width, or a pin set,
+// changed or dropped.
+func newModelStore(model string, dim int, sha256 string) *Store {
 	s := NewStore(dim)
 	s.model = model
+	s.modelSHA256 = sha256
 	return s
 }
 
@@ -66,13 +71,24 @@ func (s *Store) Model() string {
 	return s.model
 }
 
-// builtWith reports whether the store's vectors come from model at width
-// dim, chunked by the current chunker. Any other store must be rebuilt
-// before a per-file content hash can be trusted to skip a file.
-func (s *Store) builtWith(model string, dim int) bool {
+// ModelSHA256 returns the pin the store's vectors were embedded under, or
+// "" for a store built with no pin.
+func (s *Store) ModelSHA256() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.model == model && s.dim == dim && s.chunkerVer == chunkerVersion
+	return s.modelSHA256
+}
+
+// builtWith reports whether the store's vectors come from model at width
+// dim under the pin sha256 ("" for none), chunked by the current chunker.
+// Any other store must be rebuilt before a per-file content hash can be
+// trusted to skip a file. The pin must match exactly: a store built before
+// a pin was set holds vectors of unknown origin.
+func (s *Store) builtWith(model string, dim int, sha256 string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.model == model && s.dim == dim && s.modelSHA256 == sha256 &&
+		s.chunkerVer == chunkerVersion
 }
 
 // setRepo records the repo the store covers, so a store with no files yet
@@ -270,6 +286,7 @@ type persisted struct {
 	Dim            int
 	ChunkerVersion int    // 0 in stores written before chunker versioning
 	Model          string // "" in stores written before models were recorded
+	ModelSHA256    string // "" in stores written before pins were recorded, or with none
 	RepoName       string
 	RepoPath       string
 	Files          map[string]fileEntry
@@ -282,6 +299,7 @@ func (s *Store) Save(path string) error {
 		Dim:            s.dim,
 		ChunkerVersion: s.chunkerVer,
 		Model:          s.model,
+		ModelSHA256:    s.modelSHA256,
 		RepoName:       s.repoName,
 		RepoPath:       s.repoPath,
 		Files:          s.files,
@@ -333,12 +351,13 @@ func LoadStore(path string) (*Store, error) {
 		snap.Files = make(map[string]fileEntry)
 	}
 	return &Store{
-		dim:        snap.Dim,
-		chunkerVer: snap.ChunkerVersion,
-		model:      snap.Model,
-		repoName:   snap.RepoName,
-		repoPath:   snap.RepoPath,
-		files:      snap.Files,
+		dim:         snap.Dim,
+		chunkerVer:  snap.ChunkerVersion,
+		model:       snap.Model,
+		modelSHA256: snap.ModelSHA256,
+		repoName:    snap.RepoName,
+		repoPath:    snap.RepoPath,
+		files:       snap.Files,
 	}, nil
 }
 

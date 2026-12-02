@@ -103,14 +103,15 @@ func DocsSearch(ctx context.Context, req DocsSearchRequest) (DocsSearchOutput, e
 	}
 	emb := semantic.NewDocsEmbedder(cfg)
 	res, err := semantic.SearchDocs(ctx, semantic.DocsQuery{
-		Dir:      dir,
-		Model:    emb.Model,
-		Embedder: emb,
-		Sources:  cfg.DocsSources(),
-		Query:    req.Query,
-		Limit:    req.Limit,
-		Repo:     req.Repo,
-		Path:     req.Path,
+		Dir:         dir,
+		Model:       emb.Model,
+		ModelSHA256: emb.ModelPin(),
+		Embedder:    emb,
+		Sources:     cfg.DocsSources(),
+		Query:       req.Query,
+		Limit:       req.Limit,
+		Repo:        req.Repo,
+		Path:        req.Path,
 	})
 	if err != nil {
 		return DocsSearchOutput{}, fmt.Errorf("docs search: %w", err)
@@ -142,7 +143,7 @@ func docsOutput(res semantic.DocsResult) DocsSearchOutput {
 	}
 	if len(res.Stale) > 0 {
 		notes = append(notes, fmt.Sprintf(
-			"left out until csl index --docs rebuilds them (built with another model or chunker): %s",
+			"left out until csl index --docs rebuilds them (built with another model, pin or chunker): %s",
 			strings.Join(res.Stale, ", "),
 		))
 	}

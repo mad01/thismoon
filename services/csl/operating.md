@@ -138,7 +138,9 @@ does not parse is an error. Everything csl writes sits under {{.StorePath}}:
 - `docs-index/`: one vector store per docs source, present only when
   `semantic.docs.enabled` is true, `semantic.docs.sources` lists sources,
   and `csl index --docs` or a sync has run. Switching the docs index off
-  leaves it in place.
+  leaves it in place. `docs-index/model-file.json` caches the model file's
+  hash when `semantic.docs.model_sha256` is set; deleting it, or a folder
+  csl cannot write it to, only makes the next check hash again.
 - `search-daemon.sock` / `.pid` / `.log`: the search server's socket, PID
   file, and rotated log.
 - `reindex.queue`: repo paths queued for reindex, drained by `csl sync`.
@@ -147,8 +149,9 @@ does not parse is an error. Everything csl writes sits under {{.StorePath}}:
 
 Start with `csl doctor` (or the csl_doctor tool, same checks as JSON): one
 ok/FAIL line per check. The checks are config, repos discovered, state file,
-index freshness, shard integrity, search-server responsiveness, and the
-csl_ask worker (ask-backend), plus two web-only checks (web-ui-reachable,
+index freshness, shard integrity, search-server responsiveness, the
+csl_ask worker (ask-backend) and the docs model pin (docs-model-pin), plus
+two web-only checks (web-ui-reachable,
 web-ui-version-skew) that can fail while search keeps working. The config
 check fails on a file that does not parse, or one that parses and sets no
 `dirs`, the usual cause of "csl finds nothing at all". repos-discovered
@@ -201,6 +204,25 @@ that a path holds no markdown file usually means the path in
 included. A file named as skipped is reached through a symlink, which the
 docs index never follows.
 
+Docs model pin refused: an error starting `docs model pin:` means
+`semantic.docs.model_sha256` is set and the file Ollama loads for the docs
+model is not that file, or the check could not tell. Run `csl doctor`; its
+docs-model-pin line names the cause. "Ollama serves ... from file sha256 X,
+the pin is Y" means the model name loads another file (a moved tag, another
+pull): load the pinned file again (`docs/semantic.md`, "Pinning the model
+file"). "file ... hashes to" means the bytes on disk changed. "a pin needs
+Ollama on this machine" means `semantic.ollama_url` names another host, or
+the file Ollama names is unreadable here. "loads more than one weight file",
+"holds 2 model layers" or "holds a ... layer" means the model loads more
+than the pinned file (a shard, an adapter, a projector), which a pin does
+not cover. "is an Ollama cloud model" means the name runs on a remote host.
+A message ending "the Ollama version may be newer than csl knows" means csl
+cannot read Ollama's manifest layout; update csl, or clear the pin.
+Until the check passes, every docs embed is refused: `csl index --docs`
+exits 1, sync skips the docs pass, and docs search fails, or names the
+stores left out when the pin itself changed since they were built. `csl
+index --docs --status` shows the pin, the hash seen and the verdict.
+
 Docs by word, with no model: `csl search '<words>' --docs` (docs on
 csl_search and on each csl_search_multi query) searches the same sources
 lexically and needs only `semantic.docs.sources`, so it answers while the
@@ -237,7 +259,7 @@ query forks a fresh one from the current binary.
 ## first moves
 
 1. `csl doctor` (config, state, freshness, shards, search server, ask
-   worker, web UI)
+   worker, docs model pin, web UI)
 2. Zero results: `csl query "<pattern>"` to see the parse, then retry with
    1-2 terms and filters
 3. `csl repo <name> --list` to confirm the repo is discovered at all

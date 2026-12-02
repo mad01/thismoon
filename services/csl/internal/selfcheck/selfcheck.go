@@ -23,13 +23,15 @@ import (
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
+	"github.com/mad01/thismoon/services/csl/internal/semantic"
 )
 
 // Checks returns the csl check list. The first seven cover what csl needs to
 // answer a query at all: config, what the config discovered, catalog
 // descriptors, state file, index freshness, shard integrity, and the search
 // server. ask-backend says whether csl_ask has a worker model; search works
-// without one. The last two are the kit's web probes renamed to say which
+// without one. docs-model-pin hashes the docs model file against
+// semantic.docs.model_sha256 when one is set. The last two are the kit's web probes renamed to say which
 // process they are about: `csl web` is the one long-lived process, and
 // search works without it, so a web FAIL must not read as "csl is down".
 //
@@ -60,6 +62,7 @@ func Checks(repair bool) []doctor.Check {
 		indexShardsValid(indexDir),
 		searchServerResponsive(daemon.DefaultPIDPath(), daemon.DefaultSocketPath()),
 		askBackend(s, ask.NewWorker),
+		docsModelPin(s),
 		webReachable,
 		webSkew,
 	}
@@ -366,6 +369,60 @@ func searchServerResponsive(pidPath, socketPath string) doctor.Check {
 			return nil
 		},
 	}
+}
+
+// docsModelPin checks the file Ollama loads for the docs model against
+// semantic.docs.model_sha256, hashing it afresh whatever the cache holds.
+// With the docs index disabled it calls no model and passes with a note.
+// With no pin it passes with the digest in the file name Ollama reports. A
+// match passes with the hash as its note, since the note is what replaces a
+// manual shasum; a mismatch, or a check that cannot decide, fails, and docs
+// embedding stays refused until it passes.
+func docsModelPin(s shared) doctor.Check {
+	return doctor.Check{
+		Name: "docs-model-pin",
+		Run: func(ctx context.Context) error {
+			cfg, err := s.config()
+			if err != nil {
+				return fmt.Errorf("load config: %w", err)
+			}
+			if !cfg.DocsEnabled() {
+				return doctor.Skip("docs index is disabled; no model file to check")
+			}
+			emb := semantic.NewDocsEmbedder(cfg)
+			c := emb.CheckModelFile(ctx, true)
+			switch c.State {
+			case semantic.PinMatch:
+				return doctor.Skip(withPublishedNote(
+					fmt.Sprintf("file sha256 %s matches the pin", c.Seen), c.Seen,
+				))
+			case semantic.PinOff:
+				return doctor.Skip(noPinNote(emb.Model, c))
+			default:
+				return errors.New(c.Detail)
+			}
+		},
+	}
+}
+
+// noPinNote is the docs-model-pin note with no pin set: the digest Ollama
+// names for model, or why it named none.
+func noPinNote(model string, c semantic.ModelCheck) string {
+	note := "no pin set (semantic.docs.model_sha256)"
+	if c.Seen == "" {
+		return note + "; " + c.Detail
+	}
+	return note + withPublishedNote(
+		fmt.Sprintf("; Ollama serves %s from file sha256 %s, not hashed", model, c.Seen), c.Seen,
+	)
+}
+
+// withPublishedNote appends that hash is the file csl publishes, when it is.
+func withPublishedNote(text, hash string) string {
+	if note := semantic.PublishedNote(hash); note != "" {
+		return text + " (" + note + ")"
+	}
+	return text
 }
 
 // askBackend reports the worker csl_ask would answer with. Only a config

@@ -491,7 +491,7 @@ func TestBuildDocsWarnsEmptyPath(t *testing.T) {
 			report.Failed(), report.Quiet())
 	}
 
-	status := DocsStatus(dir, "m1", 8, sources)
+	status := DocsStatus(dir, DocsModel{Name: "m1", Dim: 8}, sources)
 	if got := status[0].EmptyPaths; !slices.Equal(got, []string{"Docs/ADR"}) {
 		t.Errorf("status EmptyPaths = %v, want [Docs/ADR]", got)
 	}

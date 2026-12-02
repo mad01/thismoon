@@ -151,8 +151,17 @@ zoekt index, which has no disable switch. Embedding goes through a local
     the docs model, set apart from the code model because it ranks prose
     better.
   - `semantic.docs.dim` (int, default `1024`): the width of the docs model.
-    A store records the model, the width and the chunker version, and a
-    change of any of them re-embeds it on the next build.
+    A store records the model, the width, the chunker version and the pin,
+    and a change of any of them re-embeds it on the next build.
+  - `semantic.docs.model_sha256` (string, default empty): pins the file
+    Ollama loads for the docs model to this SHA-256, 64 hex characters
+    (upper case is lowered; any other form fails the load). Set, csl hashes
+    that file, reads the model's manifests, and sends no docs embed
+    request unless the hash matches and the manifests list that file as
+    the one weight file; empty
+    means no pin. It needs Ollama on the same machine. `csl doctor` checks
+    it (`docs-model-pin`); `docs/semantic.md` has the published file and
+    how to load it.
 
   Build with `csl index --docs` once it is enabled; `csl sync` and the
   background refresh keep it fresh. Search with `csl semantic docs` or `csl_docs_search`.
