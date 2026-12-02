@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.1](https://github.com/mad01/thismoon/compare/csl/v0.43.0...csl/v0.43.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **csl:** allow lost+found beside the models and name extra weights a mismatch ([#584](https://github.com/mad01/thismoon/issues/584)) ([0b54afb](https://github.com/mad01/thismoon/commit/0b54afb8c889a0f6f9feb5f50c54f83ac948d554))
+
 ## [0.43.0](https://github.com/mad01/thismoon/compare/csl/v0.42.0...csl/v0.43.0) (2026-12-02)
 
 
