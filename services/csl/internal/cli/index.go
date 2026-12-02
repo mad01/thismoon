@@ -20,6 +20,7 @@ import (
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 	"github.com/mad01/thismoon/services/csl/internal/semantic"
+	"github.com/mad01/thismoon/services/csl/internal/syncer"
 )
 
 var (
@@ -67,7 +68,7 @@ func init() {
 	indexCmd.Flags().
 		BoolVar(&indexLexicalAllFlag, "lexical-all", false, "force full lexical re-index only")
 	indexCmd.Flags().BoolVar(&indexStatusFlag, "status", false, "show index status table")
-	indexCmd.Flags().BoolVar(&indexCleanFlag, "clean", false, "delete the index directory")
+	indexCmd.Flags().BoolVar(&indexCleanFlag, "clean", false, "delete the index, keeping the lock file")
 	indexCmd.Flags().
 		BoolVar(&indexRepairFlag, "repair", false, "validate shards and remove corrupted ones")
 	indexCmd.Flags().BoolVar(&indexJSONFlag, "json", false, "output as JSON")
@@ -119,11 +120,7 @@ func dispatchIndex(cmd *cobra.Command, status *progstatus.Reporter) error {
 	}
 
 	if indexCleanFlag {
-		if err := os.RemoveAll(indexDir); err != nil {
-			return fmt.Errorf("failed to remove index directory %s: %w", indexDir, err)
-		}
-		fmt.Fprintf(cmd.OutOrStdout(), "removed %s\n", indexDir)
-		return nil
+		return cleanIndex(cmd, indexDir)
 	}
 
 	if indexRepairFlag {
@@ -179,14 +176,20 @@ func dispatchIndex(cmd *cobra.Command, status *progstatus.Reporter) error {
 		return printIndexStatus(cmd, cfg, repos, state, staleness)
 	}
 
-	// Determine what to index.
+	// Determine what to index. A repo whose git timed out is left as it
+	// was, even under --all: no build, no record.
 	toIndex := staleness.Stale
 	if indexAllFlag || indexLexicalAllFlag {
-		toIndex = repos
+		toIndex = staleness.WithoutTimedOut(repos)
 	}
+	search.WarnTimedOut(cmd.ErrOrStderr(), staleness.TimedOut)
 
 	if len(toIndex) == 0 {
-		fmt.Fprintln(cmd.OutOrStdout(), "all repos are up to date")
+		msg := "all repos are up to date"
+		if len(staleness.TimedOut) > 0 {
+			msg = "all other repos are up to date"
+		}
+		fmt.Fprintln(cmd.OutOrStdout(), msg)
 		return nil
 	}
 
@@ -213,33 +216,24 @@ func printIndexStatus(
 	staleness *search.StalenessResult,
 ) error {
 	w := cmd.OutOrStdout()
-
-	staleSet := make(map[string]bool)
-	for _, r := range staleness.Stale {
-		staleSet[r.Path] = true
-	}
+	statusOf := repoStatusOf(state, staleness)
 
 	if indexJSONFlag {
 		items := make([]indexStatusJSON, 0, len(repos))
 		for _, r := range repos {
-			status := "fresh"
-			if staleSet[r.Path] {
-				status = "stale"
-			}
-			rs, ok := state.GetRepo(r.Path)
+			status, reason := statusOf(r)
 			item := indexStatusJSON{
 				Repo:   r.Name,
 				Path:   r.Path,
 				Status: status,
+				Reason: reason,
 			}
-			if ok {
+			if rs, ok := state.GetRepo(r.Path); ok {
 				item.HEAD = rs.HEAD
 				item.Branch = rs.Branch
 				item.Dirty = rs.Dirty
 				item.IndexedAt = rs.IndexedAt.Format(time.RFC3339)
 				item.Fingerprint = rs.Fingerprint
-			} else {
-				item.Status, item.Reason = unrecordedStatus(state, staleness, r)
 			}
 			items = append(items, item)
 		}
@@ -258,41 +252,65 @@ func printIndexStatus(
 		"BRANCH",
 	)
 	for _, r := range repos {
-		status := "fresh"
-		if staleSet[r.Path] {
-			status = "stale"
-		}
-		rs, ok := state.GetRepo(r.Path)
-		if !ok {
-			word, reason := unrecordedStatus(state, staleness, r)
-			fmt.Fprintf(w, "%-40s %-11s %-8s %-20s %s\n", r.Name, word, "-", "-", "-")
-			if reason != "" {
-				fmt.Fprintf(w, "  git: %s\n", reason)
+		status, reason := statusOf(r)
+		dirty, indexed, branch := "-", "-", "-"
+		if rs, ok := state.GetRepo(r.Path); ok {
+			dirty, branch = "no", rs.Branch
+			if rs.Dirty {
+				dirty = "yes"
 			}
-			continue
+			if !rs.IndexedAt.IsZero() {
+				indexed = time.Since(rs.IndexedAt).Truncate(time.Second).String() + " ago"
+			}
 		}
-		dirty := "no"
-		if rs.Dirty {
-			dirty = "yes"
+		fmt.Fprintf(w, "%-40s %-11s %-8s %-20s %s\n", r.Name, status, dirty, indexed, branch)
+		switch {
+		case status == statusTimedOut:
+			fmt.Fprintf(w, "  %s\n", reason)
+		case reason != "":
+			fmt.Fprintf(w, "  git: %s\n", reason)
 		}
-		indexed := "-"
-		if !rs.IndexedAt.IsZero() {
-			indexed = time.Since(rs.IndexedAt).Truncate(time.Second).String() + " ago"
-		}
-		fmt.Fprintf(
-			w,
-			"%-40s %-11s %-8s %-20s %s\n",
-			r.Name,
-			status,
-			dirty,
-			indexed,
-			rs.Branch,
-		)
 	}
 	if line := docsStatusLine(cfg); line != "" {
 		fmt.Fprintf(w, "\n%s\n", line)
 	}
 	return nil
+}
+
+// statusTimedOut is the status csl index --status prints for a repo whose
+// git ran past its bound during the status check: it is neither fresh nor
+// stale as far as csl can tell.
+const statusTimedOut = "timed-out"
+
+// repoStatusOf returns the func that gives a repo's status in csl index
+// --status, and the reason behind a git-refused or timed-out one.
+func repoStatusOf(
+	state *search.IndexState,
+	staleness *search.StalenessResult,
+) func(finder.Repo) (status, reason string) {
+	stale := pathSet(staleness.Stale)
+	timedOut := pathSet(staleness.TimedOut)
+	return func(r finder.Repo) (string, string) {
+		_, recorded := state.GetRepo(r.Path)
+		switch {
+		case timedOut[r.Path]:
+			return statusTimedOut, search.TimedOutReason()
+		case !recorded:
+			return unrecordedStatus(state, staleness, r)
+		case stale[r.Path]:
+			return "stale", ""
+		}
+		return "fresh", ""
+	}
+}
+
+// pathSet is the set of repos' paths.
+func pathSet(repos []finder.Repo) map[string]bool {
+	set := make(map[string]bool, len(repos))
+	for _, r := range repos {
+		set[r.Path] = true
+	}
+	return set
 }
 
 // unrecordedStatus is the status of a repo state.json has no entry for, and
@@ -319,7 +337,7 @@ func unrecordedStatus(
 // rebuild, optional progress output, where each repo's fresh fingerprint
 // comes from, and the terminal status reporter. A full run reuses the
 // fingerprints its staleness check already computed; single-repo and
-// queue-drain runs probe git after indexing.
+// queue-drain runs probe git just before they build (probeFirst).
 type indexWrite struct {
 	repos       []finder.Repo
 	hiddenDirs  []string
@@ -370,11 +388,23 @@ func fingerprintFrom(
 	}
 }
 
-// fingerprintNow probes git for repo's fingerprint after an ad-hoc index; a
-// repo git cannot describe keeps its old state.json entry.
-func fingerprintNow(repo finder.Repo) (search.RepoState, bool) {
-	fp, err := search.Fingerprint(repo.Path)
-	return fp, err == nil
+// probeFirst fingerprints repos before an ad-hoc build, as a full run's
+// staleness check does, so a tree that changes during the build stays stale.
+// It returns the repos to build, the ones whose git ran past its bound,
+// which are not built, recorded or probed again, and where each built repo's
+// fingerprint comes from; a repo git cannot fingerprint is built and keeps
+// its old state.json entry.
+func probeFirst(
+	repos []finder.Repo,
+) (build, timedOut []finder.Repo, fingerprint func(finder.Repo) (search.RepoState, bool), err error) {
+	for _, r := range repos {
+		search.InvalidateFingerprint(r.Path)
+	}
+	check, err := search.CheckStaleness(repos, search.EmptyState())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return check.WithoutTimedOut(repos), check.TimedOut, fingerprintFrom(check.Current), nil
 }
 
 // progressLine prints one "[i/total] name" line per indexed repo to w.
@@ -456,11 +486,19 @@ func runIndexSingle(
 	}
 
 	err = withIndexLock(indexDir, func() error {
+		build, _, fingerprint, err := probeFirst([]finder.Repo{repo})
+		if err != nil {
+			return err
+		}
+		if len(build) == 0 {
+			return fmt.Errorf("index %s: %s; it is left as it was, so run the command again later",
+				repo.Name, search.TimedOutReason())
+		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "Indexing %s\n", repo.Name)
 		return writeIndex(indexDir, indexWrite{
-			repos:       []finder.Repo{repo},
+			repos:       build,
 			hiddenDirs:  cfg.AllowedHiddenDirs(),
-			fingerprint: fingerprintNow,
+			fingerprint: fingerprint,
 			status:      status,
 		})
 	})
@@ -519,22 +557,29 @@ func drainQueue(
 		return nil
 	}
 
-	err = writeIndex(indexDir, indexWrite{
-		repos:       repos,
-		hiddenDirs:  hiddenDirs,
-		progress:    progressLine(w),
-		fingerprint: fingerprintNow,
-		status:      status,
-	})
+	build, timedOut, fingerprint, err := probeFirst(repos)
 	if err != nil {
 		return fmt.Errorf("%w (claimed file: %s)", err, claimedPath)
+	}
+	search.WarnTimedOut(w, timedOut)
+	if len(build) > 0 {
+		err = writeIndex(indexDir, indexWrite{
+			repos:       build,
+			hiddenDirs:  hiddenDirs,
+			progress:    progressLine(w),
+			fingerprint: fingerprint,
+			status:      status,
+		})
+		if err != nil {
+			return fmt.Errorf("%w (claimed file: %s)", err, claimedPath)
+		}
 	}
 
 	if err := queue.Release(claimedPath); err != nil {
 		fmt.Fprintf(w, "warning: remove claimed file %s: %v\n", claimedPath, err)
 	}
 
-	fmt.Fprintf(out, "indexed %d repo(s)\n", len(repos))
+	fmt.Fprintf(out, "indexed %d repo(s)\n", len(build))
 	return nil
 }
 
@@ -685,6 +730,32 @@ func writeRefused(w io.Writer, repo string, refused []string) {
 	}
 }
 
+// cleanIndex deletes the index in indexDir under the sync lock. It keeps
+// the lock's own files: deleting them would let a writer that waits for the
+// lock take a new file beside the one this run holds.
+func cleanIndex(cmd *cobra.Command, indexDir string) error {
+	err := withIndexLock(indexDir, func() error {
+		entries, err := os.ReadDir(indexDir)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if syncer.IsLockFile(e.Name()) {
+				continue
+			}
+			if err := os.RemoveAll(filepath.Join(indexDir, e.Name())); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to remove the index in %s: %w", indexDir, err)
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "removed the index in %s\n", indexDir)
+	return nil
+}
+
 func runRepair(cmd *cobra.Command, indexDir string) error {
 	w := cmd.OutOrStdout()
 
@@ -716,19 +787,24 @@ func runRepair(cmd *cobra.Command, indexDir string) error {
 		return nil
 	}
 
-	state, err := search.LoadState(indexDir)
+	var removed []string
+	err = withIndexLock(indexDir, func() error {
+		state, err := search.LoadState(indexDir)
+		if err != nil {
+			fmt.Fprintf(w, "State file corrupt, resetting: %v\n", err)
+			state = search.EmptyState()
+		}
+		removed, err = search.RepairIndex(indexDir, state)
+		if err != nil {
+			return fmt.Errorf("repair failed: %w", err)
+		}
+		if err := state.Save(indexDir); err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: failed to save state: %v\n", err)
+		}
+		return nil
+	})
 	if err != nil {
-		fmt.Fprintf(w, "State file corrupt, resetting: %v\n", err)
-		state = search.EmptyState()
-	}
-
-	removed, err := search.RepairIndex(indexDir, state)
-	if err != nil {
-		return fmt.Errorf("repair failed: %w", err)
-	}
-
-	if err := state.Save(indexDir); err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: failed to save state: %v\n", err)
+		return err
 	}
 
 	fmt.Fprintf(w, "\nRemoved %d corrupted shard(s):\n", len(removed))

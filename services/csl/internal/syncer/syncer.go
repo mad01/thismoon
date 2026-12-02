@@ -38,6 +38,9 @@ type Report struct {
 	// WorktreesPruned counts the worktree indexes deleted this run because
 	// their worktree is gone (full runs only).
 	WorktreesPruned int
+	// TimedOut are the repos whose git ran past search.GitTimeout while the
+	// run fingerprinted them: left as they were, and tried again next run.
+	TimedOut []finder.Repo
 }
 
 // Options tunes one sync run. The zero value is a full, quiet, non-TTY run
@@ -57,17 +60,23 @@ type Options struct {
 	Err io.Writer
 	// TTY marks Err as an interactive terminal, enabling in-place progress.
 	TTY bool
+	// LockWait is how long Run waits for another index writer to let go of
+	// the sync lock before it fails with ErrLocked: CommandWait for csl
+	// sync, which a person types. Zero fails at once, as the csl web
+	// refresher wants: it tries again on its next cycle.
+	LockWait time.Duration
 }
 
 // Run executes one sync: discover repos, pull them in parallel, drain the
 // reindex queue, prune the index entries of repos discovery no longer returns
 // and the worktree indexes whose worktree is gone (full runs only), reindex
-// what changed or has a stale fingerprint, (when semantic.sync is on)
+// what changed or has a stale fingerprint, leaving as it was each repo whose
+// git runs past search.GitTimeout (Report.TimedOut), (when semantic.sync is on)
 // re-embed the same repos, and (when semantic.docs.enabled is on) bring
 // the docs index in step with its sources. It posts a summary event only when the run changed
 // something or a pull failed. It holds the sync lock for the pull and index
 // phases and returns ErrLocked without touching anything when another run
-// already holds it.
+// still holds it after opts.LockWait.
 func Run(ctx context.Context, cfg *config.Config, opts Options) (*Report, error) {
 	start := time.Now()
 	out, errw := opts.Out, opts.Err
@@ -111,7 +120,7 @@ func Run(ctx context.Context, cfg *config.Config, opts Options) (*Report, error)
 	// runs pulling the same working trees is exactly the collision the
 	// background refresher and a manual `csl sync` must not have.
 	if !opts.DryRun {
-		unlock, lockErr := Lock(indexDir)
+		unlock, lockErr := LockWait(ctx, indexDir, opts.LockWait)
 		if lockErr != nil {
 			return nil, lockErr
 		}
@@ -165,7 +174,7 @@ func Run(ctx context.Context, cfg *config.Config, opts Options) (*Report, error)
 		report.WorktreesPruned = pruneWorktreeIndexes(out, errw)
 	}
 
-	indexed, err := indexChanged(indexInput{
+	indexed, timedOut, err := indexChanged(indexInput{
 		indexDir:    indexDir,
 		results:     results,
 		queued:      queuedRepos,
@@ -176,6 +185,7 @@ func Run(ctx context.Context, cfg *config.Config, opts Options) (*Report, error)
 	if err != nil {
 		return nil, err
 	}
+	report.TimedOut = timedOut
 
 	if len(indexed) > 0 {
 		report.Indexed = indexed

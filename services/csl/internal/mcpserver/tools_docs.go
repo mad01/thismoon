@@ -143,7 +143,8 @@ func DocsSearch(ctx context.Context, req DocsSearchRequest) (DocsSearchOutput, e
 }
 
 // lockIndexWriters takes the sync lock every index writer holds, the one
-// csl index --docs and csl sync hold while they build the docs index.
+// csl index --docs and csl sync hold while they build the docs index. It
+// never waits: a search answers at once and steps aside for a holder.
 func lockIndexWriters() (func(), error) {
 	dir, err := search.DefaultIndexDir()
 	if err != nil {

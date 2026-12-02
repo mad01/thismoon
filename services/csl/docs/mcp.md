@@ -146,15 +146,17 @@ Report git state and index state for a repo, plus a suggested next action.
 | `matches[].remote` | string | Origin remote URL |
 | `matches[].host` | string | Git host |
 | `matches[].branch` | string | Current git branch (or `HEAD` if detached) |
-| `matches[].dirty` | bool | Working tree has uncommitted changes |
+| `matches[].dirty` | bool | Working tree has uncommitted changes; unknown when `error` is set |
 | `matches[].modified_files` | int | Count of modified tracked files |
 | `matches[].untracked_files` | int | Count of untracked files |
-| `matches[].index_stale` | bool | Zoekt index is behind the current fingerprint |
+| `matches[].index_stale` | bool | Zoekt index is behind the current fingerprint, or git could not tell (`error` set) |
 | `matches[].indexed_at` | string | RFC3339 timestamp, or the literal string `never` |
-| `matches[].action` | string | One of `ready`, `commit_or_stash`, `pull_recommended`, `needs_reindex` |
+| `matches[].action` | string | One of `ready`, `commit_or_stash`, `pull_recommended`, `needs_reindex`, `error` |
+| `matches[].error` | string | Set when git could not read the repo's state, such as a git that ran past its 5 minute bound |
 
 The `action` field encodes the decision tree:
 
+- `error`: git did not answer within its bound, so the repo's state is unknown; `error` says which git call.
 - `commit_or_stash` — the working tree is dirty.
 - `needs_reindex` — never indexed, or index fingerprint does not match current.
 - `pull_recommended` — indexed more than 30 minutes ago; likely behind remote.

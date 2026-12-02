@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -200,5 +201,38 @@ func TestPullAll_CancelledContextFailsEveryRepo(t *testing.T) {
 	}
 	if n := len(ssh.pids(t)); n != 0 {
 		t.Errorf("fake ssh ran %d times, want 0", n)
+	}
+}
+
+// TestPullRepo_HungStatusFailsTheRepo: the state check before a pull runs
+// under the sync lock, so a git status that hangs must be killed at the
+// bound, and the repo reported as failed instead of pulled blind.
+func TestPullRepo_HungStatusFailsTheRepo(t *testing.T) {
+	ssh := installHungSSH(t)
+	repo := hungRepo(t, "hungstatus")
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatalf("find git: %v", err)
+	}
+	bin := t.TempDir()
+	body := "#!/bin/sh\n[ \"$1\" = status ] && exec sleep 60\nexec '" + realGit + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(body), 0o755); err != nil {
+		t.Fatalf("write stand-in git: %v", err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	setPullTimeout(t, time.Second)
+
+	start := time.Now()
+	r := pullRepo(context.Background(), repo, false)
+	elapsed := time.Since(start)
+
+	if r.Status != "fail" || r.Message != "cannot read the working tree state" {
+		t.Errorf("got status %q message %q, want fail / cannot read the working tree state", r.Status, r.Message)
+	}
+	if elapsed > 6*time.Second {
+		t.Errorf("pullRepo took %s, want it bounded by the 1s timeout", elapsed)
+	}
+	if n := len(ssh.pids(t)); n != 0 {
+		t.Errorf("fake ssh ran %d times, want 0: a repo whose state is unknown must not be pulled", n)
 	}
 }

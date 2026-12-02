@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -57,7 +58,8 @@ func countShards(t *testing.T, indexDir string) int {
 }
 
 // holdLock takes the sync lock on indexDir for the test's duration, standing
-// in for the csl sync or web refresher that owns the index right now.
+// in for the csl sync or web refresher that owns the index right now. It
+// shortens the commands' wait for the lock, so a refused command fails fast.
 func holdLock(t *testing.T, indexDir string) {
 	t.Helper()
 	unlock, err := syncer.Lock(indexDir)
@@ -65,11 +67,20 @@ func holdLock(t *testing.T, indexDir string) {
 		t.Fatalf("acquire lock: %v", err)
 	}
 	t.Cleanup(unlock)
+	shortLockWait(t)
 }
 
-// wantLockedError checks that err is the fail-fast error the index commands
-// share with csl sync: it matches ErrLocked, names the holder's PID, and says
-// what to do next.
+// shortLockWait makes the commands' wait for the lock short for the rest of
+// the test.
+func shortLockWait(t *testing.T) {
+	prev := lockWait
+	lockWait = 50 * time.Millisecond
+	t.Cleanup(func() { lockWait = prev })
+}
+
+// wantLockedError checks that err is the error the index commands share
+// with csl sync once their wait for the lock ends: it matches ErrLocked,
+// names the holder's PID, and says what to do next.
 func wantLockedError(t *testing.T, err error) {
 	t.Helper()
 	if !errors.Is(err, syncer.ErrLocked) {
@@ -124,7 +135,7 @@ func TestIndexStaleHoldsLock(t *testing.T) {
 		Current: map[string]search.RepoState{repoDir: {Fingerprint: "fp-1", Branch: "main"}},
 	}
 
-	t.Run("fails fast without writing while another process holds the lock", func(t *testing.T) {
+	t.Run("fails without writing while another process holds the lock", func(t *testing.T) {
 		indexDir := t.TempDir()
 		holdLock(t, indexDir)
 
@@ -154,7 +165,7 @@ func TestIndexSingleHoldsLock(t *testing.T) {
 	repoDir := setupSyncE2ERepo(t, "single")
 	setupTestConfig(t, "dirs:\n  - "+filepath.Dir(repoDir)+"\n")
 
-	t.Run("fails fast without writing while another process holds the lock", func(t *testing.T) {
+	t.Run("fails without writing while another process holds the lock", func(t *testing.T) {
 		indexDir := t.TempDir()
 		holdLock(t, indexDir)
 
@@ -195,7 +206,7 @@ func TestIndexDrainHoldsLock(t *testing.T) {
 	}
 
 	t.Run(
-		"fails fast and leaves the queue while another process holds the lock",
+		"fails and leaves the queue while another process holds the lock",
 		func(t *testing.T) {
 			indexDir := t.TempDir()
 			holdLock(t, indexDir)
@@ -233,9 +244,34 @@ func TestIndexDrainHoldsLock(t *testing.T) {
 	})
 }
 
-// TestIndexCommandFailsFastWhenLocked drives the real `csl index` command so
+// TestIndexWaitsOutAShortHold: an index command waits for a writer that
+// lets go of the lock within the command's wait, then writes.
+func TestIndexWaitsOutAShortHold(t *testing.T) {
+	repoDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repoDir, "main.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatalf("write repo file: %v", err)
+	}
+	repos := []finder.Repo{{Name: "test/repo", Path: repoDir}}
+	staleness := &search.StalenessResult{
+		Current: map[string]search.RepoState{repoDir: {Fingerprint: "fp-1", Branch: "main"}},
+	}
+	indexDir := t.TempDir()
+	unlock, err := syncer.Lock(indexDir)
+	if err != nil {
+		t.Fatalf("acquire lock: %v", err)
+	}
+	time.AfterFunc(100*time.Millisecond, unlock)
+
+	var out, errOut bytes.Buffer
+	if err := indexStale(indexTestCmd(&out, &errOut), indexDir, repos, nil, staleness, nil); err != nil {
+		t.Fatalf("indexStale over a 100ms hold: %v", err)
+	}
+	wantIndexed(t, indexDir, repoDir)
+}
+
+// TestIndexCommandFailsWhenLocked drives the real `csl index` command so
 // the lock is exercised through cobra, the flags, and the resolved index dir.
-func TestIndexCommandFailsFastWhenLocked(t *testing.T) {
+func TestIndexCommandFailsWhenLocked(t *testing.T) {
 	repoDir := setupSyncE2ERepo(t, "e2e")
 	setupTestConfig(t, "dirs:\n  - "+filepath.Dir(repoDir)+"\n")
 	indexDir, err := search.DefaultIndexDir()
@@ -258,4 +294,52 @@ func TestIndexCommandFailsFastWhenLocked(t *testing.T) {
 	if got := reportStates(reports.String()); !slices.Equal(got, want) {
 		t.Errorf("status reports = %v, want %v", got, want)
 	}
+}
+
+// TestIndexCleanHoldsLock: csl index --clean deletes nothing while another
+// writer holds the lock, and once it is free deletes the index but not the
+// lock's own file, which a writer waiting for the lock may have open.
+func TestIndexCleanHoldsLock(t *testing.T) {
+	indexDir := t.TempDir()
+	shard := filepath.Join(indexDir, "org%2Frepo_v16.00000.zoekt")
+	for _, f := range []string{shard, filepath.Join(indexDir, "state.json")} {
+		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("fails and deletes nothing while another process holds the lock", func(t *testing.T) {
+		unlock, err := syncer.Lock(indexDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer unlock()
+		shortLockWait(t)
+		var out, errOut bytes.Buffer
+		wantLockedError(t, cleanIndex(indexTestCmd(&out, &errOut), indexDir))
+		if _, err := os.Stat(shard); err != nil {
+			t.Errorf("shard stat err = %v, want it kept while locked", err)
+		}
+	})
+
+	t.Run("deletes the index and keeps the lock file when free", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		if err := cleanIndex(indexTestCmd(&out, &errOut), indexDir); err != nil {
+			t.Fatalf("cleanIndex: %v", err)
+		}
+		entries, err := os.ReadDir(indexDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		if len(names) != 1 || !syncer.IsLockFile(names[0]) {
+			t.Errorf("index dir after clean holds %q, want only the lock file", names)
+		}
+		if syncer.Locked(indexDir) {
+			t.Error("lock still held after the clean")
+		}
+	})
 }

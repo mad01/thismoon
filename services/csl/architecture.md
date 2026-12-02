@@ -96,9 +96,13 @@ Everything lives under `~/.config/csl/`:
 - `search-index/`: the lexical index. `state.json` records each repo's
   fingerprint, HEAD, branch, dirty flag, and `indexed_at`, and the repos
   git refused to fingerprint with git's reason; one or more
-  `<hash>.zoekt` shard files sit alongside it per repo. `.csl-sync.lock`
-  guards every writer: `csl sync`, the `csl web` refresh, `csl index`, and
-  `csl_repo_reindex`.
+  `<hash>.zoekt` shard files sit alongside it per repo. A file lock on
+  `.csl-sync.flock` guards every writer: `csl sync`, the `csl web` refresh,
+  `csl index`, `csl_repo_reindex`, the search-time builds and the docs
+  search's merge. The holder also writes `.csl-sync.lock`, the lock file of
+  older csl versions, so one still running sees the hold. Each git that
+  reads a repo's state under the lock is killed after 5 minutes; that repo
+  is then left as it was for the run and tried again on the next.
 - `semantic-index/`: one gob-encoded vector store per repo (`<repo>.gob`,
   written atomically via temp file and rename) plus a semantic state file.
   Embeddings come from Ollama at query/index time; no model files land here.

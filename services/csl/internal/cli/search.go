@@ -430,9 +430,10 @@ func searchMissing(
 }
 
 // searchInProcess runs the search without the daemon. With --reindex it
-// first rebuilds every repo in scope; otherwise it searches the shards as
-// they are and starts a re-index of the stale repos in a goroutine, which a
-// one-shot command often exits before it ends.
+// first rebuilds every repo in scope but the ones whose git timed out;
+// otherwise it searches the shards as they are and starts a re-index of the
+// stale repos in a goroutine, which a one-shot command often exits before
+// it ends.
 func searchInProcess(
 	ctx context.Context,
 	cmd *cobra.Command,
@@ -449,7 +450,9 @@ func searchInProcess(
 
 	if searchReindexFlag && len(plan.scope) > 0 {
 		w := cmd.ErrOrStderr()
-		res, err := cliBuilder(w, cfg, indexDir).Rebuild(plan.scope, staleness.Current)
+		search.WarnTimedOut(w, staleness.TimedOut)
+		rebuild := staleness.WithoutTimedOut(plan.scope)
+		res, err := cliBuilder(w, cfg, indexDir).Rebuild(rebuild, staleness.Current)
 		switch {
 		case errors.Is(err, syncer.ErrLocked):
 			fmt.Fprintln(w, "another sync or background refresh is indexing; searching the existing index")

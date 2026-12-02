@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/mad01/thismoon/services/csl/internal/indexbuild/indexbuildtest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
+	"github.com/mad01/thismoon/services/csl/internal/search/gittest"
 	"github.com/mad01/thismoon/services/csl/internal/syncer"
 	"github.com/mad01/thismoon/services/csl/internal/worktree/worktreetest"
 )
@@ -512,4 +515,71 @@ func shards(t *testing.T, indexDir string) int {
 		}
 	}
 	return n
+}
+
+// TestBuild_HungGitIsKilledAndNotRemembered: a git that hangs while Build
+// fingerprints under the sync lock is killed at the git timeout, and asked
+// nothing more of that repo. Build then lets go of the lock without an
+// error, and neither builds nor remembers those repos: they stay missing,
+// not refused, so the next call with a git that answers builds them.
+func TestBuild_HungGitIsKilledAndNotRemembered(t *testing.T) {
+	fleet := indexbuildtest.New(t)
+	answering := os.Getenv("PATH")
+	var dirs []string
+	for _, repo := range fleet.Repos {
+		dirs = append(dirs, repo.Path)
+	}
+	calls := gittest.HangIn(t, dirs...)
+	t.Cleanup(search.SetGitTimeout(300 * time.Millisecond))
+	b := indexbuild.Builder{IndexDir: fleet.IndexDir}
+
+	type outcome struct {
+		res indexbuild.Result
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		res, err := b.Build(fleet.Repos)
+		done <- outcome{res, err}
+	}()
+	var got outcome
+	select {
+	case got = <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("Build still runs 30s after the git timeout")
+	}
+	if got.err != nil || len(got.res.Built)+len(got.res.Failed)+len(got.res.Refused) != 0 {
+		t.Fatalf(
+			"Build with a hung git = %+v, %v; want nothing built, failed or refused",
+			got.res,
+			got.err,
+		)
+	}
+	if syncer.Locked(fleet.IndexDir) {
+		t.Error("the sync lock is still held after the build")
+	}
+	state, err := search.LoadState(fleet.IndexDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, repo := range fleet.Repos {
+		if a, ok := indexbuild.Absence(state, repo); !ok || a.Status != indexbuild.StatusMissing {
+			t.Errorf("%s after the timeout: %+v, %v; want missing", repo.Name, a, ok)
+		}
+		pids := calls.PIDs(repo.Path)
+		if len(pids) != 1 {
+			t.Errorf("git ran %d times in %s, want once", len(pids), repo.Name)
+		}
+		for _, pid := range pids {
+			indexbuildtest.Eventually(t, "git "+strconv.Itoa(pid)+" killed", func() bool {
+				return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+			})
+		}
+	}
+
+	t.Setenv("PATH", answering)
+	res, err := b.Build(fleet.Repos)
+	if err != nil || !slices.Equal(names(res.Built), indexbuildtest.Names) {
+		t.Errorf("Build once git answers = %+v, %v; want every fleet repo", res, err)
+	}
 }

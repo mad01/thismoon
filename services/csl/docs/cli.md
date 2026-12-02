@@ -534,7 +534,7 @@ csl index --all             # force re-index of every repo
 csl index --repo <path>     # re-index a single repo by absolute path
 csl index --status          # report per-repo freshness
 csl index --repair          # validate and drop corrupted shards
-csl index --clean           # delete the entire index directory
+csl index --clean           # delete the index, keeping the lock file
 csl index --docs            # build or refresh the docs index
 csl index --docs --status   # each docs source's store
 ```
@@ -543,7 +543,9 @@ csl index --docs --status   # each docs source's store
 
 By default, `csl index` diffs the current repo fingerprints against `state.json` and re-indexes only the repos whose fingerprint changed. The fingerprint covers HEAD, branch, `git status --porcelain`, and the index format version, so any commit, checkout, or working-tree change triggers a re-index. So does an upgrade that changes what a shard holds (every repo re-indexes once).
 
-Every `csl index` write, including `--repo` and `--drain`, takes the sync lock shared with `csl sync` and the `csl web` background refresh. While one of those holds it, the command fails fast and names the holder's PID instead of writing beside it. Wait for it to finish, or check `csl doctor` if no sync should be running.
+Every `csl index` write, including `--repo`, `--drain`, `--docs`, `--repair` and `--clean`, takes the sync lock shared with `csl sync` and the `csl web` background refresh. While another writer holds it, the command waits up to 2 seconds, which covers a docs search's merge or a one-repo reindex, then fails and names the holder's PID instead of writing beside it. Wait for that writer to finish, or check `csl doctor` if no sync should be running.
+
+Each git call that reads a repo's state is killed after 5 minutes. A repo whose git runs that long is left as it was for the run, even with `--all`: no build, no record, and its old shards kept. One `warning:` line on stderr names it and the bound. The next run tries it again. `--repo` and `--drain` read each repo's state before they build it, so they skip such a repo the same way; `--repo` then exits 1.
 
 `--repair` opens every `*.zoekt` shard, parses its metadata, and removes any that fail to read. Run `csl index` after repair to rebuild affected repos.
 
@@ -558,7 +560,7 @@ With `semantic.docs.model_sha256` set, `--docs` hashes the model file at the sta
 | `--all` | `false` | Re-index every repo, regardless of fingerprint |
 | `--repo <path>` | `""` | Re-index a single repo by absolute path. Skips the global staleness check; updates that repo's `state.json` entry. Used by the `post-merge` git hook |
 | `--status` | `false` | Print a status table instead of indexing |
-| `--clean` | `false` | Remove `search-index/` from the state directory entirely |
+| `--clean` | `false` | Delete everything in `search-index/` but the sync lock's file, under the lock |
 | `--repair` | `false` | Validate shards, remove corrupted ones |
 | `--docs` | `false` | Build the docs index from `semantic.docs.sources` (needs `semantic.docs.enabled: true`); with `--status`, report it |
 | `--json` | `false` | JSON output for `--status` (and `--docs --status`) and `--repair` |
@@ -582,7 +584,7 @@ myorg/vendored                           git-refused -        -                 
   git: fatal: detected dubious ownership in repository at '/home/me/src/myorg/vendored'
 ```
 
-`STATUS` is `fresh`, `stale`, `missing` (no entry in `state.json` yet; `csl index` or the next search builds it), `no-commits` (a repo with no commits, which git cannot fingerprint, so nothing records it until its first commit), or `git-refused` (a repo with a commit that git refuses to fingerprint, with git's first line of output below it). The status check runs git on every repo, so a `git-refused` repo shows as `missing` once git reads it again; `csl index` then records it. `--json` gives the same values in `status`, and git's line in `reason`.
+`STATUS` is `fresh`, `stale`, `missing` (no entry in `state.json` yet; `csl index` or the next search builds it), `no-commits` (a repo with no commits, which git cannot fingerprint, so nothing records it until its first commit), `git-refused` (a repo with a commit that git refuses to fingerprint, with git's first line of output below it), or `timed-out` (git did not answer within its 5 minute bound during this check, so csl cannot tell; the bound is on the line below). The status check runs git on every repo, so a `git-refused` repo shows as `missing` once git reads it again; `csl index` then records it. `--json` gives the same values in `status`, and git's line in `reason`.
 
 **Full rebuild:**
 
