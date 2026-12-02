@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.2](https://github.com/mad01/thismoon/compare/csl/v0.45.1...csl/v0.45.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **csl:** make the sync lock hold one writer at a time ([#595](https://github.com/mad01/thismoon/issues/595)) ([a968ab2](https://github.com/mad01/thismoon/commit/a968ab2a768f8a603e844476d6a18af4cb4fdee4))
+
 ## [0.45.1](https://github.com/mad01/thismoon/compare/csl/v0.45.0...csl/v0.45.1) (2026-12-02)
 
 
