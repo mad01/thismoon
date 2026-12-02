@@ -46,8 +46,9 @@ The config file is the only thing under the config directory. Everything
 
 Installs made before the split are the exception, and deliberately so: when
 `~/.config/csl` holds a `search-index/` directory it stays the state
-directory, so an upgrade moves no files and re-indexes nothing. `csl doctor`
-and the `operating.md` doc (`csl docs`) both name the directory in effect.
+directory, whatever `XDG_STATE_HOME` says, so an upgrade moves no files and
+re-indexes nothing. `csl doctor` and the `operating.md` doc (`csl docs`)
+both name the directory in effect.
 
 The index is what settles it, not the directory. The fleet recipe symlinks
 `config.yaml` into `~/.config/csl` on every machine, so the directory exists
@@ -240,10 +241,13 @@ down. Instead every ask call fails with an error naming the key, and the
   assumes the UI is there when `web.base_url` is unset.
 - `XDG_CONFIG_HOME` / `XDG_STATE_HOME`: roots of the config and state
   directories when set to an absolute path. Relative values are ignored,
-  per the XDG spec.
-- `HOME`: root of both directories when the XDG variables are unset. An
-  unresolvable home is an error, not a path relative to the working
-  directory.
+  per the XDG spec. `XDG_STATE_HOME` does not move an install whose
+  `~/.config/csl` holds a `search-index/` (see Where state lives).
+- `HOME`: root of both directories when the XDG variables are unset, and of
+  that pre-split `~/.config/csl`. A run that must not touch the machine's
+  csl state points `HOME` and both XDG variables at one temp folder and
+  unsets `CSL_CONFIG`. An unresolvable home is an error, not a path
+  relative to the working directory.
 - `PATH`: `git` is looked up on `PATH` for pull and fingerprint operations.
   The daemon-start helper shells out to the running binary via
   `os.Executable()` rather than `PATH`, so daemon start works from any

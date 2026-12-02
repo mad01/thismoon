@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"testing"
 
 	"github.com/mad01/thismoon/kit/confdir"
 	"github.com/mad01/thismoon/kit/envdefault"
@@ -71,8 +72,23 @@ func ResolvedPort() int {
 //
 // An install that predates the config/state split keeps everything under
 // LegacyStateDir; a fresh one lands under $XDG_STATE_HOME/csl, or
-// ~/.local/state/csl when that variable is unset.
+// ~/.local/state/csl when that variable is unset. The legacy probe runs
+// first, so XDG_STATE_HOME alone does not move an install that has one;
+// HOME does, since LegacyStateDir sits under it.
 func StateDir() (string, error) {
+	dir, err := resolveStateDir()
+	if err != nil {
+		return "", err
+	}
+	GuardTestPath("state directory", dir)
+	return dir, nil
+}
+
+// resolveStateDir is StateDir without the test guard, for stateDirForDocs:
+// naming the directory in a doc touches nothing in it, and the CLI renders
+// that doc into its help text when the package loads, before any TestMain
+// can seal the environment.
+func resolveStateDir() (string, error) {
 	dir, err := confdir.StateDir(Component, confdir.LegacyDir{
 		Dir:   LegacyStateDir,
 		Probe: LegacyStateProbe,
@@ -92,12 +108,40 @@ func StatePath(name string) (string, error) {
 	return filepath.Join(dir, name), nil
 }
 
+// GuardTestPath panics when a test binary resolves one of csl's own
+// directories outside the temp folder. A test that reaches the real state
+// directory can overwrite the running search server's PID file, log and
+// index; one that reaches the real config reads repos nobody planted. A
+// package whose tests resolve these directories runs under sealtest.Main,
+// which moves HOME and the XDG roots into a temp directory. Outside a test
+// binary it does nothing.
+func GuardTestPath(what, path string) {
+	if !testing.Testing() {
+		return
+	}
+	tmp := filepath.Clean(os.TempDir())
+	if isWithin(tmp, path) {
+		return
+	}
+	panic(fmt.Sprintf(
+		"csl: a test resolved the %s to %s, outside the temp folder %s; "+
+			"run the package's tests under sealtest.Main",
+		what, path, tmp,
+	))
+}
+
+// isWithin reports whether path is root or lies below it.
+func isWithin(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator))
+}
+
 // stateDirForDocs renders the resolved state directory the way a reader
 // would type it: absolute, with the home directory collapsed back to ~. An
 // unresolvable state directory falls back to LegacyStateDir, since a doc
 // naming the pre-split location beats one with a blank in it.
 func stateDirForDocs() string {
-	dir, err := StateDir()
+	dir, err := resolveStateDir()
 	if err != nil {
 		return LegacyStateDir
 	}

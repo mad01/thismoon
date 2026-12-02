@@ -515,7 +515,12 @@ func Path() (string, error) {
 	if p := envdefault.String(PathEnv, ""); p != "" {
 		return confdir.Expand(p)
 	}
-	return confdir.Path(csl.Component, configFileName)
+	path, err := confdir.Path(csl.Component, configFileName)
+	if err != nil {
+		return "", err
+	}
+	csl.GuardTestPath("config file", path)
+	return path, nil
 }
 
 // Load reads the config file Path resolves.

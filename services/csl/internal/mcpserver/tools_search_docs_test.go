@@ -3,12 +3,17 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mad01/thismoon/services/csl/internal/daemon"
 	"github.com/mad01/thismoon/services/csl/internal/lexical"
 	"github.com/mad01/thismoon/services/csl/internal/lexical/lexicaltest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
@@ -23,15 +28,9 @@ import (
 func docsSearchEnv(t *testing.T, sources []config.DocsSource) searchEnv {
 	t.Helper()
 	isolateConfigEnv(t, t.TempDir())
-	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Errorf("a docs search needs no model, yet Ollama got %s %s", r.Method, r.URL.Path)
-		http.Error(w, "unexpected call", http.StatusTeapot)
-	}))
-	t.Cleanup(ollama.Close)
-
 	fx := lexicaltest.Docs(t)
 	cfg := &config.Config{Dirs: []string{fx.Dirs}, Path: "/cfg/config.yaml", Loaded: true}
-	cfg.Semantic.OllamaURL = ollama.URL
+	cfg.Semantic.OllamaURL = refusingOllama(t)
 	cfg.Semantic.Docs.Sources = sources
 	env, err := newSearchEnvIn(cfg)
 	if err != nil {
@@ -177,6 +176,103 @@ func TestCountDocs_MatchesScopedSearch(t *testing.T) {
 		if g.Count != want[g.Group] {
 			t.Errorf("group %s = %d, want %d", g.Group, g.Count, want[g.Group])
 		}
+	}
+}
+
+// TestCountDocs_ThroughDaemon: csl_count with docs set goes through the
+// search daemon the way the tool wires it, and the docs scope survives the
+// trip, so the daemon counts the same files the in-process count does. The
+// daemon serves an index of its own and the default index stays empty, so
+// a count that fell back to the in-process path would find nothing.
+func TestCountDocs_ThroughDaemon(t *testing.T) {
+	fx := lexicaltest.Docs(t)
+	writeConfig(t, docsConfig(fx.Dirs, refusingOllama(t), fx.Sources))
+	served := t.TempDir()
+	if err := search.IndexRepos(served, fx.Repos, nil, nil); err != nil {
+		t.Fatalf("IndexRepos: %v", err)
+	}
+	serveDaemon(t, served)
+	ctx := context.Background()
+
+	_, out, err := handleCount(ctx, nil, countInput{Query: lexicaltest.DocsMarker, Docs: true})
+	if err != nil || out.Total != len(lexicaltest.DocsWant) || out.Note != "" {
+		t.Errorf("docs count = %+v, %v; want total %d and no note",
+			out, err, len(lexicaltest.DocsWant))
+	}
+	_, all, err := handleCount(ctx, nil, countInput{Query: lexicaltest.DocsMarker})
+	if err != nil || all.Total <= out.Total {
+		t.Errorf("count without docs = %+v, %v; want more than the docs count %d",
+			all, err, out.Total)
+	}
+}
+
+// docsConfig is a config body over the docs fixture under dirs with the
+// given sources, semantic search and the docs index off, and Ollama at
+// ollamaURL.
+func docsConfig(dirs, ollamaURL string, sources []config.DocsSource) string {
+	body := "dirs:\n  - " + dirs + "\nsemantic:\n  enabled: false\n  ollama_url: " +
+		ollamaURL + "\n  docs:\n    enabled: false\n    sources:\n"
+	for _, src := range sources {
+		quoted := make([]string, len(src.Paths))
+		for i, p := range src.Paths {
+			quoted[i] = strconv.Quote(p)
+		}
+		body += "      - repo: " + src.Repo + "\n        paths: [" +
+			strings.Join(quoted, ", ") + "]\n"
+	}
+	return body
+}
+
+// refusingOllama starts a stand-in for Ollama that fails the test on any
+// call, since a docs count or search needs no model, and returns its URL.
+func refusingOllama(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("a docs search needs no model, yet Ollama got %s %s", r.Method, r.URL.Path)
+		http.Error(w, "unexpected call", http.StatusTeapot)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// serveDaemon serves indexDir from a search daemon running in the test
+// process on csl's default socket, and stops it when the test ends. The
+// state directory moves to a short folder first: macOS caps a Unix socket
+// path at 104 bytes, and a path under t.TempDir is longer.
+func serveDaemon(t *testing.T, indexDir string) {
+	t.Helper()
+	state, err := os.MkdirTemp("", "csl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(state) })
+	t.Setenv("XDG_STATE_HOME", state)
+
+	socketPath := daemon.DefaultSocketPath()
+	done := make(chan error, 1)
+	go func() { done <- daemon.Serve(indexDir, socketPath, time.Minute, false) }()
+	t.Cleanup(func() {
+		_ = daemon.Shutdown(socketPath)
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("daemon: %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("daemon did not stop")
+		}
+		log.SetOutput(os.Stderr) // Serve points the standard logger at its log file
+	})
+	for deadline := time.Now().Add(10 * time.Second); daemon.Ping(socketPath) != nil; {
+		select {
+		case err := <-done:
+			t.Fatalf("daemon exited before it answered: %v", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("daemon did not answer within 10s")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

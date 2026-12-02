@@ -203,7 +203,7 @@ Both forms read the same index and take the same query language.
 - `search-daemon.sock`, `search-daemon.pid`, `search-daemon.log`: the search daemon's socket, PID file, and rotated log.
 - `reindex.queue`: repo paths queued by the suspenders `csl-reindex` post-merge hook; drained by `csl sync` / `csl index --drain`.
 
-An install made before config and state were split keeps using `~/.config/csl` for both: when that directory exists it stays the state directory, so upgrading moves nothing and re-indexes nothing.
+An install made before config and state were split keeps using `~/.config/csl` for both: when that directory holds a `search-index/` it stays the state directory, whatever `XDG_STATE_HOME` says, so upgrading moves nothing and re-indexes nothing.
 
 `make install` puts the binary at `~/code/bin/csl`; `make install PREFIX=/somewhere/else` puts it there instead.
 
