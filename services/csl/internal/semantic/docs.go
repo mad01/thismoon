@@ -9,10 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/mad01/thismoon/services/csl"
 	"github.com/mad01/thismoon/services/csl/internal/docscope"
+	"github.com/mad01/thismoon/services/csl/internal/grammar"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 )
@@ -119,8 +121,9 @@ type DocsStats struct {
 	FilesRemoved   int
 	ChunksEmbedded int
 	// Refused holds one error per file whose embed returned an unusable
-	// vector (ErrBadVector). Such a file has no entry in the store after
-	// the pass; the next pass tries it again.
+	// vector (ErrBadVector). Such a file has no vectors in the store after
+	// the pass. The store records the refused content's hash, so a docs
+	// search does not send it again; the next build tries it again.
 	Refused []string
 	// Excluded holds one "path: reason" per markdown file in scope that the
 	// pass left out on purpose, such as one reached through a symlink.
@@ -130,9 +133,10 @@ type DocsStats struct {
 	EmptyPaths []string
 }
 
-// changed reports whether the pass altered the store's contents.
+// changed reports whether the pass altered the store's contents, a
+// refusal it recorded included.
 func (s DocsStats) changed() bool {
-	return s.FilesEmbedded > 0 || s.FilesRemoved > 0
+	return s.FilesEmbedded > 0 || s.FilesRemoved > 0 || len(s.Refused) > 0
 }
 
 // warned reports whether the pass has something to say even when it
@@ -233,57 +237,216 @@ func (x *DocsIndexer) IndexSource(ctx context.Context, src docscope.Source) (Doc
 }
 
 // embedChanged embeds the files whose content hash differs from the store's
-// and drops the store's files that files no longer lists. A refused vector
-// fails only its own file, and drops what an earlier pass stored for it,
-// whose vectors no longer match the text; any other embed error ends the
-// pass.
+// and drops the store's files that files no longer lists.
 func (x *DocsIndexer) embedChanged(
 	ctx context.Context,
 	store *Store,
 	src docscope.Source,
 	files []string,
 ) (DocsStats, error) {
-	var stats DocsStats
-	existing := store.Files()
+	return x.apply(ctx, store, src.Repo.Name, planDocs(store, src.Repo.Path, files))
+}
+
+// docsChange is one file whose content differs from what a store holds.
+type docsChange struct {
+	rel, hash string
+	content   []byte
+	// stored is true when the store holds an older version of the file.
+	stored bool
+	// refusedBefore is true when the store records this very content as
+	// refused, so a search leaves it to the next build.
+	refusedBefore bool
+}
+
+// docsPlan is what a pass changes in one store, worked out with no model
+// call: the files whose content hash differs from the store's, new files
+// included, and the files the store holds or records as refused that are
+// gone or out of scope.
+type docsPlan struct {
+	// scanned counts the files read.
+	scanned int
+	embed   []docsChange
+	remove  []string
+	// stored is the store's path -> content hash map the plan was made
+	// from, so a merge can tell whether a file's entry changed since.
+	stored map[string]string
+}
+
+// size counts the files the plan changes.
+func (p docsPlan) size() int {
+	return len(p.embed) + len(p.remove)
+}
+
+// skipRefused returns the plan without the files whose current content the
+// model already refused, and how many it left out. A build sends them
+// again; a search does not.
+func (p docsPlan) skipRefused() (docsPlan, int) {
+	out := p
+	out.embed = nil
+	for _, c := range p.embed {
+		if !c.refusedBefore {
+			out.embed = append(out.embed, c)
+		}
+	}
+	return out, len(p.embed) - len(out.embed)
+}
+
+// unchanged reports whether now, a store's path -> content hash map, holds
+// for rel what the plan was made from: the same content hash, or no entry
+// in either.
+func (p docsPlan) unchanged(now map[string]string, rel string) bool {
+	was, had := p.stored[rel]
+	is, has := now[rel]
+	return had == has && was == is
+}
+
+// within keeps the changes to files under path, a folder or one file, "."
+// being the whole repo.
+func (p docsPlan) within(path string) docsPlan {
+	if path == "." {
+		return p
+	}
+	out := docsPlan{scanned: p.scanned, stored: p.stored}
+	for _, c := range p.embed {
+		if docscope.UnderPath(filepath.ToSlash(c.rel), path) {
+			out.embed = append(out.embed, c)
+		}
+	}
+	for _, rel := range p.remove {
+		if docscope.UnderPath(filepath.ToSlash(rel), path) {
+			out.remove = append(out.remove, rel)
+		}
+	}
+	return out
+}
+
+// planDocs reads files, repo-relative under root, and compares each one's
+// content hash with what store holds. A file that cannot be read, or reads
+// as binary, counts as gone.
+func planDocs(store *Store, root string, files []string) docsPlan {
+	plan := docsPlan{stored: store.Files()}
+	existing := plan.stored
+	refused := store.refusedFiles()
 	seen := make(map[string]bool, len(files))
 	for _, rel := range files {
-		content, err := os.ReadFile(filepath.Join(src.Repo.Path, rel))
+		content, err := os.ReadFile(filepath.Join(root, rel))
 		// Prose can run a whole paragraph onto one line, so unlike the code
 		// index there is no long-line data sniff here; binary is still out.
 		if err != nil || looksLikeBinary(content) {
 			continue
 		}
 		seen[rel] = true
-		stats.FilesScanned++
+		plan.scanned++
 		hash := hashContent(content)
-		if existing[rel] == hash {
-			stats.FilesSkipped++
-			continue
+		old, stored := existing[rel]
+		if old != hash {
+			plan.embed = append(plan.embed, docsChange{
+				rel: rel, hash: hash, content: content,
+				stored: stored, refusedBefore: refused[rel] == hash,
+			})
 		}
+	}
+	// A file is in existing or in refused, never both, so none is listed
+	// twice.
+	for _, held := range []map[string]string{existing, refused} {
+		for rel := range held {
+			if !seen[rel] {
+				plan.remove = append(plan.remove, rel)
+			}
+		}
+	}
+	sort.Strings(plan.remove)
+	return plan
+}
+
+// planSource plans store against src's checkout.
+func planSource(store *Store, src docscope.Source) (docsPlan, error) {
+	listing, err := docsFiles(src)
+	if err != nil {
+		return docsPlan{}, err
+	}
+	return planDocs(store, src.Repo.Path, listing.files), nil
+}
+
+// apply carries plan out on store: Prepare before the first embed, then each
+// changed file embedded, then the removed files dropped. A refused vector
+// fails only its own file (docsEmbedding.put); any other embed error ends
+// the pass with store partly changed, so the caller must not save it.
+func (x *DocsIndexer) apply(
+	ctx context.Context,
+	store *Store,
+	repoName string,
+	plan docsPlan,
+) (DocsStats, error) {
+	stats := DocsStats{FilesScanned: plan.scanned, FilesSkipped: plan.scanned - len(plan.embed)}
+	for _, c := range plan.embed {
 		if err := x.prepare(ctx); err != nil {
 			return stats, err
 		}
 		x.embedded = true
-		var one IndexStats
-		err = embedFile(ctx, store, x.Embedder, src.Repo.Name, rel, hash, content, &one)
-		switch {
-		case errors.Is(err, ErrBadVector):
-			// Unseen, so the prune below drops the file's old entry.
-			delete(seen, rel)
-			stats.Refused = append(stats.Refused, err.Error())
-		case err != nil:
+		e, err := embedDocsFile(ctx, x.Embedder, repoName, c)
+		if err != nil {
 			return stats, err
 		}
-		stats.FilesEmbedded += one.FilesEmbedded
-		stats.ChunksEmbedded += one.ChunksEmbedded
-	}
-	for rel := range existing {
-		if !seen[rel] {
-			store.DeleteFile(rel)
-			stats.FilesRemoved++
+		e.put(store)
+		if e.refusal != "" {
+			stats.Refused = append(stats.Refused, e.refusal)
+			if c.stored {
+				stats.FilesRemoved++
+			}
+			continue
 		}
+		stats.FilesEmbedded++
+		stats.ChunksEmbedded += len(e.chunks)
+	}
+	for _, rel := range plan.remove {
+		store.DeleteFile(rel)
+		stats.FilesRemoved++
 	}
 	return stats, nil
+}
+
+// docsEmbedding is one changed file embedded apart from any store: its
+// chunks and their vectors, or the model's refusal.
+type docsEmbedding struct {
+	docsChange
+	chunks []Chunk
+	vecs   [][]float32
+	// refusal is the error of a vector the model refused (ErrBadVector);
+	// empty when the file embedded.
+	refusal string
+}
+
+// embedDocsFile chunks c's content and embeds it, touching no store. A
+// refused vector comes back as the embedding's refusal, not as an error;
+// any other error means the backend failed.
+func embedDocsFile(ctx context.Context, emb Embedder, repoName string, c docsChange) (docsEmbedding, error) {
+	e := docsEmbedding{docsChange: c}
+	chunks, err := ChunkFile(repoName, c.rel, grammar.LangForPath(c.rel), c.content)
+	if err != nil {
+		return e, fmt.Errorf("chunk %s: %w", c.rel, err)
+	}
+	vecs, err := embedChunks(ctx, emb, chunks)
+	switch {
+	case errors.Is(err, ErrBadVector):
+		e.refusal = err.Error()
+	case err != nil:
+		return e, err
+	default:
+		e.chunks, e.vecs = chunks, vecs
+	}
+	return e, nil
+}
+
+// put writes e into store: the file's vectors, or for a refused file the
+// refusal, which also drops what an earlier pass stored for the file, since
+// those vectors no longer match its text.
+func (e docsEmbedding) put(store *Store) {
+	if e.refusal != "" {
+		store.refuse(e.rel, e.hash)
+		return
+	}
+	store.PutFile(e.rel, e.hash, e.chunks, e.vecs)
 }
 
 // PruneDocsStores removes the store of every source sources no longer
@@ -460,6 +623,10 @@ type DocsSourceStatus struct {
 	ModelSHA256 string `json:"model_sha256,omitempty"`
 	Files       int    `json:"files"`
 	Chunks      int    `json:"chunks"`
+	// Changed counts the files a build would embed or drop: changed, new or
+	// gone in the checkout the store was built from. Counted for a built
+	// store only, and 0 when that checkout cannot be listed.
+	Changed int `json:"changed"`
 	// EmptyPaths are the configured paths the store holds no file under,
 	// when a store exists.
 	EmptyPaths []string `json:"empty_paths,omitempty"`
@@ -475,7 +642,9 @@ func EmptyPathNote(path string) string {
 }
 
 // DocsStatus reports each configured source's store, in config order; a
-// store counts as built only when it was built with want.
+// store counts as built only when it was built with want. For a built store
+// it hashes the source's markdown to count the files changed since the
+// build, the check a docs search runs.
 func DocsStatus(dir string, want DocsModel, sources []config.DocsSource) []DocsSourceStatus {
 	out := make([]DocsSourceStatus, len(sources))
 	for i, src := range sources {
@@ -490,9 +659,33 @@ func DocsStatus(dir string, want DocsModel, sources []config.DocsSource) []DocsS
 				st.Files = len(files)
 				st.Chunks = store.chunkCount()
 				st.EmptyPaths = emptyDocsPaths(src.Paths, files)
+				if st.Built {
+					if plan, ok := planBuilt(store, src); ok {
+						st.Changed = plan.size()
+					}
+				}
 			}
 		}
 		out[i] = st
 	}
 	return out
+}
+
+// planBuilt plans a built store against the checkout it was built from, the
+// path the store records. ok is false when the store records no path or the
+// checkout cannot be listed. It does not look for the source's current
+// checkout: that takes a walk of every configured dir on every search, and
+// following a moved repo means pointing the store at the new path, which
+// is a build's job (BuildDocs resolves each source on every csl sync, web
+// refresh and csl index --docs run).
+func planBuilt(store *Store, src config.DocsSource) (docsPlan, bool) {
+	if store.RepoPath() == "" {
+		return docsPlan{}, false
+	}
+	plan, err := planSource(store, docscope.Source{
+		Name:  src.Repo,
+		Repo:  finder.Repo{Name: store.RepoName(), Path: store.RepoPath()},
+		Paths: src.Paths,
+	})
+	return plan, err == nil
 }
