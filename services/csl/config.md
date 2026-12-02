@@ -137,14 +137,16 @@ zoekt index, which has no disable switch. Embedding goes through a local
     and prunes no docs store, skips the docs pass in `csl sync`, and
     registers no `csl_docs_search` tool; `csl index --docs` and `csl
     semantic docs` say it is disabled. `true` with no source fails the
-    config load.
+    config load. It gates the model part only.
   - `semantic.docs.sources` (list): each entry is a `repo` (the org/repo
     name csl gives the checkout) and `paths`, at least one folder or file
     relative to the repo root; `paths: ["."]` takes the whole repo, and
     `"."` stands alone. A path must be relative and must not contain `..`,
     and a repo may appear once; the config fails to load otherwise, and on
     a source with no `paths`. Paths match the letter case exactly, and the
-    build warns about a path that holds no markdown file.
+    build warns about a path that holds no markdown file. The list also
+    scopes `csl search --docs` (`docs` on `csl_search`), a word search over
+    the same files that needs no model and works with `enabled` off.
   - `semantic.docs.embed_model` (string, default `qwen3-embedding:0.6b`):
     the docs model, set apart from the code model because it ranks prose
     better.

@@ -72,7 +72,9 @@ func SearchVia(
 	defer cancel()
 
 	resp, err := client.Search(ctx, &pb.SearchRequest{
-		Pattern:       opts.Pattern,
+		// The scope travels inside the pattern, so the wire format and any
+		// running daemon stay as they are.
+		Pattern:       opts.ScopedPattern(),
 		RepoFilter:    opts.RepoFilter,
 		FileFilter:    opts.FileFilter,
 		Lang:          opts.Lang,

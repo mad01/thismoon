@@ -61,6 +61,23 @@ type SearchOptions struct {
 	ContextLines int
 	// OutputMode controls output verbosity: "files_with_matches" or "content".
 	OutputMode string
+	// Scope is a zoekt query every match must also satisfy, such as the
+	// docs sources' repo and path groups (docscope.Query). "" adds nothing.
+	// The caller checks that Pattern parses on its own first: ScopedPattern
+	// wraps it in parentheses, and a stray one inside it would close that
+	// group early.
+	Scope string
+}
+
+// ScopedPattern returns Pattern ANDed with Scope, each as a group of its
+// own, so an "or" in either never reaches the other; with no Scope it is
+// Pattern unchanged. It is the pattern the daemon receives, so a daemon
+// that predates Scope still applies it.
+func (o SearchOptions) ScopedPattern() string {
+	if o.Scope == "" {
+		return o.Pattern
+	}
+	return "( " + o.Pattern + " ) ( " + o.Scope + " )"
 }
 
 // CountOptions configures a count query.

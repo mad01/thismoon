@@ -287,10 +287,11 @@ func invalidQuery(err error) QueryInfo {
 }
 
 // BuildQueryString combines SearchOptions into the zoekt query string a
-// search actually runs, with repo/file/lang/case filters folded in. Exported
-// so zero-result hints can show the effective query as zoekt parsed it.
+// search actually runs, with the scope and the repo/file/lang/case filters
+// folded in. Exported so zero-result hints can show the effective query as
+// zoekt parsed it.
 func BuildQueryString(opts SearchOptions) string {
-	parts := []string{opts.Pattern}
+	parts := []string{opts.ScopedPattern()}
 	if opts.RepoFilter != "" {
 		parts = append(parts, "repo:"+opts.RepoFilter)
 	}

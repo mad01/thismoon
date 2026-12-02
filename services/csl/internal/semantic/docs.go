@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/mad01/thismoon/services/csl"
-	"github.com/mad01/thismoon/services/csl/internal/grammar"
+	"github.com/mad01/thismoon/services/csl/internal/docscope"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 )
@@ -43,99 +43,12 @@ func docsStorePath(dir, name string) string {
 	return StorePathForRepo(dir, finder.Repo{Name: strings.ToLower(name)})
 }
 
-// DocsSource is a configured source resolved to its main checkout.
-type DocsSource struct {
-	// Name is the repo as config lists it; it keys the store file.
-	Name string
-	// Repo is the main checkout the source resolved to.
-	Repo finder.Repo
-	// Paths are the clean repo-relative folders or files the source covers;
-	// "." is the whole repo. Config load refuses a source without one.
-	Paths []string
-}
-
-// DocsSkip is a configured source a run could not build, with the reason.
-type DocsSkip struct {
-	Name   string
-	Reason string
-}
-
-// ResolveDocsSources matches each configured source to exactly one main
-// checkout among repos, by org/repo name, case-insensitively. A linked
-// worktree never matches: its .git is a file, and the docs index holds main
-// checkouts only. A source with no match, or with more than one, comes back
-// in the second return with the reason, so one missing checkout never stops
-// the others.
-func ResolveDocsSources(
-	sources []config.DocsSource,
-	repos []finder.Repo,
-) ([]DocsSource, []DocsSkip) {
-	var resolved []DocsSource
-	var skipped []DocsSkip
-	for _, src := range sources {
-		var matches []finder.Repo
-		for _, r := range repos {
-			if strings.EqualFold(r.Name, src.Repo) && isMainCheckout(r.Path) {
-				matches = append(matches, r)
-			}
-		}
-		switch len(matches) {
-		case 0:
-			skipped = append(skipped, DocsSkip{
-				Name:   src.Repo,
-				Reason: "no main checkout under the configured dirs ('csl repo --list' names what csl sees)",
-			})
-		case 1:
-			resolved = append(
-				resolved,
-				DocsSource{Name: src.Repo, Repo: matches[0], Paths: src.Paths},
-			)
-		default:
-			paths := make([]string, len(matches))
-			for i, m := range matches {
-				paths[i] = m.Path
-			}
-			skipped = append(skipped, DocsSkip{
-				Name:   src.Repo,
-				Reason: "more than one checkout: " + strings.Join(paths, ", "),
-			})
-		}
-	}
-	return resolved, skipped
-}
-
-// isMainCheckout reports whether dir holds a repo's own .git directory. A
-// linked worktree carries a .git file pointing back at its main checkout.
-func isMainCheckout(dir string) bool {
-	info, err := os.Stat(filepath.Join(dir, ".git"))
-	return err == nil && info.IsDir()
-}
-
-// underDocsPath reports whether the slash-separated repo-relative path rel
-// is the clean path p or lies inside it: a folder holds itself and what is
-// under it, a file matches itself only, and "." holds the whole repo. It is
-// the one rule for a source's paths at build time and for the path filter
-// at search time.
-func underDocsPath(rel, p string) bool {
-	return p == "." || rel == p || strings.HasPrefix(rel, p+"/")
-}
-
-// inDocsScope reports whether the repo-relative path rel is markdown inside
-// one of paths.
-func inDocsScope(rel string, paths []string) bool {
-	if grammar.LangForPath(rel) != "markdown" {
-		return false
-	}
-	slashed := filepath.ToSlash(rel)
-	return slices.ContainsFunc(paths, func(p string) bool { return underDocsPath(slashed, p) })
-}
-
 // emptyDocsPaths returns the paths that hold none of files.
 func emptyDocsPaths(paths, files []string) []string {
 	var empty []string
 	for _, p := range paths {
 		if !slices.ContainsFunc(files, func(rel string) bool {
-			return underDocsPath(filepath.ToSlash(rel), p)
+			return docscope.UnderPath(filepath.ToSlash(rel), p)
 		}) {
 			empty = append(empty, p)
 		}
@@ -160,7 +73,7 @@ const linkedReason = "reached through a symlink, which the docs index never foll
 // same name, size and .cslignore rules the code index applies. A file reached
 // through a symlink is left out, since its real location can be outside the
 // repo: a tracked symlink, or a file under a folder a symlink stands in for.
-func docsFiles(src DocsSource) (docsListing, error) {
+func docsFiles(src docscope.Source) (docsListing, error) {
 	files, links, err := trackedFiles(src.Repo.Path)
 	if err != nil {
 		return docsListing{}, fmt.Errorf("list files in %s: %w", src.Repo.Path, err)
@@ -171,7 +84,7 @@ func docsFiles(src DocsSource) (docsListing, error) {
 	}
 	var out docsListing
 	for _, rel := range files {
-		if !inDocsScope(rel, src.Paths) {
+		if !docscope.Contains(rel, src.Paths) {
 			continue
 		}
 		if !linkFree(realRoot, src.Repo.Path, rel) {
@@ -181,7 +94,7 @@ func docsFiles(src DocsSource) (docsListing, error) {
 		out.files = append(out.files, rel)
 	}
 	for _, rel := range links {
-		if inDocsScope(rel, src.Paths) {
+		if docscope.Contains(rel, src.Paths) {
 			out.excluded = append(out.excluded, rel+": "+linkedReason)
 		}
 	}
@@ -269,7 +182,7 @@ func (x *DocsIndexer) prepare(ctx context.Context) error {
 
 // IndexSource brings src's store in step with its checkout and saves it
 // when anything changed.
-func (x *DocsIndexer) IndexSource(ctx context.Context, src DocsSource) (DocsStats, error) {
+func (x *DocsIndexer) IndexSource(ctx context.Context, src docscope.Source) (DocsStats, error) {
 	storePath := docsStorePath(x.Dir, src.Name)
 	store, err := LoadStore(storePath)
 	if err != nil {
@@ -310,7 +223,7 @@ func (x *DocsIndexer) IndexSource(ctx context.Context, src DocsSource) (DocsStat
 func (x *DocsIndexer) embedChanged(
 	ctx context.Context,
 	store *Store,
-	src DocsSource,
+	src docscope.Source,
 	files []string,
 ) (DocsStats, error) {
 	var stats DocsStats
@@ -403,7 +316,7 @@ type DocsSourceResult struct {
 // DocsReport is what one BuildDocs run did.
 type DocsReport struct {
 	Pruned  []string // stores removed because their source left the config
-	Skipped []DocsSkip
+	Skipped []docscope.Skip
 	Sources []DocsSourceResult
 }
 
@@ -490,7 +403,7 @@ func BuildDocs(ctx context.Context, b DocsBuild) (DocsReport, error) {
 	if err != nil {
 		return r, err
 	}
-	resolved, skipped := ResolveDocsSources(b.Sources, b.Repos)
+	resolved, skipped := docscope.Resolve(b.Sources, b.Repos)
 	r.Skipped = skipped
 	for _, src := range resolved {
 		stats, err := b.Indexer.IndexSource(ctx, src)

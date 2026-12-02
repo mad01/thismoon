@@ -497,68 +497,6 @@ func TestBuildDocsWarnsEmptyPath(t *testing.T) {
 	}
 }
 
-// TestUnderDocsPath pins the one path rule build scope and the search
-// filter share: a folder holds itself and what is under it, never a
-// sibling that shares its prefix; a file matches itself; "." holds all.
-func TestUnderDocsPath(t *testing.T) {
-	tests := []struct {
-		rel, p string
-		want   bool
-	}{
-		{"docs/adr/x.md", "docs/adr", true},
-		{"docs/adr", "docs/adr", true},
-		{"docs/adr-old/x.md", "docs/adr", false},
-		{"docs/adr.md", "docs/adr", false},
-		{"docs/guide.md", "docs/guide.md", true},
-		{"README.md", ".", true},
-		{"Docs/adr/x.md", "docs/adr", false},
-	}
-	for _, tt := range tests {
-		if got := underDocsPath(tt.rel, tt.p); got != tt.want {
-			t.Errorf("underDocsPath(%q, %q) = %v, want %v", tt.rel, tt.p, got, tt.want)
-		}
-	}
-}
-
-// TestResolveDocsSources covers the matches a source can have: one main
-// checkout (matched whatever the case), none, a linked worktree only, or two
-// checkouts.
-func TestResolveDocsSources(t *testing.T) {
-	main := docsRepo(t, "acme/standards", map[string]string{"a.md": "# A\n"})
-	worktree := t.TempDir()
-	writeFile(t, worktree, ".git", "gitdir: /elsewhere\n")
-	clone1 := docsRepo(t, "acme/twice", map[string]string{"a.md": "# A\n"})
-	clone2 := docsRepo(t, "acme/twice", map[string]string{"a.md": "# A\n"})
-	repos := []finder.Repo{
-		main,
-		{Name: "acme/branchy", Path: worktree},
-		clone1,
-		clone2,
-	}
-	sources := []config.DocsSource{
-		{Repo: "ACME/Standards", Paths: []string{"docs"}},
-		{Repo: "acme/missing"},
-		{Repo: "acme/branchy"},
-		{Repo: "acme/twice"},
-	}
-	resolved, skipped := ResolveDocsSources(sources, repos)
-
-	if len(resolved) != 1 || resolved[0].Repo.Path != main.Path ||
-		resolved[0].Name != "ACME/Standards" || resolved[0].Paths[0] != "docs" {
-		t.Errorf("resolved = %+v, want only acme/standards at %s", resolved, main.Path)
-	}
-	var names []string
-	for _, s := range skipped {
-		names = append(names, s.Name)
-	}
-	if !slices.Equal(names, []string{"acme/missing", "acme/branchy", "acme/twice"}) {
-		t.Errorf("skipped = %v, want missing, the worktree and the duplicate", names)
-	}
-	if !strings.Contains(skipped[2].Reason, "more than one checkout") {
-		t.Errorf("duplicate reason = %q, want it to say more than one checkout", skipped[2].Reason)
-	}
-}
-
 // keywordEmbedder counts a few words in each text, so a query ranks the
 // chunks that use its words above the rest. The last dimension is a small
 // constant so no vector is all zeros.

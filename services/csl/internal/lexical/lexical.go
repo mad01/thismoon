@@ -1,7 +1,8 @@
 // Package lexical holds the rules both lexical search front ends apply
 // around a zoekt query: the csl search command and the csl_search MCP tool.
 // It refuses a malformed query with the fix, widens a repo filter to match
-// case-insensitively, and explains an empty result: per-term file counts,
+// case-insensitively, keeps a search to the docs sources when asked
+// (DocsScope), and explains an empty result: per-term file counts,
 // the one relaxed rerun without the terms that match no file, and the
 // zero-result hint. Each front end keeps its own output shape and decides
 // where the hint goes; the decisions and their wording live here once.

@@ -48,6 +48,7 @@ type searchMultiQuery struct {
 	ContextLines  int    `json:"context_lines,omitempty"  jsonschema:"context lines around each match in content mode (default 0)"`
 	Limit         int    `json:"limit,omitempty"          jsonschema:"maximum number of file results (default 50)"`
 	CaseSensitive bool   `json:"case_sensitive,omitempty" jsonschema:"force case-sensitive matching; default is smart case"`
+	Docs          bool   `json:"docs,omitempty"           jsonschema:"keep the search to the markdown of the docs sources; needs no model"`
 	ReadTopHit    bool   `json:"read_top_hit,omitempty"   jsonschema:"also return the first 60 lines of the top-ranked file as top_hit, so the read that would follow the search comes back in this call"`
 }
 
@@ -62,6 +63,7 @@ func (q searchMultiQuery) searchInput() searchInput {
 		ContextLines:  q.ContextLines,
 		Limit:         q.Limit,
 		CaseSensitive: q.CaseSensitive,
+		Docs:          q.Docs,
 	}
 }
 
@@ -94,7 +96,7 @@ func registerSearchMultiTools(s *mcp.Server) {
 		Name: "csl_search_multi",
 		Description: "Run several independent zoekt searches in one call and get one entry per query, in the order sent. " +
 			"Use it when you have two or more queries that do not depend on each other's results (several symbols, patterns or repos); for a single query call csl_search. " +
-			"Each query takes csl_search's parameters except offset (query, repo, file, lang, output_mode, limit, context_lines, case_sensitive) and gets csl_search's treatment: a malformed query is refused with the fix, a zero-hit query carries zero_result_hint, a relaxed rerun carries relaxed_query and dropped_terms, and a capped one carries truncated and total_available. " +
+			"Each query takes csl_search's parameters except offset (query, repo, file, lang, output_mode, limit, context_lines, case_sensitive, docs) and gets csl_search's treatment: a malformed query is refused with the fix, a zero-hit query carries zero_result_hint, a relaxed rerun carries relaxed_query and dropped_terms, and a capped one carries truncated and total_available. " +
 			"A query that fails carries its error in its own entry and does not fail the others. " +
 			"Set read_top_hit on a query to inline the first 60 lines of its top-ranked file as top_hit, so a search and the read that follows it take one call. " +
 			"At most 10 queries per call. Content lines and top_hit lines share a 300-line budget per call, split evenly across the queries that need it; to see more of a cut entry, rerun that query alone with csl_search. " +

@@ -543,6 +543,10 @@ null
       "description": "number of context lines around each match in content mode (default 0); ignored in files_with_matches mode",
       "type": "integer"
     },
+    "docs": {
+      "description": "keep the search to the markdown of the docs sources in semantic.docs.sources; needs no model",
+      "type": "boolean"
+    },
     "file": {
       "description": "restrict to file paths matching this regex (e.g. paths ending in .go)",
       "type": "string"

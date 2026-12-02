@@ -18,6 +18,7 @@ var searchParamWords = map[string]bool{
 	"limit":              true,
 	"offset":             true,
 	"case_sensitive":     true,
+	"docs":               true,
 	"response_format":    true,
 	"worktree":           true,
 	"files_with_matches": true,
