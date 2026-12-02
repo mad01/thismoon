@@ -175,14 +175,15 @@ func writeModelCheck(w io.Writer, c semantic.ModelCheck) {
 	fmt.Fprintf(w, "model file check: %s\n", checkVerdict(c))
 }
 
-// checkVerdict is the model file check line's value: match, MISMATCH,
-// unchecked with its reason, or off.
+// checkVerdict is the model file check line's value: match, MISMATCH or
+// unchecked with its reason, or off. A mismatch names its reason too, since
+// a manifest that lists other weights leaves the hash seen equal to the pin.
 func checkVerdict(c semantic.ModelCheck) string {
 	switch c.State {
 	case semantic.PinMatch:
 		return "match"
 	case semantic.PinMismatch:
-		return "MISMATCH"
+		return "MISMATCH: " + c.Detail
 	case semantic.PinUnchecked:
 		return "unchecked: " + c.Detail
 	default:

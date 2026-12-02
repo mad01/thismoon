@@ -166,10 +166,13 @@ func TestSemanticDocsUnderPinMismatch(t *testing.T) {
 }
 
 // TestDocsStatusShowsModelCheck pins the model file lines of csl index
-// --docs --status and their JSON, for a match, a mismatch and no pin.
+// --docs --status and their JSON, for a match, a mismatch, a manifest that
+// lists a second weight file and no pin. A mismatch names its reason, since
+// with a second weight file the hash seen is the pin.
 func TestDocsStatusShowsModelCheck(t *testing.T) {
 	tests := []struct {
 		name       string
+		arrange    func(*testing.T, *pintest.Server)
 		pin        func(*pintest.Server) string
 		wantLines  []string
 		wantState  string
@@ -191,10 +194,25 @@ func TestDocsStatusShowsModelCheck(t *testing.T) {
 			wantLines: []string{
 				"model file pinned: " + wrongPin,
 				"model file seen: %s (name only, not hashed)",
-				"model file check: MISMATCH",
+				"model file check: MISMATCH: Ollama serves " + pintest.Model +
+					" from file sha256 %s, the pin is " + wrongPin,
 			},
 			wantState:  semantic.PinMismatch,
 			wantSeenBy: semantic.SeenByName,
+		},
+		{
+			name: "second weight file",
+			arrange: func(t *testing.T, s *pintest.Server) {
+				s.SetLayers(t, pintest.WeightLayer(s.SHA256), pintest.WeightLayer(wrongPin))
+			},
+			pin: func(s *pintest.Server) string { return s.SHA256 },
+			wantLines: []string{
+				"model file seen: %s (hashed)",
+				"model file check: MISMATCH: the manifest for " + pintest.Model + " at %m" +
+					" holds 2 model layers; a pin covers a model of exactly one",
+			},
+			wantState:  semantic.PinMismatch,
+			wantSeenBy: semantic.SeenByHash,
 		},
 		{
 			name: "no pin",
@@ -211,6 +229,9 @@ func TestDocsStatusShowsModelCheck(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := pintest.New(t)
+			if tt.arrange != nil {
+				tt.arrange(t, srv)
+			}
 			pinTestConfig(t, srv, tt.pin(srv))
 			t.Cleanup(func() { indexJSONFlag = false })
 
@@ -219,9 +240,7 @@ func TestDocsStatusShowsModelCheck(t *testing.T) {
 				t.Fatalf("printDocsStatus: %v", err)
 			}
 			for _, line := range tt.wantLines {
-				if strings.Contains(line, "%s") {
-					line = strings.ReplaceAll(line, "%s", srv.SHA256)
-				}
+				line = strings.NewReplacer("%s", srv.SHA256, "%m", srv.ManifestPath).Replace(line)
 				if !strings.Contains(out.String(), line+"\n") {
 					t.Errorf("status lacks %q:\n%s", line, out.String())
 				}
