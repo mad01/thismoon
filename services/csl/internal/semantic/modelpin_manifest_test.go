@@ -74,12 +74,27 @@ func TestParseOllamaName(t *testing.T) {
 		"a/b/c/d":                                "is not a model name csl can resolve",
 		"../acme":                                "is not a model name csl can resolve",
 		".hidden":                                "is not a model name csl can resolve",
-		"acme:":                                  "is not a model name csl can resolve",
 		"/acme":                                  "is not a model name csl can resolve",
 	}
 	for in, want := range refused {
 		if got, err := parseOllamaName(in); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("parseOllamaName(%q) = %+v, %v; want an error with %q", in, got, err, want)
+		}
+	}
+}
+
+// TestParseOllamaNameEmptyTag pins the decision on a name that ends in a
+// colon: csl refuses it, and does not read "acme:" as "acme:latest",
+// because Ollama 0.40.19 refuses it too. Its ParseNameBare cuts the tag
+// with cutPromised, which turns an empty part into "!MISSING!"; Merge keeps
+// that over the default tag, IsValid fails it, and /api/show and /api/embed
+// answer an error (types/model/name.go, parseAndValidateModelRef in
+// server/model_resolver.go).
+func TestParseOllamaNameEmptyTag(t *testing.T) {
+	for _, name := range []string{"acme:", " acme: ", "acme/embed:", "registry.example:5000/a/b:"} {
+		got, err := parseOllamaName(name)
+		if err == nil || !strings.Contains(err.Error(), "is not a model name csl can resolve") {
+			t.Errorf("parseOllamaName(%q) = %+v, %v; want it refused", name, got, err)
 		}
 	}
 }
@@ -144,13 +159,16 @@ func TestCheckWeightLayers(t *testing.T) {
 }
 
 // TestPinManifestRefusals covers each way the manifests refuse a file that
-// hashes to the pin: the check ends unchecked with the cause, every embed
+// hashes to the pin. Weights a manifest lists beside or instead of the
+// pinned file are a definite finding, a mismatch; what csl cannot read or
+// place is unchecked. Either way the detail names the cause, every embed
 // surface refuses, and no /api/embed request goes out.
 func TestPinManifestRefusals(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(t *testing.T, srv *pintest.Server)
 		want    string
+		state   string
 	}{
 		{
 			name: "a second model layer",
@@ -162,7 +180,8 @@ func TestPinManifestRefusals(t *testing.T) {
 				)
 				srv.SetLayers(t, pintest.WeightLayer(srv.SHA256), pintest.WeightLayer(shard))
 			},
-			want: "holds 2 model layers",
+			want:  "holds 2 model layers",
+			state: PinMismatch,
 		},
 		{
 			name: "a projector layer",
@@ -170,7 +189,8 @@ func TestPinManifestRefusals(t *testing.T) {
 				srv.SetLayers(t, pintest.WeightLayer(srv.SHA256),
 					pintest.Layer{MediaType: projectorType, Digest: "sha256:" + otherHash})
 			},
-			want: "holds a " + projectorType + " layer",
+			want:  "holds a " + projectorType + " layer",
+			state: PinMismatch,
 		},
 		{
 			name: "an adapter layer",
@@ -178,21 +198,49 @@ func TestPinManifestRefusals(t *testing.T) {
 				srv.SetLayers(t, pintest.WeightLayer(srv.SHA256),
 					pintest.Layer{MediaType: adapterType, Digest: "sha256:" + otherHash})
 			},
-			want: "holds a " + adapterType + " layer",
+			want:  "holds a " + adapterType + " layer",
+			state: PinMismatch,
+		},
+		{
+			name: "another model layer in place of the pinned one",
+			arrange: func(t *testing.T, srv *pintest.Server) {
+				srv.SetLayers(t, pintest.WeightLayer(otherHash))
+			},
+			want:  "names model layer sha256:" + otherHash + ", not the pinned file",
+			state: PinMismatch,
+		},
+		{
+			name: "no model layer",
+			arrange: func(t *testing.T, srv *pintest.Server) {
+				license := pintest.Layer{MediaType: licenseType, Digest: "sha256:" + otherHash}
+				srv.SetLayers(t, license)
+			},
+			want:  "holds 0 model layers",
+			state: PinUnchecked,
+		},
+		{
+			name: "a model layer digest csl cannot read",
+			arrange: func(t *testing.T, srv *pintest.Server) {
+				srv.SetLayers(t, pintest.WeightLayer(strings.ToUpper(srv.SHA256)))
+			},
+			want:  "not the pinned file",
+			state: PinUnchecked,
 		},
 		{
 			name: "no manifest",
 			arrange: func(t *testing.T, srv *pintest.Server) {
 				removeFile(t, srv.ManifestPath)
 			},
-			want: "csl finds no manifest for " + pintest.Model + " in ",
+			want:  "csl finds no manifest for " + pintest.Model + " in ",
+			state: PinUnchecked,
 		},
 		{
 			name: "a manifest that does not parse",
 			arrange: func(t *testing.T, srv *pintest.Server) {
 				writeFileAt(t, srv.ManifestPath, "{")
 			},
-			want: "cannot be parsed",
+			want:  "cannot be parsed",
+			state: PinUnchecked,
 		},
 		{
 			name: "a manifest of an unknown type",
@@ -201,7 +249,8 @@ func TestPinManifestRefusals(t *testing.T) {
 				doc["mediaType"] = "application/vnd.ollama.manifest.v3+json"
 				pintest.WriteJSON(t, srv.ManifestPath, doc)
 			},
-			want: "has type application/vnd.ollama.manifest.v3+json, which csl does not know",
+			want:  "has type application/vnd.ollama.manifest.v3+json, which csl does not know",
+			state: PinUnchecked,
 		},
 		{
 			name: "an unknown entry in the models folder",
@@ -210,7 +259,27 @@ func TestPinManifestRefusals(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want: "holds manifests-v3, which csl does not know; " + newerOllamaNote,
+			want:  "holds manifests-v3, which csl does not know; " + newerOllamaNote,
+			state: PinUnchecked,
+		},
+		{
+			name: "a lost+found that is a file",
+			arrange: func(t *testing.T, srv *pintest.Server) {
+				writeFileAt(t, filepath.Join(srv.Models, "lost+found"), "not a folder\n")
+			},
+			want:  "holds lost+found, which csl does not know; " + newerOllamaNote,
+			state: PinUnchecked,
+		},
+		{
+			name: "a lost+found that links to a folder",
+			arrange: func(t *testing.T, srv *pintest.Server) {
+				err := os.Symlink(t.TempDir(), filepath.Join(srv.Models, "lost+found"))
+				if err != nil {
+					t.Fatal(err)
+				}
+			},
+			want:  "holds lost+found, which csl does not know; " + newerOllamaNote,
+			state: PinUnchecked,
 		},
 		{
 			name: "a stored name in other letter case",
@@ -222,7 +291,8 @@ func TestPinManifestRefusals(t *testing.T) {
 					pintest.WeightLayer(srv.SHA256), pintest.WeightLayer(otherHash),
 				))
 			},
-			want: "holds 2 model layers",
+			want:  "holds 2 model layers",
+			state: PinMismatch,
 		},
 		{
 			name: "the other spelling of the public host",
@@ -235,7 +305,8 @@ func TestPinManifestRefusals(t *testing.T) {
 					),
 				)
 			},
-			want: "holds 2 model layers",
+			want:  "holds 2 model layers",
+			state: PinMismatch,
 		},
 		{
 			name: "a manifests-v2 entry beside a clean legacy one",
@@ -244,7 +315,8 @@ func TestPinManifestRefusals(t *testing.T) {
 					pintest.WeightLayer(srv.SHA256), pintest.WeightLayer(otherHash),
 				))
 			},
-			want: "holds 2 model layers",
+			want:  "holds 2 model layers",
+			state: PinMismatch,
 		},
 		{
 			name: "a model file outside a blobs folder",
@@ -258,7 +330,8 @@ func TestPinManifestRefusals(t *testing.T) {
 				}
 				srv.SetModelfile(pintest.Modelfile(moved))
 			},
-			want: "is not in a blobs folder; " + newerOllamaNote,
+			want:  "is not in a blobs folder; " + newerOllamaNote,
+			state: PinUnchecked,
 		},
 	}
 	for _, tt := range tests {
@@ -266,7 +339,7 @@ func TestPinManifestRefusals(t *testing.T) {
 			srv := pintest.New(t)
 			tt.arrange(t, srv)
 			emb := pinnedEmbedder(t, srv, srv.SHA256)
-			assertPinRefused(t, srv, emb, tt.want)
+			assertPinRefused(t, srv, emb, tt.state, tt.want)
 		})
 	}
 }
@@ -274,18 +347,41 @@ func TestPinManifestRefusals(t *testing.T) {
 // TestPinManifestLayouts pins the manifest layouts of Ollama 0.40.19 this
 // Mac's models folder shows or the source writes: manifests-v2 names linked
 // to manifest blobs, manifest lists whose entries refer to such blobs, and
-// a legacy manifest kept as a downgrade anchor beside a v2 one.
+// a legacy manifest kept as a downgrade anchor beside a v2 one. It also
+// pins the entries a models folder may hold beside Ollama's own: dot
+// entries, and the lost+found folder of a models folder at the root of its
+// own disk.
 func TestPinManifestLayouts(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(t *testing.T, srv *pintest.Server)
 		want    string // "" is a match
+		state   string // the state of a refusal
 	}{
 		{
 			name: "manifests-v2 only",
 			arrange: func(t *testing.T, srv *pintest.Server) {
 				removeFile(t, srv.ManifestPath)
 				writeV2Manifest(t, srv.Models, pintest.Manifest(pintest.WeightLayer(srv.SHA256)))
+			},
+		},
+		{
+			name: "dot entries such as .DS_Store",
+			arrange: func(t *testing.T, srv *pintest.Server) {
+				writeFileAt(t, filepath.Join(srv.Models, ".DS_Store"), "finder\n")
+				writeFileAt(t, filepath.Join(srv.Models, ".cache", "note"), "x\n")
+			},
+		},
+		{
+			name: "lost+found at the root of the models disk",
+			arrange: func(t *testing.T, srv *pintest.Server) {
+				// mkfs makes it for root alone; the folder listing still
+				// says it is a folder without csl opening it.
+				dir := filepath.Join(srv.Models, "lost+found")
+				if err := os.Mkdir(dir, 0o000); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 			},
 		},
 		{
@@ -350,7 +446,8 @@ func TestPinManifestLayouts(t *testing.T) {
 					),
 				))
 			},
-			want: "holds 2 model layers",
+			want:  "holds 2 model layers",
+			state: PinMismatch,
 		},
 		{
 			name: "a list with no entry here",
@@ -363,7 +460,8 @@ func TestPinManifestLayouts(t *testing.T) {
 					}},
 				})
 			},
-			want: "is a list with no entry on this machine",
+			want:  "is a list with no entry on this machine",
+			state: PinUnchecked,
 		},
 		{
 			name: "a nested list",
@@ -376,7 +474,8 @@ func TestPinManifestLayouts(t *testing.T) {
 					}},
 				})
 			},
-			want: "lists an entry of type " + pintest.ManifestListType,
+			want:  "lists an entry of type " + pintest.ManifestListType,
+			state: PinUnchecked,
 		},
 	}
 	for _, tt := range tests {
@@ -385,7 +484,7 @@ func TestPinManifestLayouts(t *testing.T) {
 			tt.arrange(t, srv)
 			emb := pinnedEmbedder(t, srv, srv.SHA256)
 			if tt.want != "" {
-				assertPinRefused(t, srv, emb, tt.want)
+				assertPinRefused(t, srv, emb, tt.state, tt.want)
 				return
 			}
 			if c := emb.CheckModelFile(context.Background(), true); c.State != PinMatch {
@@ -404,7 +503,9 @@ func TestPinRefusesCloudModels(t *testing.T) {
 			srv := pintest.New(t)
 			emb := pinnedEmbedder(t, srv, srv.SHA256)
 			emb.Model = name
-			assertPinRefused(t, srv, emb, name+" is an Ollama cloud model, run on a remote host")
+			assertPinRefused(
+				t, srv, emb, PinUnchecked, name+" is an Ollama cloud model, run on a remote host",
+			)
 			if srv.Shows() != 0 {
 				t.Errorf("show requests = %d, want none for a cloud name", srv.Shows())
 			}
@@ -418,6 +519,7 @@ func TestPinRefusesCloudModels(t *testing.T) {
 			t,
 			srv,
 			emb,
+			PinUnchecked,
 			pintest.Model+" is an Ollama cloud model, run on https://ollama.com:443",
 		)
 	})
@@ -425,7 +527,8 @@ func TestPinRefusesCloudModels(t *testing.T) {
 		srv := pintest.New(t)
 		srv.SetRemote("", "acme-embed:0.1b")
 		emb := pinnedEmbedder(t, srv, srv.SHA256)
-		assertPinRefused(t, srv, emb, "is an Ollama cloud model, run on a remote host")
+		const want = "is an Ollama cloud model, run on a remote host"
+		assertPinRefused(t, srv, emb, PinUnchecked, want)
 	})
 }
 
@@ -518,14 +621,16 @@ func TestPinColdCacheDetail(t *testing.T) {
 	}
 }
 
-// assertPinRefused fails unless a fresh check of emb is unchecked with
+// assertPinRefused fails unless a fresh check of emb ends in state with
 // want in its detail, CheckModel and every embed surface refuse with a
 // *PinError carrying it, and srv got no embed request.
-func assertPinRefused(t *testing.T, srv *pintest.Server, emb *OllamaEmbedder, want string) {
+func assertPinRefused(
+	t *testing.T, srv *pintest.Server, emb *OllamaEmbedder, state, want string,
+) {
 	t.Helper()
 	c := emb.CheckModelFile(context.Background(), true)
-	if c.State != PinUnchecked || !strings.Contains(c.Detail, want) {
-		t.Errorf("check = %+v, want unchecked with %q", c, want)
+	if c.State != state || !strings.Contains(c.Detail, want) {
+		t.Errorf("check = %+v, want %s with %q", c, state, want)
 	}
 	assertPinError(t, "CheckModel", emb.CheckModel(context.Background()), want)
 	for name, call := range embedSurfaces {

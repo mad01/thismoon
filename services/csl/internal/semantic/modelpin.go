@@ -55,8 +55,9 @@ const (
 	PinOff = "off"
 	// PinMatch means the file Ollama loads hashes to the pin.
 	PinMatch = "match"
-	// PinMismatch means Ollama names another file, or the file's bytes hash
-	// to something else.
+	// PinMismatch means Ollama names another file, the file's bytes hash to
+	// something else, or a manifest of the model lists weights beside or
+	// instead of the pinned file.
 	PinMismatch = "mismatch"
 	// PinUnchecked means the check could not decide; embedding is refused.
 	PinUnchecked = "unchecked"
@@ -145,7 +146,8 @@ func (o *OllamaEmbedder) checkPin(ctx context.Context) error {
 // without it a cache entry for the same path, size and modification time
 // stands in for the hash. A file that hashes to the pin passes only when
 // the manifests Ollama could read for the name list it as the one weight
-// file (checkManifests).
+// file (checkManifests): a manifest that lists other weights is a mismatch,
+// one csl cannot read or place is unchecked.
 func (o *OllamaEmbedder) CheckModelFile(ctx context.Context, fresh bool) ModelCheck {
 	check := ModelCheck{Pinned: o.pin.sha256}
 	file, err := o.showModelFile(ctx)
@@ -191,10 +193,21 @@ func (o *OllamaEmbedder) CheckModelFile(ctx context.Context, fresh bool) ModelCh
 		))
 	}
 	if err := checkManifests(file.path, o.Model, o.pin.sha256); err != nil {
-		return check.refuse(PinUnchecked, err.Error())
+		return check.refuse(manifestState(err), err.Error())
 	}
 	check.State = PinMatch
 	return check
+}
+
+// manifestState is the state a manifest refusal ends in: a mismatch when a
+// manifest lists weights beside or instead of the pinned file, unchecked
+// when csl could not read or place what it found.
+func manifestState(err error) string {
+	var extra *extraWeightsError
+	if errors.As(err, &extra) {
+		return PinMismatch
+	}
+	return PinUnchecked
 }
 
 // coldCacheDetail is the refusal of a check that is not fresh and ran out
