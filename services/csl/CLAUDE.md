@@ -105,6 +105,16 @@ sections, say), so every repo re-indexes once after such an upgrade.
 `csl search` re-indexes stale repos in a background goroutine after
 returning results, so the current query is fast and the next one reflects
 the latest state; `csl sync` and `csl index` do it synchronously up front.
+`csl search` builds the repos in its scope that `state.json` has no entry
+for before it answers (`planIndex` and `searchMissing` in
+`internal/cli/search.go`). It fingerprints those repos only and, when it
+built any, answers in-process with no scope-wide staleness check, since the
+daemon loads new shards only once its directory watcher sees them. So a
+first search narrowed by `--repo` or `--docs` builds its own repos only, and
+the next wider search builds the rest. A held sync lock sends the search to
+the daemon without them. A repo whose build fails stays unrecorded, so the
+next search tries it again. A repo git cannot fingerprint stays out, as it
+does in `csl sync`.
 `csl sync` and the `csl web` refresh, which share one engine, reindex every
 fingerprint-stale repo whatever its pull status, so an index-format bump heals
 on the next cycle.

@@ -42,7 +42,9 @@ csl search --stop                  # stop the running daemon
 
 ### Description
 
-`csl search` tries the daemon first, falling back to an in-process search if the socket is unreachable. On the first search after a clean install (or after `csl index --clean`), `csl` indexes every configured repo synchronously and reports progress on stderr, then runs the query.
+`csl search` tries the daemon first, falling back to an in-process search if the socket is unreachable. Before that, it indexes every repo in the search's scope that the index has never held, reports progress on stderr, and then runs the query in-process. On the first search after a clean install (or after `csl index --clean`) that is every configured repo. A search narrowed by `--repo` or `--docs` indexes only the repos it covers, and a later search with a wider scope indexes the rest.
+
+A search does not wait for the sync lock. While another process holds it (`csl sync`, `csl index`, or the `csl web` refresh), the search answers without the repos it could not index and says how many on stderr; a later search indexes them. A repo whose build fails is left out of that search with one line on stderr, and the next search or `csl index` tries it again. A search never indexes a repo git cannot fingerprint (one with no commit yet). `csl index` builds it, and searches find it from then on, but `csl index --status` lists it as `missing` before and after, since there is no fingerprint to record.
 
 After every search, stale repos (new commits, dirty tree, branch switched) are re-indexed in the background before the next call.
 

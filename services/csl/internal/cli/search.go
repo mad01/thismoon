@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/alpkeskin/gotoon"
 	"github.com/spf13/cobra"
@@ -131,6 +130,10 @@ func init() {
 	rootCmd.AddCommand(searchCmd)
 }
 
+// ensureDaemon reaches the search daemon, starting it when none answers.
+// Tests swap it, so no test forks its own binary as the daemon.
+var ensureDaemon = daemon.EnsureDaemon
+
 func runSearch(cmd *cobra.Command, args []string) error {
 	indexDir, err := search.DefaultIndexDir()
 	if err != nil {
@@ -234,9 +237,17 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	plan, err := planIndex(indexDir, req)
+	if err != nil {
+		return err
+	}
+	if answered, err := searchMissing(ctx, cmd, cfg, local, req, plan); answered || err != nil {
+		return err
+	}
+
 	// Try daemon first (auto-starts if not running).
 	if !searchReindexFlag {
-		if err := daemon.EnsureDaemon(indexDir, socketPath); err == nil {
+		if err := ensureDaemon(indexDir, socketPath); err == nil {
 			matches, err := daemon.SearchVia(ctx, socketPath, req.Options, repoNames)
 			if err == nil {
 				backend := lexical.Daemon{Local: local, SocketPath: socketPath}
@@ -251,7 +262,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	matches, err := searchInProcess(ctx, cmd, cfg, local, req)
+	matches, err := searchInProcess(ctx, cmd, cfg, local, req, plan)
 	if err != nil {
 		return err
 	}
@@ -327,55 +338,135 @@ func searchOptions(pattern string) search.SearchOptions {
 	}
 }
 
-// searchInProcess runs the search without the daemon: it indexes first when
-// there is no index yet or --reindex asks for it, searches the shards, and
-// re-indexes stale repos in the background afterwards. With --docs, only the
-// docs sources' repos are checked and indexed; with --repo set, only the
-// repos the filter matches, none when it matches no discovered repo.
+// indexPlan is what a search checks the index against before it answers.
+type indexPlan struct {
+	scope   []finder.Repo               // the repos the search covers
+	state   *search.IndexState          // the index state as loaded, for staleness only
+	missing []finder.Repo               // the repos of scope the index never held
+	current map[string]search.RepoState // the fingerprints of missing, by path
+}
+
+// planIndex finds the repos req covers and the ones among them the index
+// never held. The scope is every discovered repo, or the docs sources' repos
+// with --docs, narrowed to the ones --repo matches when it is set. So a
+// narrowed search builds its own repos only, and a later wider search builds
+// the ones it left out.
+func planIndex(indexDir string, req lexical.Request) (*indexPlan, error) {
+	scope := req.Repos
+	if req.Docs != nil {
+		scope = req.Docs.Repos
+	}
+	if req.Repo != "" {
+		matched, err := reposMatching(scope, req.Repo)
+		if err != nil {
+			return nil, err
+		}
+		// A filter that matches no discovered repo is not an error: with
+		// nothing to check or index, the search comes back empty and
+		// reportSearch explains the filter.
+		scope = matched
+	}
+	state, err := search.LoadState(indexDir)
+	if err != nil {
+		return nil, err
+	}
+	missing, current, err := neverIndexed(scope, state)
+	if err != nil {
+		return nil, err
+	}
+	return &indexPlan{scope: scope, state: state, missing: missing, current: current}, nil
+}
+
+// neverIndexed returns the repos of scope that state holds no entry for, and
+// their fingerprints. Only those repos are fingerprinted, so a search pays
+// git calls for the repos it may build and none for the rest of its scope. A
+// repo git cannot fingerprint is left out, as csl sync leaves it out: the
+// build could never record it, so every search would build it again.
+func neverIndexed(
+	scope []finder.Repo,
+	state *search.IndexState,
+) ([]finder.Repo, map[string]search.RepoState, error) {
+	var unseen []finder.Repo
+	for _, r := range scope {
+		if _, ok := state.GetRepo(r.Path); !ok {
+			unseen = append(unseen, r)
+		}
+	}
+	if len(unseen) == 0 {
+		return nil, nil, nil
+	}
+	check, err := search.CheckStaleness(unseen, state)
+	if err != nil {
+		return nil, nil, err
+	}
+	var missing []finder.Repo
+	for _, r := range unseen {
+		if _, ok := check.Current[r.Path]; ok {
+			missing = append(missing, r)
+		}
+	}
+	return missing, check.Current, nil
+}
+
+// searchMissing builds the repos the plan found missing and, when it wrote
+// any, answers the search in-process: the daemon loads new shards only once
+// its directory watcher sees them, so the next search reaches it. The search
+// pays for the missing repos only, with no scope-wide staleness check and no
+// background reindex. It reports whether it answered. While another writer
+// holds the sync lock, or when every build failed, it answers nothing and the
+// search goes on to the daemon without those repos.
+func searchMissing(
+	ctx context.Context,
+	cmd *cobra.Command,
+	cfg *config.Config,
+	local lexical.Local,
+	req lexical.Request,
+	plan *indexPlan,
+) (bool, error) {
+	if searchReindexFlag || len(plan.missing) == 0 {
+		return false, nil
+	}
+	w := cmd.ErrOrStderr()
+	built, err := indexForSearch(w, local.IndexDir, plan.missing, cfg.AllowedHiddenDirs(), plan.current)
+	if errors.Is(err, syncer.ErrLocked) {
+		fmt.Fprintf(w, "%d repo(s) not indexed yet, searching without them: "+
+			"another sync or background refresh is indexing\n", len(plan.missing))
+		return false, nil
+	}
+	if err != nil || len(built) == 0 {
+		return false, err
+	}
+	matches, err := local.Search(ctx, req.Options)
+	if err != nil {
+		return true, err
+	}
+	return true, reportSearch(ctx, cmd, local, req, matches)
+}
+
+// searchInProcess runs the search without the daemon. With --reindex it
+// first rebuilds every repo in scope; otherwise it searches the shards as
+// they are and re-indexes the stale repos in the background afterwards.
 func searchInProcess(
 	ctx context.Context,
 	cmd *cobra.Command,
 	cfg *config.Config,
 	local lexical.Local,
 	req lexical.Request,
+	plan *indexPlan,
 ) ([]search.Match, error) {
 	indexDir := local.IndexDir
-	repos := req.Repos
-	if req.Docs != nil {
-		repos = req.Docs.Repos
+	staleness, err := search.CheckStaleness(plan.scope, plan.state)
+	if err != nil {
+		return nil, err
 	}
-	if req.Repo != "" {
-		matched, err := reposMatching(repos, req.Repo)
-		if err != nil {
+
+	if searchReindexFlag && len(plan.scope) > 0 {
+		w := cmd.ErrOrStderr()
+		_, err := indexForSearch(w, indexDir, plan.scope, cfg.AllowedHiddenDirs(), staleness.Current)
+		if errors.Is(err, syncer.ErrLocked) {
+			fmt.Fprintln(w, "another sync or background refresh is indexing; searching the existing index")
+		} else if err != nil {
 			return nil, err
-		}
-		// A filter that matches no discovered repo is not an error: with
-		// nothing to check or index, the search below comes back empty and
-		// reportSearch explains the filter, as it does after a daemon search.
-		repos = matched
-	}
-
-	state, err := search.LoadState(indexDir)
-	if err != nil {
-		return nil, err
-	}
-
-	staleness, err := search.CheckStaleness(repos, state)
-	if err != nil {
-		return nil, err
-	}
-
-	// If no index exists at all, do a full sync index.
-	noIndex := len(state.Repos) == 0
-	if noIndex || searchReindexFlag {
-		toIndex := repos
-		if !noIndex && !searchReindexFlag {
-			toIndex = staleness.Stale
-		}
-		if len(toIndex) > 0 {
-			if err := indexForSearch(cmd, indexDir, toIndex, cfg.AllowedHiddenDirs(), staleness, state); err != nil {
-				return nil, err
-			}
 		}
 	}
 
@@ -383,36 +474,25 @@ func searchInProcess(
 	if err != nil {
 		return nil, err
 	}
-
-	// Background re-index for stale repos, under the sync lock so it never
-	// races csl sync or the web refresher. When one of those holds the lock
-	// it is picking these repos up itself, so just skip.
-	if !noIndex && !searchReindexFlag && len(staleness.Stale) > 0 {
-		go func() {
-			unlock, err := syncer.Lock(indexDir)
-			if err != nil {
-				return
-			}
-			defer unlock()
-			_ = search.IndexRepos(indexDir, staleness.Stale, cfg.AllowedHiddenDirs(), nil)
-			// Reload state from disk to avoid clobbering concurrent writers.
-			freshState, err := search.LoadState(indexDir)
-			if err != nil {
-				return
-			}
-			// Re-fingerprint after indexing to capture the actual indexed content.
-			for _, repo := range staleness.Stale {
-				fp, err := search.Fingerprint(repo.Path)
-				if err != nil {
-					continue
-				}
-				fp.IndexedAt = time.Now()
-				freshState.SetRepo(repo.Path, fp)
-			}
-			_ = freshState.Save(indexDir)
-		}()
+	if !searchReindexFlag && len(staleness.Stale) > 0 {
+		go reindexInBackground(indexDir, staleness.Stale, cfg.AllowedHiddenDirs())
 	}
 	return matches, nil
+}
+
+// reindexInBackground re-indexes stale repos after a search has answered,
+// under the sync lock so it never races csl sync or the web refresher. When
+// one of those holds the lock it is picking these repos up itself, so it
+// skips. Only the repos that built are recorded, with fingerprints probed
+// after indexing to capture the content the shards hold.
+func reindexInBackground(indexDir string, stale []finder.Repo, hiddenDirs []string) {
+	unlock, err := syncer.Lock(indexDir)
+	if err != nil {
+		return
+	}
+	defer unlock()
+	built, _ := buildEach(indexDir, stale, hiddenDirs, nil)
+	_ = recordIndexed(indexDir, built, fingerprintNow)
 }
 
 // reposMatching narrows repos to the ones the --repo filter names, by the
@@ -432,50 +512,69 @@ func reposMatching(repos []finder.Repo, filter string) ([]finder.Repo, error) {
 	return matched, nil
 }
 
-// indexForSearch builds the index for toIndex before the foreground search
-// runs, holding the cross-process sync lock for the write. When csl sync or
-// the web refresher already holds the lock, the build is skipped with a note
-// and the search runs against whatever shards exist instead of racing the
-// other writer's shard and state.json updates.
+// indexForSearch builds toIndex before the search answers, holding the
+// cross-process sync lock for the write, and records each repo that built in
+// state.json with its fingerprint from current. A repo that fails to build
+// does not stop the others: the failures are named in one line on w, and
+// they stay unrecorded so a later search or csl index tries them again. It
+// returns the repos that built. When csl sync, the web refresher or another
+// index writer holds the lock, it builds nothing and returns an error
+// matching syncer.ErrLocked, so the search never races that writer's shard
+// and state.json updates.
 func indexForSearch(
-	cmd *cobra.Command,
+	w io.Writer,
 	indexDir string,
 	toIndex []finder.Repo,
 	hiddenDirs []string,
-	staleness *search.StalenessResult,
-	state *search.IndexState,
-) error {
-	w := cmd.ErrOrStderr()
-
+	current map[string]search.RepoState,
+) ([]finder.Repo, error) {
 	unlock, err := syncer.Lock(indexDir)
-	if errors.Is(err, syncer.ErrLocked) {
-		fmt.Fprintln(
-			w,
-			"another sync or background refresh is indexing; searching the existing index",
-		)
-		return nil
-	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer unlock()
 
 	fmt.Fprintf(w, "Indexing %d repo(s)...\n", len(toIndex))
-	if err := search.IndexRepos(indexDir, toIndex, hiddenDirs, func(i, total int, repo finder.Repo) {
-		fmt.Fprintf(w, "  [%d/%d] %s\n", i+1, total, repo.Name)
-	}); err != nil {
-		return fmt.Errorf("indexing failed: %w", err)
+	built, failed := buildEach(indexDir, toIndex, hiddenDirs, progressLine(w))
+	if len(failed) > 0 {
+		fmt.Fprintf(w, "could not index %d of %d repo(s): %v; run 'csl index' to retry\n",
+			len(failed), len(toIndex), failed[0])
 	}
-	for _, repo := range toIndex {
-		if fp, ok := staleness.Current[repo.Path]; ok {
-			fp.IndexedAt = time.Now()
-			state.SetRepo(repo.Path, fp)
+	if len(built) == 0 {
+		return nil, nil
+	}
+	if err := recordIndexed(indexDir, built, fingerprintFrom(current)); err != nil {
+		fmt.Fprintf(w, "warning: %v\n", err)
+	}
+	return built, nil
+}
+
+// buildRepo writes one repo's shards. Tests swap it to fail one repo's
+// build.
+var buildRepo = search.IndexRepo
+
+// buildEach writes the shards of every repo in repos, going on past a repo
+// that fails, and returns the repos that built and one error per repo that
+// did not. progress, when set, hears of each repo that built.
+func buildEach(
+	indexDir string,
+	repos []finder.Repo,
+	hiddenDirs []string,
+	progress func(i, total int, repo finder.Repo),
+) ([]finder.Repo, []error) {
+	var built []finder.Repo
+	var failed []error
+	for i, repo := range repos {
+		if err := buildRepo(indexDir, repo, hiddenDirs); err != nil {
+			failed = append(failed, err)
+			continue
+		}
+		built = append(built, repo)
+		if progress != nil {
+			progress(i, len(repos), repo)
 		}
 	}
-	if err := state.Save(indexDir); err != nil {
-		fmt.Fprintf(w, "warning: failed to save index state: %v\n", err)
-	}
-	return nil
+	return built, failed
 }
 
 // cliSurface points the csl search hint notes at CLI commands and the
