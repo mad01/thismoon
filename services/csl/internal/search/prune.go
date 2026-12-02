@@ -14,7 +14,8 @@ import (
 )
 
 // PruneOrphans removes the index entries of every repo state.json records
-// whose path keep does not hold: its state entry, and each zoekt shard whose
+// or remembers a refusal of whose path keep does not hold: its state entry
+// or refusal, and each zoekt shard whose
 // repositories were all indexed from such a path. A shard is attributed by the
 // source path IndexRepo writes into its metadata, never by its file name, so a
 // kept checkout that shares an org/repo name with a pruned one keeps its
@@ -44,6 +45,7 @@ func PruneOrphans(indexDir string, keep []finder.Repo) ([]string, error) {
 	state.mu.Lock()
 	for path := range orphans {
 		delete(state.Repos, path)
+		delete(state.Refused, path)
 	}
 	state.mu.Unlock()
 	if err := state.Save(indexDir); err != nil {
@@ -52,7 +54,8 @@ func PruneOrphans(indexDir string, keep []finder.Repo) ([]string, error) {
 	return removed, nil
 }
 
-// orphanPaths returns the repo paths state records that keep does not hold.
+// orphanPaths returns the repo paths state records, or remembers a refusal
+// of, that keep does not hold.
 func orphanPaths(state *IndexState, keep []finder.Repo) map[string]bool {
 	kept := make(map[string]bool, len(keep))
 	for _, r := range keep {
@@ -63,6 +66,11 @@ func orphanPaths(state *IndexState, keep []finder.Repo) map[string]bool {
 	defer state.mu.RUnlock()
 	orphans := make(map[string]bool)
 	for path := range state.Repos {
+		if !kept[path] {
+			orphans[path] = true
+		}
+	}
+	for path := range state.Refused {
 		if !kept[path] {
 			orphans[path] = true
 		}

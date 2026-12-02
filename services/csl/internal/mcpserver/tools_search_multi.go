@@ -88,7 +88,7 @@ type searchMultiResult struct {
 type searchMultiOutput struct {
 	Results   []searchMultiResult `json:"results"        jsonschema:"one entry per query, in the order sent"`
 	Truncated bool                `json:"truncated"      jsonschema:"true if any entry's results were capped; that entry carries truncated and total_available"`
-	Note      string              `json:"note,omitempty" jsonschema:"set when the shared line budget cut an entry, saying how to get the rest, or when a worktree's results come from its previous index build"`
+	Note      string              `json:"note,omitempty" jsonschema:"set when the shared line budget cut an entry, saying how to get the rest, when a worktree's results come from its previous index build, or when repos in scope are not in the search index, naming them"`
 }
 
 func registerSearchMultiTools(s *mcp.Server) {
@@ -122,9 +122,15 @@ func handleSearchMulti(
 	}
 	defer env.close()
 	out := runSearchMulti(ctx, env, in.Queries)
-	if env.note != "" {
-		out.Note = strings.TrimPrefix(out.Note+"; "+env.note, "; ")
+	inputs := make([]searchInput, len(in.Queries))
+	for i, q := range in.Queries {
+		inputs[i] = q.searchInput()
 	}
+	missing := env.queriesMissingNote(inputs, func(i int) bool {
+		res := out.Results[i]
+		return res.searchOutput != nil && res.ZeroHint.NamesUnindexed()
+	})
+	out.Note = joinNotes(out.Note, env.note, missing)
 	return nil, out, nil
 }
 

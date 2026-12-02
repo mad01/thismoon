@@ -3,14 +3,18 @@ package lexical
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mad01/thismoon/services/csl/internal/indexbuild/indexbuildtest"
 	"github.com/mad01/thismoon/services/csl/internal/lexical/lexicaltest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
+	"github.com/mad01/thismoon/services/csl/internal/worktree/worktreetest"
 )
 
 // fakeBackend answers per-term counts from a table keyed by the term and
@@ -417,20 +421,79 @@ func TestBuildZeroHint_RepoFilterCaseInsensitive(t *testing.T) {
 	}
 }
 
+// TestBuildZeroHint_MatchedButUnindexedRepoCarriesNote: the filter's repos
+// the index does not hold are counted as not indexed, with the surface's
+// reindex, except a repo with no commits: indexing cannot record it, so
+// that advice would never clear the note. Its own note says it has no
+// commit yet.
 func TestBuildZeroHint_MatchedButUnindexedRepoCarriesNote(t *testing.T) {
-	indexDir := saveState(t, map[string]time.Time{"/tmp/beta": time.Now()})
+	root := t.TempDir()
+	repo := func(name string, commit bool) finder.Repo {
+		dir := filepath.Join(root, name)
+		worktreetest.Write(t, dir, "README.md", "# "+name+"\n")
+		worktreetest.Git(t, dir, "init", "-q", "-b", "main")
+		if commit {
+			worktreetest.Git(t, dir, "add", "README.md")
+			worktreetest.Git(t, dir, "commit", "-q", "-m", "initial")
+		}
+		return finder.Repo{Name: "org/" + name, Path: dir}
+	}
+	repos := []finder.Repo{repo("alpha", true), repo("alpha-empty", false), repo("beta", true)}
+	indexDir := saveState(t, map[string]time.Time{repos[2].Path: time.Now()})
 
-	hint := zeroHint(t, "foo", "alpha", twoRepos, indexDir)
-
+	hint := zeroHint(t, "foo", "alpha", repos, indexDir)
 	if hint.ReposSearched != 0 {
-		t.Errorf("expected repos_searched=0 for a matched-but-unindexed repo, got %d",
+		t.Errorf("expected repos_searched=0 for matched-but-unindexed repos, got %d",
 			hint.ReposSearched)
 	}
-	if len(hint.Notes) != 1 || !strings.Contains(hint.Notes[0], "run reindex-cmd on them") {
-		t.Errorf(
-			"notes = %v, want the unindexed-repo note naming the surface's reindex",
-			hint.Notes,
-		)
+	const want = "1 of the 2 repos matching the filter are not in the search index yet"
+	if len(hint.Notes) != 2 || !strings.HasPrefix(hint.Notes[0], want) ||
+		!strings.Contains(hint.Notes[0], "run reindex-cmd on them") || !hint.NamesUnindexed() {
+		t.Errorf("notes = %v, want two, the first starting %q and naming the surface's reindex", hint.Notes, want)
+	}
+
+	hint = zeroHint(t, "foo", "alpha-empty", repos, indexDir)
+	const noCommit = "1 of the 1 repos matching the filter have no commit yet (org/alpha-empty); " +
+		"the search index tracks a repo from its first commit"
+	if !slices.Equal(hint.Notes, []string{noCommit}) || hint.NamesUnindexed() {
+		t.Errorf("notes for a repo with no commits = %q, want only %q", hint.Notes, noCommit)
+	}
+}
+
+// TestBuildZeroHint_GitRefusedRepoSaysWhy: a repo matching the filter that
+// git refused to fingerprint, which a build remembered, is not counted as
+// not indexed, since csl index would not clear it; one note names it with
+// git's reason and says to run csl index once git can read it.
+func TestBuildZeroHint_GitRefusedRepoSaysWhy(t *testing.T) {
+	root := t.TempDir()
+	donor := filepath.Join(root, "donor")
+	worktreetest.Write(t, donor, "README.md", "# donor\n")
+	worktreetest.Git(t, donor, "init", "-q", "-b", "main")
+	worktreetest.Git(t, donor, "add", "README.md")
+	worktreetest.Git(t, donor, "commit", "-q", "-m", "initial")
+	dir := filepath.Join(root, "unread")
+	worktreetest.Write(t, dir, "README.md", "# unread\n")
+	indexbuildtest.Unreadable(t, dir, donor)
+	repo := finder.Repo{Name: "org/unread", Path: dir}
+
+	head := finder.ReadHead(dir)
+	_, fpErr := search.Fingerprint(dir)
+	refusal, ok := search.RefusalOf(head, fpErr)
+	if !ok {
+		t.Fatalf("git did not refuse org/unread (fingerprint error %v); the test needs it to", fpErr)
+	}
+	state := search.EmptyState()
+	state.Refuse(dir, refusal)
+	indexDir := t.TempDir()
+	if err := state.Save(indexDir); err != nil {
+		t.Fatal(err)
+	}
+
+	hint := zeroHint(t, "foo", "unread", []finder.Repo{repo}, indexDir)
+	const want = "git refused 1 of the 1 repos matching the filter (org/unread), so the search index " +
+		"does not track them (org/unread: fatal: bad object HEAD); once git can read them, run 'csl index'"
+	if !slices.Equal(hint.Notes, []string{want}) || hint.NamesUnindexed() {
+		t.Errorf("notes = %q, want only %q", hint.Notes, want)
 	}
 }
 

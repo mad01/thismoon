@@ -82,6 +82,9 @@ type searchResponse struct {
 	Truncated bool        `json:"truncated"`
 	Facets    []facetJSON `json:"facets"`
 	Repos     []repoGroup `json:"repos"`
+	// Note names the repos in the search's scope the index never held,
+	// which the search left out.
+	Note string `json:"note,omitempty"`
 }
 
 // extLabels maps common file suffixes to language display names. Unknown
@@ -297,7 +300,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		opts.ContextLines = clampInt(q.Get("context"), 0, 0, maxContext)
 	}
 
-	matches, err := s.svc.Search(r.Context(), opts)
+	matches, note, err := s.svc.Search(r.Context(), opts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -314,6 +317,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := buildSearchResponse(pattern, mode, limit, offset, matches, repoMap)
+	resp.Note = note
 	// Collapse $HOME to "~" in copy-paths here, in the imperative shell, so
 	// buildSearchResponse stays a pure function of its inputs.
 	if home, err := os.UserHomeDir(); err == nil {

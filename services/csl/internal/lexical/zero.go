@@ -3,9 +3,11 @@ package lexical
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/mad01/thismoon/services/csl/internal/indexbuild"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 )
@@ -71,6 +73,17 @@ type ZeroHint struct {
 	OldestIndexedAt string      `json:"oldest_indexed_at,omitempty" jsonschema:"least recent per-repo index time (RFC3339); very old means some repo's index is stale"`
 	TermCounts      []TermCount `json:"term_counts,omitempty"       jsonschema:"files matching each top-level AND term on its own under the same filters, in query order; a 0 names the term that killed the query, and all non-zero means the terms exist but never in one file"`
 	Notes           []string    `json:"notes,omitempty"             jsonschema:"targeted suggestions for this query (known syntax traps, filter mismatches)"`
+
+	// unindexed counts the repos matching the filter that the index does
+	// not hold, which a note in Notes names.
+	unindexed int
+}
+
+// NamesUnindexed reports whether the hint's notes say that repos matching
+// the repo filter are not in the search index, so a caller with a note of
+// its own about those repos leaves them out of it. A nil hint says nothing.
+func (h *ZeroHint) NamesUnindexed() bool {
+	return h != nil && h.unindexed > 0
 }
 
 // TermCount is one entry of ZeroHint.TermCounts.
@@ -227,12 +240,13 @@ func buildZeroHint(s Surface, req Request, diag termDiagnosis) *ZeroHint {
 		hint.ParsedQuery = info.Parsed
 	}
 
-	indexed := make(map[string]struct{})
-	if state, err := search.LoadState(req.IndexDir); err == nil {
+	state, err := search.LoadState(req.IndexDir)
+	if err != nil {
+		state = search.EmptyState()
+	} else {
 		hint.ReposIndexed = len(state.Repos)
 		var newest, oldest time.Time
-		for path, rs := range state.Repos {
-			indexed[path] = struct{}{}
+		for _, rs := range state.Repos {
 			if rs.IndexedAt.IsZero() {
 				continue
 			}
@@ -254,10 +268,19 @@ func buildZeroHint(s Surface, req Request, diag termDiagnosis) *ZeroHint {
 		searchable, noun = req.Docs.Repos, "docs source repos"
 		hint.Notes = append(hint.Notes, req.Docs.note())
 	}
-	searched, notes := repoFilterHint(s, req.Repo, searchable, noun, indexed)
-	hint.ReposSearched = searched
-	hint.Notes = append(hint.Notes, notes...)
+	filtered := repoFilterHint(s, req.Repo, searchable, noun, state)
+	hint.ReposSearched = filtered.searched
+	hint.unindexed = filtered.unindexed
+	hint.Notes = append(hint.Notes, filtered.notes...)
 	return hint
+}
+
+// filterHint is what repoFilterHint found: the repos searched, the ones
+// matching the filter that the index does not hold, and the notes saying so.
+type filterHint struct {
+	searched  int
+	unindexed int
+	notes     []string
 }
 
 // zeroNotes orders the query-level notes: syntax traps, the parameter-name
@@ -281,20 +304,25 @@ func zeroNotes(s Surface, opts search.SearchOptions, diag termDiagnosis) []strin
 // repoFilterHint reports how many of repos, the repos the search could
 // reach, the repo filter matches AND the index actually covers — zoekt
 // cannot return hits from a repo that is discovered on disk but not yet
-// indexed. noun names repos in the notes. It mirrors the case-insensitive
-// matching the repo tools use; the whitespace case is called out instead of
-// diagnosed, because the search itself space-splits the filter into separate
-// zoekt terms and no repo-name count describes what actually ran.
+// indexed. The matching repos it says are not indexed are the ones
+// indexbuild.Missing finds; the ones a build cannot record get a note each
+// kind, with advice that can clear it: a repo with no commits needs one,
+// and one git refused needs git to read it, then csl index. noun names
+// repos in the notes. It
+// mirrors the case-insensitive matching the repo tools use; the whitespace
+// case is called out instead of diagnosed, because the search itself
+// space-splits the filter into separate zoekt terms and no repo-name count
+// describes what actually ran.
 func repoFilterHint(
 	s Surface,
 	repoFilter string,
 	repos []finder.Repo,
 	noun string,
-	indexed map[string]struct{},
-) (int, []string) {
+	state *search.IndexState,
+) filterHint {
 	countIndexed := func(rs []finder.Repo) (n int) {
 		for _, r := range rs {
-			if _, ok := indexed[r.Path]; ok {
+			if _, ok := state.GetRepo(r.Path); ok {
 				n++
 			}
 		}
@@ -302,18 +330,18 @@ func repoFilterHint(
 	}
 
 	if repoFilter == "" {
-		return countIndexed(repos), nil
+		return filterHint{searched: countIndexed(repos)}
 	}
 	if strings.ContainsAny(repoFilter, " \t") {
-		return 0, []string{fmt.Sprintf(
+		return filterHint{notes: []string{fmt.Sprintf(
 			"repo filter %q contains whitespace; the search splits it into separate zoekt terms, so it is not matched as one repo name — use a regex without spaces",
 			repoFilter,
-		)}
+		)}}
 	}
 
 	re, err := finder.CompileMatcher(repoFilter)
 	if err != nil {
-		return 0, nil
+		return filterHint{}
 	}
 	var matched []finder.Repo
 	for _, r := range repos {
@@ -322,24 +350,61 @@ func repoFilterHint(
 		}
 	}
 	if len(matched) == 0 {
-		return 0, []string{fmt.Sprintf(
+		return filterHint{notes: []string{fmt.Sprintf(
 			"repo filter %q matched none of the %d %s; check the name with %s — if the repo is not checked out locally, csl cannot see it, so search it where it is hosted instead of retrying here",
 			repoFilter,
 			len(repos),
 			noun,
 			s.RepoLookup,
-		)}
+		)}}
 	}
-	searched := countIndexed(matched)
-	if unindexed := len(matched) - searched; unindexed > 0 {
-		return searched, []string{fmt.Sprintf(
+	hint := filterHint{searched: countIndexed(matched)}
+	hint.unindexed, hint.notes = absentNotes(s, state, matched)
+	return hint
+}
+
+// absentNotes words one note for each kind of repo of matched, the repos a
+// filter matched, that state holds no entry for (indexbuild.Absence), and
+// counts the missing ones. Its advice is what clears each kind: csl index
+// for a missing repo, a first commit for one with none, and for one git
+// refused, git reading it, then csl index.
+func absentNotes(s Surface, state *search.IndexState, matched []finder.Repo) (int, []string) {
+	absent := make(map[string][]indexbuild.Absent)
+	for _, r := range matched {
+		if a, ok := indexbuild.Absence(state, r); ok {
+			absent[a.Status] = append(absent[a.Status], a)
+		}
+	}
+	var notes []string
+	missing := absent[indexbuild.StatusMissing]
+	if len(missing) > 0 {
+		notes = append(notes, fmt.Sprintf(
 			"%d of the %d repos matching the filter are not in the search index yet and are invisible to search; run %s on them",
-			unindexed,
-			len(matched),
-			s.Reindex,
-		)}
+			len(missing), len(matched), s.Reindex))
 	}
-	return searched, nil
+	if empty := absent[indexbuild.StatusNoCommits]; len(empty) > 0 {
+		notes = append(notes, fmt.Sprintf(
+			"%d of the %d repos matching the filter have no commit yet (%s); the search index tracks a repo from its first commit",
+			len(empty), len(matched), absentNames(empty)))
+	}
+	if refused := absent[indexbuild.StatusRefused]; len(refused) > 0 {
+		first := slices.MinFunc(refused, func(a, b indexbuild.Absent) int {
+			return strings.Compare(a.Repo.Name, b.Repo.Name)
+		})
+		notes = append(notes, fmt.Sprintf(
+			"git refused %d of the %d repos matching the filter (%s), so the search index does not track them (%s: %s); once git can read them, run 'csl index'",
+			len(refused), len(matched), absentNames(refused), first.Repo.Name, first.Reason))
+	}
+	return len(missing), notes
+}
+
+// absentNames is indexbuild.NameList over the repos of absent.
+func absentNames(absent []indexbuild.Absent) string {
+	repos := make([]finder.Repo, len(absent))
+	for i, a := range absent {
+		repos[i] = a.Repo
+	}
+	return indexbuild.NameList(repos)
 }
 
 // queryTrapNotes flags known zoekt syntax traps present in the raw query that

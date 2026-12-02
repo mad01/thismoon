@@ -221,7 +221,7 @@ All paths below are relative to that directory.
 |---|---|
 | `search-index/` | Zoekt index directory. Contains `*.zoekt` shard files and `state.json`. |
 | `search-index/state.json` | Per-repo fingerprints used to decide which repos need re-indexing. |
-| `search-index/.csl-sync.lock` | Lock file coordinating index writers across processes. A manual `csl sync` and the background refresh in `csl web` take it before pulling or indexing. The ad-hoc builds (`csl search` reindex, the web fallback's first build) hold it or skip, so no two writers race each other on working trees, shards, or `state.json`. |
+| `search-index/.csl-sync.lock` | Lock file coordinating index writers across processes. A manual `csl sync` and the background refresh in `csl web` take it before pulling or indexing. The ad-hoc builds (`csl search` reindex, and the build of never-indexed repos in `csl search` and `csl count`) hold it or skip, so no two writers race each other on working trees, shards, or `state.json`. |
 | `semantic-index/` | Per-repo vector stores (`<org>_<repo>.gob`), written by `csl index --semantic*`. No model files live here — embedding goes through Ollama. |
 | `docs-index/` | The docs index: one vector store per docs source (`<org>_<repo>.gob`), written by `csl index --docs` and `csl sync`. A store whose source leaves the config is removed on the next build; with the docs index disabled the stores stay as they are. |
 | `docs-index/model-file.json` | The model pin's hash cache: the resolved path, size, modification time and SHA-256 of the model file last hashed, mode 0600. Written only when `semantic.docs.model_sha256` is set, and best-effort: safe to delete, and a folder csl cannot write it to only means every check hashes again. |
@@ -246,11 +246,20 @@ Each repo indexed by `csl` produces one or more `*.zoekt` shard files. The shard
       "dirty": false,
       "indexed_at": "2026-04-16T12:03:44Z"
     }
+  },
+  "refused": {
+    "/absolute/path/to/other-repo": {
+      "reason": "fatal: detected dubious ownership in repository at '/absolute/path/to/other-repo'",
+      "signal": "<HEAD file, the ref it names and its value>",
+      "at": "2026-04-16T12:03:44Z"
+    }
   }
 }
 ```
 
 The fingerprint is `sha256(HEAD + "\n" + branch + "\n" + git status --porcelain + "\n" + index format version)`. Any change to committed state, branch, or working tree produces a new fingerprint, so `csl` knows to re-index that repo. So does a csl upgrade that changes what a shard holds, which re-indexes every repo once.
+
+`refused` holds the repos with a commit that git refused to fingerprint, so no build can record them: git's first line of output, and the content of the files HEAD resolves through when it refused. `csl search` and `csl count` leave such a repo alone until that content changes; `csl index` and `csl sync` try it on every run, and recording it removes its entry. The key is left out when no repo is refused, and a csl that predates it drops it on its next save.
 
 ### Daemon lifecycle
 

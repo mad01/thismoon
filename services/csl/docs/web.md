@@ -84,9 +84,17 @@ remembered in `localStorage`.
 
 `csl web` reuses the CLI's search path: it tries the search daemon first
 (auto-starting it if needed) and falls back to an in-process search when the
-daemon is unavailable. The first search in a fresh checkout triggers an initial
-index build. See [Architecture](architecture.md) for the daemon and index
-internals.
+daemon is unavailable. A search never builds the index. A repo the index
+never held is left out of the answer, and the status line under the search
+box names it (`note` in the `/api/search` response). In hybrid mode the note
+above the results names it (`note` in `/api/hybrid_search`). The background
+refresh builds it on its next cycle (`refresh.enabled`, on by default), or
+run `csl index`. A repo with no commits (a fresh `git init`) is not named,
+since no build can record it until its first commit. Nor is a repo git
+refuses to read (a clone another user owns, say) once csl has met it:
+`csl index --status` shows it as `git-refused` with git's reason, and once
+git can read it, `csl index` or the next refresh records it. See
+[Architecture](architecture.md) for the daemon and index internals.
 
 ## Remote links
 
@@ -128,6 +136,9 @@ pagination metadata:
   and the result set was capped. Narrow the query (or raise `limit`, up to 500)
   to see more.
 - `repos` — always an array (`[]` when there are no matches).
+- `note`: set when repos the index never held are left out of this answer.
+  It gives their count, up to three names, and `csl index`; omitted
+  otherwise. The search does not build them.
 
 ```sh
 curl 'http://localhost:7424/api/search?q=func%20Walk&mode=files'

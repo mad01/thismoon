@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/mad01/thismoon/services/csl/internal/hybrid"
 	"github.com/mad01/thismoon/services/csl/internal/search"
@@ -36,7 +37,9 @@ type HybridHit struct {
 }
 
 // HybridResult is the outcome of a hybrid search. When SemanticAvailable is
-// false, Note explains why and hits are lexical-only (degraded, not an error).
+// false, Note explains why and hits are lexical-only (degraded, not an
+// error). Note also names the repos the lexical search left out because the
+// index never held them, as Search does.
 type HybridResult struct {
 	SemanticAvailable bool
 	Note              string
@@ -57,7 +60,7 @@ func (s *Service) HybridSearch(ctx context.Context, req HybridRequest) (HybridRe
 		k = hybrid.DefaultK
 	}
 
-	lexMatches, err := s.Search(ctx, search.SearchOptions{
+	lexMatches, missing, err := s.Search(ctx, search.SearchOptions{
 		Pattern:    req.Query,
 		RepoFilter: req.Repo,
 		Lang:       req.Lang,
@@ -116,9 +119,15 @@ func (s *Service) HybridSearch(ctx context.Context, req HybridRequest) (HybridRe
 		}
 	}
 
+	var notes []string
+	for _, n := range []string{semResult.Note, missing} {
+		if n != "" {
+			notes = append(notes, n)
+		}
+	}
 	return HybridResult{
 		SemanticAvailable: semResult.Available,
-		Note:              semResult.Note,
+		Note:              strings.Join(notes, "; "),
 		Hits:              hits,
 	}, nil
 }

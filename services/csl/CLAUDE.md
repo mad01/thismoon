@@ -58,11 +58,16 @@ internal/
   queue/           reindex queue drained by `csl sync` / `csl index --drain`
   syncer/          the sync engine (pull all + reindex changed) shared by
                     `csl sync` and the background refresh, incl. the sync lock
+  indexbuild/      the repos a query's scope holds that the index never held:
+                    the scope, the missing rule and note, and the foreground
+                    build of `csl search` and `csl count`
+    indexbuildtest/ the three-repo fleet fixture (acme/alpha, beta, gamma) the
+                    indexbuild, cli, mcpserver and web tests share
   refresh/         background refresh loop + status inside `csl web`
   repo/            repo discovery + host routing
     config/        config.yaml loading + path resolution (--config, CSL_CONFIG,
                     XDG config dir)
-    finder/        concurrent filesystem walk + remote URL parsing
+    finder/        concurrent filesystem walk + remote URL parsing + HEAD check
     catalogspec/   reads the catalog descriptor a repo may carry at its root
                     (catalog-info.yaml, service-info.yaml, or a
                     .csl-catalog.yaml pointer)
@@ -102,19 +107,77 @@ compared against the one stored in `state.json`. A mismatch marks the repo
 stale. The format version (`indexFormatVersion` in `internal/search/index.go`)
 bumps whenever a shard's contents change for an unchanged tree (adding symbol
 sections, say), so every repo re-indexes once after such an upgrade.
-`csl search` re-indexes stale repos in a background goroutine after
-returning results, so the current query is fast and the next one reflects
-the latest state; `csl sync` and `csl index` do it synchronously up front.
-`csl search` builds the repos in its scope that `state.json` has no entry
-for before it answers (`planIndex` and `searchMissing` in
-`internal/cli/search.go`). It fingerprints those repos only and, when it
-built any, answers in-process with no scope-wide staleness check, since the
-daemon loads new shards only once its directory watcher sees them. So a
-first search narrowed by `--repo` or `--docs` builds its own repos only, and
-the next wider search builds the rest. A held sync lock sends the search to
-the daemon without them. A repo whose build fails stays unrecorded, so the
-next search tries it again. A repo git cannot fingerprint stays out, as it
-does in `csl sync`.
+A query does not refresh a stale repo. What does: `csl sync`, `csl index`,
+a drain of `reindex.queue` (`csl index --drain`, or the sync that drains
+it), and the `csl web` refresher. The daemon path checks nothing. Only the
+in-process fallback of `csl search` starts a rebuild of the stale repos
+after it answers (`reindexInBackground`). That rebuild runs in the CLI's
+own process, which usually exits first, so it is not a refresh to rely on.
+The daemon gets no such refresh by design.
+
+A repo in a query's scope that `state.json` has no entry for and that has
+a commit is missing (`indexbuild.Missing` over `indexbuild.Absence`: a map
+lookup per repo, and for a repo with no entry a few reads of its git files,
+`finder.ReadHead`; no git). Two kinds are never missing, since no build
+could record them and a note naming them would never clear. A repo with no
+commits (a fresh `git init`): git cannot fingerprint it, and its first
+commit makes it missing like a fresh clone. A repo git refused to
+fingerprint (a clone another user owns, which git calls dubious ownership,
+or a reftable repo with staged files and no commit, which `ReadHead`
+counts as having one because it reads the object store there): the first
+build or `csl index` or `csl sync` that meets it remembers the refusal in
+`state.json` under `refused`, keyed like `repos`, with git's first stderr
+line and the signal of its HEAD files (`finder.Head.Signal`: HEAD, the ref
+it names and that ref's value, or the reftable table lists). It stays out
+of Missing while that signal holds, so a call pays no lock and no git for
+it; a commit, checkout or pull moves the signal and makes it missing again.
+A fix git sees without a HEAD file moving, such as a changed owner, is
+cleared by `csl index` or `csl sync`, which try every such repo on every
+run; recording a repo (`IndexState.SetRepo`) drops its refusal, and a full
+sync's prune drops the refusal of a repo discovery no longer returns. An
+older csl ignores the `refused` key and drops it on its next save; the
+repos are then met afresh, once. `internal/indexbuild` is the one place for
+the scope, that rule, the note and the foreground build; the zero-result
+hint counts unindexed repos by the same rule, and gives a repo with no
+commits and a refused repo a note of their own. A scope narrowed by
+`--repo` or `--docs` covers its own repos only.
+- `csl search` and `csl count` build the missing repos in the foreground
+  before they answer (`planIndex` and `buildMissing` in
+  `internal/cli/search.go`, `indexbuild.Builder.Build`). The build takes the
+  sync lock before any git, so a held lock costs no git. The call then
+  answers from what exists and says in one line how many repos wait. Under the lock
+  it reloads the state and builds only what is still unrecorded, so two
+  calls at once never build a repo twice. Every repo is fingerprinted (8
+  at a time) before the first build, after a "Checking N repo(s) not
+  indexed yet..." line when there are more than 8, and one git cannot
+  fingerprint is skipped and left out of the "Indexing N repo(s)" count,
+  as `csl sync` skips it. One git refused is remembered before the build
+  (`indexbuild.Remember`), and the call that remembers it first prints one
+  line naming it, git's reason and `csl index`; later calls say nothing.
+  Built repos are recorded in batches (`indexbuild.Record`, which
+  merges only those entries): every 50 repos or every second, and when the
+  build ends or panics, so an interrupted first build keeps every batch it
+  saved. A repo whose build fails stays unrecorded with one line naming
+  `csl index`. When they built any they answer in-process, since the daemon
+  loads new shards only once its directory watcher sees them.
+- csl_search, csl_search_multi, csl_count, the web search and the web
+  hybrid search never build: they run no git and take no lock for this. The
+  answer's `note` names the missing repos (count, up to three names) and
+  `csl index`. A long-lived process that built would hold the sync lock
+  across calls and lose its work when its session ends. When a zero-result
+  hint already names a repo as not indexed, the note leaves it out.
+  csl_ask and csl_hybrid_search say nothing about missing repos.
+- What builds missing repos otherwise: `csl index`, `csl sync` and the
+  `csl web` refresh, whose sync pass indexes every repo with no
+  `state.json` entry (`reposToIndex` in `internal/syncer/syncer.go`, and
+  `staleRepos` in `internal/syncer/reindex.go`). `csl index` also writes
+  the shards of a repo with no commits or one git refuses on every run,
+  since `CheckStaleness` counts a repo it cannot fingerprint as stale, but
+  records nothing; it remembers the refusals (`StalenessResult.Refused`)
+  and names each refused repo on stderr. `csl index --status` shows them
+  as `no-commits` and `git-refused`, the latter with git's reason on the
+  line below (`reason` in `--json`); its own fresh fingerprints win, so a
+  repo git reads now shows as `missing` whatever `state.json` remembers.
 `csl sync` and the `csl web` refresh, which share one engine, reindex every
 fingerprint-stale repo whatever its pull status, so an index-format bump heals
 on the next cycle.
@@ -222,7 +285,7 @@ itself would strand every provisioned machine on the pre-split path. Every
 state path goes through that one resolver; do not join `.config/csl` by
 hand.
 
-- **`search-index/`**: the lexical index. `state.json` holds each repo's fingerprint, HEAD, branch, dirty flag, and `indexed_at`; one or more `<shard-hash>.zoekt` shard files sit alongside it per repo. `search-index/.csl-sync.lock` is the cross-process sync lock: `csl sync` and the `csl web` background refresh take it for the whole pull + index phase. Each pull in that phase is bounded by `pullTimeout` (5 minutes, `internal/syncer/pull.go`) and killed with its whole process tree, so a hung remote fails that repo instead of holding the lock. Every other index writer takes it too: `csl index` in all its forms, `csl search`'s foreground and background reindex, the web fallback's first build, and `csl_repo_reindex`. The index commands and the MCP tool fail fast while another writer holds it, naming that writer's PID; the search-time and web-fallback builds step aside. So no two writers ever overlap on shards or `state.json`. Each full sync (`csl sync` or a background refresh, not a single-repo run) removes the shards and `state.json` entries of repos that discovery no longer returns, keeping the ones `hooks.post_merge.exclude` hides (`search.PruneOrphans`).
+- **`search-index/`**: the lexical index. `state.json` holds each repo's fingerprint, HEAD, branch, dirty flag, and `indexed_at`, and under `refused` the repos git refused to fingerprint (git's reason, the HEAD signal, when); one or more `<shard-hash>.zoekt` shard files sit alongside it per repo. `search-index/.csl-sync.lock` is the cross-process sync lock: `csl sync` and the `csl web` background refresh take it for the whole pull + index phase. Each pull in that phase is bounded by `pullTimeout` (5 minutes, `internal/syncer/pull.go`) and killed with its whole process tree, so a hung remote fails that repo instead of holding the lock. Every other index writer takes it too: `csl index` in all its forms, `csl search`'s foreground and background reindex, the build of never-indexed repos in `csl search` and `csl count` (`internal/indexbuild`), and `csl_repo_reindex`. The index commands and the MCP tool fail fast while another writer holds it, naming that writer's PID; the query-time builds step aside and say how many repos wait. So no two writers ever overlap on shards or `state.json`. Each full sync (`csl sync` or a background refresh, not a single-repo run) removes the shards and `state.json` entries of repos that discovery no longer returns, keeping the ones `hooks.post_merge.exclude` hides (`search.PruneOrphans`).
 - **`worktree-index/`**: one throwaway lexical index per linked worktree a call named, in `<dir-name>-<hash of the path>/` (`search.WorktreeIndexDir`). Each holds the `.csl-in-use` lease file, the `.csl-build` build lock, and a `current` file naming the published generation. The generations sit beside them as `g-<random>/`, each with its shards, a `state.json` recording the worktree's path and fingerprint, and its own `.csl-in-use`. `search.PruneWorktreeIndexes` deletes an index whose worktree path has no `.git` left, and a directory that publishes no generation and is older than an hour (an abandoned first build). It also deletes any `.tomb-` directory a crash left and, past 16 indexes, the least recently used. It skips any index a caller holds a lease on. It runs at the start of every worktree call and in every full sync, so the whole tree can be deleted at any time.
 - **`semantic-index/`**: per-repo vector stores. Embeddings come from a local Ollama server (jina-code-v2 by default, overridable via `semantic.embed_model`/`semantic.dim`/`semantic.ollama_url`); no model files live on disk here. A tracked symlink is never read (`gitTrackedFiles` uses `Lstat`). A file whose vector `checkVector` refuses (`ErrBadVector`) is left out, its old entry dropped, and listed in `IndexStats.Refused`; the repo's other files are saved, `csl sync` prints a warning per file, and `csl index --semantic-all` prints one too and exits 1 after the last repo, as `csl index --docs` does.
 - **`docs-index/`**: the docs index, one store per configured docs source (`<org>_<repo>.gob`, the name lowercased), in the same gob format as `semantic-index/` (`semantic.Store`). A store records its model name as well as its width, chunker version and model pin (`Store.builtWith(model, dim, sha)`, exact match), and a change of any of them rebuilds it; a store built before a pin was set is left out of search until rebuilt, with no migration code. `model-file.json` beside the stores is the pin's hash cache (resolved path, size, mtime ns, sha256, hashed_at; atomic write, mode 0600), written only under a pin and best-effort: a failed write is ignored and never changes a verdict. `semantic.PruneDocsStores` removes the store of a source the config no longer lists on every build; with the docs index disabled nothing runs, so no store is pruned. No state.json: freshness is the per-file content hash. A file reached through a symlink is never embedded: `trackedFiles` returns tracked symlinks apart, and `linkFree` catches a folder a link stands in for; the build report lists each as skipped (`DocsStats.Excluded`). A configured path that holds no file to embed is a warning line (`DocsStats.EmptyPaths`), and `--docs --status` reads the same from the store; neither fails the build.
@@ -342,6 +405,11 @@ CLI subcommands beyond `web` and `mcp` (see HTTP API and MCP tools above/below):
 `csl mcp` starts the MCP stdio server and registers nineteen `csl_*` tools
 (`internal/mcpserver.New()`). Handlers reuse the same daemon-first-then-fallback
 path as the CLI, so zoekt shards stay mmap'd across calls in a session.
+csl_search, csl_search_multi and csl_count on the main index name the
+repos in their scope the index never held in `note` and build nothing
+(`internal/mcpserver/missing.go`, see How it works). Those three and
+csl_ask share one walk of the repo dirs for `discoveryTTL` (5 seconds,
+`internal/mcpserver/discovery.go`), so a burst of calls walks once.
 `csl_semantic_search` and `csl_hybrid_search` are registered only when
 `semantic.enabled` is true; `csl mcp` passes `cfg.SemanticEnabled()` to
 `New` as `mcpserver.Options`, so a machine with semantic off does not

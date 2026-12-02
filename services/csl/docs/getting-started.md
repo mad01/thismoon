@@ -169,9 +169,16 @@ operating notes behind each check.
 
 ## 6. Keep the index fresh
 
-`csl search` re-indexes stale repos in the background after answering, so
-day-to-day searches keep themselves current. To also pull every repo and
-reindex whatever changed upstream:
+`csl search` builds a repo the index never held before it answers; the
+MCP tools and the web UI name such a repo and leave it out. A repo with no
+commits waits for its first commit, since git cannot fingerprint it. A repo
+git refuses to read (a clone another user owns, say) is named once by the
+first search and then left alone; `csl index --status` shows it as
+`git-refused`, and once git can read it, `csl index` records it. Every
+search answers a repo that changed since its last build from that build.
+`csl index` builds the missing repos and rebuilds the changed ones, and
+`csl web` runs the same refresh every 15 minutes. To also pull every repo
+and reindex whatever changed upstream:
 
 ```sh
 csl sync

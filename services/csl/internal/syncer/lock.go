@@ -30,7 +30,7 @@ func Locked(indexDir string) bool {
 // that releases it. Every writer of shards or state.json must hold it: Run
 // takes it for the whole pull + index phase, and the ad-hoc index writers
 // (`csl index` with and without --repo or --drain, the search-time reindex,
-// the web fallback's first build, the csl_repo_reindex tool) take it around
+// the build of missing repos, the csl_repo_reindex tool) take it around
 // their writes. A live holder makes Lock fail with an error matching ErrLocked
 // that names the holder's PID; a lock left by a dead process is removed and
 // re-acquired.
