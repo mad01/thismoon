@@ -67,6 +67,9 @@ type OllamaEmbedder struct {
 	// queryPrefix is prepended to query embeddings (never documents); empty
 	// for models that are not instruction-tuned.
 	queryPrefix string
+	// pin is the docs model pin (semantic.docs.model_sha256); its zero value
+	// is no pin, which the code index's embedder always has.
+	pin modelPin
 }
 
 // NewOllamaEmbedder returns an OllamaEmbedder with sane defaults. Empty endpoint
@@ -107,14 +110,17 @@ func NewDefaultEmbedder() *OllamaEmbedder {
 // default to DefaultDocsModel and DefaultDocsDim rather than the code model.
 // Its queries carry docsQueryInstruction instead of the code one; documents
 // are embedded bare either way, so the instruction never reaches a store.
-// Safe to call on a nil cfg.
+// With semantic.docs.model_sha256 set, every request it sends first checks
+// the model file against that pin (see CheckModelFile). Safe to call on a
+// nil cfg.
 func NewDocsEmbedder(cfg *config.Config) *OllamaEmbedder {
-	var url, model string
+	var url, model, pin string
 	var dim int
 	if cfg != nil {
 		url = cfg.Semantic.OllamaURL
 		model = cfg.Semantic.Docs.EmbedModel
 		dim = cfg.Semantic.Docs.Dim
+		pin = cfg.Semantic.Docs.ModelSHA256
 	}
 	if model == "" {
 		model = DefaultDocsModel
@@ -124,7 +130,13 @@ func NewDocsEmbedder(cfg *config.Config) *OllamaEmbedder {
 	}
 	emb := NewOllamaEmbedder(url, model, dim)
 	emb.queryPrefix = queryPrefixFor(emb.Model, docsQueryInstruction)
+	emb.pin = newModelPin(pin)
 	return emb
+}
+
+// DocsModel returns the model a docs store built by o carries.
+func (o *OllamaEmbedder) DocsModel() DocsModel {
+	return DocsModel{Name: o.Model, Dim: o.dim, SHA256: o.pin.sha256}
 }
 
 type ollamaEmbedRequest struct {
@@ -167,12 +179,18 @@ func (o *OllamaEmbedder) Unload(ctx context.Context) error {
 	return err
 }
 
-// embed posts one /api/embed request with the given keep-alive.
+// embed posts one /api/embed request with the given keep-alive. With a pin
+// set, the pin check runs first and its refusal ends the call before any
+// request goes out; it runs on every call, so a model swapped mid-build
+// stops the build instead of mixing vectors.
 func (o *OllamaEmbedder) embed(
 	ctx context.Context,
 	texts []string,
 	keepAlive string,
 ) ([][]float32, error) {
+	if err := o.checkPin(ctx); err != nil {
+		return nil, err
+	}
 	body, err := json.Marshal(ollamaEmbedRequest{
 		Model:     o.Model,
 		Input:     texts,
@@ -233,8 +251,13 @@ type ollamaTagsResponse struct {
 
 // CheckModel verifies the Ollama server is reachable and the configured model
 // is pulled. Returns a nil error when ready; otherwise an error that tells the
-// user what to fix (start ollama / ollama pull).
+// user what to fix (start ollama / ollama pull). With a pin set it runs a
+// fresh pin check instead, which hashes the model file whatever the cache
+// holds, so every build that embeds starts from a hash of the bytes.
 func (o *OllamaEmbedder) CheckModel(ctx context.Context) error {
+	if o.pin.sha256 != "" {
+		return o.CheckModelFile(ctx, true).Err()
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.Endpoint+"/api/tags", nil)
 	if err != nil {
 		return fmt.Errorf("build ollama request: %w", err)

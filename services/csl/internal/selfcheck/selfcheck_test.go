@@ -28,6 +28,7 @@ func TestCheckNamesAndOrder(t *testing.T) {
 		"index-shards-valid",
 		"search-server-responsive",
 		"ask-backend",
+		"docs-model-pin",
 		"web-ui-reachable",
 		"web-ui-version-skew",
 	}

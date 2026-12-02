@@ -141,6 +141,15 @@ func (s DocsStats) warned() bool {
 	return len(s.Refused) > 0 || len(s.Excluded) > 0 || len(s.EmptyPaths) > 0
 }
 
+// DocsModel is what a docs store must have been built with to be searched
+// or kept: the model, its width, and the pin it was embedded under.
+type DocsModel struct {
+	Name string
+	Dim  int
+	// SHA256 is the pin; "" when none is set.
+	SHA256 string
+}
+
 // DocsIndexer brings docs index stores in step with their sources: a file
 // whose content hash is unchanged keeps its vectors, a changed or new one is
 // embedded, and one that is gone or out of scope is dropped.
@@ -148,22 +157,30 @@ type DocsIndexer struct {
 	// Dir is the docs index directory (DefaultDocsIndexDir).
 	Dir string
 	// Model names the model Embedder serves. A store built with another
-	// model, another width or another chunker version is rebuilt.
-	Model    string
-	Embedder Embedder
-	// Prepare runs once, before the first file of the run is embedded, so a
-	// run with nothing to embed never reaches the embedding backend. Its
-	// error ends the run. Nil skips it.
+	// model, another width, another pin or another chunker version is
+	// rebuilt.
+	Model string
+	// ModelSHA256 is the pin Embedder checks before each request, stamped
+	// on every store the run builds; "" when none is set.
+	ModelSHA256 string
+	Embedder    Embedder
+	// Prepare runs once per run, and its error ends the run. With no pin it
+	// runs before the first file is embedded, so a run with nothing to embed
+	// never reaches the embedding backend. With ModelSHA256 set, BuildDocs
+	// runs it first instead, so every pinned run checks the model file
+	// before it touches a store. Nil skips it.
 	Prepare func(context.Context) error
 
 	prepared   bool
 	prepareErr error
+	embedded   bool
 }
 
-// Prepared reports whether the run reached the embedding backend, so the
-// caller knows to unload the model when the run is over.
-func (x *DocsIndexer) Prepared() bool {
-	return x.prepared
+// Embedded reports whether the run sent the embedding backend a file, so
+// the caller knows to unload the model when the run is over. A pin check
+// alone loads no model, so it does not count.
+func (x *DocsIndexer) Embedded() bool {
+	return x.embedded
 }
 
 // prepare runs Prepare the first time it is called and returns its error
@@ -191,9 +208,9 @@ func (x *DocsIndexer) IndexSource(ctx context.Context, src docscope.Source) (Doc
 	// A missing file loads as an empty store of width 0, so it lands here
 	// too. A store built any other way would let the content hashes skip
 	// files whose vectors no longer fit the query side.
-	rebuilt := !store.builtWith(x.Model, x.Embedder.Dim())
+	rebuilt := !store.builtWith(x.Model, x.Embedder.Dim(), x.ModelSHA256)
 	if rebuilt {
-		store = newModelStore(x.Model, x.Embedder.Dim())
+		store = newModelStore(x.Model, x.Embedder.Dim(), x.ModelSHA256)
 	}
 	moved := store.RepoName() != src.Repo.Name || store.RepoPath() != src.Repo.Path
 	store.setRepo(src.Repo.Name, src.Repo.Path)
@@ -246,6 +263,7 @@ func (x *DocsIndexer) embedChanged(
 		if err := x.prepare(ctx); err != nil {
 			return stats, err
 		}
+		x.embedded = true
 		var one IndexStats
 		err = embedFile(ctx, store, x.Embedder, src.Repo.Name, rel, hash, content, &one)
 		switch {
@@ -395,9 +413,18 @@ func (r DocsReport) Write(w io.Writer) {
 // BuildDocs prunes the stores of sources the config dropped, then brings
 // every source that resolves to one main checkout in step with it. A source
 // that fails is recorded and the run goes on; a backend that is not ready
-// ends the run, since every other source would fail the same way.
+// ends the run, since every other source would fail the same way. So does a
+// pin check that fails partway, after Prepare passed: the source's store is
+// left as it was and the error is returned. With a pin set, Prepare runs
+// first, whatever needs embedding, and its failure ends the run before any
+// store is pruned or read.
 func BuildDocs(ctx context.Context, b DocsBuild) (DocsReport, error) {
 	var r DocsReport
+	if b.Indexer.ModelSHA256 != "" {
+		if err := b.Indexer.prepare(ctx); err != nil {
+			return r, err
+		}
+	}
 	pruned, err := PruneDocsStores(b.Indexer.Dir, b.Sources)
 	r.Pruned = pruned
 	if err != nil {
@@ -410,6 +437,9 @@ func BuildDocs(ctx context.Context, b DocsBuild) (DocsReport, error) {
 		if b.Indexer.prepareErr != nil {
 			return r, b.Indexer.prepareErr
 		}
+		if pinErr, ok := errors.AsType[*PinError](err); ok {
+			return r, fmt.Errorf("embedding backend not ready: %w", pinErr)
+		}
 		r.Sources = append(r.Sources, DocsSourceResult{Name: src.Repo.Name, Stats: stats, Err: err})
 	}
 	return r, nil
@@ -420,13 +450,16 @@ func BuildDocs(ctx context.Context, b DocsBuild) (DocsReport, error) {
 type DocsSourceStatus struct {
 	Repo string `json:"repo"`
 	// Built is true when a store exists and was built with the configured
-	// model, width and chunker; a store built any other way is left out of
-	// search until the next build.
+	// model, width, pin and chunker; a store built any other way is left out
+	// of search until the next build.
 	Built bool `json:"built"`
 	// Model is the model the store holds, when a store exists.
-	Model  string `json:"model,omitempty"`
-	Files  int    `json:"files"`
-	Chunks int    `json:"chunks"`
+	Model string `json:"model,omitempty"`
+	// ModelSHA256 is the pin the store was embedded under, when a store
+	// exists and was built with one.
+	ModelSHA256 string `json:"model_sha256,omitempty"`
+	Files       int    `json:"files"`
+	Chunks      int    `json:"chunks"`
 	// EmptyPaths are the configured paths the store holds no file under,
 	// when a store exists.
 	EmptyPaths []string `json:"empty_paths,omitempty"`
@@ -441,8 +474,9 @@ func EmptyPathNote(path string) string {
 	)
 }
 
-// DocsStatus reports each configured source's store, in config order.
-func DocsStatus(dir, model string, dim int, sources []config.DocsSource) []DocsSourceStatus {
+// DocsStatus reports each configured source's store, in config order; a
+// store counts as built only when it was built with want.
+func DocsStatus(dir string, want DocsModel, sources []config.DocsSource) []DocsSourceStatus {
 	out := make([]DocsSourceStatus, len(sources))
 	for i, src := range sources {
 		st := DocsSourceStatus{Repo: src.Repo}
@@ -450,8 +484,9 @@ func DocsStatus(dir, model string, dim int, sources []config.DocsSource) []DocsS
 		if _, err := os.Stat(storePath); err == nil {
 			if store, err := LoadStore(storePath); err == nil {
 				files := slices.Collect(maps.Keys(store.Files()))
-				st.Built = store.builtWith(model, dim)
+				st.Built = store.builtWith(want.Name, want.Dim, want.SHA256)
 				st.Model = store.Model()
+				st.ModelSHA256 = store.ModelSHA256()
 				st.Files = len(files)
 				st.Chunks = store.chunkCount()
 				st.EmptyPaths = emptyDocsPaths(src.Paths, files)

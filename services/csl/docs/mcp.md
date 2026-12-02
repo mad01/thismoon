@@ -669,7 +669,7 @@ Search the docs index by meaning: the markdown of the repos and folders `semanti
 
 Files come back best first, ranked by their best section. Several hits in one file collapse under it, up to three sections each, best first. `heading` is the trail of headings that hold the section. `snippet` is the start of the section's text on one line; read the full section with `csl_read` and the line range.
 
-**When the index is not built,** or every store was built with another model, the tool returns `available: false` with a `note` naming `csl index --docs`, not an error. When some sources are built and others are not, the results come back with a `note` naming the ones left out. The text form prints a `repo/path score=0.71` header per file, then each section as `START-END SCORE Heading > Trail` with its snippet indented below, and an `N files` trailer.
+**When the index is not built,** or every store was built with another model or pin, the tool returns `available: false` with a `note` naming `csl index --docs`, not an error. With `semantic.docs.model_sha256` set, a store built under that pin, and a model file that does not match the pin, the call is a tool error starting `docs model pin:`, and the question is never embedded. When some sources are built and others are not, the results come back with a `note` naming the ones left out. The text form prints a `repo/path score=0.71` header per file, then each section as `START-END SCORE Heading > Trail` with its snippet indented below, and an `N files` trailer.
 
 ### `csl_count`
 
@@ -871,7 +871,7 @@ The malformed shapes (empty, only quotes, unbalanced double quote, empty `""` ph
 
 ### `csl_doctor`
 
-Run csl's self-checks and return the report as JSON: config, repos discovered, state file, index freshness, shard integrity, the search server, catalog descriptors, the `csl_ask` worker, and two web-UI probes.
+Run csl's self-checks and return the report as JSON: config, repos discovered, state file, index freshness, shard integrity, the search server, catalog descriptors, the `csl_ask` worker, the docs model pin, and two web-UI probes.
 
 **When to call:** when a csl tool errors or comes back empty and you have no shell to run `csl doctor` in. It is the first thing to try before concluding that a repo or a query is at fault.
 
@@ -894,6 +894,8 @@ Run csl's self-checks and return the report as JSON: config, repos discovered, s
     {"name": "catalog-descriptors", "status": "ok"},
     {"name": "ask-backend", "status": "skipped",
      "detail": "csl_ask answers with claude/claude-haiku-5-5, effort low"},
+    {"name": "docs-model-pin", "status": "skipped",
+     "detail": "docs index is disabled; no model file to check"},
     {"name": "web-ui-reachable", "status": "ok"},
     {"name": "web-ui-version-skew", "status": "ok"}
   ]
@@ -903,6 +905,8 @@ Run csl's self-checks and return the report as JSON: config, repos discovered, s
 A check can also come back `skipped`, which counts as a pass with something to report. A machine with no config file yet gets `config-loads` as `skipped` with the path to create in `detail`. `repos-discovered` is `skipped` with the dropped counts when `index.hosts` or the exclude list removed repos (plain `ok` when nothing was dropped, `fail` naming the filter when a loaded config discovers nothing). `index-freshness` is `skipped` on a machine with repos but no index yet. `catalog-descriptors` is `ok` with a note when no repo carries a descriptor, and `skipped` when `repos-discovered` already failed. When a repo the user expects is missing, the CLI has the detail this tool does not: `csl repo --list --skipped` lists each dropped repo with its reason. Read-only: unlike `csl doctor --repair`, the tool never rewrites state. The web-UI checks failing means `csl web` is down or out of date, not that search is broken. For the git health of the repos csl indexes, use [`csl_repo_health`](#csl_repo_health) instead.
 
 `ask-backend` is `skipped` with the worker `csl_ask` would use in `detail`, or with what to set when none resolves, since search works without one. It fails only on an `ask.backend` or `ask.effort` value that does not exist.
+
+`docs-model-pin` hashes the file Ollama loads for the docs model and compares it with `semantic.docs.model_sha256`. A match is `skipped` with `file sha256 <hash> matches the pin` in `detail`, so the hash is in the report; no pin is `skipped` with the digest in the file name Ollama reports; a disabled docs index is `skipped` with no model call. A mismatch, or a check that cannot decide (a remote Ollama, a cloud model, an unreadable file, a second weight file, a manifest csl cannot read), is `fail`, and docs embedding stays refused until it passes. See [semantic search](semantic.md#pinning-the-model-file).
 
 ## Response formats
 

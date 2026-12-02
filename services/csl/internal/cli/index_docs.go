@@ -19,9 +19,10 @@ import (
 // runIndexDocs brings the docs index in step with semantic.docs.sources:
 // the stores of sources the list dropped go, and each listed source is
 // re-embedded where its markdown changed. It holds the sync lock like every
-// other index writer, and reaches Ollama only when a file needs embedding.
-// With the docs index disabled it touches nothing, stores on disk included,
-// and says how to turn it on.
+// other index writer, and reaches Ollama only when a file needs embedding,
+// or, with a pin set, once at the start to check the model file, whose
+// failure exits 1 before any store is touched. With the docs index disabled
+// it touches nothing, stores on disk included, and says how to turn it on.
 func runIndexDocs(cmd *cobra.Command, status *progstatus.Reporter) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -47,7 +48,13 @@ func runIndexDocs(cmd *cobra.Command, status *progstatus.Reporter) error {
 
 	ctx := context.Background()
 	emb := semantic.NewDocsEmbedder(cfg)
-	ix := &semantic.DocsIndexer{Dir: dir, Model: emb.Model, Embedder: emb, Prepare: emb.CheckModel}
+	ix := &semantic.DocsIndexer{
+		Dir:         dir,
+		Model:       emb.Model,
+		ModelSHA256: emb.ModelPin(),
+		Embedder:    emb,
+		Prepare:     emb.CheckModel,
+	}
 	var report semantic.DocsReport
 	err = withIndexLock(lexDir, func() error {
 		status.Working(fmt.Sprintf("embedding docs from %d sources", len(cfg.DocsSources())))
@@ -59,7 +66,7 @@ func runIndexDocs(cmd *cobra.Command, status *progstatus.Reporter) error {
 		})
 		return buildErr
 	})
-	if ix.Prepared() {
+	if ix.Embedded() {
 		// Bulk indexing shouldn't leave the model resident for the
 		// keep-alive window once the run is over.
 		_ = emb.Unload(context.Background())
@@ -75,9 +82,10 @@ func runIndexDocs(cmd *cobra.Command, status *progstatus.Reporter) error {
 	return nil
 }
 
-// printDocsStatus prints each configured source's store: built or not,
-// with its model, file and chunk counts. Disabled, it says so and lists the
-// configured sources without reading their stores.
+// printDocsStatus prints the model file check and each configured source's
+// store: built or not, with its pin, model, file and chunk counts. Disabled,
+// it says so and lists the configured sources without reading their stores
+// or calling Ollama.
 func printDocsStatus(cmd *cobra.Command) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -92,23 +100,28 @@ func printDocsStatus(cmd *cobra.Command) error {
 		return err
 	}
 	emb := semantic.NewDocsEmbedder(cfg)
-	rows := semantic.DocsStatus(dir, emb.Model, emb.Dim(), cfg.DocsSources())
+	rows := semantic.DocsStatus(dir, emb.DocsModel(), cfg.DocsSources())
+	check := statusModelCheck(emb)
 	if indexJSONFlag {
 		return writeJSON(w, docsStatusJSON{
-			Enabled: true,
-			Model:   emb.Model,
-			Dim:     emb.Dim(),
-			Sources: rows,
+			Enabled:    true,
+			Model:      emb.Model,
+			Dim:        emb.Dim(),
+			ModelCheck: &check,
+			Sources:    rows,
 		})
 	}
 	fmt.Fprintf(w, "docs index model: %s (%d)\n", emb.Model, emb.Dim())
-	fmt.Fprintf(w, "%-40s %-8s %-8s %-8s %s\n", "SOURCE", "BUILT", "FILES", "CHUNKS", "MODEL")
+	writeModelCheck(w, check)
+	fmt.Fprintf(w, "%-40s %-8s %-8s %-8s %-14s %s\n",
+		"SOURCE", "BUILT", "FILES", "CHUNKS", "PIN", "MODEL")
 	for _, r := range rows {
 		built := "no"
 		if r.Built {
 			built = "yes"
 		}
-		fmt.Fprintf(w, "%-40s %-8s %-8d %-8d %s\n", r.Repo, built, r.Files, r.Chunks, r.Model)
+		fmt.Fprintf(w, "%-40s %-8s %-8d %-8d %-14s %s\n",
+			r.Repo, built, r.Files, r.Chunks, shortPin(r.ModelSHA256), r.Model)
 	}
 	for _, r := range rows {
 		for _, p := range r.EmptyPaths {
@@ -116,6 +129,65 @@ func printDocsStatus(cmd *cobra.Command) error {
 		}
 	}
 	return nil
+}
+
+// statusModelCheck runs the pin check a status report shows: from the hash
+// cache when it holds this file, bounded by semantic.PinStatusTimeout.
+func statusModelCheck(emb *semantic.OllamaEmbedder) semantic.ModelCheck {
+	ctx, cancel := context.WithTimeout(context.Background(), semantic.PinStatusTimeout)
+	defer cancel()
+	return emb.CheckModelFile(ctx, false)
+}
+
+// pinShortLen is how many hex characters of a store's pin the status table
+// shows.
+const pinShortLen = 12
+
+// shortPin returns the start of a store's pin for the status table, or "-"
+// for a store built with none.
+func shortPin(sha string) string {
+	if sha == "" {
+		return "-"
+	}
+	return sha[:min(len(sha), pinShortLen)]
+}
+
+// writeModelCheck prints the three model file lines of the docs status:
+// the pin, the file seen and how, and the check's verdict.
+func writeModelCheck(w io.Writer, c semantic.ModelCheck) {
+	pinned := "none"
+	if c.Pinned != "" {
+		pinned = c.Pinned
+		if note := semantic.PublishedNote(c.Pinned); note != "" {
+			pinned += " (" + note + ")"
+		}
+	}
+	fmt.Fprintf(w, "model file pinned: %s\n", pinned)
+	seen := "unknown"
+	switch {
+	case c.Seen == "":
+	case c.SeenBy == semantic.SeenByHash:
+		seen = c.Seen + " (hashed)"
+	default:
+		seen = c.Seen + " (name only, not hashed)"
+	}
+	fmt.Fprintf(w, "model file seen: %s\n", seen)
+	fmt.Fprintf(w, "model file check: %s\n", checkVerdict(c))
+}
+
+// checkVerdict is the model file check line's value: match, MISMATCH,
+// unchecked with its reason, or off.
+func checkVerdict(c semantic.ModelCheck) string {
+	switch c.State {
+	case semantic.PinMatch:
+		return "match"
+	case semantic.PinMismatch:
+		return "MISMATCH"
+	case semantic.PinUnchecked:
+		return "unchecked: " + c.Detail
+	default:
+		return "off"
+	}
 }
 
 // printDocsDisabledStatus is the --docs --status output while the docs
@@ -137,13 +209,15 @@ func printDocsDisabledStatus(w io.Writer, cfg *config.Config) error {
 }
 
 // docsStatusJSON is the --status --docs --json shape. While Enabled is
-// false the sources carry their repo only: their stores are not read.
+// false the sources carry their repo only: their stores are not read, and
+// there is no model check.
 type docsStatusJSON struct {
-	Enabled bool                        `json:"enabled"`
-	Model   string                      `json:"model,omitempty"`
-	Dim     int                         `json:"dim,omitempty"`
-	Note    string                      `json:"note,omitempty"`
-	Sources []semantic.DocsSourceStatus `json:"sources"`
+	Enabled    bool                        `json:"enabled"`
+	Model      string                      `json:"model,omitempty"`
+	Dim        int                         `json:"dim,omitempty"`
+	ModelCheck *semantic.ModelCheck        `json:"model_check,omitempty"`
+	Note       string                      `json:"note,omitempty"`
+	Sources    []semantic.DocsSourceStatus `json:"sources"`
 }
 
 // docsStatusLine summarizes the docs index in one line for the plain
@@ -161,7 +235,7 @@ func docsStatusLine(cfg *config.Config) string {
 		return ""
 	}
 	emb := semantic.NewDocsEmbedder(cfg)
-	rows := semantic.DocsStatus(dir, emb.Model, emb.Dim(), cfg.DocsSources())
+	rows := semantic.DocsStatus(dir, emb.DocsModel(), cfg.DocsSources())
 	built, chunks := 0, 0
 	var missing []string
 	for _, r := range rows {

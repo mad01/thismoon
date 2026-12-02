@@ -159,6 +159,10 @@ type DocsConfig struct {
 	// Dim is the embedding width of EmbedModel. Zero means the default
 	// model's width (1024).
 	Dim int `yaml:"dim"`
+	// ModelSHA256 pins the file Ollama loads for EmbedModel: the SHA-256 of
+	// its bytes, 64 hex characters, lowercased at load. Set, csl hashes that
+	// file and embeds nothing unless it matches; empty means no pin.
+	ModelSHA256 string `yaml:"model_sha256"`
 	// Sources are the repos whose markdown the docs index holds. A repo not
 	// listed here is never embedded into it.
 	Sources []DocsSource `yaml:"sources"`
@@ -578,8 +582,33 @@ func loadFrom(path string) (*Config, error) {
 			path,
 		)
 	}
+	pin, err := cleanModelPin(cfg.Semantic.Docs.ModelSHA256)
+	if err != nil {
+		return nil, fmt.Errorf("parsing %s: semantic.docs.model_sha256: %w", path, err)
+	}
+	cfg.Semantic.Docs.ModelSHA256 = pin
 
 	return &cfg, nil
+}
+
+// sha256HexLen is the length of a SHA-256 written in hex.
+const sha256HexLen = 64
+
+// cleanModelPin returns pin trimmed and lowercased, or an error when it is
+// set and is not a SHA-256 in hex. A pin is a literal hash only, so a value
+// in another form (a "sha256:" prefix, a word) is refused rather than read.
+func cleanModelPin(pin string) (string, error) {
+	pin = strings.ToLower(strings.TrimSpace(pin))
+	if pin == "" {
+		return "", nil
+	}
+	if len(pin) != sha256HexLen || strings.Trim(pin, "0123456789abcdef") != "" {
+		return "", fmt.Errorf(
+			"%q is not a SHA-256: write the %d hex characters 'shasum -a 256' prints",
+			pin, sha256HexLen,
+		)
+	}
+	return pin, nil
 }
 
 // cleanDocsSources validates the docs sources and cleans their paths in

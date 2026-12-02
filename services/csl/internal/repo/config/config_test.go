@@ -483,6 +483,47 @@ func TestDocsConfigEnabledNeedsSources(t *testing.T) {
 	}
 }
 
+// TestDocsModelPin pins the load of semantic.docs.model_sha256: unset is
+// no pin, a hex hash is kept lowercased and trimmed, and anything else is a
+// load error naming the key.
+func TestDocsModelPin(t *testing.T) {
+	const hash = "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439"
+	accept := map[string]string{
+		"unset":      "",
+		"lowercase":  hash,
+		"uppercase":  strings.ToUpper(hash),
+		"with space": " " + hash + " ",
+	}
+	for name, value := range accept {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := loadYAML(t, "semantic:\n  docs:\n    model_sha256: '"+value+"'\n")
+			if err != nil {
+				t.Fatalf("LoadFrom: %v", err)
+			}
+			want := strings.ToLower(strings.TrimSpace(value))
+			if got := cfg.Semantic.Docs.ModelSHA256; got != want {
+				t.Errorf("model_sha256 = %q, want %q", got, want)
+			}
+		})
+	}
+	reject := map[string]string{
+		"too short":     hash[:63],
+		"too long":      hash + "0",
+		"not hex":       "z" + hash[1:],
+		"with a prefix": "sha256:" + hash,
+		"a word":        "builtin",
+	}
+	for name, value := range reject {
+		t.Run(name, func(t *testing.T) {
+			_, err := loadYAML(t, "semantic:\n  docs:\n    model_sha256: '"+value+"'\n")
+			if err == nil || !strings.Contains(err.Error(), "semantic.docs.model_sha256") ||
+				!strings.Contains(err.Error(), "not a SHA-256") {
+				t.Errorf("LoadFrom(%q) = %v, want an error naming the key", value, err)
+			}
+		})
+	}
+}
+
 // TestDocsConfigRejects names each malformed source the load refuses, and
 // checks the error points at the key.
 func TestDocsConfigRejects(t *testing.T) {

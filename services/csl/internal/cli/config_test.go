@@ -144,6 +144,7 @@ func TestConfigLongDocumentsEveryKey(t *testing.T) {
 		"index:",
 		"semantic:",
 		"docs:",
+		"model_sha256:",
 		"sources:",
 		"daemon:",
 		"refresh:",

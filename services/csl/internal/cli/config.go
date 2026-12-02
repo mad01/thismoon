@@ -59,6 +59,12 @@ semantic:                    # optional vector search, independent of the
                              # Independent of semantic.enabled above.
     embed_model: ""          # its own model (empty: qwen3-embedding:0.6b)
     dim: 0                   # and width (0: 1024); changing either re-embeds.
+    model_sha256: ""         # pin: the SHA-256 (64 hex) of the file Ollama
+                             # loads for embed_model. Set, csl hashes that
+                             # file and embeds nothing unless it matches;
+                             # needs Ollama on this machine. Setting,
+                             # changing or dropping it re-embeds. 'csl
+                             # doctor' runs the check (docs-model-pin).
     sources:                 # each an org/repo as csl names it, and the
       - repo: acme/standards # folders (or files) in it that hold its docs,
         paths: ["."]         # relative to the repo root, without '..'.

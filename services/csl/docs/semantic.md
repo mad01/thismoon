@@ -229,9 +229,10 @@ It differs from the code index in four ways:
   can point outside the repo; the build report lists it as skipped.
 - **Its own model.** `qwen3-embedding:0.6b` at width 1024 by default, set
   apart from the code model because a measured test ranked prose better
-  with it. Each store records the model name as well as the width and the
-  chunker version, so a swap between two models of the same width
-  re-embeds too.
+  with it. Each store records the model name as well as the width, the
+  chunker version and the model pin (see [Pinning the model
+  file](#pinning-the-model-file)), so a swap between two models of the same
+  width re-embeds too.
 - **Its own store.** `docs-index/` in the state directory, one file per
   source. Only a repo's main checkout counts, never a linked worktree.
 
@@ -245,7 +246,7 @@ Build and refresh:
 ```sh
 ollama pull qwen3-embedding:0.6b
 csl index --docs            # build or bring up to date
-csl index --docs --status   # each source's store, model and chunk count
+csl index --docs --status   # the model file check, each store's pin, model and chunk count
 ```
 
 A build re-embeds only the files whose content changed. It removes the
@@ -255,7 +256,8 @@ configured path that holds no markdown file gets a warning line, in the
 build report and in `csl index --docs --status`: paths match the letter
 case exactly, so `Docs/ADR` finds nothing in `docs/adr/`. `csl
 sync` and the background refresh run the same pass whenever the docs index
-is enabled, and reach Ollama only when a file needs embedding. Switching it
+is enabled, and reach Ollama only when a file needs embedding, or, with a
+model pin set, once per pass to check the model file. Switching it
 off removes nothing: the stores stay on disk for when it is switched on
 again.
 
@@ -286,6 +288,119 @@ csl semantic docs "why did we pick postgres" --path docs/adr/ --json
 
 The search runs in the calling process, not the daemon: the stores are
 small, and the cost of a query is the embed call.
+
+### Pinning the model file
+
+A model name in Ollama is a label, and the file behind it can change: a tag
+moved upstream, another quantisation pulled under the same name, a typo in
+`embed_model`. Ollama never checks a file again once it is on disk, so its
+name for the file is only a claim. The pin makes csl check the bytes. Set
+`semantic.docs.model_sha256` to the SHA-256 of the file. Before every docs
+embed request, csl then asks Ollama which file the name loads (`POST
+/api/show`) and hashes that file itself. It sends nothing unless the hash
+is the pin. With no pin, csl behaves as before.
+
+csl publishes the file it was tested with as a release of this repo,
+tag `models/qwen3-embedding-0.6b-q8_0/v1`. The file is
+`Qwen3-Embedding-0.6B-Q8_0.gguf` (639,150,592 bytes), with `SHA256SUMS`,
+`LICENSE` and `SOURCE.md` beside it. Its SHA-256 is:
+
+```
+06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439
+```
+
+To load it and pin it:
+
+1. Download the four release files into one folder, then check them:
+   `shasum -a 256 -c SHA256SUMS`.
+2. Write a `Modelfile` beside them holding one line,
+   `FROM /absolute/path/to/Qwen3-Embedding-0.6B-Q8_0.gguf`, and load it under
+   the default name: `ollama create qwen3-embedding:0.6b -f Modelfile`.
+3. Set the pin and check it:
+
+   ```yaml
+   semantic:
+     docs:
+       model_sha256: 06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439
+   ```
+
+   Then run `csl doctor`; its `docs-model-pin` line names the hash it
+   computed. `csl index --docs` re-embeds every store once, since a store
+   records the pin it was built under.
+
+There is no download command; the steps above are the whole path, and
+`csl doctor` stands in for a second `shasum`.
+
+How the check works:
+
+- It reads the `FROM` line Ollama prints for the model and requires it to
+  be the first command, naming an absolute path whose file name is
+  `sha256-<hex>`. A second `FROM`, an `ADAPTER` or a `DRAFT` line anywhere
+  after it is refused, since csl would hash only one of the files Ollama
+  loads. Template, system and license text comes after the first command, so
+  it cannot stand in for it.
+- A name whose digest differs from the pin fails at once, with no file read.
+  Otherwise csl resolves any symlink on the way to the file, requires a
+  regular file, and hashes it (about one second for this file). It refuses
+  a file that changes while it is read.
+- The `FROM` line names only the first model layer of the model's manifest.
+  Ollama 0.40.19 loads any further model layer as a shard of the first and
+  prints nothing for it. So once the hash matches, csl reads the manifests
+  Ollama could resolve for the name, in the models folder that holds the
+  file: Ollama names every file `<models>/blobs/sha256-<hex>`, so a custom
+  `OLLAMA_MODELS`, or another `HOME` for csl, changes nothing. csl reads both
+  layouts, `manifests-v2/` and `manifests/`, under both spellings of
+  Ollama's registry host and every stored name that differs only in letter
+  case, plus each entry of a manifest list whose manifest is on disk. Each
+  must list the pinned file as its one model layer, beside text and settings
+  layers only. A second model layer, a projector, adapter, draft or tensor
+  layer, or a layer type csl does not know is refused.
+- What csl cannot place is refused, never passed: no manifest found, one that
+  does not parse, a manifest or layer type csl does not know, a model file
+  outside a `blobs` folder, or an entry in the models folder other than
+  `blobs`, `manifests`, `manifests-v2` and `metadata`. Each such message
+  ends "the Ollama version may be newer than csl knows". An Ollama upgrade
+  that changes the layout stops docs embedding on a pinned machine until csl
+  learns the new layout; it never lets an unchecked file through.
+- A cloud model is refused. A name with a `:cloud` or `-cloud` suffix is
+  refused before Ollama is asked, since Ollama sends both `/api/show` and
+  `/api/embed` for it to its cloud. So is a model whose `/api/show` answer
+  carries `remote_host` or `remote_model`. A name that is a blob digest is
+  refused too, since csl cannot read its manifest.
+- The hash is cached in `docs-index/model-file.json` with the file's path,
+  size and modification time. Each embed request checks the name and the
+  manifests and uses the cache while those three stay the same; every `csl
+  index --docs` run, every sync pass and every `csl doctor` hashes the file
+  again. The cache is best-effort: when it cannot be written, the check
+  still passes or fails on the hash it just computed, and the next check
+  hashes again.
+- A pin needs Ollama on the same machine, since csl reads the file Ollama
+  reads. With `semantic.ollama_url` on another host, a pin refuses every
+  embed.
+- A store built before the pin, or under another one, is left out of search
+  with the usual note until `csl index --docs` rebuilds it. A search over
+  such stores alone embeds nothing, so it never reaches the check.
+
+With a pin set, `csl index --docs` and each sync pass run the check once at
+the start, whether or not a file needs embedding. When it fails, `csl index
+--docs` exits 1 before it touches any store, and `csl sync` prints `docs:
+skipped (...)` and goes on. A search over stores built under the current
+pin fails before the question is embedded: `csl semantic docs` exits 1 and
+`csl_docs_search` returns a tool error. Each message starts `docs model
+pin:` and says what differed. `csl index --docs --status` shows the pin,
+the hash seen and the verdict, and `csl doctor` fails `docs-model-pin`. The
+status check uses the cache and waits 2 seconds, so a file not hashed yet
+can show `unchecked` with a note to run `csl doctor` or `csl index --docs`,
+which hash it.
+
+The pin does not cover three cases. A hostile or replaced Ollama can answer
+`/api/show` with any path. Another process running as the same user can
+change the file or a manifest between the check and the embed. A loopback
+`ollama_url` whose port forwards to another machine, such as an SSH tunnel,
+is outside what the check can see: csl reads the files on this machine
+while the embeds run elsewhere. The hash
+proves the file is the published one; it says nothing about whether the
+model is safe.
 
 ### Word search over the same sources
 

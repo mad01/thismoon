@@ -39,9 +39,12 @@ type docsIndexInfo struct {
 	Model   string   `json:"model"           jsonschema:"the docs embedding model (semantic.docs.embed_model, default qwen3-embedding:0.6b)"`
 	Sources int      `json:"sources"         jsonschema:"docs sources configured, counted whether or not the index is enabled"`
 	Repos   []string `json:"repos,omitempty" jsonschema:"the org/repo of each configured source"`
-	Built   int      `json:"built"           jsonschema:"sources whose store is built with the configured model; fewer than sources means run csl index --docs. Always 0 while disabled, since the stores are not read"`
+	Built   int      `json:"built"           jsonschema:"sources whose store is built with the configured model and pin; fewer than sources means run csl index --docs. Always 0 while disabled, since the stores are not read"`
 	Chunks  int      `json:"chunks"          jsonschema:"embedded sections across the built stores"`
 	Note    string   `json:"note,omitempty"  jsonschema:"set while disabled: how to turn the docs index on"`
+	// ModelCheck is a pointer so a disabled index, which calls no model,
+	// leaves it out.
+	ModelCheck *semantic.ModelCheck `json:"model_check,omitempty" jsonschema:"the model file check while enabled: pinned (semantic.docs.model_sha256), seen (the file's hash), seen_by (hashed, or name when only the file name was read), state (match, mismatch, unchecked, off) and detail; mismatch or unchecked means no docs embedding runs until csl doctor passes docs-model-pin"`
 }
 
 // indexInfoOutput is the typed output of the csl_index_info tool.
@@ -90,7 +93,7 @@ func registerInfoTools(s *mcp.Server) {
 		Name: "csl_index_info",
 		Description: "Report the health of the csl search index in one call: repo count, shard count and size, corrupt shards, " +
 			"newest/oldest per-repo index times, whether the search daemon is running, semantic index status (stores, chunks, model presence), " +
-			"and the docs index (enabled or disabled, model, sources, sources built, chunks). " +
+			"and the docs index (enabled or disabled, model, sources, sources built, chunks, the model file check). " +
 			"Use to answer 'is the index healthy', 'is semantic search ready', or 'why is search slow' before falling back to per-repo csl_repo_info calls. " +
 			"Reads state from disk and pings the daemon; it doesn't scan repos, so it returns in well under a second.",
 		Annotations: &mcp.ToolAnnotations{
@@ -167,24 +170,25 @@ func handleIndexInfo(
 		}
 	}
 	out.Semantic.ModelPresent = semantic.NewDefaultEmbedder().CheckModel(ctx) == nil
-	out.Docs = docsIndexSummary()
+	out.Docs = docsIndexSummary(ctx)
 
 	return nil, out, nil
 }
 
 // docsIndexSummary reports the docs index, or nil when the config does not
 // load. Disabled, it names the configured sources and how to turn the index
-// on, and reads no store; enabled, it counts the stores on disk.
-func docsIndexSummary() *docsIndexInfo {
+// on, and reads no store; enabled, it counts the stores on disk and checks
+// the model file.
+func docsIndexSummary(ctx context.Context) *docsIndexInfo {
 	cfg, err := config.Load()
 	if err != nil {
 		return nil
 	}
-	return docsIndexSummaryFor(cfg)
+	return docsIndexSummaryFor(ctx, cfg)
 }
 
 // docsIndexSummaryFor is docsIndexSummary for a loaded cfg.
-func docsIndexSummaryFor(cfg *config.Config) *docsIndexInfo {
+func docsIndexSummaryFor(ctx context.Context, cfg *config.Config) *docsIndexInfo {
 	emb := semantic.NewDocsEmbedder(cfg)
 	info := &docsIndexInfo{
 		Enabled: cfg.DocsEnabled(),
@@ -198,11 +202,15 @@ func docsIndexSummaryFor(cfg *config.Config) *docsIndexInfo {
 		info.Note = DocsDisabledNote(cfg)
 		return info
 	}
+	checkCtx, cancel := context.WithTimeout(ctx, semantic.PinStatusTimeout)
+	defer cancel()
+	check := emb.CheckModelFile(checkCtx, false)
+	info.ModelCheck = &check
 	dir, err := semantic.DefaultDocsIndexDir()
 	if err != nil {
 		return info
 	}
-	for _, st := range semantic.DocsStatus(dir, emb.Model, emb.Dim(), cfg.DocsSources()) {
+	for _, st := range semantic.DocsStatus(dir, emb.DocsModel(), cfg.DocsSources()) {
 		if st.Built {
 			info.Built++
 			info.Chunks += st.Chunks

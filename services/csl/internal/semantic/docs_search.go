@@ -27,11 +27,14 @@ const (
 
 // DocsQuery is one docs index search.
 type DocsQuery struct {
-	Dir      string
-	Model    string
-	Embedder Embedder
-	Sources  []config.DocsSource
-	Query    string
+	Dir   string
+	Model string
+	// ModelSHA256 is the pin a store must have been built under to be
+	// searched; "" when none is set.
+	ModelSHA256 string
+	Embedder    Embedder
+	Sources     []config.DocsSource
+	Query       string
 	// Limit is the number of files to return; zero or less means
 	// DefaultDocsLimit.
 	Limit int
@@ -53,8 +56,9 @@ type DocsResult struct {
 	// Missing names the configured sources with no store yet.
 	Missing []string
 	// Stale names the sources whose stores were built with another model,
-	// width or chunker. They stay out of search until the next build, since
-	// their vectors do not compare with the query's.
+	// width, pin or chunker. They stay out of search until the next build,
+	// since their vectors do not compare with the query's, or, under a pin,
+	// come from a file nobody checked.
 	Stale []string
 }
 
@@ -128,8 +132,8 @@ func docsQueryPath(p string) string {
 }
 
 // openDocsStores loads the store of each configured source whose repo
-// matches repoRe and that was built with q's model and width. The result
-// carries the sources it searched, and those it left out and why.
+// matches repoRe and that was built with q's model, width and pin. The
+// result carries the sources it searched, and those it left out and why.
 func openDocsStores(q DocsQuery, repoRe *regexp.Regexp) ([]*Store, DocsResult) {
 	var res DocsResult
 	var stores []*Store
@@ -144,7 +148,7 @@ func openDocsStores(q DocsQuery, repoRe *regexp.Regexp) ([]*Store, DocsResult) {
 			res.Missing = append(res.Missing, src.Repo)
 			continue
 		}
-		if !store.builtWith(q.Model, q.Embedder.Dim()) {
+		if !store.builtWith(q.Model, q.Embedder.Dim(), q.ModelSHA256) {
 			res.Stale = append(res.Stale, src.Repo)
 			continue
 		}
