@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.1](https://github.com/mad01/thismoon/compare/csl/v0.44.0...csl/v0.44.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **csl:** build repos a narrowed first search left out of the index ([#588](https://github.com/mad01/thismoon/issues/588)) ([79931c9](https://github.com/mad01/thismoon/commit/79931c93125457a1881d19747025d8e607439b83))
+
 ## [0.44.0](https://github.com/mad01/thismoon/compare/csl/v0.43.1...csl/v0.44.0) (2026-12-02)
 
 
