@@ -101,6 +101,46 @@ func TestStateDirIgnoresProvisionedLegacyDir(t *testing.T) {
 	}
 }
 
+// TestGuardTestPath: in a test binary a csl directory outside the temp
+// folder panics and one inside it passes. A folder that only shares the
+// temp folder's name as a prefix is outside.
+func TestGuardTestPath(t *testing.T) {
+	tmp := filepath.Clean(os.TempDir())
+	tests := []struct {
+		name   string
+		path   string
+		panics bool
+	}{
+		{name: "temp folder", path: tmp},
+		{name: "below it", path: filepath.Join(tmp, "x", "csl")},
+		{name: "shares its prefix", path: tmp + "-other/csl", panics: true},
+		{name: "a home", path: "/home-of-nobody/.config/csl", panics: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if panicked := recover() != nil; panicked != tc.panics {
+					t.Errorf("GuardTestPath(%q) panicked = %v, want %v", tc.path, panicked, tc.panics)
+				}
+			}()
+			GuardTestPath("state directory", tc.path)
+		})
+	}
+}
+
+// TestStateDirGuardsRealHome: a test that leaves HOME on a folder outside
+// the temp folder panics at StateDir instead of using the directory there.
+func TestStateDirGuardsRealHome(t *testing.T) {
+	t.Setenv("HOME", "/home-of-nobody")
+	t.Setenv("XDG_STATE_HOME", "")
+	defer func() {
+		if recover() == nil {
+			t.Error("StateDir() resolved under /home-of-nobody without a panic")
+		}
+	}()
+	_, _ = StateDir()
+}
+
 func TestStatePath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -130,5 +170,14 @@ func TestStateDirForDocs(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", outside)
 	if got, want := stateDirForDocs(), filepath.Join(outside, "csl"); got != want {
 		t.Errorf("stateDirForDocs() = %q outside home, want the absolute %q", got, want)
+	}
+
+	// Naming the directory touches nothing in it, so the render passes the
+	// test guard wherever HOME points: the CLI renders it into its help text
+	// while its package loads, before TestMain can seal anything.
+	t.Setenv("HOME", "/home-of-nobody")
+	t.Setenv("XDG_STATE_HOME", "")
+	if got, want := stateDirForDocs(), "~/.local/state/csl"; got != want {
+		t.Errorf("stateDirForDocs() = %q with HOME outside the temp folder, want %q", got, want)
 	}
 }
