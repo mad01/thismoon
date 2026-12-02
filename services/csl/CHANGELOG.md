@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/mad01/thismoon/compare/csl/v0.41.0...csl/v0.42.0) (2026-12-02)
+
+
+### Features
+
+* **csl:** add --docs to keep a lexical search to the docs sources ([#580](https://github.com/mad01/thismoon/issues/580)) ([69e480e](https://github.com/mad01/thismoon/commit/69e480ee8f244b3afced32d3b1740d166a5a47cf))
+
 ## [0.41.0](https://github.com/mad01/thismoon/compare/csl/v0.40.0...csl/v0.41.0) (2026-12-01)
 
 
