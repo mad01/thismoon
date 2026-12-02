@@ -218,7 +218,9 @@ csl writes lives in the state directory, resolved by `csl.StateDir()`
 when that is unset. **An install whose `~/.config/csl` holds a
 `search-index/` keeps using it for state** — that directory is the probe
 `confdir.StateDir` tests (`LegacyStateProbe`), so upgrading moves no files
-and re-indexes nothing. The probe is deliberate: the fleet recipe symlinks
+and re-indexes nothing. The probe runs before `XDG_STATE_HOME` is read, so
+that variable alone does not move such an install; `HOME` does, since the
+legacy directory sits under it. The probe is deliberate: the fleet recipe symlinks
 config.yaml into `~/.config/csl` everywhere, so testing for the directory
 itself would strand every provisioned machine on the pre-split path. Every
 state path goes through that one resolver; do not join `.config/csl` by
@@ -249,6 +251,25 @@ make install  # build + cp to $PREFIX/csl (default ~/code/bin) + codesign
 make test     # go test -timeout 120s ./... (unit tests use a fake embedder, no ollama needed)
 make lint     # golangci-lint run ./...
 ```
+
+**Tests and hand runs stay off the real config and state.** In a test
+binary, `csl.GuardTestPath` panics when the state directory or the default
+config file resolves outside the temp folder. A package whose tests reach
+either runs them under `sealtest.Main` from its `TestMain`
+(`internal/sealtest`): it points `HOME` and both XDG roots into one temp
+folder and unsets `CSL_CONFIG`. A hand run of a built binary needs the same
+four, since `XDG_STATE_HOME` alone loses to an index under `~/.config/csl`.
+Run `make build` first (`go run` under that `HOME` starts from an empty build
+cache), then:
+
+```bash
+T=$(mktemp -d) && env -u CSL_CONFIG HOME=$T XDG_CONFIG_HOME=$T/config XDG_STATE_HOME=$T/state ./csl <command>
+```
+
+A search there starts a daemon from the scratch binary; stop it with the
+same `env` prefix and `./csl search --stop` before you delete `$T`. The
+prefix moves files only: `csl web` there also needs a `--port` of its own,
+since the installed web UI holds 7424.
 
 ## Configuration
 

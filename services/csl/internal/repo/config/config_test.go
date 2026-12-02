@@ -197,6 +197,29 @@ func TestPathPrecedence(t *testing.T) {
 	})
 }
 
+// TestPathGuardsRealHome: a test whose default config file resolves outside
+// the temp folder panics instead of reading it. A file the test names
+// itself is its own choice and passes.
+func TestPathGuardsRealHome(t *testing.T) {
+	t.Setenv("HOME", "/home-of-nobody")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Cleanup(func() { SetPath("") })
+	SetPath("")
+
+	t.Setenv(PathEnv, "/from/env.yaml")
+	if got, err := Path(); err != nil || got != "/from/env.yaml" {
+		t.Errorf("Path() = %q, %v; want the named file", got, err)
+	}
+
+	t.Setenv(PathEnv, "")
+	defer func() {
+		if recover() == nil {
+			t.Error("Path() resolved the default file under /home-of-nobody without a panic")
+		}
+	}()
+	_, _ = Path()
+}
+
 func TestEffectiveWebBaseURL(t *testing.T) {
 	t.Run("configured value wins", func(t *testing.T) {
 		t.Setenv("CSL_PORT", "9424")
