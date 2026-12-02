@@ -1,9 +1,10 @@
-// Package pintest stands in for a local Ollama in the docs model pin tests:
-// an httptest server whose /api/show names a small blob file in a temp
-// models folder that also holds the model's manifest, and which counts the
-// /api/show and /api/embed requests it gets. The semantic, cli, mcpserver,
-// selfcheck and syncer tests share it, so no test calls a real Ollama or
-// needs a model.
+// Package pintest stands in for a local Ollama in the docs model pin tests
+// and the docs search tests: an httptest server whose /api/show names a
+// small blob file in a temp models folder that also holds the model's
+// manifest, which counts the /api/show and /api/embed requests it gets,
+// records the texts it embeds, and can rank texts by keyword (SetVectors).
+// The semantic, cli, mcpserver, selfcheck and syncer tests share it, so no
+// test calls a real Ollama or needs a model.
 package pintest
 
 import (
@@ -14,6 +15,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -59,6 +62,8 @@ type Server struct {
 	remoteModel string
 	shows       int
 	embeds      int
+	vector      func(text string) []float32
+	inputs      []string
 }
 
 // New starts a stand-in whose modelfile names a fresh blob, and closes it
@@ -205,6 +210,37 @@ func (s *Server) Embeds() int {
 	return s.embeds
 }
 
+// SetVectors makes /api/embed answer each input with vector(input), of
+// length Dim, instead of the one fixed vector, so a query can rank texts.
+func (s *Server) SetVectors(vector func(text string) []float32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.vector = vector
+}
+
+// Keywords returns a vector for SetVectors that counts each of words, up to
+// Dim-1 of them, in a text, case-insensitively, so a query ranks the texts
+// that use its words first. The last value is a small constant, so no
+// vector is all zeros.
+func Keywords(words ...string) func(text string) []float32 {
+	return func(text string) []float32 {
+		v := make([]float32, Dim)
+		lower := strings.ToLower(text)
+		for i, w := range words[:min(len(words), Dim-1)] {
+			v[i] = float32(strings.Count(lower, w))
+		}
+		v[Dim-1] = 0.1
+		return v
+	}
+}
+
+// Inputs returns every text /api/embed got, in the order it got them.
+func (s *Server) Inputs() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.inputs)
+}
+
 func (s *Server) show(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	s.shows++
@@ -223,9 +259,6 @@ func (s *Server) show(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) embed(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	s.embeds++
-	s.mu.Unlock()
 	var req struct {
 		Input []string `json:"input"`
 	}
@@ -233,8 +266,17 @@ func (s *Server) embed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	s.mu.Lock()
+	s.embeds++
+	s.inputs = append(s.inputs, req.Input...)
+	vector := s.vector
+	s.mu.Unlock()
 	vecs := make([][]float32, len(req.Input))
-	for i := range vecs {
+	for i, text := range req.Input {
+		if vector != nil {
+			vecs[i] = vector(text)
+			continue
+		}
 		vecs[i] = make([]float32, Dim)
 		vecs[i][0] = 1
 	}

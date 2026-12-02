@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -36,6 +37,14 @@ the line range, the score and the start of the section's text.
 Build the index first, and again after changing the sources or the model:
 
   csl index --docs
+
+A search keeps the index fresh for small edits: before it answers it embeds
+up to ` + strconv.Itoa(semantic.DocsRefreshMaxFiles) + ` files changed since the build, ` +
+	strconv.Itoa(semantic.DocsRefreshMaxBytes>>10) + ` KB together (about 3 s at most), and drops
+removed ones. With more changed, or the model not ready, it answers from
+the index as built, still dropping removed ones; with another index run
+holding the lock, it answers from what it embedded without saving it.
+Either way the note gives the count.
 
 Examples:
   csl semantic docs "what is our rule for retries"

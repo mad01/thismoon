@@ -26,14 +26,16 @@ func pinTestConfig(t *testing.T, srv *pintest.Server, pin string) {
 	pinTestConfigFor(t, srv, pin, "acme/a")
 }
 
-// pinTestConfigFor is pinTestConfig with repo as the one source.
-func pinTestConfigFor(t *testing.T, srv *pintest.Server, pin, repo string) {
+// pinTestConfigFor is pinTestConfig with repo as the one source, and
+// returns the fixture.
+func pinTestConfigFor(t *testing.T, srv *pintest.Server, pin, repo string) lexicaltest.DocsFixture {
 	t.Helper()
 	fx := lexicaltest.Docs(t)
 	setupTestConfig(t, "dirs:\n  - "+fx.Dirs+"\nsemantic:\n  ollama_url: "+srv.URL+
 		"\n  docs:\n    enabled: true\n    embed_model: "+pintest.Model+
 		"\n    dim: "+strconv.Itoa(pintest.Dim)+"\n    model_sha256: '"+pin+"'"+
 		"\n    sources:\n      - repo: "+repo+"\n        paths: [\".\"]\n")
+	return fx
 }
 
 // runDocsBuild runs csl index --docs and returns its stdout and error.
@@ -286,8 +288,8 @@ func TestDocsStatusPinColumn(t *testing.T) {
 			row = line
 		}
 	}
-	if fields := strings.Fields(row); len(fields) < 6 || fields[1] != "yes" ||
-		fields[4] != srv.SHA256[:pinShortLen] {
+	if fields := strings.Fields(row); len(fields) < 7 || fields[1] != "yes" ||
+		fields[5] != srv.SHA256[:pinShortLen] {
 		t.Errorf("source row = %q, want built with pin %s", row, srv.SHA256[:pinShortLen])
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(docsStores(t)[0]), "model-file.json")); err != nil {

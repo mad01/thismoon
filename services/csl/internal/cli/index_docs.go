@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -83,7 +84,9 @@ func runIndexDocs(cmd *cobra.Command, status *progstatus.Reporter) error {
 }
 
 // printDocsStatus prints the model file check and each configured source's
-// store: built or not, with its pin, model, file and chunk counts. Disabled,
+// store: built or not, with its pin, model, file and chunk counts, and for a
+// built store the files changed since the build (DocsSourceStatus.Changed,
+// the check a docs search runs). Disabled,
 // it says so and lists the configured sources without reading their stores
 // or calling Ollama.
 func printDocsStatus(cmd *cobra.Command) error {
@@ -113,15 +116,15 @@ func printDocsStatus(cmd *cobra.Command) error {
 	}
 	fmt.Fprintf(w, "docs index model: %s (%d)\n", emb.Model, emb.Dim())
 	writeModelCheck(w, check)
-	fmt.Fprintf(w, "%-40s %-8s %-8s %-8s %-14s %s\n",
-		"SOURCE", "BUILT", "FILES", "CHUNKS", "PIN", "MODEL")
+	fmt.Fprintf(w, "%-40s %-8s %-8s %-8s %-8s %-14s %s\n",
+		"SOURCE", "BUILT", "FILES", "CHUNKS", "CHANGED", "PIN", "MODEL")
 	for _, r := range rows {
-		built := "no"
+		built, changed := "no", "-"
 		if r.Built {
-			built = "yes"
+			built, changed = "yes", strconv.Itoa(r.Changed)
 		}
-		fmt.Fprintf(w, "%-40s %-8s %-8d %-8d %-14s %s\n",
-			r.Repo, built, r.Files, r.Chunks, shortPin(r.ModelSHA256), r.Model)
+		fmt.Fprintf(w, "%-40s %-8s %-8d %-8d %-8s %-14s %s\n",
+			r.Repo, built, r.Files, r.Chunks, changed, shortPin(r.ModelSHA256), r.Model)
 	}
 	for _, r := range rows {
 		for _, p := range r.EmptyPaths {
@@ -237,18 +240,22 @@ func docsStatusLine(cfg *config.Config) string {
 	}
 	emb := semantic.NewDocsEmbedder(cfg)
 	rows := semantic.DocsStatus(dir, emb.DocsModel(), cfg.DocsSources())
-	built, chunks := 0, 0
+	built, chunks, changed := 0, 0, 0
 	var missing []string
 	for _, r := range rows {
 		if r.Built {
 			built++
 			chunks += r.Chunks
+			changed += r.Changed
 			continue
 		}
 		missing = append(missing, r.Repo)
 	}
 	line := fmt.Sprintf("docs index: %s, %d of %d sources built, %d chunks",
 		emb.Model, built, len(rows), chunks)
+	if changed > 0 {
+		line += fmt.Sprintf("; %d file(s) changed since the build", changed)
+	}
 	if len(missing) > 0 {
 		line += "; not built: " + strings.Join(missing, ", ") + " (run csl index --docs)"
 	}
