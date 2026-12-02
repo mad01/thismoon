@@ -47,7 +47,7 @@ func TestDocsScopeQueryMatchesDocsFiles(t *testing.T) {
 	}
 }
 
-// TestDocsScopeQueryUntrackedFile pins the one difference the two searches
+// TestDocsScopeQueryUntrackedFile pins one difference the two searches
 // keep: the lexical index walks the working tree, so an untracked markdown
 // file in scope is in a lexical docs search and not in the docs index,
 // which lists tracked files only.

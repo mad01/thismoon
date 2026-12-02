@@ -9,8 +9,11 @@ import (
 	"github.com/mad01/thismoon/services/csl/internal/grammar"
 )
 
-// Query returns the zoekt query that matches the files Contains accepts in
-// the sources' main checkouts, for a lexical search to AND with its own.
+// Query returns the zoekt query that keeps a lexical search to the sources'
+// main checkouts, for the search to AND with its own. It matches by path
+// and extension only, so it is wider than Contains for a name grammar gives
+// another language (Dockerfile.md), and the lexical index decides which
+// files exist to match.
 // Each source is a group: its repo by exact name, and unless it is the whole
 // repo, its paths the way UnderPath matches them (the path itself or a path
 // under it, case-sensitively). The groups are OR-ed, and one atom after them

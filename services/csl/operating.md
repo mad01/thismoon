@@ -208,9 +208,11 @@ docs index is off or Ollama is down. No source listed fails with the config
 path to edit. A `docs:` line on stderr, or the note in the tool result,
 names a source left out (no main checkout, more than one, or dropped by a
 config filter); the other sources still answer. It refuses a worktree,
-since the sources are main checkouts. A markdown file it finds that the
-docs index lacks is usually untracked: the docs index lists git-tracked
-files only.
+since the sources are main checkouts. The two searches can differ on a
+file, since each reads its own index. A markdown file found here and not in
+the docs index is untracked, over 1 MiB, or under a build folder such as
+`out`. A source under a hidden folder gives nothing here until its name is
+in `index.allow_hidden_dirs`. `docs/semantic.md` has the full list.
 
 Web UI unreachable: t-man typically supervises it. Run `t-man list` to see
 whether the csl-web agent exists, then `t-man restart csl-web`. For a quick

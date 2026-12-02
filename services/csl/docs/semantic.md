@@ -305,10 +305,24 @@ A folder holds itself and what is under it, and `docs/adr` does not match
 `docs/adr-old/`. `"."` is the whole repo, paths match the letter case
 exactly, and a file is markdown by the same extensions. Each source
 resolves to one main checkout the same way. A source the lexical index does
-not hold is named in a note and the others still answer. One difference
-remains: the docs index lists the files git tracks, and the lexical index
-walks the checkout. An untracked markdown file inside a source shows up in
-the word search only. Neither follows a symlink.
+not hold is named in a note and the others still answer. Neither follows a
+symlink.
+
+The scope is the same, but each search reads from its own index, and the
+two indexes do not take every file. So a file inside a source can be in one
+search and not in the other:
+
+| File | Word search (`--docs`) | Docs index |
+|------|------------------------|------------|
+| Markdown that git does not track | found | left out |
+| Under a hidden folder other than `.github`, `.claude` and `index.allow_hidden_dirs` | left out | found |
+| Under a build or dependency folder (`out`, `build`, `dist`, `target`, `vendor`, `node_modules` and the like) | found | left out |
+| Larger than 1 MiB, up to the lexical limit of 2 MiB | found | left out |
+| Named like a Dockerfile, such as `Dockerfile.md` | found | left out |
+
+A source path under a hidden folder gets no note: the word search returns
+nothing for it. Add the folder's name to `index.allow_hidden_dirs` to have
+the lexical index take it.
 
 ## See also
 
