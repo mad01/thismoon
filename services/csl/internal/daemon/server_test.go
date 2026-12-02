@@ -80,8 +80,10 @@ func startServer(t *testing.T, idleTimeout time.Duration) (pb.SearchDaemonClient
 		t.Fatalf("dial unix socket: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = conn.Close()
-		// If server is still running, shut it down.
+		// If the server is still running, shut it down before closing the
+		// connection the shutdown goes over; a server left running keeps its
+		// PID file and log open until the test binary exits.
+		defer func() { _ = conn.Close() }()
 		select {
 		case <-errCh: //nolint:errcheck
 		default:
@@ -92,6 +94,7 @@ func startServer(t *testing.T, idleTimeout time.Duration) (pb.SearchDaemonClient
 			select {
 			case <-errCh: //nolint:errcheck
 			case <-time.After(5 * time.Second):
+				t.Error("daemon did not stop within 5s of the shutdown request")
 			}
 		}
 	})

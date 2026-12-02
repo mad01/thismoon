@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0](https://github.com/mad01/thismoon/compare/csl/v0.44.1...csl/v0.45.0) (2026-12-02)
+
+
+### Features
+
+* **csl:** refresh changed notes on a docs search ([#591](https://github.com/mad01/thismoon/issues/591)) ([378e241](https://github.com/mad01/thismoon/commit/378e241a53836e6313f79f1dc97703b43c203daa))
+
 ## [0.44.1](https://github.com/mad01/thismoon/compare/csl/v0.44.0...csl/v0.44.1) (2026-12-02)
 
 

@@ -44,6 +44,10 @@ type DocsQuery struct {
 	// Path is a repo-relative folder or file: a folder matches the files
 	// under it, a file matches itself. Empty means every file.
 	Path string
+	// Refresh, when set, brings the stores the search reads up to date with
+	// their checkouts before it ranks them (see DocsRefresh). Nil searches
+	// the stores as they are.
+	Refresh *DocsRefresh
 }
 
 // DocsResult is what a docs search found.
@@ -60,6 +64,12 @@ type DocsResult struct {
 	// since their vectors do not compare with the query's, or, under a pin,
 	// come from a file nobody checked.
 	Stale []string
+	// Changed counts the files in the search's scope that changed since the
+	// build and that the store on disk still lacks after the search: over
+	// the refresh cap, the backend not ready, refused by the model, or
+	// embedded for this answer only while another writer held the lock.
+	// Zero without a Refresh.
+	Changed int
 }
 
 // DocsFile is one file and its best matching sections.
@@ -85,7 +95,9 @@ type DocsSection struct {
 // SearchDocs embeds the query and ranks the chunks of every configured
 // source whose store matches the configured model, then collapses the hits
 // per file: files rank by their best section, and each keeps its best few
-// sections with a heading trail and a snippet read from the checkout.
+// sections with a heading trail and a snippet read from the checkout. With
+// q.Refresh set it first brings those stores up to date, after the query
+// embed, so a backend that cannot embed the query costs no refresh attempt.
 func SearchDocs(ctx context.Context, q DocsQuery) (DocsResult, error) {
 	repoRe, err := regexp.Compile("(?i)" + q.Repo)
 	if err != nil {
@@ -104,9 +116,12 @@ func SearchDocs(ctx context.Context, q DocsQuery) (DocsResult, error) {
 	}
 
 	scope := docsQueryPath(q.Path)
+	if q.Refresh != nil {
+		res.Changed = q.Refresh.run(ctx, q, scope, stores)
+	}
 	var hits []Hit
-	for _, s := range stores {
-		for _, h := range s.Search(vec, 0, Filter{}) {
+	for _, o := range stores {
+		for _, h := range o.store.Search(vec, 0, Filter{}) {
 			if docscope.UnderPath(filepath.ToSlash(h.Path), scope) {
 				hits = append(hits, h)
 			}
@@ -131,19 +146,29 @@ func docsQueryPath(p string) string {
 	return path.Clean(filepath.ToSlash(p))
 }
 
+// openedStore is a store a docs search reads, with its source and file.
+type openedStore struct {
+	src   config.DocsSource
+	path  string
+	store *Store
+	// info is the store file's info when store was read from it, so a
+	// refresh can tell whether a save replaced the file since.
+	info os.FileInfo
+}
+
 // openDocsStores loads the store of each configured source whose repo
 // matches repoRe and that was built with q's model, width and pin. The
 // result carries the sources it searched, and those it left out and why.
-func openDocsStores(q DocsQuery, repoRe *regexp.Regexp) ([]*Store, DocsResult) {
+func openDocsStores(q DocsQuery, repoRe *regexp.Regexp) ([]openedStore, DocsResult) {
 	var res DocsResult
-	var stores []*Store
+	var stores []openedStore
 	for _, src := range q.Sources {
 		storePath := docsStorePath(q.Dir, src.Repo)
 		if _, err := os.Stat(storePath); err != nil {
 			res.Missing = append(res.Missing, src.Repo)
 			continue
 		}
-		store, err := LoadStore(storePath)
+		store, info, err := loadStoreFile(storePath)
 		if err != nil {
 			res.Missing = append(res.Missing, src.Repo)
 			continue
@@ -154,7 +179,7 @@ func openDocsStores(q DocsQuery, repoRe *regexp.Regexp) ([]*Store, DocsResult) {
 		}
 		res.Built++
 		if repoRe.MatchString(store.RepoName()) {
-			stores = append(stores, store)
+			stores = append(stores, openedStore{src: src, path: storePath, store: store, info: info})
 		}
 	}
 	return stores, res

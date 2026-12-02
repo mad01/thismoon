@@ -246,7 +246,7 @@ Build and refresh:
 ```sh
 ollama pull qwen3-embedding:0.6b
 csl index --docs            # build or bring up to date
-csl index --docs --status   # the model file check, each store's pin, model and chunk count
+csl index --docs --status   # the model file check, each store's pin, model, chunk count and changed files
 ```
 
 A build re-embeds only the files whose content changed. It removes the
@@ -264,7 +264,8 @@ again.
 The indexer refuses a vector that is all zeros or holds a NaN. That file's
 embed fails with an error naming it, and the rest of the build goes on. The
 file stays out of the store, its entry from an earlier build included, until
-a later build embeds it cleanly. A stored zero vector would score the same
+a later build embeds it cleanly. The docs index records the refused text's
+hash, so a docs search does not send it again. A stored zero vector would score the same
 against every query and push wrong files up the ranking. The code index
 embeds through the same step and treats a refusal the same way: a warning
 line names the file, the rest of the repo is saved, and `csl index
@@ -288,6 +289,71 @@ csl semantic docs "why did we pick postgres" --path docs/adr/ --json
 
 The search runs in the calling process, not the daemon: the stores are
 small, and the cost of a query is the embed call.
+
+### How a search stays fresh
+
+A docs search checks its stores against the checkouts before it ranks. For
+each source it searches, it lists the tracked markdown and hashes each
+file, the rule a build uses, with no model call. That takes 13 ms for 389
+notes (3 MB) and 24 ms for 413 notes in a large repo. When files changed,
+were added or were removed since the build, the search embeds the changed
+files with no lock held. Then it takes the sync lock that `csl index
+--docs` and `csl sync` hold, merges into the store, saves it and answers
+from it.
+
+Under the lock it reads the store file again every time, in case another
+writer saved it meanwhile, and holds the lock about 50 ms for a store of
+389 notes. It checks the files it can return, so a search with
+`--path docs/adr/` embeds the changed files under `docs/adr/` only. A file
+removed outside `docs/adr/` stays in the store. An untracked file stays
+out, as in a build.
+
+A search embeds at most 5 files, and at most 48 KB of them together. A
+median note (about 6 KB, 8 sections) embeds in about 0.4 s with the default
+model on a warm local Ollama, a large one (about 17 KB) takes about 0.9 s,
+and a 47 KB one about 3 s. So five median notes add about 2 s, and the size
+bound keeps the wait near 3 s at most. Dropping a removed file needs no
+model and counts against neither bound. With a model pin set, the search checks the model file
+the way a build does before the first embed, hashing it afresh, since the
+vectors it saves stay in the store as a build's do. For the default model
+(640 MB) that adds about 0.25 s when the file is in memory, more when it is
+read from disk.
+
+The search adds one note with the count and the command, such as `3
+file(s) changed since the build: run csl index --docs`, for the files the
+store still lacks after it. It embeds none of the changed files, and
+answers from the store as it is, when:
+
+- more than 5 files changed, such as after a pull;
+- the changed files hold more than 48 KB together, such as one very large
+  note;
+- Ollama or the model is not ready for the build's check;
+- an embed fails partway.
+
+It still drops the removed files then, under the same lock, so the note
+counts only the changed files. When another index writer holds the sync
+lock (`csl sync`, the background refresh in `csl web`, a `csl index` run),
+the search answers from what it embedded and dropped without saving it,
+with the same note. None of these fails the search, and a store is saved
+whole or not at all. Another writer may save the store between the
+search's check and its merge. A file whose entry that writer changed then
+stays as the writer saved it, and counts in the note, unless the writer
+stored the very text the search embedded.
+
+A file the model refuses stays out and counts in the note, as in a build.
+The store records the refused text's hash, so later searches do not send it
+again until the text changes; the next build tries it again. Two searches
+at once in one process take turns: the second waits for the first, then
+finds the files already embedded. Two processes can embed the same file at
+once, which costs model time only.
+
+A search never turns into a full build, so some changes still need `csl
+index --docs`. They are a source with no store yet, a store built with
+another model, width, pin or chunker, a source added to or dropped from the
+list, and more changed text than one search embeds. `csl sync` runs that build
+too, and so does the background refresh in `csl web`, every 15 minutes by
+default. `csl index --docs --status` and `csl_index_info` count the changed
+files per built source with the same check.
 
 ### Pinning the model file
 
@@ -380,8 +446,9 @@ How the check works:
 - The hash is cached in `docs-index/model-file.json` with the file's path,
   size and modification time. Each embed request checks the name and the
   manifests and uses the cache while those three stay the same; every `csl
-  index --docs` run, every sync pass and every `csl doctor` hashes the file
-  again. The cache is best-effort: when it cannot be written, the check
+  index --docs` run, every sync pass, every search that embeds a changed
+  file and every `csl doctor` hashes the file again, a search before it
+  takes the sync lock. The cache is best-effort: when it cannot be written, the check
   still passes or fails on the hash it just computed, and the next check
   hashes again.
 - A pin needs Ollama on the same machine, since csl reads the file Ollama

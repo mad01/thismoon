@@ -241,6 +241,18 @@ that a path holds no markdown file usually means the path in
 included. A file named as skipped is reached through a symlink, which the
 docs index never follows.
 
+Docs search note "N file(s) changed since the build: run csl index
+--docs": the search found tracked markdown changed, added or removed since
+the last build that the store still lacks. A search embeds up to 5 changed
+files of 48 KB together itself before it answers, about 3 s at most. More
+than that, one file over 48 KB, or Ollama not ready, leaves those files to
+the build; a removed file is still dropped. With the sync lock held by
+`csl sync`, the web refresh or a `csl index` run, the search answers from
+what it embedded and does not save it. A file the model refused counts too, and a search does not send it
+again until its text changes. `csl index --docs` brings the files in and
+names any the model refuses, and so does the next sync. `csl index --docs --status` (CHANGED)
+and csl_index_info (`docs.changed`) show the count per source.
+
 Docs model pin refused: an error starting `docs model pin:` means
 `semantic.docs.model_sha256` is set and the file Ollama loads for the docs
 model is not that file, or the check could not tell. Run `csl doctor`; its

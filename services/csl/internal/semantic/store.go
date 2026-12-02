@@ -3,6 +3,7 @@ package semantic
 import (
 	"encoding/gob"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -44,6 +45,11 @@ type Store struct {
 	repoName    string
 	repoPath    string               // absolute path to the repo on disk
 	files       map[string]fileEntry // key: repo-relative file path
+	// refused maps a docs file's repo-relative path to the content hash
+	// whose vector the model refused (ErrBadVector), so a docs search does
+	// not send that content again; a build does. A file is in files or in
+	// refused, never both. Nil in every code index store.
+	refused map[string]string
 }
 
 // NewStore returns an empty store of the given embedding dimensionality,
@@ -180,13 +186,36 @@ func (s *Store) PutFile(path, contentHash string, chunks []Chunk, vecs [][]float
 		}
 	}
 	s.files[path] = fileEntry{ContentHash: contentHash, Chunks: stored}
+	delete(s.refused, path)
 }
 
-// DeleteFile removes a file and all its chunks from the store.
+// DeleteFile removes a file and all its chunks from the store, and any
+// refusal recorded for it.
 func (s *Store) DeleteFile(path string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.files, path)
+	delete(s.refused, path)
+}
+
+// refuse drops path's chunks, whose vectors no longer match its text, and
+// records contentHash as the content the model refused for it.
+func (s *Store) refuse(path, contentHash string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.files, path)
+	if s.refused == nil {
+		s.refused = make(map[string]string)
+	}
+	s.refused[path] = contentHash
+}
+
+// refusedFiles returns a copy of the path -> content hash map of the files
+// whose content the model refused.
+func (s *Store) refusedFiles() map[string]string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return maps.Clone(s.refused)
 }
 
 // Filter narrows a search. Empty slices mean no filter. Repos matches as a
@@ -290,6 +319,9 @@ type persisted struct {
 	RepoName       string
 	RepoPath       string
 	Files          map[string]fileEntry
+	// Refused is absent in stores written before refusals were recorded,
+	// and in every code index store; an older csl ignores it.
+	Refused map[string]string
 }
 
 // Save writes the store to path atomically (temp file then rename).
@@ -303,6 +335,7 @@ func (s *Store) Save(path string) error {
 		RepoName:       s.repoName,
 		RepoPath:       s.repoPath,
 		Files:          s.files,
+		Refused:        s.refused,
 	}
 	s.mu.RUnlock()
 
@@ -334,18 +367,30 @@ func (s *Store) Save(path string) error {
 
 // LoadStore reads a store from path. A missing file yields a fresh empty store.
 func LoadStore(path string) (*Store, error) {
+	s, _, err := loadStoreFile(path)
+	return s, err
+}
+
+// loadStoreFile is LoadStore that also returns the info of the file it
+// read, nil for a missing one, so a caller can tell later whether a save
+// replaced the file since (sameStoreFile).
+func loadStoreFile(path string) (*Store, os.FileInfo, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return NewStore(0), nil
+			return NewStore(0), nil, nil
 		}
-		return nil, fmt.Errorf("open store %s: %w", path, err)
+		return nil, nil, fmt.Errorf("open store %s: %w", path, err)
 	}
 	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, nil, fmt.Errorf("stat store %s: %w", path, err)
+	}
 
 	var snap persisted
 	if err := gob.NewDecoder(f).Decode(&snap); err != nil {
-		return nil, fmt.Errorf("decode store %s: %w", path, err)
+		return nil, nil, fmt.Errorf("decode store %s: %w", path, err)
 	}
 	if snap.Files == nil {
 		snap.Files = make(map[string]fileEntry)
@@ -358,7 +403,21 @@ func LoadStore(path string) (*Store, error) {
 		repoName:    snap.RepoName,
 		repoPath:    snap.RepoPath,
 		files:       snap.Files,
-	}, nil
+		refused:     snap.Refused,
+	}, info, nil
+}
+
+// sameStoreFile reports whether the file at path is still the one info
+// describes. Save replaces a store file whole, by rename, so a save since
+// gives it another identity, size or modification time, unless the
+// filesystem reuses inodes and keeps mtimes in whole seconds. That makes it
+// a hint only: a caller about to save over the file reads it again instead.
+func sameStoreFile(info os.FileInfo, path string) bool {
+	if info == nil {
+		return false
+	}
+	now, err := os.Stat(path)
+	return err == nil && os.SameFile(info, now) && sameShape(info, now)
 }
 
 // normalize returns an L2-normalized copy of v (unchanged if its norm is zero).

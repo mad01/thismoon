@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/search"
 	"github.com/mad01/thismoon/services/csl/internal/semantic"
+	"github.com/mad01/thismoon/services/csl/internal/syncer"
 )
 
 // docsNotBuiltNote is the note when no configured source has a usable store.
@@ -63,7 +66,15 @@ func registerDocsTools(s *mcp.Server) {
 			"Filter by repo (regex) or path (a folder such as docs/adr/, or one file). " +
 			"For exact words or code, use csl_search; csl_docs_search never sees code. " +
 			"Embedding runs on a local Ollama server, so a cold query pays the model load. " +
+			"Before it answers it keeps csl's own docs index up to date: it embeds up to " + strconv.Itoa(semantic.DocsRefreshMaxFiles) +
+			" files changed since the last build, " + strconv.Itoa(semantic.DocsRefreshMaxBytes>>10) + " KB together, " +
+			"about 0.4 s per median note and about 3 s at most, plus about 0.25 s to hash the model file once when a model pin is set, and drops removed ones. " +
+			"When more changed, or it cannot embed them, the note gives the count and the command; removed ones are still dropped. " +
 			"When the index is not built yet it returns available=false with a note instead of an error.",
+		// Read-only as csl_search is, which builds a worktree's own index on
+		// demand: the refresh only brings csl's docs index in step with local
+		// files, replacing nothing a build would not, and two calls at once
+		// are safe.
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:  true,
 			OpenWorldHint: new(false),
@@ -82,8 +93,12 @@ func handleDocsSearch(
 
 // DocsSearch loads the config and runs req against the docs index in
 // process. The daemon does not hold the docs index: its stores are small,
-// so loading them per call costs little next to the query's embed. With the
-// docs index off it returns DocsDisabledNote as its error and calls no model.
+// so loading them per call costs little next to the query's embed. Before
+// it ranks, the search brings its stores up to date (semantic.DocsRefresh):
+// the model check, a fresh hash of the model file under a pin, and the
+// embeds run with no lock held, and the sync lock is held only to merge and
+// save. With the docs index off it returns DocsDisabledNote as its error
+// and calls no model.
 func DocsSearch(ctx context.Context, req DocsSearchRequest) (DocsSearchOutput, error) {
 	if strings.TrimSpace(req.Query) == "" {
 		return DocsSearchOutput{}, errors.New("query is required")
@@ -112,11 +127,35 @@ func DocsSearch(ctx context.Context, req DocsSearchRequest) (DocsSearchOutput, e
 		Limit:       req.Limit,
 		Repo:        req.Repo,
 		Path:        req.Path,
+		Refresh: &semantic.DocsRefresh{
+			// Under a pin CheckModel hashes the model file afresh, as a
+			// build's check does: a refresh stores vectors that later builds
+			// keep by content hash, so it starts from the bytes too. Every
+			// embed request still passes the cached check.
+			Prepare: emb.CheckModel,
+			Lock:    lockIndexWriters,
+		},
 	})
 	if err != nil {
 		return DocsSearchOutput{}, fmt.Errorf("docs search: %w", err)
 	}
 	return docsOutput(res), nil
+}
+
+// lockIndexWriters takes the sync lock every index writer holds, the one
+// csl index --docs and csl sync hold while they build the docs index.
+func lockIndexWriters() (func(), error) {
+	dir, err := search.DefaultIndexDir()
+	if err != nil {
+		return nil, err
+	}
+	return syncer.Lock(dir)
+}
+
+// docsChangedNote is the note for files changed since the build that a
+// search left as they are.
+func docsChangedNote(n int) string {
+	return fmt.Sprintf("%d file(s) changed since the build: run csl index --docs", n)
 }
 
 // DocsDisabledNote is the one line every docs command prints while the docs
@@ -152,6 +191,9 @@ func docsOutput(res semantic.DocsResult) DocsSearchOutput {
 			notes,
 			"not built yet, run csl index --docs: "+strings.Join(res.Missing, ", "),
 		)
+	}
+	if res.Changed > 0 {
+		notes = append(notes, docsChangedNote(res.Changed))
 	}
 	out.Note = strings.Join(notes, "; ")
 	for _, f := range res.Files {

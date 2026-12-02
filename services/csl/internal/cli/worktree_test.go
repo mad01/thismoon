@@ -12,15 +12,18 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/sealtest"
 	"github.com/mad01/thismoon/services/csl/internal/worktree/worktreetest"
 )
 
 // TestMain points the working-directory rule at a directory in no checkout,
 // so a test that runs a command never picks up the worktree this package
-// may be checked out in. Tests of the rule set workingDir themselves.
+// may be checked out in. Tests of the rule set workingDir themselves. The
+// tests run sealed, with HOME and the XDG roots in a temp folder, so none
+// reaches the real csl config or state.
 func TestMain(m *testing.M) {
 	workingDir = func() (string, error) { return os.TempDir(), nil }
-	os.Exit(m.Run())
+	sealtest.Main(m)
 }
 
 // setupCLIWorktree builds a clone org/repo with a linked worktree on branch

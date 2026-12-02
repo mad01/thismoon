@@ -213,7 +213,7 @@ spec:
 
 State lives in the state directory: `$XDG_STATE_HOME/csl` when that variable holds an absolute path, otherwise `~/.local/state/csl`. The config file is not part of it.
 
-**Installs made before the split keep their data in place.** When `~/.config/csl` exists on disk it stays the state directory, so upgrading a machine that has been running csl moves no files and re-indexes nothing. Fresh installs land in the state directory above. `csl docs` names the directory in effect.
+**Installs made before the split keep their data in place.** When `~/.config/csl` holds a `search-index/` directory it stays the state directory, whatever `XDG_STATE_HOME` says, so upgrading a machine that has been running csl moves no files and re-indexes nothing. Fresh installs land in the state directory above. `csl docs` names the directory in effect.
 
 All paths below are relative to that directory.
 
@@ -277,8 +277,8 @@ See [architecture](architecture.md#search-daemon) for the full lifecycle.
 |---|---|
 | `CSL_CONFIG` | Path to the config file, overriding the default location. `--config` beats it. A leading `~` is expanded. |
 | `CSL_PORT` | Port the web UI listens on (default 7424). `csl web` binds it, and every other surface assumes the UI is there when `web.base_url` is unset. `csl web --port` overrides it for that one process, but other processes cannot see the flag. |
-| `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | Roots of the config and state directories when set to an absolute path. Relative values are ignored, per the XDG spec. |
-| `HOME` | Root of both directories when the XDG variables are unset. An unresolvable home is an error, never a path relative to the working directory. |
+| `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | Roots of the config and state directories when set to an absolute path. Relative values are ignored, per the XDG spec. `XDG_STATE_HOME` does not move an install whose `~/.config/csl` holds a `search-index/`. |
+| `HOME` | Root of both directories when the XDG variables are unset, and of that pre-split `~/.config/csl`. A run that must not touch the machine's csl state points `HOME` and both XDG variables at one temp folder and unsets `CSL_CONFIG`. An unresolvable home is an error, never a path relative to the working directory. |
 | `PATH` | The `EnsureDaemon` helper shells out to `csl search --serve` via `os.Executable()` rather than `PATH`, so daemon start works from any cwd. `git` is looked up on `PATH` for pull/fingerprint operations. |
 | `EVENTS_BASE_URL` | Where the events service listens for best-effort telemetry events (default `http://127.0.0.1:7430`). Events are fire-and-forget; an unreachable events service never fails a csl operation. |
 

@@ -41,10 +41,19 @@ type docsIndexInfo struct {
 	Repos   []string `json:"repos,omitempty" jsonschema:"the org/repo of each configured source"`
 	Built   int      `json:"built"           jsonschema:"sources whose store is built with the configured model and pin; fewer than sources means run csl index --docs. Always 0 while disabled, since the stores are not read"`
 	Chunks  int      `json:"chunks"          jsonschema:"embedded sections across the built stores"`
-	Note    string   `json:"note,omitempty"  jsonschema:"set while disabled: how to turn the docs index on"`
+	// Changed lists only the built sources with something changed.
+	Changed []docsChangedSource `json:"changed,omitempty" jsonschema:"the built sources with markdown changed, new or gone since the build, and how many files; csl_docs_search embeds a few of them itself, csl index --docs brings in the rest"`
+	Note    string              `json:"note,omitempty"    jsonschema:"set while disabled: how to turn the docs index on"`
 	// ModelCheck is a pointer so a disabled index, which calls no model,
 	// leaves it out.
 	ModelCheck *semantic.ModelCheck `json:"model_check,omitempty" jsonschema:"the model file check while enabled: pinned (semantic.docs.model_sha256), seen (the file's hash), seen_by (hashed, or name when only the file name was read), state (match, mismatch, unchecked, off) and detail; mismatch or unchecked means no docs embedding runs until csl doctor passes docs-model-pin"`
+}
+
+// docsChangedSource is a built docs source with files changed since the
+// build.
+type docsChangedSource struct {
+	Repo  string `json:"repo"`
+	Files int    `json:"files" jsonschema:"files a build would embed or drop"`
 }
 
 // indexInfoOutput is the typed output of the csl_index_info tool.
@@ -93,9 +102,10 @@ func registerInfoTools(s *mcp.Server) {
 		Name: "csl_index_info",
 		Description: "Report the health of the csl search index in one call: repo count, shard count and size, corrupt shards, " +
 			"newest/oldest per-repo index times, whether the search daemon is running, semantic index status (stores, chunks, model presence), " +
-			"and the docs index (enabled or disabled, model, sources, sources built, chunks, the model file check). " +
+			"and the docs index (enabled or disabled, model, sources, sources built, chunks, files changed since the build, the model file check). " +
 			"Use to answer 'is the index healthy', 'is semantic search ready', or 'why is search slow' before falling back to per-repo csl_repo_info calls. " +
-			"Reads state from disk and pings the daemon; it doesn't scan repos, so it returns in well under a second.",
+			"Reads state from disk and pings the daemon; it doesn't scan repos, so it returns in well under a second. " +
+			"With the docs index on it also hashes the docs sources' markdown to count the changed files, tens of milliseconds for a few hundred notes.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:  true,
 			OpenWorldHint: new(false),
@@ -214,6 +224,9 @@ func docsIndexSummaryFor(ctx context.Context, cfg *config.Config) *docsIndexInfo
 		if st.Built {
 			info.Built++
 			info.Chunks += st.Chunks
+		}
+		if st.Changed > 0 {
+			info.Changed = append(info.Changed, docsChangedSource{Repo: st.Repo, Files: st.Changed})
 		}
 	}
 	return info
