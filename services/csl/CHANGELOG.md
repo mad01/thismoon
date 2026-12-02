@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.0](https://github.com/mad01/thismoon/compare/csl/v0.43.1...csl/v0.44.0) (2026-12-02)
+
+
+### Features
+
+* **csl:** add --docs to csl count and the csl_count tool ([#585](https://github.com/mad01/thismoon/issues/585)) ([0581a2d](https://github.com/mad01/thismoon/commit/0581a2dda7a59d57665baebda4432028e831034b))
+
 ## [0.43.1](https://github.com/mad01/thismoon/compare/csl/v0.43.0...csl/v0.43.1) (2026-12-02)
 
 
