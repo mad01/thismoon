@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.1](https://github.com/mad01/thismoon/compare/csl/v0.45.0...csl/v0.45.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **csl:** name repos that are not indexed on every search surface ([#593](https://github.com/mad01/thismoon/issues/593)) ([bb0009d](https://github.com/mad01/thismoon/commit/bb0009d1d5227467c2a9629bb85cb2ef10978075))
+
 ## [0.45.0](https://github.com/mad01/thismoon/compare/csl/v0.44.1...csl/v0.45.0) (2026-12-02)
 
 
