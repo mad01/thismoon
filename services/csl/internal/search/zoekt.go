@@ -209,7 +209,7 @@ func CountWith(
 	searcher zoekt.Searcher,
 	opts CountOptions,
 ) ([]CountResult, int, error) {
-	qStr := opts.Pattern
+	qStr := opts.ScopedPattern()
 	if opts.RepoFilter != "" {
 		qStr += " repo:" + opts.RepoFilter
 	}

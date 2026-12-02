@@ -80,6 +80,7 @@ type countInput struct {
 	Repo    string `json:"repo,omitempty"     jsonschema:"restrict to repo names matching this case-insensitive regex (a plain substring also works)"`
 	Lang    string `json:"lang,omitempty"     jsonschema:"restrict to files of this language"`
 	GroupBy string `json:"group_by,omitempty" jsonschema:"group matches by: repo or language; empty returns a single total"`
+	Docs    bool   `json:"docs,omitempty"     jsonschema:"keep the count to the markdown of the docs sources in semantic.docs.sources; needs no model"`
 	worktreeParam
 	formatParam
 }
@@ -94,7 +95,7 @@ type countGroup struct {
 type countOutput struct {
 	Total  int          `json:"total"            jsonschema:"total match count across all groups"`
 	Groups []countGroup `json:"groups,omitempty" jsonschema:"per-group counts; empty when group_by isn't set"`
-	Note   string       `json:"note,omitempty"   jsonschema:"set when a worktree's count comes from its previous index build, saying why"`
+	Note   string       `json:"note,omitempty"   jsonschema:"set when a worktree's count comes from its previous index build, or when docs leaves out a listed source, saying why"`
 }
 
 // queryValidateInput is the typed input for the csl_query_validate tool.
@@ -153,7 +154,8 @@ func registerSearchTools(s *mcp.Server) {
 		Description: "Count matches of a zoekt query across locally checked-out repos. " +
 			"Accepts the same zoekt query syntax as csl_search (including repo:/f:/lang: filters and AND/OR/NOT). " +
 			"Use for cross-repo tallies like 'how many TODOs across my Go projects' or 'which language has the most calls to fmt.Errorf'. " +
-			"Set group_by to 'repo' or 'language' for a breakdown; leave it empty for a single total.",
+			"Set group_by to 'repo' or 'language' for a breakdown; leave it empty for a single total. " +
+			"Set docs to count only in the markdown of the docs sources listed in the config (semantic.docs.sources), the files csl_search with docs searches; it needs no model.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:  true,
 			OpenWorldHint: new(false),
@@ -367,12 +369,16 @@ func (e searchEnv) docsScope(docs bool) (*lexical.DocsScope, error) {
 		return nil, nil
 	}
 	if e.worktree {
-		return nil, errors.New(
-			"docs searches the docs sources in the main index; drop worktree to use it",
-		)
+		return nil, errDocsWorktree
 	}
 	return lexical.NewDocsScope(e.cfg, e.repos, e.dropped)
 }
+
+// errDocsWorktree refuses docs with worktree set, on csl_search and
+// csl_count alike: the docs sources are main checkouts.
+var errDocsWorktree = errors.New(
+	"docs searches the docs sources in the main index; drop worktree to use it",
+)
 
 // mcpSurface points the csl_search hint notes at the MCP tools, and the
 // malformed-query fixes at the query parameter every lexical tool takes.
@@ -478,6 +484,13 @@ func handleCount(
 		Lang:       in.Lang,
 		GroupBy:    in.GroupBy,
 	}
+	if in.Docs {
+		out, err := countDocs(ctx, in.Worktree, opts)
+		if err != nil {
+			return nil, countOutput{}, err
+		}
+		return nil, out, nil
+	}
 	backend, wtIndex, err := countBackend(in.Worktree)
 	if err != nil {
 		return nil, countOutput{}, err
@@ -490,13 +503,56 @@ func handleCount(
 	if err != nil {
 		return nil, countOutput{}, fmt.Errorf("count: %w", err)
 	}
+	return nil, countOutput{
+		Total:  total,
+		Groups: countGroups(results),
+		Note:   wtIndex.StaleNote(),
+	}, nil
+}
 
+// countGroups shapes count results as csl_count's groups.
+func countGroups(results []search.CountResult) []countGroup {
 	groups := make([]countGroup, 0, len(results))
 	for _, r := range results {
 		groups = append(groups, countGroup{Group: r.Group, Count: r.Count})
 	}
+	return groups
+}
 
-	return nil, countOutput{Total: total, Groups: groups, Note: wtIndex.StaleNote()}, nil
+// countDocs counts with docs set. The docs sources are main checkouts, so
+// a worktree is refused before any setup, and the count runs over the main
+// index with the repos discovery found, which the sources resolve against.
+func countDocs(ctx context.Context, wt string, opts search.CountOptions) (countOutput, error) {
+	if strings.TrimSpace(wt) != "" {
+		return countOutput{}, errDocsWorktree
+	}
+	env, err := newSearchEnv("")
+	if err != nil {
+		return countOutput{}, err
+	}
+	defer env.close()
+	return env.countDocs(ctx, opts)
+}
+
+// countDocs runs one count on the setup's index kept to the docs sources:
+// the scope, the notes and the refusals of a search with docs set.
+func (e searchEnv) countDocs(ctx context.Context, opts search.CountOptions) (countOutput, error) {
+	docs, err := e.docsScope(true)
+	if err != nil {
+		return countOutput{}, err
+	}
+	if opts, err = docs.ApplyCount(opts); err != nil {
+		return countOutput{}, err
+	}
+	results, total, err := e.backend.Count(ctx, opts)
+	if err != nil {
+		return countOutput{}, fmt.Errorf("count: %w", err)
+	}
+	return countOutput{
+		Total:  total,
+		Groups: countGroups(results),
+		Note:   strings.Join(docs.Notes, "; "),
+	}, nil
 }
 
 // countBackend is the index a count runs against: the main index through the

@@ -711,6 +711,29 @@ func TestScopedPatternKeepsThePattern(t *testing.T) {
 	}
 }
 
+// TestCountKeepsToScope: a count with a scope counts only the matches the
+// scope lets through, and sends the same scoped pattern a search does, so
+// the daemon receives the scope inside the pattern.
+func TestCountKeepsToScope(t *testing.T) {
+	indexDir, _, _ := indexTestRepo(t, setupTestRepo(t))
+	ctx := context.Background()
+
+	_, all, err := Count(ctx, indexDir, CountOptions{Pattern: "func"})
+	if err != nil || all < 2 {
+		t.Fatalf("Count func = %d, %v; want Hello and Add", all, err)
+	}
+	opts := CountOptions{Pattern: "func", Scope: `file:^main\.go$`}
+	if _, n, err := Count(ctx, indexDir, opts); err != nil || n != 1 {
+		t.Errorf("Count func in main.go = %d, %v; want 1", n, err)
+	}
+
+	find := SearchOptions{Pattern: "a or b", Scope: "repo:^x/y$"}
+	count := CountOptions{Pattern: find.Pattern, Scope: find.Scope}
+	if got, want := count.ScopedPattern(), find.ScopedPattern(); got != want {
+		t.Errorf("count ScopedPattern = %q, want the search's %q", got, want)
+	}
+}
+
 // ---------- Benchmarks ----------
 
 func BenchmarkIndexRepo(b *testing.B) {

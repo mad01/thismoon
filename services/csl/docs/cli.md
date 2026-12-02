@@ -150,14 +150,17 @@ csl count [flags] <pattern>
 
 Takes the same query syntax as `csl search`. Always goes through the daemon first, falling back to in-process. Exits with a single total unless `--group-by` is set.
 
+`--docs` keeps the count to the docs sources listed under `semantic.docs.sources`, the same files [`csl search --docs`](#csl-search) searches, by the same rule. It needs no embedding model and works while `semantic.docs.enabled` is off. `--repo` and `--lang` narrow the scope further, never past it. A listed source that is not in the index is named on a `docs:` line on stderr, and the other sources still count. With no source listed the command fails with the line `csl search --docs` gives. It counts the main index, so it cannot be combined with `--worktree`, and a `--repo` that selects the worktree you are in does not pick the worktree.
+
 ### Flags
 
 | Flag | Default | Description |
 |---|---|---|
-| `-r, --repo <regex>` | `""` | Restrict to repos matching |
+| `-r, --repo <regex>` | `""` | Restrict to repo names matching this regex or substring, case-insensitive, the same match as `csl search --repo` and the `csl_count` `repo` parameter |
 | `-l, --lang <name>` | `""` | Restrict to a language |
 | `--group-by <key>` | `""` | Group counts by `repo` or `language` |
 | `--names` | `false` | With `--group-by`: print only the group names, one per line, no counts and no total |
+| `--docs` | `false` | Keep the count to the markdown of the docs sources in `semantic.docs.sources` (see above); needs no model |
 | `--json` | `false` | Emit results as JSON |
 
 ### Examples
@@ -203,6 +206,12 @@ myorg/service-a
 ```
 
 A count has no result cap, unlike `csl search --limit`, so this is the way to build a complete repo list from a pattern. Pipe it on: `csl count "<pattern>" --group-by repo --names | xargs -n1 ...`.
+
+**Count in the docs sources only, per repo:**
+
+```sh
+csl count "retention" --docs --group-by repo
+```
 
 ---
 

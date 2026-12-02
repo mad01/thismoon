@@ -685,6 +685,7 @@ Count matches across locally checked-out repos, optionally grouped.
 | `repo` | string | Restrict to repos matching this regex |
 | `lang` | string | Restrict to files of this language |
 | `group_by` | string | `repo`, `language`, or empty for a single total |
+| `docs` | bool | Keep the count to the markdown of the docs sources in `semantic.docs.sources`; needs no model (see below) |
 
 **Output:**
 
@@ -699,6 +700,8 @@ Count matches across locally checked-out repos, optionally grouped.
 ```
 
 `groups` is empty when `group_by` is not set.
+
+**Docs sources.** With `docs: true` the count keeps to the files `csl_search` with `docs` searches, by the same rule: the listed repos, the listed paths inside them, markdown files only. It needs no embedding model and works while `semantic.docs.enabled` is off. `repo` and `lang` narrow the scope further, never past it. A listed source that is not in the index is named in `note`, and the other sources still count. With no source listed, or with `worktree` set, the call is the tool error `csl_search` gives.
 
 ### `csl_read`
 

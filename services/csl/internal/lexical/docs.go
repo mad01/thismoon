@@ -88,14 +88,35 @@ func describeSource(src docscope.Source) string {
 // otherwise close that group and reach files outside the scope. Such a
 // pattern fails unscoped too, with the same error.
 func (d *DocsScope) Apply(opts search.SearchOptions) (search.SearchOptions, error) {
-	if info := search.ValidateQuery(opts.Pattern); !info.Valid {
-		if info.Hint != "" {
-			return opts, fmt.Errorf("query parse error: %s; %s", info.Error, info.Hint)
-		}
-		return opts, fmt.Errorf("query parse error: %s", info.Error)
+	if err := parsesAlone(opts.Pattern); err != nil {
+		return opts, err
 	}
 	opts.Scope = d.Query
 	return opts, nil
+}
+
+// ApplyCount is Apply for a count: it returns opts kept to the scope, under
+// the same check of the pattern.
+func (d *DocsScope) ApplyCount(opts search.CountOptions) (search.CountOptions, error) {
+	if err := parsesAlone(opts.Pattern); err != nil {
+		return opts, err
+	}
+	opts.Scope = d.Query
+	return opts, nil
+}
+
+// parsesAlone refuses a pattern that does not parse on its own, with the
+// error an unscoped search gives it.
+func parsesAlone(pattern string) error {
+	info := search.ValidateQuery(pattern)
+	switch {
+	case info.Valid:
+		return nil
+	case info.Hint != "":
+		return fmt.Errorf("query parse error: %s; %s", info.Error, info.Hint)
+	default:
+		return fmt.Errorf("query parse error: %s", info.Error)
+	}
 }
 
 // note is the hint line that says the search covered the docs sources only.
