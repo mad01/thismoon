@@ -149,14 +149,19 @@ func gitHealthOne(r finder.Repo) GitHealth {
 	h.Dirty = fp.Dirty
 
 	if h.Dirty {
-		if mod, untracked, err := DirtyInfo(r.Path); err == nil {
+		mod, untracked, err := DirtyInfo(r.Path)
+		switch {
+		case err == nil:
 			h.ModifiedFiles = mod
 			h.UntrackedFiles = untracked
+		case errors.Is(err, ErrGitTimeout):
+			// The counts are unknown, not zero.
+			h.Error = fmt.Sprintf("count changed files in %s: %v", r.Path, err)
 		}
 	}
 
 	ahead, behind, hasUpstream, err := AheadBehind(r.Path)
-	if err != nil {
+	if err != nil && h.Error == "" {
 		h.Error = err.Error()
 	}
 	h.Ahead, h.Behind, h.HasUpstream = ahead, behind, hasUpstream

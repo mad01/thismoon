@@ -300,12 +300,23 @@ func indexFreshness(indexDir string, s shared) doctor.Check {
 			if err != nil {
 				return err
 			}
+			var problems []string
 			if n := len(staleness.Stale); n > 0 {
-				return fmt.Errorf(
+				problems = append(problems, fmt.Sprintf(
 					"%d of %d repos stale, dirty, or unindexed; "+
 						"the next sync or 'csl search' reindexes them, 'csl index' does it now",
 					n, len(repos),
-				)
+				))
+			}
+			if n := len(staleness.TimedOut); n > 0 {
+				// Not checked is not fresh: say so rather than pass.
+				problems = append(problems, fmt.Sprintf(
+					"%d repo(s) not checked, %s: %s",
+					n, search.TimedOutReason(), repoNames(staleness.TimedOut),
+				))
+			}
+			if len(problems) > 0 {
+				return errors.New(strings.Join(problems, "; "))
 			}
 			return nil
 		},
@@ -324,6 +335,15 @@ func indexedRepos(repos []finder.Repo, state *search.IndexState) int {
 		}
 	}
 	return n
+}
+
+// repoNames joins the names of repos with commas.
+func repoNames(repos []finder.Repo) string {
+	names := make([]string, len(repos))
+	for i, r := range repos {
+		names[i] = r.Name
+	}
+	return strings.Join(names, ", ")
 }
 
 // indexShardsValid opens every .zoekt shard and verifies it, the same scan

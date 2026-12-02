@@ -190,6 +190,9 @@ func (r *Refresher) cycle(ctx context.Context, only string) {
 				at:      now,
 			}
 		}
+		for _, repo := range rep.TimedOut {
+			log.Printf("csl web: %s", search.TimedOutWarning(repo))
+		}
 		log.Printf(
 			"csl web: refresh complete: %d repos, %d indexed, %d pruned (%s)",
 			len(rep.Results), len(rep.Indexed), rep.Pruned, now.Sub(start).Round(time.Second),

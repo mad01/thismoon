@@ -282,15 +282,19 @@ waking from sleep catches up on the next wake instead of skipping a cycle.
 Failed cycles back off exponentially (up to an hour) so an offline stretch
 doesn't hammer remotes. Each pull is bounded by a 5-minute timeout, so a
 remote that hangs (a Mac that slept mid-pull, a dropped VPN) fails that repo
-instead of stalling the cycle and the sync lock.
+instead of stalling the cycle and the sync lock. Each git that reads a repo's
+state has the same 5-minute bound; a repo whose git runs past it is left as
+it was for the cycle, with one warning line in the `csl web` log, and tried
+again on the next.
 
 The same safety rules as `csl sync` apply: repos on non-default branches, in
 detached HEAD, with uncommitted tracked changes, or without a remote are
 skipped. Both entry points take the shared sync lock
-(`search-index/.csl-sync.lock` in the state directory) before touching anything.
-A manual sync fails fast while a refresh runs, and a refresh cycle steps aside
-while a manual sync runs. `csl index` and `csl_repo_reindex` take the same
-lock and fail fast the same way. Disable the loop with `refresh.enabled: false`; the
+(a file lock on `search-index/.csl-sync.flock` in the state directory) before
+touching anything. A manual sync waits up to 2 seconds for a running refresh,
+then fails naming its PID; a refresh cycle steps aside at once while a manual
+sync runs. `csl index` waits and fails the same way as `csl sync`;
+`csl_repo_reindex` fails at once. Disable the loop with `refresh.enabled: false`; the
 manual buttons on the `/refresh` page keep working.
 
 Each full cycle also removes the index shards of repos that discovery no

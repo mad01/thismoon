@@ -126,7 +126,10 @@ configured and every surface says which file to create. A file that exists but
 does not parse is an error. Everything csl writes sits under {{.StorePath}}:
 
 - `search-index/`: the lexical index. `state.json` records each repo's
-  fingerprint; `<hash>.zoekt` shard files sit beside it.
+  fingerprint; `<hash>.zoekt` shard files sit beside it. `.csl-sync.flock`
+  is the sync lock every index writer takes, a file lock; the file holds
+  the holder's PID and is never deleted. Its holder also writes
+  `.csl-sync.lock`, the lock file of csl versions from before the file lock.
 - `worktree-index/`: one throwaway lexical index per linked worktree a call
   named, in `<dir-name>-<hash>/`: each build in its own `g-<random>/`
   directory, and a `current` file naming the one searches read. It is
@@ -190,6 +193,45 @@ search (hybrid mode too) never build: they answer without it and name it
 in `note`. `csl index`, `csl sync` or the web refresh builds it. A new
 clone can take 5 seconds to show up in the MCP search tools, which share
 one walk of the dirs for that long.
+
+Index lock held: `csl sync` or `csl index` fails with "another sync is
+running: held by PID N". Those two wait up to 2 seconds for the lock first.
+A holder past that is a sync, a web refresh or another index run: let it
+finish, or look at it with `ps -p N`. The kernel frees the lock when its
+holder exits, so a crashed or killed csl never leaves it held. The query
+surfaces never wait: csl_repo_reindex fails naming the PID, and searches
+answer without what they would have built.
+
+Older lock file: "the older lock file ... names csl process PID N" means
+`.csl-sync.lock`, the lock file of csl versions from before the file lock,
+names a live csl. Either an older csl, still running since an upgrade,
+holds it, or the file was left behind and a csl now runs under its PID.
+Look with `ps -p N`: if that process is not indexing, remove the file. If
+it is an older csl that is indexing, removing the file lets a second writer
+in, so restart it instead (`csl web`, or the agent session running an old
+`csl mcp`).
+
+Two gaps stay while an older csl runs. It can read the file in the instant
+between its creation and the PID written into it, take it as stale and
+write beside a newer csl. And deleting both lock files while a writer holds
+the lock, by hand or by an older csl's `csl index --clean`, lets a second
+writer in.
+
+No file locks: "refuses file locks" means the state directory sits on a
+filesystem without file locks, as some network and FUSE mounts are. No
+index write runs there: move the state directory to a local disk
+(`XDG_STATE_HOME`).
+
+Slow or hung git: a git that reads a repo's state (HEAD, branch, `git
+status`) is killed after 5 minutes, the bound a pull has too, in the pull
+phase of a sync as well as in the index phase. So a hung git never holds
+the index lock for good. A repo whose state git cannot read before a pull
+is reported as failed and not pulled. `csl sync`, `csl index` and the `csl
+web` refresh then leave that repo as it was: no build, no record, and its
+old shards still searched. Each prints one warning line naming the repo
+and the bound; the refresh writes it to its log. The repo is not
+remembered as refused and is tried again on the next run. `csl index --status` shows it as `timed-out`,
+and csl_repo_info and csl_repo_health give `action: error`.
 
 Repo with no commits (a fresh `git init`): git cannot fingerprint it, so
 no build can record it, and csl does not count it as missing. No note

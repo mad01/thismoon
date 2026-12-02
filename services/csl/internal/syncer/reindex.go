@@ -27,28 +27,35 @@ type indexInput struct {
 // the pull updated, the ok repos the state has never seen, the queued repos,
 // and every evaluated repo whose fingerprint no longer matches the state, so
 // a commit made outside sync or an index format bump heals on the next run.
-// It returns the indexed repos in that order, deduplicated. A repo with no
-// entry that git refused to fingerprint is remembered as refused, so a
-// search leaves it alone; a repo that records drops its refusal.
-func indexChanged(in indexInput) ([]finder.Repo, error) {
+// Every repo in it is fingerprinted before any builds. It returns the
+// indexed repos in that order, deduplicated, and the repos whose git ran past
+// search.GitTimeout: those it names on errw, builds and records nothing for,
+// and probes no further, so they stay as they were until the next run. A
+// repo with no entry that git refused to fingerprint is remembered as
+// refused, so a search leaves it alone; a repo that records drops its
+// refusal.
+func indexChanged(in indexInput) (indexed, timedOut []finder.Repo, err error) {
 	state, err := search.LoadState(in.indexDir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	stale, current, refused, err := staleRepos(in.results, state, in.concurrency)
+	check, err := checkRepos(probeSet(in.results, in.queued), state, in.concurrency)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	remembered := rememberRefusals(state, refused)
-	toIndex := unionRepos(reposToIndex(in.results, state, in.queued), stale)
+	search.WarnTimedOut(in.errw, check.TimedOut)
+	remembered := rememberRefusals(state, check.Refused)
+	toIndex := check.WithoutTimedOut(
+		unionRepos(reposToIndex(in.results, state, in.queued), fingerprintedStale(check)),
+	)
 	if len(toIndex) == 0 {
 		if !remembered {
-			return nil, nil
+			return nil, check.TimedOut, nil
 		}
 		if err := state.Save(in.indexDir); err != nil {
-			return nil, fmt.Errorf("save state: %w", err)
+			return nil, nil, fmt.Errorf("save state: %w", err)
 		}
-		return nil, nil
+		return nil, check.TimedOut, nil
 	}
 
 	fmt.Fprintf(in.errw, "\nIndexing %d repo(s)...\n", len(toIndex))
@@ -56,64 +63,79 @@ func indexChanged(in indexInput) ([]finder.Repo, error) {
 		fmt.Fprintf(in.errw, "  [%d/%d] %s\n", i+1, total, repo.Name)
 	}
 	if err := search.IndexRepos(in.indexDir, toIndex, in.hiddenDirs, progress); err != nil {
-		return nil, fmt.Errorf("indexing failed: %w", err)
+		return nil, nil, fmt.Errorf("indexing failed: %w", err)
 	}
 
-	recordFingerprints(state, toIndex, current, time.Now())
+	recordFingerprints(state, toIndex, check.Current, time.Now())
 	if err := state.Save(in.indexDir); err != nil {
-		return nil, fmt.Errorf("save state: %w", err)
+		return nil, nil, fmt.Errorf("save state: %w", err)
 	}
-	return toIndex, nil
+	return toIndex, check.TimedOut, nil
 }
 
-// staleRepos fingerprints every evaluated repo that has a git tree (all but
-// notgit, whatever the pull did) in parallel. It returns the repos whose
-// fingerprint differs from the stored one, in results order, plus every
-// fingerprint it computed and the refusals of the repos with no entry that
-// git refused (search.StalenessResult.Refused). A repo git cannot
-// fingerprint is left out: it could never be recorded as fresh, so
-// indexing it would repeat every run.
-func staleRepos(
-	results []PullResult,
+// probeSet is every repo a sync fingerprints: each evaluated repo with a git
+// tree (all but notgit, whatever the pull did), then each queued repo the run
+// did not evaluate, so none is built before git was asked about it.
+func probeSet(results []PullResult, queued []finder.Repo) []finder.Repo {
+	var repos []finder.Repo
+	for _, r := range results {
+		if r.Status != "notgit" {
+			repos = append(repos, r.Repo)
+		}
+	}
+	return unionRepos(repos, queued)
+}
+
+// checkRepos fingerprints repos in parallel, concurrency at a time, and
+// merges the checks into one result. It probes git now rather than trust a
+// fingerprint another caller cached seconds ago: sync is the authoritative
+// refresh.
+func checkRepos(
+	repos []finder.Repo,
 	state *search.IndexState,
 	concurrency int,
-) ([]finder.Repo, map[string]search.RepoState, map[string]search.Refusal, error) {
-	checks := make([]*search.StalenessResult, len(results))
+) (*search.StalenessResult, error) {
+	checks := make([]*search.StalenessResult, len(repos))
 	var g errgroup.Group
 	g.SetLimit(max(concurrency, 1))
-	for i, r := range results {
-		if r.Status == "notgit" {
-			continue
-		}
+	for i, repo := range repos {
 		g.Go(func() error {
-			// Probe git now rather than trust a fingerprint another caller
-			// cached seconds ago: sync is the authoritative refresh.
-			search.InvalidateFingerprint(r.Repo.Path)
-			res, err := search.CheckStaleness([]finder.Repo{r.Repo}, state)
+			search.InvalidateFingerprint(repo.Path)
+			res, err := search.CheckStaleness([]finder.Repo{repo}, state)
 			checks[i] = res
 			return err
 		})
 	}
 	if err := g.Wait(); err != nil {
-		return nil, nil, nil, fmt.Errorf("check index staleness: %w", err)
+		return nil, fmt.Errorf("check index staleness: %w", err)
 	}
 
-	var stale []finder.Repo
-	current := make(map[string]search.RepoState, len(results))
-	refused := make(map[string]search.Refusal)
+	merged := &search.StalenessResult{
+		Current: make(map[string]search.RepoState, len(repos)),
+		Refused: make(map[string]search.Refusal),
+	}
 	for _, res := range checks {
-		if res == nil {
-			continue
-		}
-		maps.Copy(current, res.Current)
-		maps.Copy(refused, res.Refused)
-		for _, repo := range res.Stale {
-			if _, ok := res.Current[repo.Path]; ok {
-				stale = append(stale, repo)
-			}
+		merged.Fresh = append(merged.Fresh, res.Fresh...)
+		merged.Stale = append(merged.Stale, res.Stale...)
+		merged.TimedOut = append(merged.TimedOut, res.TimedOut...)
+		maps.Copy(merged.Current, res.Current)
+		maps.Copy(merged.Refused, res.Refused)
+	}
+	return merged, nil
+}
+
+// fingerprintedStale returns the stale repos of check whose fingerprint git
+// gave and differs from the stored one, in check order. A repo git cannot
+// fingerprint is left out: it could never be recorded as fresh, so indexing
+// it would repeat every run.
+func fingerprintedStale(check *search.StalenessResult) []finder.Repo {
+	var stale []finder.Repo
+	for _, repo := range check.Stale {
+		if _, ok := check.Current[repo.Path]; ok {
+			stale = append(stale, repo)
 		}
 	}
-	return stale, current, refused, nil
+	return stale
 }
 
 // rememberRefusals remembers in state each refusal of refused, and reports
@@ -144,12 +166,11 @@ func unionRepos(base, extra []finder.Repo) []finder.Repo {
 	return out
 }
 
-// recordFingerprints stores each indexed repo's fingerprint in state. It
-// prefers the fingerprint taken before indexing: if the tree changed while
-// the shards were built, the stored value stays older than the shard and the
-// next run reindexes, where a fresh probe would mark the change as indexed.
-// Repos the check did not cover (queued repos outside this run) are probed
-// now; one git cannot describe keeps its old entry.
+// recordFingerprints stores in state the fingerprint the check took of
+// each indexed repo before the build: if the tree changed while the shards
+// were built, the stored value stays older than the shard and the next run
+// reindexes, where a fresh probe would mark the change as indexed. A repo
+// git could not fingerprint keeps its old entry.
 func recordFingerprints(
 	state *search.IndexState,
 	repos []finder.Repo,
@@ -159,11 +180,7 @@ func recordFingerprints(
 	for _, repo := range repos {
 		fp, ok := current[repo.Path]
 		if !ok {
-			probed, err := search.Fingerprint(repo.Path)
-			if err != nil {
-				continue
-			}
-			fp = probed
+			continue
 		}
 		fp.IndexedAt = now
 		state.SetRepo(repo.Path, fp)

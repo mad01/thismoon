@@ -34,11 +34,11 @@ const maxReasonLen = 300
 // commit when Fingerprint failed on it with err; head is read before git
 // ran, so a repo that moves while git runs reads as changed. It is false
 // when head shows no commit, which the files alone tell, and when git did
-// not run to an exit (not on PATH, or killed by a signal such as Ctrl-C),
-// which says nothing of the repo.
+// not run to an exit (not on PATH, killed by a signal such as Ctrl-C, or
+// killed at gitTimeout), which says nothing of the repo.
 func RefusalOf(head finder.Head, err error) (Refusal, bool) {
 	var exit *exec.ExitError
-	if !head.Commit || !errors.As(err, &exit) || !exit.Exited() {
+	if !head.Commit || errors.Is(err, ErrGitTimeout) || !errors.As(err, &exit) || !exit.Exited() {
 		return Refusal{}, false
 	}
 	return Refusal{Reason: gitReason(exit, err), Signal: head.Signal, At: time.Now()}, true

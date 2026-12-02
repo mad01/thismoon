@@ -78,7 +78,7 @@ func runIndexChanged(
 	queued []finder.Repo,
 ) []finder.Repo {
 	t.Helper()
-	indexed, err := indexChanged(indexInput{
+	indexed, _, err := indexChanged(indexInput{
 		indexDir:    indexDir,
 		results:     results,
 		queued:      queued,

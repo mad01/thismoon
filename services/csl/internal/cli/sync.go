@@ -84,6 +84,7 @@ func runSync(cmd *cobra.Command, _ []string) error {
 		Out:         cmd.OutOrStdout(),
 		Err:         w,
 		TTY:         isTTY,
+		LockWait:    lockWait,
 	})
 	if err != nil {
 		err = lockedHint(err)

@@ -3,6 +3,7 @@ package search
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -75,7 +76,7 @@ func TestLoadState_OldShapeStillLoads(t *testing.T) {
 
 // TestRefusalOf: a git that ran and failed gives a refusal in its own words,
 // its first stderr line, with the signal read before it ran. A repo with no
-// commit, or an error from git not running, gives none.
+// commit, or an error from git not running or timed out, gives none.
 func TestRefusalOf(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "fresh")
 	worktreetest.Write(t, dir, "README.md", "# fresh\n")
@@ -100,6 +101,10 @@ func TestRefusalOf(t *testing.T) {
 	killed := exec.Command("sh", "-c", "kill -TERM $$").Run()
 	if _, ok := RefusalOf(head, killed); ok {
 		t.Errorf("RefusalOf with a process killed by a signal (%v) = true, want false", killed)
+	}
+	// git exited with its own error just as its timeout ran out.
+	if _, ok := RefusalOf(head, fmt.Errorf("%w after 1m0s: %w", ErrGitTimeout, gitErr)); ok {
+		t.Error("RefusalOf with git timed out = true, want false")
 	}
 	if got := clip(strings.Repeat("é", 200), 301); len(got) > 304 || !strings.HasSuffix(got, "é...") {
 		t.Errorf("clip cut a rune or kept too much: %q", got)

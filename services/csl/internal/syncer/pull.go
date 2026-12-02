@@ -124,7 +124,12 @@ func pullRepo(ctx context.Context, repo finder.Repo, dryRun bool) PullResult {
 	}
 
 	status, err := gitOut(repo.Path, "status", "--porcelain", "-uno")
-	if err == nil && status != "" {
+	if err != nil {
+		r.Status = "fail"
+		r.Message = "cannot read the working tree state"
+		return r
+	}
+	if status != "" {
 		r.Status = "dirty"
 		r.Message = fmt.Sprintf("on %s, uncommitted changes", branch)
 		return r
@@ -333,9 +338,16 @@ func resolveDefaultBranch(repoPath string) string {
 	return "master"
 }
 
+// gitOut runs a local git command (branch, status) in dir. It is bounded by
+// pullTimeout like the pull itself, since it runs under the sync lock and a
+// hung git status would otherwise hold that lock for good. git stays in
+// csl's process group, so a Ctrl-C in the terminal reaches it.
 func gitOut(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	ctx, cancel := context.WithTimeout(context.Background(), pullTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
+	cmd.WaitDelay = pullWaitDelay
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }

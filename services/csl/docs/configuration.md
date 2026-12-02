@@ -221,7 +221,8 @@ All paths below are relative to that directory.
 |---|---|
 | `search-index/` | Zoekt index directory. Contains `*.zoekt` shard files and `state.json`. |
 | `search-index/state.json` | Per-repo fingerprints used to decide which repos need re-indexing. |
-| `search-index/.csl-sync.lock` | Lock file coordinating index writers across processes. A manual `csl sync` and the background refresh in `csl web` take it before pulling or indexing. The ad-hoc builds (`csl search` reindex, and the build of never-indexed repos in `csl search` and `csl count`) hold it or skip, so no two writers race each other on working trees, shards, or `state.json`. |
+| `search-index/.csl-sync.flock` | The sync lock: an exclusive file lock (flock) coordinating index writers across processes. A manual `csl sync` and the background refresh in `csl web` take it before pulling or indexing. The ad-hoc builds (`csl search` reindex, and the build of never-indexed repos in `csl search` and `csl count`) hold it or skip, so no two writers race each other on working trees, shards, or `state.json`. It holds the PID of the current holder and is never deleted; the state directory must sit on a filesystem with file locks. |
+| `search-index/.csl-sync.lock` | The lock file csl used before the file lock. The holder of `.csl-sync.flock` creates it too and deletes it on release, so an older csl still running after an upgrade sees the lock as held. A leftover one with a dead PID or none, or (on macOS) one naming a csl that started after the file was written, is removed by the next writer. One naming another live csl keeps writers out, and their error names the file and the PID: remove the file if that process is not indexing. |
 | `semantic-index/` | Per-repo vector stores (`<org>_<repo>.gob`), written by `csl index --semantic*`. No model files live here — embedding goes through Ollama. |
 | `docs-index/` | The docs index: one vector store per docs source (`<org>_<repo>.gob`), written by `csl index --docs` and `csl sync`. A store whose source leaves the config is removed on the next build; with the docs index disabled the stores stay as they are. |
 | `docs-index/model-file.json` | The model pin's hash cache: the resolved path, size, modification time and SHA-256 of the model file last hashed, mode 0600. Written only when `semantic.docs.model_sha256` is set, and best-effort: safe to delete, and a folder csl cannot write it to only means every check hashes again. |
@@ -288,7 +289,7 @@ To fully reset indexing state:
 
 ```sh
 csl search --stop           # stop the daemon first
-csl index --clean           # removes search-index/ from the state directory
+csl index --clean           # empties search-index/ in the state directory, keeping the lock file
 csl search "anything"       # rebuilds the index on next search
 ```
 

@@ -94,7 +94,8 @@ func registerRepoTools(s *mcp.Server) {
 		Description: "Check repo health before starting work. " +
 			"Returns git state (branch, dirty files, modified/untracked counts), index staleness, and an action field " +
 			"indicating what to do: \"ready\" (good to go), \"commit_or_stash\" (dirty working tree), " +
-			"\"pull_recommended\" (index stale >30min, likely behind remote), \"needs_reindex\" (local changes not in search index). " +
+			"\"pull_recommended\" (index stale >30min, likely behind remote), \"needs_reindex\" (local changes not in search index), " +
+			"\"error\" (git did not answer in time, so the state is unknown; the error field says why). " +
 			"Use this BEFORE creating branches or making changes to a repo.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:  true,
@@ -232,12 +233,13 @@ type repoInfoMatch struct {
 	Remote         string `json:"remote,omitempty" jsonschema:"full origin remote URL"`
 	Host           string `json:"host,omitempty"   jsonschema:"git host"`
 	Branch         string `json:"branch"           jsonschema:"current git branch"`
-	Dirty          bool   `json:"dirty"            jsonschema:"working tree has uncommitted changes"`
+	Dirty          bool   `json:"dirty"            jsonschema:"working tree has uncommitted changes; unknown when error is set"`
 	ModifiedFiles  int    `json:"modified_files"   jsonschema:"count of modified tracked files"`
 	UntrackedFiles int    `json:"untracked_files"  jsonschema:"count of untracked files"`
-	IndexStale     bool   `json:"index_stale"      jsonschema:"zoekt index doesn't reflect current state"`
+	IndexStale     bool   `json:"index_stale"      jsonschema:"zoekt index doesn't reflect current state, or git could not tell (error set)"`
 	IndexedAt      string `json:"indexed_at"       jsonschema:"when last indexed (RFC3339 or never)"`
-	Action         string `json:"action"           jsonschema:"suggested action: ready, commit_or_stash, pull_recommended, needs_reindex"`
+	Action         string `json:"action"           jsonschema:"suggested action: ready, commit_or_stash, pull_recommended, needs_reindex, error"`
+	Error          string `json:"error,omitempty"  jsonschema:"why git could not read the repo's state, such as a git that ran past its time limit"`
 }
 
 type repoInfoOutput struct {
@@ -287,17 +289,26 @@ func handleRepoInfo(
 			Host:   r.Host,
 		}
 
-		// Git state
+		// Git state. A git that ran past its bound leaves the state unknown,
+		// which the match says instead of a clean tree; no second git runs.
 		fp, err := search.Fingerprint(r.Path)
-		if err == nil {
+		switch {
+		case errors.Is(err, search.ErrGitTimeout):
+			m.Error = err.Error()
+		case err == nil:
 			m.Branch = fp.Branch
 			m.Dirty = fp.Dirty
 		}
 
-		mod, untracked, err := search.DirtyInfo(r.Path)
-		if err == nil {
-			m.ModifiedFiles = mod
-			m.UntrackedFiles = untracked
+		if m.Error == "" {
+			mod, untracked, err := search.DirtyInfo(r.Path)
+			switch {
+			case errors.Is(err, search.ErrGitTimeout):
+				m.Error = err.Error()
+			case err == nil:
+				m.ModifiedFiles = mod
+				m.UntrackedFiles = untracked
+			}
 		}
 
 		// Index state
@@ -307,7 +318,7 @@ func handleRepoInfo(
 			m.IndexedAt = "never"
 		} else {
 			m.IndexedAt = stored.IndexedAt.Format(time.RFC3339)
-			m.IndexStale = stored.Fingerprint != fp.Fingerprint
+			m.IndexStale = m.Error != "" || stored.Fingerprint != fp.Fingerprint
 		}
 
 		// Derive action
@@ -319,6 +330,9 @@ func handleRepoInfo(
 }
 
 func deriveAction(m repoInfoMatch) string {
+	if m.Error != "" {
+		return "error"
+	}
 	if m.Dirty {
 		return "commit_or_stash"
 	}
@@ -462,7 +476,12 @@ func handleRepoPull(
 		}
 	}
 	if fp.Dirty && !in.Force {
-		mod, untracked, _ := search.DirtyInfo(repo.Path)
+		mod, untracked, err := search.DirtyInfo(repo.Path)
+		if err != nil {
+			out.Warning = fmt.Sprintf(
+				"uncommitted changes (counting them failed: %v); use force=true to pull anyway", err)
+			return nil, out, nil
+		}
 		out.Warning = fmt.Sprintf(
 			"uncommitted changes (%d modified, %d untracked) — use force=true to pull anyway",
 			mod,
@@ -489,10 +508,12 @@ func handleRepoPull(
 
 	// Check new HEAD
 	fpAfter, err := search.Fingerprint(repo.Path)
-	if err == nil {
-		out.NewHEAD = fpAfter.HEAD
-		out.Updated = out.OldHEAD != out.NewHEAD
+	if err != nil {
+		out.Warning = fmt.Sprintf("pulled, but reading the new HEAD failed, so updated is unknown: %v", err)
+		return nil, out, nil
 	}
+	out.NewHEAD = fpAfter.HEAD
+	out.Updated = out.OldHEAD != out.NewHEAD
 
 	return nil, out, nil
 }
@@ -557,9 +578,13 @@ func handleRepoReindex(
 
 // reindexLocked rebuilds repo's shards and records its fingerprint in
 // state.json under the cross-process sync lock, so the tool never writes
-// beside csl sync, the csl web refresher, or a csl index run. A held lock is
-// a tool error that says what is happening and to retry later, never a silent
-// skip. A repo git cannot fingerprint keeps its old state.json entry.
+// beside csl sync, the csl web refresher, or a csl index run. It takes the
+// lock without waiting, as a request to a long-lived server should: a held
+// lock is a tool error that names the holder and says to retry later, never
+// a silent skip. The fingerprint is taken before the build, so a tree that
+// changes meanwhile stays stale. A git that runs past its bound builds
+// nothing and is a tool error that says so; a repo git cannot fingerprint is
+// built and keeps its old state.json entry.
 func reindexLocked(indexDir string, repo finder.Repo, hiddenDirs []string) error {
 	unlock, err := syncer.Lock(indexDir)
 	if errors.Is(err, syncer.ErrLocked) {
@@ -574,18 +599,25 @@ func reindexLocked(indexDir string, repo finder.Repo, hiddenDirs []string) error
 	}
 	defer unlock()
 
+	fp, fpErr := search.Fingerprint(repo.Path)
+	if errors.Is(fpErr, search.ErrGitTimeout) {
+		return fmt.Errorf(
+			"index %s: %s; it is left as it was, so call csl_repo_reindex again later",
+			repo.Name,
+			search.TimedOutReason(),
+		)
+	}
 	if err := search.IndexRepo(indexDir, repo, hiddenDirs); err != nil {
 		return fmt.Errorf("index %s: %w", repo.Name, err)
 	}
-	state, err := search.LoadState(indexDir)
-	if err != nil {
-		return fmt.Errorf("index %s: %w", repo.Name, err)
-	}
-	fp, fpErr := search.Fingerprint(repo.Path)
 	if fpErr != nil {
 		// Not a git checkout: the shards are rebuilt, and there is no
 		// fingerprint for the staleness check to compare against.
 		return nil
+	}
+	state, err := search.LoadState(indexDir)
+	if err != nil {
+		return fmt.Errorf("index %s: %w", repo.Name, err)
 	}
 	fp.IndexedAt = time.Now()
 	state.SetRepo(repo.Path, fp)

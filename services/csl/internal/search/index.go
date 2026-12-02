@@ -3,9 +3,9 @@ package search
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -211,6 +211,11 @@ func fingerprintOf(head, branch, status string, formatVersion int) string {
 type StalenessResult struct {
 	Fresh []finder.Repo
 	Stale []finder.Repo
+	// TimedOut are the repos whose git ran past GitTimeout. Each is neither
+	// fresh nor stale, has no fingerprint in Current and no refusal: a
+	// writer builds and records nothing for it this run, keeps its entry and
+	// shards, probes it no further, and tries it again on its next run.
+	TimedOut []finder.Repo
 	// Current maps repo path to its current fingerprint state.
 	Current map[string]RepoState
 	// Refused maps the path of each repo state holds no entry for that git
@@ -219,11 +224,31 @@ type StalenessResult struct {
 	Refused map[string]Refusal
 }
 
+// WithoutTimedOut returns repos, in order, less the ones whose git timed
+// out in the check.
+func (r *StalenessResult) WithoutTimedOut(repos []finder.Repo) []finder.Repo {
+	if len(r.TimedOut) == 0 {
+		return repos
+	}
+	timedOut := make(map[string]bool, len(r.TimedOut))
+	for _, t := range r.TimedOut {
+		timedOut[t.Path] = true
+	}
+	kept := make([]finder.Repo, 0, len(repos))
+	for _, repo := range repos {
+		if !timedOut[repo.Path] {
+			kept = append(kept, repo)
+		}
+	}
+	return kept
+}
+
 // CheckStaleness compares current fingerprints against stored state.
 // Fingerprints are cached for fingerprintTTL, so back-to-back searches do not
 // re-run git for every repo; use InvalidateFingerprint after mutating a repo.
 // A repo state holds no entry for has its HEAD files read before git runs,
-// for the refusal git may give.
+// for the refusal git may give. A repo whose git runs past GitTimeout goes
+// in TimedOut alone.
 func CheckStaleness(repos []finder.Repo, state *IndexState) (*StalenessResult, error) {
 	result := &StalenessResult{
 		Current: make(map[string]RepoState, len(repos)),
@@ -237,6 +262,10 @@ func CheckStaleness(repos []finder.Repo, state *IndexState) (*StalenessResult, e
 			head = finder.ReadHead(repo.Path)
 		}
 		fp, err := cachedFingerprint(repo.Path)
+		if errors.Is(err, ErrGitTimeout) {
+			result.TimedOut = append(result.TimedOut, repo)
+			continue
+		}
 		if err != nil {
 			// If we can't fingerprint (e.g. not a git repo), treat as stale.
 			if refusal, refused := RefusalOf(head, err); refused {
@@ -274,17 +303,6 @@ func DirtyInfo(repoPath string) (modified, untracked int, err error) {
 		}
 	}
 	return modified, untracked, nil
-}
-
-// gitOutput runs a git command in the given directory and returns trimmed stdout.
-func gitOutput(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
 }
 
 // DefaultIndexDir returns the lexical index directory under csl's state

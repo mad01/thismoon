@@ -11,9 +11,11 @@
 // with its session.
 //
 // The build keeps these rules: git runs on the missing repos only; the sync
-// lock is taken before any git, so a held lock builds nothing and costs no
-// git; the state is reloaded under the lock, a repo another writer recorded
-// meanwhile is not built again, and only the built repos are merged; the
+// lock is taken before any git and without waiting, so a held lock builds
+// nothing and costs no git; each git under it is bounded by
+// search.GitTimeout (5 minutes); the state is reloaded under the lock, a
+// repo another writer recorded meanwhile is not built again, and only the
+// built repos are merged; the
 // built repos are recorded in batches as the build goes, so a build cut
 // short keeps every batch it saved; a repo that fails to build stays
 // unrecorded; a repo git refuses to fingerprint is remembered as refused
@@ -213,10 +215,13 @@ type planned struct {
 // lock is held: another writer may have recorded some since the caller
 // found them missing. The lock comes first, so while another writer holds
 // it Build runs no git, builds nothing and fails with an error matching
-// syncer.ErrLocked. Every repo is fingerprinted before the first one
-// builds; a repo git cannot fingerprint is skipped, as csl sync skips it,
-// since no build could record it. One git refused is remembered before the
-// build starts (Remember), so the next call finds it not missing.
+// syncer.ErrLocked, without waiting for it. Every repo is fingerprinted
+// before the first one builds; a repo git cannot fingerprint is skipped, as
+// csl sync skips it, since no build could record it. One git refused is
+// remembered before the build starts (Remember), so the next call finds it
+// not missing. A git killed at search.GitTimeout (5 minutes) refused
+// nothing: its repo is not built, recorded or probed again, and stays
+// missing, so the next call tries it again.
 func (b Builder) Build(missing []finder.Repo) (Result, error) {
 	if len(missing) == 0 {
 		return Result{}, nil
