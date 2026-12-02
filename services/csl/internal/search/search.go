@@ -74,10 +74,16 @@ type SearchOptions struct {
 // Pattern unchanged. It is the pattern the daemon receives, so a daemon
 // that predates Scope still applies it.
 func (o SearchOptions) ScopedPattern() string {
-	if o.Scope == "" {
-		return o.Pattern
+	return scopedPattern(o.Pattern, o.Scope)
+}
+
+// scopedPattern ANDs pattern with scope, each as a group of its own; with
+// no scope it is pattern unchanged.
+func scopedPattern(pattern, scope string) string {
+	if scope == "" {
+		return pattern
 	}
-	return "( " + o.Pattern + " ) ( " + o.Scope + " )"
+	return "( " + pattern + " ) ( " + scope + " )"
 }
 
 // CountOptions configures a count query.
@@ -90,6 +96,15 @@ type CountOptions struct {
 	Lang string
 	// GroupBy groups counts by "repo" or "language".
 	GroupBy string
+	// Scope is SearchOptions.Scope for a count: a zoekt query every counted
+	// match must also satisfy, checked by the caller the same way.
+	Scope string
+}
+
+// ScopedPattern is SearchOptions.ScopedPattern for a count: the pattern the
+// daemon receives, so a daemon that predates Scope still applies it.
+func (o CountOptions) ScopedPattern() string {
+	return scopedPattern(o.Pattern, o.Scope)
 }
 
 // CountResult holds the result of a count query.

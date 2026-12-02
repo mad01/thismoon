@@ -132,7 +132,7 @@ mcp:
   says. Off, csl never calls the docs model and registers no
   `csl_docs_search` tool, even with sources listed. The switch gates the
   model part only: `csl search --docs` searches the listed sources by word
-  either way.
+  either way, and `csl count --docs` counts in them.
 - **Hybrid has no switch of its own.** `csl hybrid` fuses whatever is
   available and degrades to lexical-only when the semantic index isn't
   built.

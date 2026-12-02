@@ -406,8 +406,9 @@ model is safe.
 
 `csl search --docs` (and `docs: true` on `csl_search` and on each
 `csl_search_multi` query) runs a normal lexical search kept to the files
-the docs index holds: the listed repos, the listed paths, markdown only. It
-needs the source list and nothing else: no Ollama, no docs store, and
+the docs index holds: the listed repos, the listed paths, markdown only.
+`csl count --docs` (`docs: true` on `csl_count`) counts in the same files.
+Both need the source list and nothing else: no Ollama, no docs store, and
 `semantic.docs.enabled` or `semantic.enabled` can be off. A machine that
 cannot run the embedding model still gets the vetted list, by word.
 
