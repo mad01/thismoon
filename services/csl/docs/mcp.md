@@ -278,7 +278,7 @@ The pull is always `--ff-only`. If a real merge would be needed, the underlying 
 
 Rebuild the zoekt index for a single repo.
 
-**When to call:** after a significant edit or checkout, when `csl_repo_info` reports `action: needs_reindex`, or when fresh results are needed sooner than the background re-indexer would catch up.
+**When to call:** after a significant edit or checkout, when `csl_repo_info` reports `action: needs_reindex`, or when fresh results are needed before the next `csl sync` or `csl web` refresh. A search does not rebuild a stale repo.
 
 **Locked index:** the tool takes the same sync lock as `csl sync` and the `csl web` refresh. While one of those is writing, the call returns an error naming the holder's PID and asking for a retry once it finishes.
 
@@ -409,6 +409,10 @@ A search that matches nothing carries `zero_result_hint`: the query as zoekt par
 
 **Docs sources.** With `docs: true` the search keeps to the docs sources listed under `semantic.docs.sources` in `config.yaml`: the listed repos, the listed paths inside them, and markdown files only. These are the files [`csl_docs_search`](#csl_docs_search) searches by meaning, searched here by word, so `docs` needs no embedding model and works while `semantic.docs.enabled` or `semantic.enabled` is off and `csl_docs_search` is not registered. The other parameters still apply, and `repo`, `file` and `lang` narrow the scope further, never past it. A listed source that is not in the index (no checkout, or one a config filter drops) is named in `note`, and the other sources still answer. With no source listed the call is a tool error naming the config file, and with `worktree` set it is a tool error too: the docs sources are main checkouts. A zero-result hint under `docs` adds a note naming the sources, and its `repos_searched` counts their repos only. An untracked markdown file inside a source is found here and not by `csl_docs_search`, which lists the files git tracks.
 
+**Repos never indexed.** A repo in the call's scope that the index never held (no entry in `state.json`) is left out of the answer, and `note` names it: `2 repo(s) in scope are not in the search index yet and are left out (acme/beta, acme/gamma); run 'csl index' to index them`. It lists up to three names and counts the rest. The tool never builds such a repo: it reads `state.json` only, runs no git and takes no lock. `csl index`, `csl sync` and the `csl web` refresh build it, and so does a `csl search` on the command line. When `zero_result_hint` already says that repos matching the filter are not in the index, `note` leaves them out. A repo with no commits (a fresh `git init`) is never named: git cannot fingerprint it, so `csl index` could not record it and the note would never clear. The tool checks for a commit by reading the repo's git files, with no git. After its first commit the note names it like any repo the index never held. A repo git refuses to fingerprint (a clone another user owns, say), which a `csl search`, `csl count`, `csl index` or `csl sync` has met and remembered, is not named either while its HEAD files stay as they were; `csl index --status` shows it as `git-refused` with git's reason. Once git can read it, `csl index` records it; a commit or checkout in it makes the note name it again. A call with `worktree` has no such note. `csl_search_multi` and `csl_count` do the same over their scope; `csl_ask` and `csl_hybrid_search` say nothing about missing repos.
+
+**Repo discovery.** `csl_search`, `csl_search_multi`, `csl_count` and `csl_ask` share one walk of the configured `dirs` for 5 seconds, so a burst of calls walks once. A repo cloned meanwhile shows up on the first call after that.
+
 **Malformed queries.** A query that is empty, made only of quote characters, or has an unbalanced double quote is refused before any search runs. So is one that contains an empty `""` phrase or ends in a lone backslash. The error names the problem and the fix. `csl_query_validate` reports the same shapes as `valid: false`.
 
 **Query syntax:**
@@ -472,6 +476,8 @@ Run several independent `csl_search` queries in one call and get one entry per q
 ```
 
 Each successful entry carries the `csl_search` output fields for its query, including `zero_result_hint`, `relaxed_query`, and `dropped_terms`. A failing query carries only `query` and `error`, and the other entries are unaffected. A top file that cannot be read sets `top_hit_error` and leaves the search result in place. A top file outside the repo is refused the way `csl_read` refuses one.
+
+**Repos never indexed.** As in [`csl_search`](#csl_search), over the repos of every query in the call together: the top-level `note` names them, leaving out those an entry's `zero_result_hint` already names.
 
 **Limits.** Queries run four at a time, after one repo discovery and one daemon start shared by the whole call. When the daemon does not start, every query in the call searches in-process. Content lines and `top_hit` lines share one 300-line budget per call, the same cap one `csl_search` call has. The budget is split evenly across the entries that need lines, and what an entry leaves unused goes to the others. Within an entry the search lines come first and `top_hit` gets the rest. A `top_hit` left with no lines is dropped, and `top_hit_error` says to read the file with `csl_read`. A cut entry is marked `truncated` with `total_available`, the top-level `truncated` is set, and `note` says to rerun that query alone with `csl_search` for its full page. In `files_with_matches` mode each query's `limit` caps the file paths, and the budget does not apply.
 
@@ -702,6 +708,8 @@ Count matches across locally checked-out repos, optionally grouped.
 ```
 
 `groups` is empty when `group_by` is not set.
+
+**Repos never indexed.** As in [`csl_search`](#csl_search): the count leaves them out, builds nothing, and `note` names them.
 
 **Docs sources.** With `docs: true` the count keeps to the files `csl_search` with `docs` searches, by the same rule: the listed repos, the listed paths inside them, markdown files only. It needs no embedding model and works while `semantic.docs.enabled` is off. `repo` and `lang` narrow the scope further, never past it. A listed source that is not in the index is named in `note`, and the other sources still count. With no source listed, or with `worktree` set, the call is the tool error `csl_search` gives.
 

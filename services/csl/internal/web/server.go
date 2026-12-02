@@ -17,7 +17,9 @@ import (
 // production implementation; tests inject a fake to exercise the handlers
 // without a live index.
 type searcher interface {
-	Search(ctx context.Context, opts search.SearchOptions) ([]search.Match, error)
+	// Search returns the matches and a note naming the repos it left out
+	// because the index never held them; "" when none. It never builds them.
+	Search(ctx context.Context, opts search.SearchOptions) ([]search.Match, string, error)
 	SemanticSearch(ctx context.Context, req SemanticRequest) (SemanticResult, error)
 	HybridSearch(ctx context.Context, req HybridRequest) (HybridResult, error)
 	Repos() ([]finder.Repo, error)

@@ -177,10 +177,47 @@ checked out, not under the configured dirs, or dropped by index.hosts or the
 exclude list (`csl repo --list --skipped` says which, and why).
 
 Stale index: a repo's fingerprint (HEAD, branch, dirty state) no longer
-matches `state.json`. Searches still answer from the old shards, then
-reindex stale repos in the background, so the next query is current. Force
-it with `csl index` (stale repos only) or `csl sync` (pull + reindex).
-`csl index --status` and csl_index_info show staleness counts.
+matches `state.json`. Searches answer from the old shards and do not
+rebuild them: `csl index` (stale repos only), `csl sync` (pull + reindex),
+a drain of `reindex.queue` or the `csl web` refresh does. `csl index
+--status` and csl_index_info show staleness counts.
+
+Repo never indexed: `state.json` has no entry for it. `csl search` and
+`csl count` build it before they answer. While another writer holds the
+sync lock they run no git and build nothing, and stderr says how many
+repos they go on without. csl_search, csl_search_multi, csl_count and the web
+search (hybrid mode too) never build: they answer without it and name it
+in `note`. `csl index`, `csl sync` or the web refresh builds it. A new
+clone can take 5 seconds to show up in the MCP search tools, which share
+one walk of the dirs for that long.
+
+Repo with no commits (a fresh `git init`): git cannot fingerprint it, so
+no build can record it, and csl does not count it as missing. No note
+names it; a zero-result hint narrowed to it says it has no commit yet.
+`csl search` and `csl count` run no git and take no lock for it. `csl
+index` writes its shards on every run but records nothing, and `csl index
+--status` shows it as `no-commits`. Its first commit makes it missing like
+a fresh clone: the next `csl search`, `csl count`, `csl index` or `csl
+sync` builds and records it.
+
+Repo git refuses (a clone another user owns, which git calls dubious
+ownership; a reftable repo with staged files and no commit, whose stored
+objects read as a commit): no build can record it either. The first `csl
+search`, `csl count`, `csl index` or `csl sync` that meets it remembers
+the refusal in `state.json` (`refused`) with git's first line and the
+state of its HEAD files; a search or count that does prints one line
+naming the repo, git's reason and `csl index`. From then on no note names
+it, `csl search` and `csl count` run no git, take no lock and print
+nothing for it, and a zero-result hint narrowed to it gives git's reason
+and `csl index`. A commit, checkout or pull moves its HEAD files and makes
+it missing again, so a reftable repo's first commit is picked up by the
+next search. A fix that moves no HEAD file, such as `chown` or a
+`safe.directory` entry, is seen only by `csl index` or `csl sync` (and so
+the web refresh), which try every such repo on every run and record it
+once git reads it, dropping the refusal. `csl index --status` shows it as
+`git-refused` with git's reason, or `missing` once git reads it. A csl
+older than this record drops it on its next save, and the next call meets
+the repo afresh.
 
 Semantic or hybrid unavailable: `available=false` (hybrid degrades to
 lexical-only) until `csl index --semantic-all` has run once and Ollama is up

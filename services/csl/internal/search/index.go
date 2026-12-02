@@ -44,6 +44,10 @@ type RepoState struct {
 type IndexState struct {
 	mu    sync.RWMutex
 	Repos map[string]RepoState `json:"repos"` // key: absolute repo path
+	// Refused holds the repos with no entry in Repos that git refused to
+	// fingerprint, keyed the same way. A csl that predates it ignores the
+	// key and drops it on its next save; the repos are then met afresh.
+	Refused map[string]Refusal `json:"refused,omitempty"`
 }
 
 // EmptyState returns a new IndexState with an empty repos map.
@@ -115,11 +119,13 @@ func (s *IndexState) Save(indexDir string) error {
 	return nil
 }
 
-// SetRepo updates the state for a single repo (thread-safe).
+// SetRepo updates the state for a single repo (thread-safe). A repo with an
+// entry has no refusal, so the one state remembered for it is dropped.
 func (s *IndexState) SetRepo(repoPath string, state RepoState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Repos[repoPath] = state
+	delete(s.Refused, repoPath)
 }
 
 // GetRepo returns the state for a single repo (thread-safe).
@@ -207,26 +213,40 @@ type StalenessResult struct {
 	Stale []finder.Repo
 	// Current maps repo path to its current fingerprint state.
 	Current map[string]RepoState
+	// Refused maps the path of each repo state holds no entry for that git
+	// refused to fingerprint, though its HEAD files show a commit, to the
+	// refusal to remember (RefusalOf). Such a repo is also in Stale.
+	Refused map[string]Refusal
 }
 
 // CheckStaleness compares current fingerprints against stored state.
 // Fingerprints are cached for fingerprintTTL, so back-to-back searches do not
 // re-run git for every repo; use InvalidateFingerprint after mutating a repo.
+// A repo state holds no entry for has its HEAD files read before git runs,
+// for the refusal git may give.
 func CheckStaleness(repos []finder.Repo, state *IndexState) (*StalenessResult, error) {
 	result := &StalenessResult{
 		Current: make(map[string]RepoState, len(repos)),
+		Refused: make(map[string]Refusal),
 	}
 
 	for _, repo := range repos {
+		stored, ok := state.GetRepo(repo.Path)
+		var head finder.Head
+		if !ok {
+			head = finder.ReadHead(repo.Path)
+		}
 		fp, err := cachedFingerprint(repo.Path)
 		if err != nil {
 			// If we can't fingerprint (e.g. not a git repo), treat as stale.
+			if refusal, refused := RefusalOf(head, err); refused {
+				result.Refused[repo.Path] = refusal
+			}
 			result.Stale = append(result.Stale, repo)
 			continue
 		}
 		result.Current[repo.Path] = fp
 
-		stored, ok := state.GetRepo(repo.Path)
 		if !ok || stored.Fingerprint != fp.Fingerprint {
 			result.Stale = append(result.Stale, repo)
 		} else {

@@ -120,14 +120,16 @@ func TestIndexStaleHoldsLock(t *testing.T) {
 		t.Fatalf("write repo file: %v", err)
 	}
 	repos := []finder.Repo{{Name: "test/repo", Path: repoDir}}
-	current := map[string]search.RepoState{repoDir: {Fingerprint: "fp-1", Branch: "main"}}
+	staleness := &search.StalenessResult{
+		Current: map[string]search.RepoState{repoDir: {Fingerprint: "fp-1", Branch: "main"}},
+	}
 
 	t.Run("fails fast without writing while another process holds the lock", func(t *testing.T) {
 		indexDir := t.TempDir()
 		holdLock(t, indexDir)
 
 		var out, errOut bytes.Buffer
-		err := indexStale(indexTestCmd(&out, &errOut), indexDir, repos, nil, current, nil)
+		err := indexStale(indexTestCmd(&out, &errOut), indexDir, repos, nil, staleness, nil)
 		wantLockedError(t, err)
 		wantNothingWritten(t, indexDir)
 	})
@@ -136,7 +138,7 @@ func TestIndexStaleHoldsLock(t *testing.T) {
 		indexDir := t.TempDir()
 
 		var out, errOut bytes.Buffer
-		err := indexStale(indexTestCmd(&out, &errOut), indexDir, repos, nil, current, nil)
+		err := indexStale(indexTestCmd(&out, &errOut), indexDir, repos, nil, staleness, nil)
 		if err != nil {
 			t.Fatalf("indexStale: %v", err)
 		}

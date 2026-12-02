@@ -35,11 +35,12 @@ The CLI and the MCP server are both thin shells over the same internal packages.
 | `cmd/csl` | `main.go`; calls `internal/cli.Execute()` |
 | `internal/cli` | One file per cobra subcommand. Mostly argument parsing and dispatch into the other packages |
 | `internal/repo/config` | Resolves the config path (`--config`, `CSL_CONFIG`, XDG config dir) and parses `config.yaml` |
-| `internal/repo/finder` | Concurrent filesystem walk that discovers git repos and parses `[remote "origin"]` URLs |
+| `internal/repo/finder` | Concurrent filesystem walk that discovers git repos and parses `[remote "origin"]` URLs; `ReadHead` and `HasCommit` read a repo's git files to tell whether HEAD resolves to a commit, and give a signal that moves with HEAD |
 | `internal/repo/catalogspec` | Reads the catalog descriptor a repo may carry at its root (`catalog-info.yaml`, `service-info.yaml`, or a `.csl-catalog.yaml` pointer) |
 | `internal/picker` | csl's own fuzzy-finder picker (`tcell`), drawing colored segments per line for `csl repo` |
 | `internal/selfcheck` | The doctor check list, served by both `csl doctor` and the `csl_doctor` MCP tool |
 | `internal/search` | Indexing (`IndexRepo`, `IndexRepos`), searching (`Search`, `SearchWith`), counting, query validation, shard integrity |
+| `internal/indexbuild` | The repos a query's scope holds that the index never held: `Missing` finds them from `state.json` and, for a repo with no entry, a check of its git files that it has a commit (`finder.ReadHead`, no git), so a repo with no commits is never missing, nor is one git refused to fingerprint while its HEAD files stay as they were (`Absence`). `MissingNote` words the note the MCP search tools and the web search carry, and `Builder.Build` is the foreground build of `csl search` and `csl count`: it takes the sync lock before any git, reloads the state, fingerprints every repo still missing, remembers the ones git refuses (`Remember`, the `refused` key of `state.json`), and builds the rest and records them in batches |
 | `internal/semantic` | Vector search: tree-sitter chunking, embedding via Ollama (`OllamaEmbedder`), per-repo vector stores, cosine ranking |
 | `internal/hybrid` | Reciprocal Rank Fusion of the lexical and semantic result lists |
 | `internal/daemon` | gRPC server (`Serve`), client helpers (`SearchVia`, `CountVia`, `Ping`, `Shutdown`), lifecycle (`StartBackground`, `EnsureDaemon`, PID file management) |
@@ -56,13 +57,13 @@ The CLI and the MCP server are both thin shells over the same internal packages.
 3. `daemon.SearchVia()` dials the Unix socket, sends a `SearchRequest`, decodes matches.
 4. If the daemon is unreachable or the RPC fails, falls back to `search.Search()` which opens shards in-process, runs the query, closes shards.
 
-Index freshness is checked once per CLI call via `search.CheckStaleness()`. Stale repos are re-indexed in a goroutine after the results are returned, so the user sees results fast and the next call reflects the latest state.
+Before step 2, `internal/indexbuild` finds the repos in the search's scope that `state.json` has no entry for and that have a commit, with no git, and builds them under the sync lock, which it takes before running git on any of them. It records the built repos in batches (every 50 repos or every second, and at the end), so an interrupted build keeps every batch it saved, and the search then answers in-process. A repo with no commits is not built: git cannot fingerprint it, so nothing could record it. Its first commit makes it missing. A repo git refuses to fingerprint (a clone another user owns, say) is not built either: the build remembers the refusal in `state.json` with git's reason and the signal of its HEAD files, names it once on stderr, and later searches leave it alone until that signal moves. `csl index` and `csl sync` try it on every run, and record it once git reads it. A search does not rebuild a repo that changed since its last build: `csl sync`, `csl index`, a drain of the reindex queue and the `csl web` refresher do. On the daemon path nothing checks staleness. On the in-process fallback a goroutine starts a rebuild of the stale repos after the results print, but the CLI process usually exits before it ends.
 
 ### `csl mcp` → Claude Code tool call
 
 1. Claude Code spawns `csl mcp` as a subprocess and sends an `initialize` JSON-RPC message over stdin.
 2. `internal/mcpserver.New()` registers the `csl_*` tools against the `modelcontextprotocol/go-sdk` server.
-3. A `tools/call` for `csl_search` lands in `handleSearch`, which follows the same daemon-first-then-fallback pattern as the CLI (minus the stderr progress output).
+3. A `tools/call` for `csl_search` lands in `handleSearch`, which follows the same daemon-first-then-fallback pattern as the CLI (minus the stderr progress output). The answer's `note` names the repos in its scope the index never held. It builds nothing, runs no git and takes no lock for them: the process dies with the session, so a build there would lose its work and hold the sync lock across calls. `csl_search_multi` and `csl_count` do the same.
 4. When Claude Code closes the session, stdin EOF causes the server loop to return. The process exits.
 
 No daemon is started by `csl mcp` itself. The daemon is shared: whichever of the CLI or MCP calls first triggers `EnsureDaemon` spawns it; everyone else reuses it.
@@ -71,7 +72,7 @@ No daemon is started by `csl mcp` itself. The daemon is shared: whichever of the
 
 1. `internal/cli/web.go` loads config and builds an `internal/web.Service`, then serves an `http.ServeMux` bound to `127.0.0.1` (loopback only).
 2. A page request returns embedded HTML/CSS/JS (`internal/web/assets`, via `go:embed`); the JS calls the JSON API.
-3. `GET /api/search` builds a `SearchOptions` and calls `Service.Search()`, which follows the same daemon-first-then-fallback pattern as the CLI. The handler groups the flat matches by repo and file and attaches remote links via `finder.FileURL()`.
+3. `GET /api/search` builds a `SearchOptions` and calls `Service.Search()`, which follows the same daemon-first-then-fallback pattern as the CLI and, like the MCP tools, returns a `note` naming the repos the index never held without building them. The handler groups the flat matches by repo and file and attaches remote links via `finder.FileURL()`.
 4. `GET /api/read` reads a line range from a repo file (path confined to the repo root); `GET /api/repos` lists discovered repos.
 
 Like the MCP server, `csl web` starts no daemon of its own — it reuses the shared daemon through `EnsureDaemon`.
@@ -299,6 +300,7 @@ Which expands to `go test -timeout 30s ./...`. The test suite covers:
 - `internal/repo/finder` — walker, remote/host parsing, edge cases (no remote, HTTPS, SSH), catalog-descriptor query matching (`Query.SubstringMatcher`/`RegexMatcher`).
 - `internal/repo/catalogspec` — parsing Backstage- and catalog-service-shaped descriptors, apiVersion group and kind matching, the `.csl-catalog.yaml` pointer, malformed-file handling.
 - `internal/picker` — fuzzy matching and key handling for the picker.
+- `internal/indexbuild` (with the `indexbuildtest` fleet fixture): which repos a scope misses and the note naming them, a held lock that costs no git, no second build of a repo another writer recorded, progress kept by an interrupted build, a failed build, a repo git refuses remembered once and missing again when its HEAD moves.
 - `internal/search` — indexing, search with filters, count grouping, query validation, re-indexing after edits, shard build and validation. Includes benchmarks (`BenchmarkIndexRepo`, `BenchmarkSearch`).
 - `internal/daemon` — lifecycle (PID read/write, `IsRunning` against dead and live PIDs, `RemoveStale`), gRPC server end-to-end (`TestSearch`, `TestCount`, `TestValidate`, `TestPing`, `TestShutdown`, `TestIdleTimeout`).
 - `internal/cli/repo_test.go` — cobra command with fake `HOME`, synthetic git repos, JSON and TOON output.

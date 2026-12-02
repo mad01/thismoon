@@ -14,6 +14,7 @@ import (
 
 	"github.com/mad01/thismoon/kit/progstatus"
 	"github.com/mad01/thismoon/services/csl/internal/daemon"
+	"github.com/mad01/thismoon/services/csl/internal/indexbuild"
 	"github.com/mad01/thismoon/services/csl/internal/queue"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
@@ -92,6 +93,7 @@ type indexStatusJSON struct {
 	Dirty       bool   `json:"dirty"`
 	IndexedAt   string `json:"indexed_at,omitempty"`
 	Fingerprint string `json:"fingerprint,omitempty"`
+	Reason      string `json:"reason,omitempty"` // git's words, for git-refused
 }
 
 func runIndex(cmd *cobra.Command, _ []string) error {
@@ -188,7 +190,7 @@ func dispatchIndex(cmd *cobra.Command, status *progstatus.Reporter) error {
 		return nil
 	}
 
-	err = indexStale(cmd, indexDir, toIndex, cfg.AllowedHiddenDirs(), staleness.Current, status)
+	err = indexStale(cmd, indexDir, toIndex, cfg.AllowedHiddenDirs(), staleness, status)
 	if err != nil {
 		return err
 	}
@@ -237,7 +239,7 @@ func printIndexStatus(
 				item.IndexedAt = rs.IndexedAt.Format(time.RFC3339)
 				item.Fingerprint = rs.Fingerprint
 			} else {
-				item.Status = "missing"
+				item.Status, item.Reason = unrecordedStatus(state, staleness, r)
 			}
 			items = append(items, item)
 		}
@@ -248,7 +250,7 @@ func printIndexStatus(
 
 	fmt.Fprintf(
 		w,
-		"%-40s %-10s %-8s %-20s %s\n",
+		"%-40s %-11s %-8s %-20s %s\n",
 		"REPO",
 		"STATUS",
 		"DIRTY",
@@ -262,7 +264,11 @@ func printIndexStatus(
 		}
 		rs, ok := state.GetRepo(r.Path)
 		if !ok {
-			fmt.Fprintf(w, "%-40s %-10s %-8s %-20s %s\n", r.Name, "missing", "-", "-", "-")
+			word, reason := unrecordedStatus(state, staleness, r)
+			fmt.Fprintf(w, "%-40s %-11s %-8s %-20s %s\n", r.Name, word, "-", "-", "-")
+			if reason != "" {
+				fmt.Fprintf(w, "  git: %s\n", reason)
+			}
 			continue
 		}
 		dirty := "no"
@@ -275,7 +281,7 @@ func printIndexStatus(
 		}
 		fmt.Fprintf(
 			w,
-			"%-40s %-10s %-8s %-20s %s\n",
+			"%-40s %-11s %-8s %-20s %s\n",
 			r.Name,
 			status,
 			dirty,
@@ -287,6 +293,26 @@ func printIndexStatus(
 		fmt.Fprintf(w, "\n%s\n", line)
 	}
 	return nil
+}
+
+// unrecordedStatus is the status of a repo state.json has no entry for, and
+// git's reason for a git-refused one: what indexbuild.Absence finds, except
+// that the fingerprints the status check just took win. A repo git reads
+// now is missing, which csl index records, though state.json remembers a
+// refusal of it; one git refuses now is git-refused, with today's reason.
+func unrecordedStatus(
+	state *search.IndexState,
+	staleness *search.StalenessResult,
+	r finder.Repo,
+) (status, reason string) {
+	if _, ok := staleness.Current[r.Path]; ok {
+		return indexbuild.StatusMissing, ""
+	}
+	if refusal, ok := staleness.Refused[r.Path]; ok {
+		return indexbuild.StatusRefused, refusal.Reason
+	}
+	a, _ := indexbuild.Absence(state, r)
+	return a.Status, a.Reason
 }
 
 // indexWrite describes one write of shards and state.json: the repos to
@@ -318,42 +344,10 @@ func writeIndex(indexDir string, w indexWrite) error {
 	if err := search.IndexRepos(indexDir, w.repos, w.hiddenDirs, progress); err != nil {
 		return fmt.Errorf("indexing failed: %w", err)
 	}
-	if err := recordIndexed(indexDir, w.repos, w.fingerprint); err != nil {
+	if err := indexbuild.Record(indexDir, w.repos, w.fingerprint); err != nil {
 		return err
 	}
 	w.status.Done(indexMsg("indexed", w.repos))
-	return nil
-}
-
-// recordIndexed records in state.json the fingerprints of repos, whose
-// shards were just written; a repo fingerprint has no value for keeps its
-// old entry. The caller holds the sync lock, and the state is reloaded under
-// it: another writer may have saved state.json after the caller loaded it,
-// and only these repos' entries may change. No repos writes nothing.
-func recordIndexed(
-	indexDir string,
-	repos []finder.Repo,
-	fingerprint func(finder.Repo) (search.RepoState, bool),
-) error {
-	if len(repos) == 0 {
-		return nil
-	}
-	state, err := search.LoadState(indexDir)
-	if err != nil {
-		return err
-	}
-	now := time.Now()
-	for _, repo := range repos {
-		fp, ok := fingerprint(repo)
-		if !ok {
-			continue
-		}
-		fp.IndexedAt = now
-		state.SetRepo(repo.Path, fp)
-	}
-	if err := state.Save(indexDir); err != nil {
-		return fmt.Errorf("failed to save index state: %w", err)
-	}
 	return nil
 }
 
@@ -392,26 +386,49 @@ func progressLine(w io.Writer) func(i, total int, repo finder.Repo) {
 
 // indexStale rebuilds the shards for toIndex under the sync lock, recording
 // the fingerprints the staleness check already computed so a full run never
-// probes git twice per repo. A held lock fails the command fast.
+// probes git twice per repo. A held lock fails the command fast. Every repo
+// of toIndex git refused stays unrecorded: its refusal is remembered, which
+// a search reads to leave it alone, and named on stderr on every run.
 func indexStale(
 	cmd *cobra.Command,
 	indexDir string,
 	toIndex []finder.Repo,
 	hiddenDirs []string,
-	current map[string]search.RepoState,
+	staleness *search.StalenessResult,
 	status *progstatus.Reporter,
 ) error {
 	w := cmd.ErrOrStderr()
 	return withIndexLock(indexDir, func() error {
 		fmt.Fprintf(w, "Indexing %d repo(s)...\n", len(toIndex))
-		return writeIndex(indexDir, indexWrite{
+		err := writeIndex(indexDir, indexWrite{
 			repos:       toIndex,
 			hiddenDirs:  hiddenDirs,
 			progress:    progressLine(w),
-			fingerprint: fingerprintFrom(current),
+			fingerprint: fingerprintFrom(staleness.Current),
 			status:      status,
 		})
+		if err != nil {
+			return err
+		}
+		refused := refusedOf(toIndex, staleness.Refused)
+		if _, err := indexbuild.Remember(indexDir, refused); err != nil {
+			return err
+		}
+		reportRefused(w, refused, "so it stays unrecorded; run 'csl index' again once git can read it")
+		return nil
 	})
+}
+
+// refusedOf pairs the repos of repos that refusals holds with their
+// refusals, in repos order.
+func refusedOf(repos []finder.Repo, refusals map[string]search.Refusal) []indexbuild.Refused {
+	var refused []indexbuild.Refused
+	for _, r := range repos {
+		if refusal, ok := refusals[r.Path]; ok {
+			refused = append(refused, indexbuild.Refused{Repo: r, Refusal: refusal})
+		}
+	}
+	return refused
 }
 
 // runIndexSingle re-indexes one repo by absolute path without the global

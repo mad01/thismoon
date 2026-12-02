@@ -42,11 +42,13 @@ csl search --stop                  # stop the running daemon
 
 ### Description
 
-`csl search` tries the daemon first, falling back to an in-process search if the socket is unreachable. Before that, it indexes every repo in the search's scope that the index has never held, reports progress on stderr, and then runs the query in-process. On the first search after a clean install (or after `csl index --clean`) that is every configured repo. A search narrowed by `--repo` or `--docs` indexes only the repos it covers, and a later search with a wider scope indexes the rest.
+`csl search` tries the daemon first, falling back to an in-process search if the socket is unreachable. Before that, it indexes every repo in the search's scope that the index has never held, reports progress on stderr, and then runs the query in-process. With more than 8 such repos it first prints `Checking N repo(s) not indexed yet...`, since it runs git on each before the first build starts. On the first search after a clean install (or after `csl index --clean`) that is every configured repo. A search narrowed by `--repo` or `--docs` indexes only the repos it covers, and a later search with a wider scope indexes the rest.
 
-A search does not wait for the sync lock. While another process holds it (`csl sync`, `csl index`, or the `csl web` refresh), the search answers without the repos it could not index and says how many on stderr; a later search indexes them. A repo whose build fails is left out of that search with one line on stderr, and the next search or `csl index` tries it again. A search never indexes a repo git cannot fingerprint (one with no commit yet). `csl index` builds it, and searches find it from then on, but `csl index --status` lists it as `missing` before and after, since there is no fingerprint to record.
+A search does not wait for the sync lock. While another process holds it (`csl sync`, `csl index`, or the `csl web` refresh), the search runs no git for them, answers without the repos it could not index and says how many on stderr; a later search indexes them. The built repos are recorded in batches as the search goes: every 50 repos or every second, and at the end. A first search cut short keeps every batch it saved. A repo whose build fails is left out of that search with one line on stderr, and the next search or `csl index` tries it again. The `Indexing N repo(s)` line counts only the repos git can fingerprint, since a repo it cannot is skipped. A repo with no commits (a fresh `git init`) is not missing to a search: git cannot fingerprint it, so nothing could record it. The search runs no git and takes no lock for it, reading its git files instead. `csl index` writes its shards on every run, so searches find its files, but records nothing, and `csl index --status` lists it as `no-commits`. Its first commit makes it missing like a fresh clone, and the next search, `csl count`, `csl index` or `csl sync` builds and records it.
 
-After every search, stale repos (new commits, dirty tree, branch switched) are re-indexed in the background before the next call.
+A repo git refuses to fingerprint is not built either: a clone another user owns, which git calls dubious ownership, or a reftable repo with staged files and no commit. The first search that meets it remembers the refusal in `state.json` and prints one line naming the repo, git's reason and `csl index`. Later searches and counts run no git and take no lock for it and say nothing, until its HEAD moves (a commit, a checkout or a pull), which makes it missing again; a reftable repo's first commit is picked up that way. A fix that moves no HEAD file, such as a changed owner, is not seen by a search: run `csl index` (or `csl sync`), which tries every such repo on every run and records it once git reads it. `csl index` names each repo git still refuses on stderr, three at most, and `csl index --status` lists them all as `git-refused` with git's reason.
+
+A search does not refresh a repo the index already holds. A stale repo (new commits, dirty tree, branch switched) answers from its last build until something rebuilds it: `csl sync`, `csl index`, a drain of the reindex queue (`csl index --drain`, or the sync that drains it), or the `csl web` background refresh. When the daemon answers, nothing checks for stale repos. Only on the in-process fallback does a search start a rebuild of the stale repos after it answers. That rebuild runs in the same process, which usually exits before it ends. `--reindex` rebuilds the search's repos before it answers.
 
 A query that is empty, only quotes, or has an unbalanced quote is refused with the fix, and the command exits non-zero without searching.
 
@@ -150,7 +152,9 @@ csl count [flags] <pattern>
 
 ### Description
 
-Takes the same query syntax as `csl search`. Always goes through the daemon first, falling back to in-process. Exits with a single total unless `--group-by` is set.
+Takes the same query syntax as `csl search`. Goes through the daemon first, falling back to in-process. Exits with a single total unless `--group-by` is set.
+
+Before it counts, it indexes the repos in its scope that the index has never held, the way [`csl search`](#csl-search) does. It prints the same stderr lines: progress, one line per failed build, one line for a repo git refuses the first time a call meets it, and one line saying how many repos it counts without while another process holds the sync lock. When it built any, it counts in-process, since the daemon loads new shards only once it sees them. The check walks the configured `dirs` once per count, reads `state.json`, and runs git only for the repos it finds missing, once it holds the sync lock.
 
 `--docs` keeps the count to the docs sources listed under `semantic.docs.sources`, the same files [`csl search --docs`](#csl-search) searches, by the same rule. It needs no embedding model and works while `semantic.docs.enabled` is off. `--repo` and `--lang` narrow the scope further, never past it. A listed source that is not in the index is named on a `docs:` line on stderr, and the other sources still count. With no source listed the command fails with the line `csl search --docs` gives. It counts the main index, so it cannot be combined with `--worktree`, and a `--repo` that selects the worktree you are in does not pick the worktree.
 
@@ -570,10 +574,15 @@ csl index --status
 Output:
 
 ```
-REPO                                     STATUS     DIRTY    INDEXED AT           BRANCH
-mad01/thismoon                           fresh      no       2m12s ago            main
-myorg/service-a                          stale      yes      1h4m ago             feat/auth
+REPO                                     STATUS      DIRTY    INDEXED AT           BRANCH
+mad01/thismoon                           fresh       no       2m12s ago            main
+myorg/service-a                          stale       yes      1h4m ago             feat/auth
+myorg/scratch                            no-commits  -        -                    -
+myorg/vendored                           git-refused -        -                    -
+  git: fatal: detected dubious ownership in repository at '/home/me/src/myorg/vendored'
 ```
+
+`STATUS` is `fresh`, `stale`, `missing` (no entry in `state.json` yet; `csl index` or the next search builds it), `no-commits` (a repo with no commits, which git cannot fingerprint, so nothing records it until its first commit), or `git-refused` (a repo with a commit that git refuses to fingerprint, with git's first line of output below it). The status check runs git on every repo, so a `git-refused` repo shows as `missing` once git reads it again; `csl index` then records it. `--json` gives the same values in `status`, and git's line in `reason`.
 
 **Full rebuild:**
 

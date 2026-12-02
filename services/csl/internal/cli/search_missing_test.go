@@ -2,8 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
-	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -15,54 +15,27 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/mad01/thismoon/services/csl/internal/daemon"
+	"github.com/mad01/thismoon/services/csl/internal/indexbuild/indexbuildtest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 	"github.com/mad01/thismoon/services/csl/internal/syncer"
-	"github.com/mad01/thismoon/services/csl/internal/worktree/worktreetest"
 )
 
 // fleetMarker is the word the README of every fleet repo holds.
-const fleetMarker = "needle"
+const fleetMarker = indexbuildtest.Marker
 
-// fleetRepos are the repos missingFleet lays out, by the names csl gives
-// them, sorted.
-var fleetRepos = []string{"acme/alpha", "acme/beta", "acme/gamma"}
+// fleetRepos are the fleet's repos by the names csl gives them, sorted.
+var fleetRepos = indexbuildtest.Names
 
-// missingFleet lays out the fleet repos, each with one commit holding a
-// README.md with fleetMarker, and points csl at them under a fake HOME, with
-// the XDG config, state and cache dirs inside it, and an empty index.
-// acme/alpha is the one docs source. The state directory sits under the
-// system temp dir rather than the test's, so the daemon's socket path stays
-// inside the Unix socket length limit. It returns the index directory and
-// the directory the repos sit under, by their names.
+// missingFleet lays out the shared fleet (indexbuildtest.New) with an empty
+// index and the search and count flags at their defaults. It returns the
+// index directory and the directory the repos sit under, by their names.
 func missingFleet(t *testing.T) (indexDir, root string) {
 	t.Helper()
 	keepSearchFlags(t)
-	dirs := t.TempDir()
-	for _, name := range fleetRepos {
-		dir := filepath.Join(dirs, filepath.FromSlash(name))
-		worktreetest.Write(t, dir, "README.md", "# "+name+"\n\n"+fleetMarker+"\n")
-		worktreetest.Git(t, dir, "init", "-q", "-b", "main")
-		worktreetest.Git(t, dir, "remote", "add", "origin", "https://github.com/"+name+".git")
-		worktreetest.Git(t, dir, "add", "README.md")
-		worktreetest.Git(t, dir, "commit", "-q", "-m", "initial")
-	}
-	home := setupTestConfig(t, "dirs:\n  - "+dirs+"\nsemantic:\n  enabled: false\n  ollama_url: "+
-		refusingOllama(t)+"\n  docs:\n    enabled: false\n    sources:\n"+
-		"      - repo: acme/alpha\n        paths: [\".\"]\n")
-
-	stateDir, err := os.MkdirTemp("", "csl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(stateDir) })
-	t.Setenv("XDG_STATE_HOME", stateDir)
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	indexDir, err = search.DefaultIndexDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return indexDir, dirs
+	keepCountFlags(t)
+	fleet := indexbuildtest.New(t)
+	return fleet.IndexDir, fleet.Root
 }
 
 // noDaemon keeps runSearch off the daemon, as on a machine where it cannot
@@ -79,40 +52,6 @@ func useDaemon(t *testing.T, ensure func(indexDir, socketPath string) error) {
 	prev := ensureDaemon
 	t.Cleanup(func() { ensureDaemon = prev })
 	ensureDaemon = ensure
-}
-
-// startTestDaemon serves indexDir from a daemon running in the test process
-// on csl's default socket, and stops it when the test ends. It returns the
-// daemon's log path.
-func startTestDaemon(t *testing.T, indexDir string) string {
-	t.Helper()
-	socketPath := daemon.DefaultSocketPath()
-	done := make(chan error, 1)
-	go func() { done <- daemon.Serve(indexDir, socketPath, time.Minute, false) }()
-	t.Cleanup(func() {
-		_ = daemon.Shutdown(socketPath)
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Errorf("daemon: %v", err)
-			}
-		case <-time.After(10 * time.Second):
-			t.Error("daemon did not stop")
-		}
-		log.SetOutput(os.Stderr) // Serve points the standard logger at its log file
-	})
-	for deadline := time.Now().Add(10 * time.Second); daemon.Ping(socketPath) != nil; {
-		select {
-		case err := <-done:
-			t.Fatalf("daemon exited before it answered: %v", err)
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("daemon did not answer within 10s")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	return daemon.DefaultLogPath()
 }
 
 // fleetSearch runs csl search for fleetMarker with the flags as set and
@@ -138,16 +77,7 @@ func fleetSearch(t *testing.T) ([]string, string) {
 // indexedRepos returns the names of the repos state.json records, sorted.
 func indexedRepos(t *testing.T, indexDir string) []string {
 	t.Helper()
-	state, err := search.LoadState(indexDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for p := range state.Repos {
-		names = append(names, filepath.Base(filepath.Dir(p))+"/"+filepath.Base(p))
-	}
-	slices.Sort(names)
-	return names
+	return indexbuildtest.Indexed(t, indexDir)
 }
 
 // TestRunSearch_PlainSearchBuildsWhatANarrowedOneLeftOut: on an empty index
@@ -201,7 +131,7 @@ func TestRunSearch_DaemonPlainSearchBuildsMissingRepos(t *testing.T) {
 		t.Fatalf("narrowed search printed %q, want acme/alpha", got)
 	}
 
-	logPath := startTestDaemon(t, indexDir)
+	logPath := indexbuildtest.StartDaemon(t, indexDir)
 	useDaemon(t, pingDaemon)
 	searchRepoFlag = ""
 	got, stderr := fleetSearch(t)
@@ -235,37 +165,6 @@ func TestRunSearch_DaemonPlainSearchBuildsMissingRepos(t *testing.T) {
 	}
 }
 
-// TestNeverIndexed_LeavesOutReposGitCannotFingerprint: a repo with no state
-// entry is missing, unless git cannot fingerprint it, since the build could
-// never record it and every search would build it again.
-func TestNeverIndexed_LeavesOutReposGitCannotFingerprint(t *testing.T) {
-	root := t.TempDir()
-	repo := func(name string, commit bool) finder.Repo {
-		dir := filepath.Join(root, name)
-		worktreetest.Write(t, dir, "README.md", fleetMarker+"\n")
-		worktreetest.Git(t, dir, "init", "-q", "-b", "main")
-		if commit {
-			worktreetest.Git(t, dir, "add", "README.md")
-			worktreetest.Git(t, dir, "commit", "-q", "-m", "initial")
-		}
-		return finder.Repo{Name: "acme/" + name, Path: dir}
-	}
-	indexed, fresh, empty := repo("indexed", true), repo("fresh", true), repo("empty", false)
-	state := search.EmptyState()
-	state.SetRepo(indexed.Path, search.RepoState{Fingerprint: "old"})
-
-	got, current, err := neverIndexed([]finder.Repo{indexed, fresh, empty}, state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || got[0].Name != fresh.Name {
-		t.Errorf("neverIndexed = %+v, want only %s", got, fresh.Name)
-	}
-	if _, ok := current[fresh.Path]; !ok || len(current) != 1 {
-		t.Errorf("fingerprints = %+v, want %s's only", current, fresh.Name)
-	}
-}
-
 // swapBuildRepo swaps how a search-time build writes one repo's shards for
 // the rest of the test.
 func swapBuildRepo(t *testing.T, build func(indexDir string, repo finder.Repo, hiddenDirs []string) error) {
@@ -288,7 +187,7 @@ func TestRunSearch_HeldLockAnswersThroughTheDaemon(t *testing.T) {
 		t.Fatalf("narrowed search printed %q, want %q", got, alpha)
 	}
 
-	logPath := startTestDaemon(t, indexDir)
+	logPath := indexbuildtest.StartDaemon(t, indexDir)
 	useDaemon(t, pingDaemon)
 	unlock, err := syncer.Lock(indexDir)
 	if err != nil {
@@ -345,6 +244,235 @@ func TestRunSearch_BuildKeepsStateAnotherWriterSaved(t *testing.T) {
 	want := []string{"acme/alpha", "acme/beta"}
 	if got := indexedRepos(t, indexDir); !slices.Equal(got, want) {
 		t.Errorf("index after the search holds %q, want %q", got, want)
+	}
+}
+
+// TestRunSearchAndCount_RepoWithNoCommitsCostsNothing: a repo with no
+// commits under the configured dirs, which git cannot fingerprint, is not
+// built, counted as missing or announced. The first search on an empty
+// index builds and announces the three fleet repos only. The search and
+// the count after it find nothing missing, so while another writer holds
+// the sync lock they run no git and say nothing about indexing.
+func TestRunSearchAndCount_RepoWithNoCommitsCostsNothing(t *testing.T) {
+	keepSearchFlags(t)
+	keepCountFlags(t)
+	keepCountInProcess(t)
+	fleet := indexbuildtest.New(t)
+	fleet.EmptyRepo(t)
+	useDaemon(t, noDaemon)
+
+	got, stderr := fleetSearch(t)
+	if !slices.Equal(got, fleetRepos) || !strings.Contains(stderr, "Indexing 3 repo(s)") {
+		t.Errorf("first search printed %q, want %q built and announced as 3\nstderr:\n%s", got, fleetRepos, stderr)
+	}
+	if got := indexedRepos(t, fleet.IndexDir); !slices.Equal(got, fleetRepos) {
+		t.Errorf("index after the first search holds %q, want %q", got, fleetRepos)
+	}
+
+	indexbuildtest.StartDaemon(t, fleet.IndexDir)
+	useDaemon(t, pingDaemon)
+	unlock, err := syncer.Lock(fleet.IndexDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unlock)
+	gitCalls := fleet.FakeGit(t)
+
+	got, stderr = fleetSearch(t)
+	if !slices.Equal(got, fleetRepos) || stderr != "" {
+		t.Errorf("second search printed %q with stderr %q, want %q and nothing on stderr", got, stderr, fleetRepos)
+	}
+	stdout, stderr := fleetCount(t)
+	if stdout != "3\n" || stderr != "" {
+		t.Errorf("count = %q with stderr %q, want 3 and nothing on stderr", stdout, stderr)
+	}
+	if calls := gitCalls(); len(calls) != 0 {
+		t.Errorf("search and count ran git %d time(s): %q", len(calls), calls)
+	}
+}
+
+// TestFirstCommit_PickedUpByCSLSearchAndIndex: a repo with no commits shows
+// as no-commits in csl index --status and is left alone. After its first
+// commit it is missing, and the next csl search builds and records it before
+// it answers; csl index, run instead, records it too.
+func TestFirstCommit_PickedUpByCSLSearchAndIndex(t *testing.T) {
+	for _, path := range []string{"search", "index"} {
+		t.Run(path, func(t *testing.T) {
+			keepSearchFlags(t)
+			keepCountFlags(t)
+			fleet := indexbuildtest.New(t)
+			fleet.Index(t, fleetRepos...)
+			empty := fleet.EmptyRepo(t)
+			useDaemon(t, noDaemon)
+
+			if got := indexStatuses(t)["acme/empty"]; got != "no-commits" {
+				t.Errorf("status before the first commit = %q, want no-commits", got)
+			}
+			indexbuildtest.FirstCommit(t, empty)
+			if got := indexStatuses(t)["acme/empty"]; got != "missing" {
+				t.Errorf("status after the first commit = %q, want missing", got)
+			}
+
+			withEmpty := []string{"acme/alpha", "acme/beta", "acme/empty", "acme/gamma"}
+			if path == "search" {
+				got, stderr := fleetSearch(t)
+				if !slices.Equal(got, withEmpty) || !strings.Contains(stderr, "Indexing 1 repo(s)") {
+					t.Errorf("search printed %q, want %q with acme/empty built\nstderr:\n%s", got, withEmpty, stderr)
+				}
+			} else if _, err := runCLI(t, "index"); err != nil {
+				t.Fatalf("csl index: %v", err)
+			}
+			if got := indexedRepos(t, fleet.IndexDir); !slices.Equal(got, withEmpty) {
+				t.Errorf("index after csl %s holds %q, want %q", path, got, withEmpty)
+			}
+			if got := indexStatuses(t)["acme/empty"]; got != "fresh" {
+				t.Errorf("status after csl %s = %q, want fresh", path, got)
+			}
+		})
+	}
+}
+
+// indexStatuses runs csl index --status --json and returns each repo's
+// status by name.
+func indexStatuses(t *testing.T) map[string]string {
+	t.Helper()
+	statuses := make(map[string]string)
+	for name, it := range indexStatusItems(t) {
+		statuses[name] = it.Status
+	}
+	return statuses
+}
+
+// indexStatusItems runs csl index --status --json and returns each repo's
+// item by name.
+func indexStatusItems(t *testing.T) map[string]indexStatusJSON {
+	t.Helper()
+	out := indexStatusOut(t, "--json")
+	var items []indexStatusJSON
+	if err := json.Unmarshal([]byte(out), &items); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	byName := make(map[string]indexStatusJSON, len(items))
+	for _, it := range items {
+		byName[it.Repo] = it
+	}
+	return byName
+}
+
+// indexStatusOut runs csl index --status with args and returns its stdout.
+func indexStatusOut(t *testing.T, args ...string) string {
+	t.Helper()
+	t.Cleanup(func() { indexStatusFlag, indexJSONFlag = false, false })
+	out, err := runCLI(t, append([]string{"index", "--status"}, args...)...)
+	indexStatusFlag, indexJSONFlag = false, false
+	if err != nil {
+		t.Fatalf("csl index --status %q: %v", args, err)
+	}
+	return out
+}
+
+// TestRunSearchAndCount_GitRefusedRepoIsNamedOnce: a repo git refuses to
+// fingerprint is named on stderr once, by the first search that meets it,
+// in one line with git's own words and csl index. The search and the count
+// after it find nothing missing, so while another writer holds the sync
+// lock they run no git and print nothing.
+func TestRunSearchAndCount_GitRefusedRepoIsNamedOnce(t *testing.T) {
+	keepSearchFlags(t)
+	keepCountFlags(t)
+	keepCountInProcess(t)
+	fleet := indexbuildtest.New(t)
+	fleet.RefusedRepo(t)
+	useDaemon(t, noDaemon)
+
+	got, stderr := fleetSearch(t)
+	if !slices.Equal(got, fleetRepos) || !strings.Contains(stderr, "Indexing 3 repo(s)") {
+		t.Errorf("first search printed %q, want %q built and announced as 3\nstderr:\n%s", got, fleetRepos, stderr)
+	}
+	var named []string
+	for _, line := range sortedLines(stderr) {
+		if strings.Contains(line, "acme/staged") {
+			named = append(named, line)
+		}
+	}
+	if len(named) != 1 || !strings.HasPrefix(named[0], "git refused acme/staged (fatal: ") ||
+		!strings.Contains(named[0], "unknown revision") || !strings.Contains(named[0], "'csl index'") {
+		t.Errorf("stderr = %q, want one line naming acme/staged, git's words and csl index", stderr)
+	}
+
+	indexbuildtest.StartDaemon(t, fleet.IndexDir)
+	useDaemon(t, pingDaemon)
+	unlock, err := syncer.Lock(fleet.IndexDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unlock)
+	gitCalls := fleet.FakeGit(t)
+
+	got, stderr = fleetSearch(t)
+	if !slices.Equal(got, fleetRepos) || stderr != "" {
+		t.Errorf("second search printed %q with stderr %q, want %q and nothing on stderr", got, stderr, fleetRepos)
+	}
+	stdout, stderr := fleetCount(t)
+	if stdout != "3\n" || stderr != "" {
+		t.Errorf("count = %q with stderr %q, want 3 and nothing on stderr", stdout, stderr)
+	}
+	if calls := gitCalls(); len(calls) != 0 {
+		t.Errorf("search and count ran git %d time(s): %q", len(calls), calls)
+	}
+}
+
+// TestIndex_RetriesWhatGitRefusedAndForgetsIt: after a fix that moves none
+// of a refused repo's HEAD files, as a fixed owner does, csl search still
+// skips it without a word. csl index --status names it git-refused with
+// git's reason while git refuses it, and missing once git reads it; csl
+// index tries it again, records it and drops the refusal.
+func TestIndex_RetriesWhatGitRefusedAndForgetsIt(t *testing.T) {
+	keepSearchFlags(t)
+	keepCountFlags(t)
+	fleet := indexbuildtest.New(t)
+	fleet.Index(t, fleetRepos...)
+	unread, fix := fleet.UnreadableRepo(t)
+	indexbuildtest.StartDaemon(t, fleet.IndexDir)
+	useDaemon(t, pingDaemon)
+	const reason = "fatal: bad object HEAD"
+
+	if _, stderr := fleetSearch(t); !strings.Contains(stderr, "git refused acme/unread ("+reason+")") {
+		t.Fatalf("first search stderr = %q, want a line naming acme/unread and %q", stderr, reason)
+	}
+	if got := indexStatusItems(t)["acme/unread"]; got.Status != "git-refused" || got.Reason != reason {
+		t.Errorf("--status --json = %+v, want git-refused with %q", got, reason)
+	}
+	table := indexStatusOut(t)
+	if !strings.Contains(table, "git-refused") || !strings.Contains(table, "\n  git: "+reason+"\n") {
+		t.Errorf("--status table lacks git-refused and the reason line:\n%s", table)
+	}
+
+	fix()
+	if _, stderr := fleetSearch(t); stderr != "" {
+		t.Errorf("search after the fix printed %q, want nothing: no HEAD file moved", stderr)
+	}
+	if slices.Contains(indexedRepos(t, fleet.IndexDir), "acme/unread") {
+		t.Fatal("a search recorded acme/unread, want it left to csl index")
+	}
+	if got := indexStatuses(t)["acme/unread"]; got != "missing" {
+		t.Errorf("status once git reads it = %q, want missing", got)
+	}
+
+	if _, err := runCLI(t, "index"); err != nil {
+		t.Fatalf("csl index: %v", err)
+	}
+	if !slices.Contains(indexedRepos(t, fleet.IndexDir), "acme/unread") {
+		t.Error("csl index did not record acme/unread")
+	}
+	state, err := search.LoadState(fleet.IndexDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := state.Refusal(unread.Path); ok {
+		t.Errorf("refusal %+v kept after csl index recorded acme/unread", r)
+	}
+	if got := indexStatuses(t)["acme/unread"]; got != "fresh" {
+		t.Errorf("status after csl index = %q, want fresh", got)
 	}
 }
 

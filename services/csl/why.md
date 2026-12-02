@@ -35,9 +35,9 @@ calls so repeat queries are fast, and it idle-exits after ten minutes. Every
 caller falls back to opening shards in-process if it is unreachable. There is
 no separately managed server.
 
-Freshness is a per-repo fingerprint of HEAD, branch, and `git status`. A
-stale repo is reindexed in the background after results return, so the
-current query stays fast and the next one reflects the latest state.
+Freshness is a per-repo fingerprint of HEAD, branch, and `git status`.
+`csl sync`, `csl index` and the `csl web` refresh rebuild a repo whose
+fingerprint moved; a query answers from the last build, so it stays fast.
 
 A consequence worth naming: code chunking compiles tree-sitter grammars via
 cgo, so csl cannot be cross-compiled with `CGO_ENABLED=0`. Release artifacts

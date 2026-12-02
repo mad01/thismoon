@@ -30,6 +30,9 @@ internal/
   semantic/         tree-sitter chunking, Ollama embedding, per-repo vector stores
   hybrid/           Reciprocal Rank Fusion of lexical and semantic result lists
   queue/            reindex queue drained by csl sync / csl index --drain
+  indexbuild/       the repos a query's scope holds that the index never held:
+                    the rule and note every query surface shares, and the
+                    build csl search and csl count run
   repo/config/      ~/.config/csl/config.yaml loading
   repo/finder/      concurrent filesystem walk, remote-URL parsing, and the
                     name/component/owner/system query matcher
@@ -55,8 +58,12 @@ socket (`daemon.SearchVia`); if the search server is unreachable the caller
 falls back to `search.Search()`, opening shards in-process for that one query.
 Freshness rides alongside: each repo's fingerprint (sha256 of HEAD, branch,
 `git status --porcelain`, and the index format version) is compared to
-`state.json`, and stale repos are reindexed in a background goroutine after
-results return.
+`state.json` by `csl sync`, `csl index` and the `csl web` refresh, which
+rebuild the stale repos; a query answers from the last build. A repo
+`state.json` has no entry for is built before the answer by `csl search` and
+`csl count` (`internal/indexbuild`). The MCP tools and the web search build
+nothing and name it in their answer; `csl index`, `csl sync` and the
+`csl web` refresh build it.
 
 Indexing is the other half of the split. `csl sync` walks the configured
 directories (`finder.FilteredWalk`), pulls repos ff-only in parallel, batch
@@ -87,7 +94,8 @@ Everything lives under `~/.config/csl/`:
 
 - `config.yaml`: directories, host allowlist, semantic and sync settings.
 - `search-index/`: the lexical index. `state.json` records each repo's
-  fingerprint, HEAD, branch, dirty flag, and `indexed_at`; one or more
+  fingerprint, HEAD, branch, dirty flag, and `indexed_at`, and the repos
+  git refused to fingerprint with git's reason; one or more
   `<hash>.zoekt` shard files sit alongside it per repo. `.csl-sync.lock`
   guards every writer: `csl sync`, the `csl web` refresh, `csl index`, and
   `csl_repo_reindex`.

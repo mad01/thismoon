@@ -14,6 +14,7 @@ import (
 // fakeSearcher is an in-memory searcher for handler tests.
 type fakeSearcher struct {
 	matches      []search.Match
+	note         string
 	repos        []finder.Repo
 	read         *ReadResult
 	searchErr    error
@@ -27,8 +28,8 @@ type fakeSearcher struct {
 	semanticOn   bool
 }
 
-func (f *fakeSearcher) Search(_ context.Context, _ search.SearchOptions) ([]search.Match, error) {
-	return f.matches, f.searchErr
+func (f *fakeSearcher) Search(_ context.Context, _ search.SearchOptions) ([]search.Match, string, error) {
+	return f.matches, f.note, f.searchErr
 }
 
 func (f *fakeSearcher) SemanticSearch(

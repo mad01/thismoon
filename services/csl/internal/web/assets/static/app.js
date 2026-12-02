@@ -766,13 +766,14 @@ async function initSearchPage() {
     }
   }
 
-  // renderHybridResults shows the semantic build hint when the index is
-  // unavailable (but still renders any lexical-only hits), then stores the
-  // fused hits and hands off to drawHybrid for facet + paged list paint.
+  // renderHybridResults shows the server's note (the semantic build hint
+  // when the index is unavailable, the repos the index never held) and
+  // still renders any lexical-only hits, then stores the fused hits and
+  // hands off to drawHybrid for facet + paged list paint.
   function renderHybridResults(data) {
     lastHybHits = data.hits || [];
     hybSemAvailable = !!data.semantic_available;
-    hybNote = !hybSemAvailable
+    hybNote = (data.note || !hybSemAvailable)
       ? '<div class="more-note">' +
         Webkit.escapeHtml(data.note || 'Semantic index unavailable — showing lexical results only.') +
         '</div>'
@@ -1053,8 +1054,10 @@ async function initSearchPage() {
       ' in ' + data.files + ' file' + (data.files === 1 ? '' : 's') +
       ' across ' + data.repos.length + ' repo' + (data.repos.length === 1 ? '' : 's') +
       (data.truncated ? '+ (more available — Load more)' : '');
-    if (rendered > 0 && rendered < data.files) return base + ' · showing ' + rendered;
-    return base;
+    // The server's note names the repos the index never held.
+    const note = data.note ? ' · ' + data.note : '';
+    if (rendered > 0 && rendered < data.files) return base + ' · showing ' + rendered + note;
+    return base + note;
   }
 
   function fileBlock(repo, f, terms, mode) {

@@ -11,6 +11,7 @@ import (
 	"github.com/mad01/thismoon/services/csl/internal/daemon"
 	"github.com/mad01/thismoon/services/csl/internal/lexical"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 	"github.com/mad01/thismoon/services/csl/internal/worktree"
 )
@@ -39,6 +40,10 @@ a single total count is returned. With --group-by and --names, only the
 group names print, one per line and no total, so the output is a list a
 shell pipe can take as is. Unlike 'csl search', a count has no result
 cap: every matching repo is listed.
+
+Repos in the count's scope that the index never held are indexed before
+it counts, as in 'csl search'. While another index build holds the sync
+lock, a stderr line says how many repos it counts without.
 
 Examples:
   csl count "TODO"
@@ -105,72 +110,87 @@ func runCount(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
-	if countDocsFlag {
-		if opts, err = countDocsOptions(cmd, cfg, opts); err != nil {
+	// --docs counts in the main index: the docs sources are main checkouts,
+	// so a --repo that selects the worktree's repo does not pick it.
+	if !countDocsFlag {
+		choice, err := countWorktree.choose(cfg, countRepoFlag)
+		if err != nil {
 			return err
 		}
-		return countMainIndex(cmd, opts)
+		if choice != nil {
+			return countWorktreeIndex(cmd, cfg, choice, opts)
+		}
 	}
-	choice, err := countWorktree.choose(cfg, countRepoFlag)
+	repos, dropped, err := cfg.DiscoverReposReport()
 	if err != nil {
 		return err
 	}
-	if choice != nil {
-		return countWorktreeIndex(cmd, cfg, choice, opts)
+	docs, err := docsScope(cmd, countDocsFlag, cfg, repos, dropped)
+	if err != nil {
+		return err
 	}
-	return countMainIndex(cmd, opts)
+	if docs != nil {
+		if opts, err = docs.ApplyCount(opts); err != nil {
+			return err
+		}
+	}
+	return countMainIndex(cmd, cfg, repos, docs, opts)
 }
 
-// countDocsOptions keeps opts to the docs sources, the scope 'csl search
-// --docs' applies. The sources are main checkouts, so the count runs on the
-// main index and a --repo that selects the worktree's repo does not pick it.
-func countDocsOptions(
+// countMainIndex counts in the main index. It first builds the repos of the
+// count's scope the index never held, as csl search does, and when it built
+// any it counts in-process: the daemon loads new shards only once its
+// directory watcher sees them. Otherwise it counts through the daemon when
+// it runs and in-process without one.
+func countMainIndex(
 	cmd *cobra.Command,
 	cfg *config.Config,
+	repos []finder.Repo,
+	docs *lexical.DocsScope,
 	opts search.CountOptions,
-) (search.CountOptions, error) {
-	repos, dropped, err := cfg.DiscoverReposReport()
-	if err != nil {
-		return opts, err
-	}
-	docs, err := docsScope(cmd, true, cfg, repos, dropped)
-	if err != nil {
-		return opts, err
-	}
-	return docs.ApplyCount(opts)
-}
-
-// countMainIndex counts in the main index, through the daemon when it runs
-// and in-process otherwise.
-func countMainIndex(cmd *cobra.Command, opts search.CountOptions) error {
+) error {
 	indexDir, err := search.DefaultIndexDir()
 	if err != nil {
 		return err
 	}
-
-	// Try daemon first.
-	socketPath := daemon.DefaultSocketPath()
-	var results []search.CountResult
-	var total int
-	if err := ensureCountDaemon(indexDir, socketPath); err == nil {
-		results, total, err = daemon.CountVia(context.Background(), socketPath, opts)
-		if err != nil {
-			// Daemon failed — fall through to in-process.
-			fmt.Fprintf(cmd.ErrOrStderr(), "daemon count failed, falling back: %v\n", err)
-			results, total, err = search.Count(context.Background(), indexDir, opts)
-			if err != nil {
-				return err
-			}
-		}
-	} else {
-		var err error
-		results, total, err = search.Count(context.Background(), indexDir, opts)
-		if err != nil {
-			return err
+	plan, err := planIndex(indexDir, repos, docs, countRepoFlag)
+	if err != nil {
+		return err
+	}
+	built, err := buildMissing(cmd.ErrOrStderr(), cfg, indexDir, plan, "counting")
+	if err != nil {
+		return err
+	}
+	if !built {
+		if results, total, ok := countViaDaemon(cmd, indexDir, opts); ok {
+			return printCount(cmd.OutOrStdout(), results, total)
 		}
 	}
-
+	results, total, err := search.Count(context.Background(), indexDir, opts)
+	if err != nil {
+		return err
+	}
 	return printCount(cmd.OutOrStdout(), results, total)
+}
+
+// countViaDaemon counts through the search daemon, starting it when none
+// answers. It reports false when no daemon starts or the daemon's count
+// fails, which it says on stderr, and the caller counts in-process.
+func countViaDaemon(
+	cmd *cobra.Command,
+	indexDir string,
+	opts search.CountOptions,
+) ([]search.CountResult, int, bool) {
+	socketPath := daemon.DefaultSocketPath()
+	if err := ensureCountDaemon(indexDir, socketPath); err != nil {
+		return nil, 0, false
+	}
+	results, total, err := daemon.CountVia(context.Background(), socketPath, opts)
+	if err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "daemon count failed, falling back: %v\n", err)
+		return nil, 0, false
+	}
+	return results, total, true
 }
 
 // countWorktreeIndex counts in one linked worktree's own index, in-process:

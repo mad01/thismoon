@@ -27,7 +27,8 @@ type hybridHitJSON struct {
 }
 
 // hybridResponse is the /api/hybrid_search payload. When SemanticAvailable is
-// false, Note carries a build hint and hits are lexical-only.
+// false, Note carries a build hint and hits are lexical-only. Note also
+// names the repos the index never held, which the lexical half left out.
 type hybridResponse struct {
 	SemanticAvailable bool            `json:"semantic_available"`
 	Note              string          `json:"note,omitempty"`

@@ -7,7 +7,6 @@ package web
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,11 +15,11 @@ import (
 	"time"
 
 	"github.com/mad01/thismoon/services/csl/internal/daemon"
+	"github.com/mad01/thismoon/services/csl/internal/indexbuild"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/repo/repopath"
 	"github.com/mad01/thismoon/services/csl/internal/search"
-	"github.com/mad01/thismoon/services/csl/internal/syncer"
 )
 
 // Service runs searches and file reads against the local index. It mirrors the
@@ -67,17 +66,20 @@ func (s *Service) SemanticEnabled() bool {
 	return s.cfg.SemanticEnabled()
 }
 
-// Search runs a query and returns flat matches. It tries the daemon first
-// (auto-starting it) and falls back to an in-process search that indexes when
-// no index exists yet.
-func (s *Service) Search(ctx context.Context, opts search.SearchOptions) ([]search.Match, error) {
+// Search runs a query and returns flat matches, through the daemon first
+// (auto-starting it) and in-process when it fails, and a note naming the
+// repos of the query's scope the index never held; it is "" when none is
+// missing. It never builds them: the background refresh, csl sync and csl
+// index do.
+func (s *Service) Search(ctx context.Context, opts search.SearchOptions) ([]search.Match, string, error) {
 	repos, err := s.Repos()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if len(repos) == 0 {
-		return nil, fmt.Errorf("no repos found in configured directories")
+		return nil, "", fmt.Errorf("no repos found in configured directories")
 	}
+	note := s.missingNote(repos, opts.RepoFilter)
 
 	repoNames := make(map[string]string, len(repos))
 	for _, r := range repos {
@@ -88,72 +90,29 @@ func (s *Service) Search(ctx context.Context, opts search.SearchOptions) ([]sear
 	if err := daemon.EnsureDaemon(s.indexDir, s.socketPath); err == nil {
 		matches, err := daemon.SearchVia(ctx, s.socketPath, opts, repoNames)
 		if err == nil {
-			return matches, nil
+			return matches, note, nil
 		}
 		// Daemon failed — fall through to in-process search.
 	}
 
-	return s.searchInProcess(ctx, repos, repoNames, opts)
+	matches, err := search.Search(ctx, s.indexDir, opts, repoNames)
+	return matches, note, err
 }
 
-// searchInProcess indexes when necessary and searches without the daemon. It is
-// the same fallback the CLI uses, minus progress output.
-func (s *Service) searchInProcess(
-	ctx context.Context,
-	repos []finder.Repo,
-	repoNames map[string]string,
-	opts search.SearchOptions,
-) ([]search.Match, error) {
+// missingNote is the note a search over repos, narrowed by the repo filter,
+// carries for the repos the index never held, or "" when none is missing.
+// It reads state.json and runs no git, takes no lock and builds nothing. A
+// filter that does not compile covers no repo, and the search reports it.
+func (s *Service) missingNote(repos []finder.Repo, repoFilter string) string {
+	scope, err := indexbuild.Scope(repos, repoFilter)
+	if err != nil || len(scope) == 0 {
+		return ""
+	}
 	state, err := search.LoadState(s.indexDir)
 	if err != nil {
-		return nil, err
+		return "could not check the search index for repos it never held: " + err.Error()
 	}
-
-	staleness, err := search.CheckStaleness(repos, state)
-	if err != nil {
-		return nil, err
-	}
-
-	// If no index exists at all, do a full index before searching.
-	if len(state.Repos) == 0 {
-		if err := s.buildInitialIndex(repos, staleness, state); err != nil {
-			return nil, err
-		}
-	}
-
-	return search.Search(ctx, s.indexDir, opts, repoNames)
-}
-
-// buildInitialIndex does the first-ever full index build, holding the
-// cross-process sync lock for the write. When csl sync or the background
-// refresher already holds the lock — the refresher's startup catch-up cycle
-// lands exactly here — the holder is producing the same shards, so the build
-// is skipped and the caller searches whatever exists.
-func (s *Service) buildInitialIndex(
-	repos []finder.Repo,
-	staleness *search.StalenessResult,
-	state *search.IndexState,
-) error {
-	unlock, err := syncer.Lock(s.indexDir)
-	if errors.Is(err, syncer.ErrLocked) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	defer unlock()
-
-	if err := search.IndexRepos(s.indexDir, repos, s.cfg.AllowedHiddenDirs(), nil); err != nil {
-		return fmt.Errorf("indexing failed: %w", err)
-	}
-	for _, repo := range repos {
-		if fp, ok := staleness.Current[repo.Path]; ok {
-			fp.IndexedAt = time.Now()
-			state.SetRepo(repo.Path, fp)
-		}
-	}
-	_ = state.Save(s.indexDir)
-	return nil
+	return indexbuild.MissingNote(indexbuild.Missing(state, scope))
 }
 
 // FileLine is a single numbered line of a file.

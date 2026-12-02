@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
-	"github.com/mad01/thismoon/services/csl/internal/worktree"
 )
 
 const (
@@ -71,7 +71,7 @@ type searchOutput struct {
 	RelaxedQuery   string            `json:"relaxed_query,omitempty"    jsonschema:"set when the original query matched nothing and the search reran once without the AND terms that match no file at all; the query these results come from"`
 	DroppedTerms   []string          `json:"dropped_terms,omitempty"    jsonschema:"the AND terms removed to form relaxed_query, each matching zero files under the same filters; do not add them back"`
 	ZeroHint       *lexical.ZeroHint `json:"zero_result_hint,omitempty" jsonschema:"set only on zero results: how the query was parsed, files per AND term, how many repos the filters covered, and index age; read it before assuming the code doesn't exist"`
-	Note           string            `json:"note,omitempty"             jsonschema:"set when a worktree's results come from its previous index build, or when docs leaves out a listed source, saying why"`
+	Note           string            `json:"note,omitempty"             jsonschema:"set when a worktree's results come from its previous index build, when docs leaves out a listed source, or when repos in scope are not in the search index, saying why"`
 }
 
 // countInput is the typed input for the csl_count tool.
@@ -95,7 +95,7 @@ type countGroup struct {
 type countOutput struct {
 	Total  int          `json:"total"            jsonschema:"total match count across all groups"`
 	Groups []countGroup `json:"groups,omitempty" jsonschema:"per-group counts; empty when group_by isn't set"`
-	Note   string       `json:"note,omitempty"   jsonschema:"set when a worktree's count comes from its previous index build, or when docs leaves out a listed source, saying why"`
+	Note   string       `json:"note,omitempty"   jsonschema:"set when a worktree's count comes from its previous index build, when docs leaves out a listed source, or when repos in scope are not in the search index, saying why"`
 }
 
 // queryValidateInput is the typed input for the csl_query_validate tool.
@@ -193,9 +193,10 @@ func handleSearch(
 	if err != nil {
 		return nil, searchOutput{}, err
 	}
-	if env.note != "" {
-		out.Note = env.note
-	}
+	missing := env.queriesMissingNote([]searchInput{in}, func(int) bool {
+		return out.ZeroHint.NamesUnindexed()
+	})
+	out.Note = joinNotes(out.Note, env.note, missing)
 	return nil, out, nil
 }
 
@@ -278,14 +279,15 @@ func newSearchEnv(wt string) (searchEnv, error) {
 }
 
 // newSearchEnvIn resolves the index and discovers the repos of an already
-// loaded config, for a caller that needs the config itself as well. Its
-// backend asks the daemon first and searches in-process without one.
+// loaded config, for a caller that needs the config itself as well, from a
+// walk the lexical tools share for discoveryTTL. Its backend asks the daemon
+// first and searches in-process without one.
 func newSearchEnvIn(cfg *config.Config) (searchEnv, error) {
 	indexDir, err := search.DefaultIndexDir()
 	if err != nil {
 		return searchEnv{}, fmt.Errorf("resolve index dir: %w", err)
 	}
-	repos, dropped, err := cfg.DiscoverReposReport()
+	repos, dropped, err := discovery.discover(cfg, time.Now())
 	if err != nil {
 		return searchEnv{}, fmt.Errorf("walk repos: %w", err)
 	}
@@ -484,30 +486,60 @@ func handleCount(
 		Lang:       in.Lang,
 		GroupBy:    in.GroupBy,
 	}
-	if in.Docs {
-		out, err := countDocs(ctx, in.Worktree, opts)
-		if err != nil {
-			return nil, countOutput{}, err
-		}
-		return nil, out, nil
+	var out countOutput
+	var err error
+	switch {
+	case in.Docs:
+		out, err = countDocs(ctx, in.Worktree, in.Repo, opts)
+	case in.Worktree != "":
+		out, err = countWorktree(ctx, in.Worktree, opts)
+	default:
+		out, err = countMain(ctx, in.Repo, opts)
 	}
-	backend, wtIndex, err := countBackend(in.Worktree)
 	if err != nil {
 		return nil, countOutput{}, err
 	}
-	defer wtIndex.Close()
-	if in.Worktree != "" {
-		opts.RepoFilter = ""
-	}
-	results, total, err := backend.Count(ctx, opts)
+	return nil, out, nil
+}
+
+// countMain counts in the main index over the repos discovery found. The
+// note names the repos of the count's scope the index never held.
+func countMain(ctx context.Context, repo string, opts search.CountOptions) (countOutput, error) {
+	env, err := newSearchEnv("")
 	if err != nil {
-		return nil, countOutput{}, fmt.Errorf("count: %w", err)
+		return countOutput{}, err
 	}
-	return nil, countOutput{
+	defer env.close()
+	results, total, err := env.backend.Count(ctx, opts)
+	if err != nil {
+		return countOutput{}, fmt.Errorf("count: %w", err)
+	}
+	return countOutput{
 		Total:  total,
 		Groups: countGroups(results),
-		Note:   wtIndex.StaleNote(),
+		Note:   env.missingNote(env.scope(searchInput{Repo: repo})),
 	}, nil
+}
+
+// countWorktree counts in the worktree wt names, from its own index brought
+// up to date first, in-process; the repo filter is not applied, since the
+// worktree is the only repo.
+func countWorktree(ctx context.Context, wt string, opts search.CountOptions) (countOutput, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return countOutput{}, fmt.Errorf("load csl config: %w", err)
+	}
+	idx, err := ensureWorktreeIndex(cfg, wt)
+	if err != nil {
+		return countOutput{}, err
+	}
+	defer idx.Close()
+	opts.RepoFilter = ""
+	results, total, err := lexical.Local{IndexDir: idx.Dir}.Count(ctx, opts)
+	if err != nil {
+		return countOutput{}, fmt.Errorf("count: %w", err)
+	}
+	return countOutput{Total: total, Groups: countGroups(results), Note: idx.StaleNote()}, nil
 }
 
 // countGroups shapes count results as csl_count's groups.
@@ -522,7 +554,8 @@ func countGroups(results []search.CountResult) []countGroup {
 // countDocs counts with docs set. The docs sources are main checkouts, so
 // a worktree is refused before any setup, and the count runs over the main
 // index with the repos discovery found, which the sources resolve against.
-func countDocs(ctx context.Context, wt string, opts search.CountOptions) (countOutput, error) {
+// The note names the sources' repos the index never held, as in countMain.
+func countDocs(ctx context.Context, wt, repo string, opts search.CountOptions) (countOutput, error) {
 	if strings.TrimSpace(wt) != "" {
 		return countOutput{}, errDocsWorktree
 	}
@@ -531,7 +564,12 @@ func countDocs(ctx context.Context, wt string, opts search.CountOptions) (countO
 		return countOutput{}, err
 	}
 	defer env.close()
-	return env.countDocs(ctx, opts)
+	out, err := env.countDocs(ctx, opts)
+	if err != nil {
+		return countOutput{}, err
+	}
+	out.Note = joinNotes(out.Note, env.missingNote(env.scope(searchInput{Repo: repo, Docs: true})))
+	return out, nil
 }
 
 // countDocs runs one count on the setup's index kept to the docs sources:
@@ -553,32 +591,6 @@ func (e searchEnv) countDocs(ctx context.Context, opts search.CountOptions) (cou
 		Groups: countGroups(results),
 		Note:   strings.Join(docs.Notes, "; "),
 	}, nil
-}
-
-// countBackend is the index a count runs against: the main index through the
-// daemon, or the worktree's own index in-process when wt is set. The
-// returned Index is the worktree's, for its stale note and its Close, and
-// the zero Index over the main index.
-func countBackend(wt string) (lexical.Backend, worktree.Index, error) {
-	if wt != "" {
-		cfg, err := config.Load()
-		if err != nil {
-			return nil, worktree.Index{}, fmt.Errorf("load csl config: %w", err)
-		}
-		idx, err := ensureWorktreeIndex(cfg, wt)
-		if err != nil {
-			return nil, worktree.Index{}, err
-		}
-		return lexical.Local{IndexDir: idx.Dir}, idx, nil
-	}
-	indexDir, err := search.DefaultIndexDir()
-	if err != nil {
-		return nil, worktree.Index{}, fmt.Errorf("resolve index dir: %w", err)
-	}
-	return lexical.Daemon{
-		Local:      lexical.Local{IndexDir: indexDir},
-		SocketPath: daemon.DefaultSocketPath(),
-	}, worktree.Index{}, nil
 }
 
 func handleQueryValidate(
