@@ -277,11 +277,12 @@ jobs:
         run: gh release upload "$TAG" dist/*.tar.gz dist/checksums.txt dist/checksums.txt.bundle --clobber
 
   # Writes each released version into the upgrade notes ("belt unreleased"
-  # becomes "belt 2.21.0"), regenerates docs/UPGRADING.md, and lands that as
-  # a docs: PR that merges itself. A docs: commit bumps no component, so its
-  # merge cuts no release and this job skips that run. Runs queue on the
-  # workflow's release concurrency group, so two releases never build the
-  # branch at once. A job of its own: a failure here blocks no artifact.
+  # becomes "belt 2.21.0"), rebuilds docs/UPGRADING.md on every release, and
+  # lands either change as a docs: PR that merges itself. A docs: commit
+  # bumps no component, so its merge cuts no release and this job skips that
+  # run. Runs queue on the workflow's release concurrency group, so two
+  # releases never build the branch at once. A job of its own: a failure
+  # here blocks no artifact.
   upgrade-notes:
     name: upgrade notes
     needs: plan
@@ -289,7 +290,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       BRANCH: docs/upgrade-notes-fill
-      TITLE: "docs: fill released versions into upgrade notes"
+      TITLE: "docs: update upgrade notes after a release"
     steps:
       # The App token, as for the release PR: a push or PR made with
       # GITHUB_TOKEN never triggers ci.yml, so ci-ok would never report and
@@ -300,8 +301,8 @@ jobs:
           app-id: ${{ secrets.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
-      # Full history: the fill reads the notes at the release commit, and the
-      # branch starts from main.
+      # Full history and tags: the fill reads the notes at the commit the
+      # release tags point at, and the branch starts from main.
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -322,54 +323,16 @@ jobs:
           git config user.name "${SLUG}[bot]"
           git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
 
-      # The branch starts from main as it is now, so the PR stays one commit
-      # on main and a re-run after it merged finds nothing left to fill. A
-      # fill PR still open from an earlier release keeps its fills: they come
-      # along as a patch, staged. The script only fills notes the release
-      # commit already held (.github/scripts/notes-fill-released.sh).
-      - name: Fill released versions
-        id: fill
+      # The script reads the release commit from the tags, fills only notes
+      # that commit held, rebuilds the page, and opens or updates the PR. The
+      # open PR counts only when the App's bot opened it from this repo: a
+      # fork PR can use the same branch name, and auto-merge must never land
+      # one. Its test covers the lookup and re-runs
+      # (.github/scripts/notes-fill-pr-test.sh).
+      - name: Fill released versions and open the PR
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAGS: ${{ needs.plan.outputs.tags }}
-          RELEASE_REF: ${{ github.sha }}
-        run: |
-          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open \
-            --json number --jq '.[0].number // empty')
-          echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          git switch -C "$BRANCH" origin/main
-          if [ -n "$pr" ]; then
-            git fetch --quiet origin "$BRANCH"
-            git diff --binary origin/main...FETCH_HEAD -- docs/upgrade-notes > "$RUNNER_TEMP/open.patch"
-            if [ -s "$RUNNER_TEMP/open.patch" ] && ! git apply --3way "$RUNNER_TEMP/open.patch"; then
-              echo "::error::the fills of open PR #$pr conflict with main; resolve them on $BRANCH, then re-run this job"
-              exit 1
-            fi
-          fi
-          .github/scripts/notes-fill-released.sh
-          # Unstaged changes are this release's fills.
-          if git diff --quiet -- docs/upgrade-notes; then
-            echo "no note the release holds names a released component; nothing to land"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Regenerate the page and open the PR
-        if: steps.fill.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR: ${{ steps.fill.outputs.pr }}
+          SLUG: ${{ steps.app-token.outputs.app-slug }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          make notes-generate
-          git add docs/upgrade-notes docs/UPGRADING.md
-          git commit --quiet -m "$TITLE"
-          # The branch belongs to this job and is rebuilt on main every run.
-          git push --force origin "$BRANCH"
-          if [ -z "$PR" ]; then
-            PR=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
-              --title "$TITLE" \
-              --body "Fills the versions this release cut into the upgrade notes and regenerates docs/UPGRADING.md. Opened by the release workflow ($RUN_URL); it merges itself once ci-ok passes.")
-          fi
-          gh pr merge "$PR" --auto --squash --repo "$GITHUB_REPOSITORY"
+        run: .github/scripts/notes-fill-pr.sh

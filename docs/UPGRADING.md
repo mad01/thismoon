@@ -6,7 +6,7 @@ Steps to run on a machine that already has the thismoon tools, newest first. `ra
 
 Notes name this repo and the consuming repo's Claude settings template only. The machine-private wiring itself stays in the consuming repo (docs/adr/0006). After any `ralph up`, check the service's `/version`: ralph can report ok while an old binary keeps running.
 
-`ralph notes generate` writes this page from the note files in `docs/upgrade-notes/` when a component is released. Between releases, the newest notes are only in that folder.
+`ralph notes generate` rebuilds this page from the note files in `docs/upgrade-notes/` at every release. Between releases, the newest notes are only in that folder.
 
 ## Finding your notes
 
@@ -21,7 +21,7 @@ ralph notes show --component <name> --from <old version> --to <new version>
 
 `<name> version -o json` prints the `version` of the build you run. A release that no note names needs no steps.
 
-The older entries at the end of the page predate the note files. Many have no `Since:` line; compare their date with the date of the release you had.
+The older entries at the end of the page predate the note files and have no `Since:` line; compare their date with the date of the release you had.
 
 ## Reading an entry
 
@@ -56,7 +56,7 @@ verify: |
 
 ## When a component is released
 
-The release step runs `ralph notes fill <component> <version>`, which writes the version into every note that reads `<component> unreleased`. Then `ralph notes generate` rebuilds this page. From a checkout, `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` and `make notes-generate` do the same with the pinned ralph.
+The release step runs `ralph notes fill <component> <version>`, which writes the version into every note that reads `<component> unreleased`. It fills only the notes the release commit held, so a note merged after it waits for the next release. Then `ralph notes generate` rebuilds this page, also when no note was filled, so a `main only` note reaches it too. From a checkout, `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` and `make notes-generate` do the same with the pinned ralph.
 
 ## 2026-11-24 brain, ask: the service and the ask skill are removed
 

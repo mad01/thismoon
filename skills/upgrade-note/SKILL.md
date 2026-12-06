@@ -43,13 +43,13 @@ verify:
   command: readlink ~/code/bin/srt-run
   expect: ends in recipes/srtspec/srt-run.sh
   passes_when_already_done: true     # must be true; rewrite the check if not
-since: {srtspec: main only}          # per component: unreleased | main only
+since: [main only]         # <component> unreleased per component, or main only
 detectable: false          # can a doctor check see a machine that missed the step?
 ```
 
-`since` at merge time is `unreleased` for a component whose release will carry
-the change, and `main only` when no component release carries it, as with a
-change to a recipe. The release step writes the version in later, once the
+`since` at merge time is `<component> unreleased` for a component whose
+release will carry the change, and `main only` when no component release
+carries it, as with a change to a recipe. The release step writes the version in later, once the
 release exists (`docs/RELEASING.md`, "Upgrade notes").
 
 ## 2. Decide whether a note is needed
@@ -108,7 +108,8 @@ Rules the note must meet:
 4. `change` names the pull request as `#<number>`.
 5. Each `since` item is `<component> unreleased`, `<component> X.Y.Z` or
    `main only`. The component is one `release-please-config.json` releases,
-   or one on the `Makefile`'s retired list.
+   or one on the `Makefile`'s retired list. When `main only` is used, it is
+   the only item in `since`. The check does not catch a mix, so read for it.
 6. `run` says who needs the step when it is not everyone, and gives commands
    to paste, not a description of them.
 7. `verify` is a command plus the output to look for, and it also passes on a
@@ -145,8 +146,9 @@ make notes-check
 
 It runs `ralph notes check` at the ralph version the `Makefile` pins, through
 `go run`, so it needs Go and `jq` but no ralph install. It prints each problem
-as `<file>: <rule>` when a note breaks rules 1 to 5. CI runs it on every pull
-request. Rules 6 to 9 need a reader: run the `run` and `verify` steps on a
+as `<file>: <rule>` when a note breaks rules 1 to 5. An unknown key or a wrong
+type shows up as a YAML error that names the file and stops the check. CI runs
+it on every pull request. Rules 6 to 9 need a reader: run the `run` and `verify` steps on a
 machine or in a scratch home, and confirm `verify` fails before the step and
 passes after it.
 
@@ -156,9 +158,10 @@ release, so a pull request leaves `docs/UPGRADING.md` alone.
 ## After a release
 
 Nothing to do by hand. When a component is released, a release job writes the
-version into every note that reads `<component> unreleased`, rebuilds
-`docs/UPGRADING.md`, and lands both in a `docs:` pull request that merges
-itself. If that job fails, do the same from a checkout in a `docs:` pull
+version into each note that read `<component> unreleased` at the release
+commit. It rebuilds `docs/UPGRADING.md` on every release, so a `main only`
+note reaches the page too. When a note or the page changed, it lands them in a
+`docs:` pull request that merges itself. If that job fails, do the same from a checkout in a `docs:` pull
 request: `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` for each released
 component, then `make notes-generate`.
 

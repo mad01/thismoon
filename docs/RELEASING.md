@@ -59,10 +59,19 @@ release step builds that page from the notes.
 
 When a release run cuts tags, a job in `release.yml` writes each new version
 into the notes that read `<component> unreleased`, so `belt unreleased`
-becomes `belt 2.12.0`. It fills only notes the release commit already held,
-so a note merged after the release waits for the next one. It then rebuilds `UPGRADING.md` and lands both in a
-`docs:` PR that merges itself. A `docs:` commit triggers no release. Until
-that PR lands, the newest notes are only in `docs/upgrade-notes/`.
+becomes `belt 2.12.0`. It fills only notes the release commit held, the
+commit the tags point at, so a note merged after the release waits for the
+next one. It then rebuilds `UPGRADING.md`, also when no note was filled, so a
+`main only` note reaches the page too. When a note or the page changed, it
+lands them in a `docs:` PR that merges itself; otherwise it opens no PR. A
+`docs:` commit triggers no release. Until that PR lands, the newest notes are
+only in `docs/upgrade-notes/`.
+
+The job runs `.github/scripts/notes-fill-pr.sh`. It treats an open PR on its
+branch as its own only when the App's bot opened it from this repo, so a fork
+PR with the same branch name never gets auto-merge. A re-run is safe: it
+pushes only when the notes or the page differ from the open PR, and it still
+turns auto-merge on for that PR.
 
 To do the same by hand, open a `docs:` PR from a checkout. Run
 `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` for each released
