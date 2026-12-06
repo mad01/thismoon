@@ -1,0 +1,22 @@
+# decision-records: skill-only recipe. The skill has no companion binary; it
+# ships the procedure for writing a decision once in docs/adr/ and pointing
+# at it from code (SKILL.md) from the repo-root skills/ dir into the agent
+# skill directories on every machine.
+[recipe]
+name = "decision-records"
+description = "decision-records: agent skill for recording a design decision once in docs/adr/ and pointing at it from code"
+
+# The skill lives in the repo-root skills/ dir (discoverable by browsing the
+# repo); link just this skill's directory into place. Relative sources resolve
+# against the recipe dir and are path-cleaned, so ../../ reaches the
+# source-checkout root.
+[dotfiles.decision_records_skill]
+source = "../../skills/decision-records"
+target = "~/.claude/skills/decision-records"
+action = "symlink_dir"
+
+# Codex discovers user skills from ~/.agents/skills; mirror the same dir there.
+[dotfiles.decision_records_codex_skill]
+source = "../../skills/decision-records"
+target = "~/.agents/skills/decision-records"
+action = "symlink_dir"
