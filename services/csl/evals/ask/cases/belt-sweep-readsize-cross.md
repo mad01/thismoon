@@ -14,13 +14,13 @@ expected:
   - '(?i)more than (two|2)|third|three|> ?2|over two'
   - '(?i)director|not an existing regular file|not a regular file|regular file'
   - '(?i)recursive'
-  - '\b98\b'
+  - '\b93\b'
   - '\b677\b'
 forbidden:
   - '\b350\b'
   - '\b500\b'
 oracle: |
-  - DefaultLargeFileLines = 300 (tools/belt/internal/config/config.go:98): a Read without a range earns the hint from 300 lines, unless large_file_lines sets another count.
+  - DefaultLargeFileLines = 300 (tools/belt/internal/config/config.go:93): a Read without a range earns the hint from 300 lines, unless large_file_lines sets another count.
   - spansManyFiles (tools/belt/internal/hint/sweep.go:677) returns true for find or fd, for more than two path operands, and for any operand with a glob character (* ? [).
   - Under a recursive search it also returns true for an operand that is not an existing regular file, such as a directory or a missing path; a non-recursive grep over one or two named files is not a sweep.
 notes: >-
