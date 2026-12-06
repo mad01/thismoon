@@ -161,4 +161,4 @@ func TestVersionAndHealthz(t *testing.T) {
 
 // The banner / dayClass / shortenWebkit presentation logic moved from Go
 // (internal/server/view.go) into the client renderer (app.js) as part of the
-// client-side-rendering migration (ADR-0017), so it is no longer tested here.
+// client-side-rendering migration (docs/adr/0005), so it is no longer tested here.

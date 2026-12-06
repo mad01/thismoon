@@ -1,7 +1,10 @@
 # ADR-0031: brain commits its graph bundle as first-party build output
 
 **Date:** 2026-11-05
-**Status:** Accepted
+**Status:** Retired
+
+Pull request #571 removed `services/brain`, and nothing in the repo
+implements this decision any more.
 
 **Scope:** `services/brain`: `web/` (the package, lockfile, build script
 and container build), `internal/server/ui/assets/`, the `bundle` and

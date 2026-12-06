@@ -19,7 +19,7 @@ an empty list, `csl doctor` passes, and each of them names the file to create.
 Nothing has to exist before csl starts. What is not tolerated is a file that
 exists and cannot be parsed. That machine was configured, and running on
 defaults there would hide the mistake, so those commands fail naming the file
-(ADR-0011).
+(docs/adr/0011).
 
 The same distinction runs through the empty-result messages: with no config
 file you are told which file to create. A config that is present and still

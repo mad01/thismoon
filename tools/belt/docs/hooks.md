@@ -2168,7 +2168,7 @@ the commands git does not run.
   - A file named as plain text passes, even when it holds changes:
     `sed -i 's/a/b/' notes.md`, `perl -pi -e 's/a/b/' a.go b.go`. An agent
     edits a file it names on purpose, and the Edit tool is there for the
-    same change with a diff (ADR-0033). A quoted glob (`'*.go'`) is a name.
+    same change with a diff (docs/adr/0033). A quoted glob (`'*.go'`) is a name.
     So is a variable the same command sets to a literal before the edit:
     `f=notes.md; sed -i 's/a/b/' "$f"` passes, as the shell runs
     `sed -i 's/a/b/' notes.md`.
@@ -2527,7 +2527,7 @@ the commands git does not run.
   every whole word. A `find -exec cp {} +` names its last match the
   destination, which belt reads as each match. A `sed -i` or `perl -i`
   that names each file as plain text, or through a variable the command
-  sets to a literal, passes over changed work (ADR-0033). One in text
+  sets to a literal, passes over changed work (docs/adr/0033). One in text
   the reader cannot follow is not read, and neither is a `-i` on the
   `#!` line of a perl program file. BSD sed's `sed -i .bak` over a
   glob keeps a backup and still denies, since GNU reads it as no backup.

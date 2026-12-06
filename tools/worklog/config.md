@@ -77,7 +77,7 @@ profile label to URL, resolved at runtime by reading ralph's
 `config.local.toml` for the machine's profiles. That read is gone.
 Provisioning writes a machine's class once and nothing changes it between
 runs, so picking the upstream is a provisioning concern, not a runtime
-one. That is the same conclusion ADR-0010 reached for the guard tools.
+one. That is the same conclusion docs/adr/0010 reached for the guard tools.
 The layer that installs this file writes the URL for the machine it installs
 on. A config still carrying `upstreams` with no `url` resolves to no remote,
 so worklog warns on stderr rather than going quietly local-only; replace the

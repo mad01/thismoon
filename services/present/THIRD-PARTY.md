@@ -40,7 +40,7 @@ The woff2 files come from Google Fonts (`fonts.googleapis.com` and
 ## In an exported page
 
 `present export` and the `present_export` tool write a page as one HTML
-file ([ADR-0029](../../docs/adr/0029-present-standalone-export.md)). That
+file ([docs/adr/0029](../../docs/adr/0029-present-standalone-export.md)). That
 file does not carry the browser libraries. It names the ones the page uses
 by their jsDelivr URL, each pinned by an integrity hash of the cached file,
 and the reader's browser fetches them. Each stays under its licence above.
@@ -74,4 +74,4 @@ jsDelivr serves at the URL the script fetches. For an npm file, those are
 the bytes of the file inside the package tarball. Fetch the npm file, never a
 `.min.js` jsDelivr generates, since the export pins its hash. Update the
 entry here in the same change. The policy behind this layout is
-[ADR-0022](../../docs/adr/0022-vendored-browser-assets.md).
+[docs/adr/0022](../../docs/adr/0022-vendored-browser-assets.md).

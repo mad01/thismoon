@@ -511,7 +511,7 @@ func (s *Scanner) ScanStaged(repoPath string) ([]Finding, error) {
 	}
 	// Bound work the same way ScanDir does, but read the size from the
 	// index. A blob we cannot read fails closed (returns an error, per
-	// ADR 0001); one that merely exceeds the cap is surfaced as a skip.
+	// tools/suspenders/docs/adr/0001); one that merely exceeds the cap is surfaced as a skip.
 	if err := blobSizes(repoPath, entries); err != nil {
 		return nil, err
 	}

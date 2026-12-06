@@ -129,7 +129,7 @@ func TestAlwaysLoadMeta(t *testing.T) {
 // TestInstructionsNameEveryWriteTool keeps the parallel-calls note honest. The
 // instructions say every tool but the ones they name is read-only, so the
 // named tools must be exactly those registered without ReadOnlyHint, and the
-// note must not push the block past the three-line cap (ADR-0009).
+// note must not push the block past the three-line cap (docs/adr/0009).
 func TestInstructionsNameEveryWriteTool(t *testing.T) {
 	instructions := agentdoc.Instructions(csl.Facts())
 	if n := len(strings.Split(instructions, "\n")); n > 3 {

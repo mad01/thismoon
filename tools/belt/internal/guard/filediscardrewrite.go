@@ -9,7 +9,7 @@ import (
 // new text into each file they edit. A backup keeps the old text under
 // another name, so the edit passes. A file the command names as plain text
 // passes too: an agent edits a file it names on purpose, and the Edit tool
-// is the way to do it with a diff (ADR-0033). The files a glob, a feeder,
+// is the way to do it with a diff (docs/adr/0033). The files a glob, a feeder,
 // find's -exec or an expansion hands the edit are judged the way an
 // overwrite's file is, one file each. GNU sed and perl replace a symlink
 // with a new file and leave its target alone, and BSD sed refuses one, so

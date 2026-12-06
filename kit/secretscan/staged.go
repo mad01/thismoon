@@ -72,7 +72,7 @@ func parseRawDiff(out []byte) ([]stagedEntry, error) {
 
 // blobSizes sets each entry's size from one `git cat-file --batch-check`,
 // which reads object headers only, so an oversize blob is never inflated. An
-// object git cannot find fails the call, as an unreadable blob must (ADR 0001),
+// object git cannot find fails the call, as an unreadable blob must (tools/suspenders/docs/adr/0001),
 // and so does an object that is not a blob: a staged gitlink names a commit,
 // whose raw bytes are not the file content the scan promises to read.
 func blobSizes(repoPath string, entries []stagedEntry) error {

@@ -59,13 +59,13 @@ docs/CONTAINER-BUILDS.md package-manager build steps (npm, pip, gem) in a throwa
 
 ## Conventions
 
-- Single Go module: `github.com/mad01/thismoon`, go 1.27.4. No nested go.mod files.
+- Single Go module: `github.com/mad01/thismoon`, go 1.27.4. No nested go.mod files (docs/adr/0002).
 - A component is a directory under `services/` or `tools/` with its own Makefile exposing `build`, `test`, and `install` targets. The root Makefile discovers and delegates to them.
-- Releases are per-component semver with `name/vX.Y.Z` tags, cut by release-please manifest mode on merge to main. Artifact builds are a plain CI matrix job.
+- Releases are per-component semver with `name/vX.Y.Z` tags, cut by release-please manifest mode on merge to main. Artifact builds are a plain CI matrix job (docs/adr/0003).
 - Build metadata is shared: a component Makefile sets `COMPONENT := <name>`, does `include ../../buildinfo.mk`, and links with `$(BUILDINFO_LDFLAGS)`. Every component then reports the same four-key object (`version`, `commit`, `tag`, `build_time`) from `GET /version` and `<binary> version -o json`, while plain `<binary> version` stays a bare token that status parses.
-- Build targets: darwin/arm64 only — the platform is macOS-focused (see docs/adr/0007; supersedes the target list in 0004).
+- Build targets: darwin/arm64 only — the platform is macOS-focused (see docs/adr/0007; supersedes the target list in docs/adr/0004).
 - Release artifacts ship with checksums.txt and cosign keyless signatures; local installs use the "mad01 Local Signing" codesign identity, which `recipes/codesign` creates.
-- Code imported from another repo comes in clean (no git history); the import commit message records the source repo and SHA it came from.
+- Code imported from another repo comes in clean (no git history); the import commit message records the source repo and SHA it came from (docs/adr/0001).
 - Recipes under `recipes/` must use absolute or `~`-prefixed `working_dir` in builds/packages — ralph resolves remote recipe paths against its sources cache, not the consuming machine's checkout.
 - Recipes are the **public layer** only: portable build/install, t-man-guarded hooks, skills. Machine-private wiring (`[[recipe_sources]]` pins, MCP registration, host enables, env/secrets, config overlays) lives in the consuming repo as companion recipes. Hard `depends_on` on the platform foundations t-man and d-man is allowed; on anything else cross-source deps are banned. See docs/adr/0006.
 - Mods under `mods/` are additive, not components: no skill, hook, or service may require one, and they carry no Makefile or release line. The consuming repo registers their marketplace, never this one (docs/adr/0021).
@@ -153,6 +153,34 @@ single `ralph up` swaps the fleet. After it, pull the sources cache manually if
 the recipes are newly merged, and verify each service's `/version` — ralph can
 report ok while leaving the old binary in place.
 
+## Decision records
+
+The reason for a design decision is written once, in an Architecture
+Decision Record (ADR) at `docs/adr/NNNN-slug.md`. Code, docs and this file
+point at a record as `docs/adr/NNNN`. A record
+under a component's own folder is written with its path from the repo root:
+`tools/suspenders/docs/adr/0001`. A record in another repo is its repo name
+and then `ADR-NNNN`.
+
+- Before you change code, open the record behind any pointer near it
+  (`docs/adr/NNNN`, or `ADR-NNNN` in older code), and check `docs/adr/`
+  for records whose Scope names the package.
+- A change that goes against a record stops for a question. A change
+  that extends or refines a decision amends its record in the same pull
+  request.
+- Most changes need no record and no pointer. A reason that two places
+  would repeat, or a decision that is hard to reverse, surprising and a
+  real trade-off, gets a record. A short reason for one spot stays a
+  comment.
+- `go test ./kit/adrcheck/` fails on a pointer with no record and on a record
+  with no pointer. Run it with the tests.
+
+Tried and turned down, so do not propose it again without new evidence:
+
+- A software factory, where one orchestrator session drives worker
+  subagents through a plan. It was built, measured against a single agent
+  and retired (docs/adr/0026).
+
 ## Domain language
 
-See `CONTEXT-MAP.md` for the glossaries: the root `CONTEXT.md` holds the repo-wide terms, and a service or skill keeps its own terms in a CONTEXT.md beside it. Check `docs/adr/` before changing anything structural: the founding decisions are recorded there and are deliberate.
+See `CONTEXT-MAP.md` for the glossaries: the root `CONTEXT.md` holds the repo-wide terms, and a service or skill keeps its own terms in a CONTEXT.md beside it.

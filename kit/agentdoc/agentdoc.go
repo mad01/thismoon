@@ -47,7 +47,7 @@ func Render(doc string, f Facts) (string, error) {
 // Instructions returns the fixed MCP instructions block: purpose, the
 // backing-service line (omitted for CLI-only tools with no BaseURL), and
 // where to turn on error. Three lines at most: ten servers inject this into
-// every session whether or not anything fails (ADR-0009).
+// every session whether or not anything fails (docs/adr/0009).
 func Instructions(f Facts) string {
 	lines := []string{
 		fmt.Sprintf("%s: %s.", f.Bin, strings.TrimSuffix(f.Purpose, ".")),
@@ -58,7 +58,9 @@ func Instructions(f Facts) string {
 	case f.BaseURL != "":
 		lines = append(lines, fmt.Sprintf(
 			"Tools call the local %s service (default %s) via this stdio shim; the service must be running.",
-			f.Name, f.BaseURL))
+			f.Name,
+			f.BaseURL,
+		))
 	}
 	return strings.Join(append(lines, recovery(f)), "\n")
 }
@@ -84,7 +86,7 @@ func recovery(f Facts) string {
 
 // RegistrationSnippet returns the block that registers this component's MCP
 // server with the two clients the platform targets, for the `mcp` command's
-// help text. The wiring itself stays machine-private (ADR-0006), so the
+// help text. The wiring itself stays machine-private (docs/adr/0006), so the
 // snippet is what a reader copies, not something the binary applies.
 func RegistrationSnippet(f Facts) string {
 	return fmt.Sprintf(`Register this server with a client:

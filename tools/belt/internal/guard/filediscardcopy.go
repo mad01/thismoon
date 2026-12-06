@@ -14,7 +14,7 @@ import (
 // a file in place of the destination, or of the file with the source's
 // name in it when the destination is a folder. A copy that keeps the old
 // file (-n, --backup) passes. A folder a cp -r source lands on is merged
-// into, which file-discard leaves alone (ADR-0008), so a folder in the
+// into, which file-discard leaves alone (docs/adr/0008), so a folder in the
 // destination's place passes.
 
 // copyCommands are the commands that put a file in place of another, by the
@@ -252,8 +252,11 @@ func (j *discardJudge) copyInto(c copyCall, s walkStep, in *copyInput) *fileLoss
 	}
 	follows := c.follows()
 	if v, lit := dest.literal(); in != nil && in.fd.inMatchDir && (!lit || !path.IsAbs(v)) {
-		return &fileLoss{call: copyLoss("", s), why: "`" + dest.raw + "` is relative to the folder " +
-			"of each match, so belt cannot tell which path it names"}
+		return &fileLoss{
+			call: copyLoss("", s),
+			why: "`" + dest.raw + "` is relative to the folder " +
+				"of each match, so belt cannot tell which path it names",
+		}
 	}
 	p, temp, placed := j.placeDest(dest, s)
 	switch {
@@ -295,14 +298,23 @@ func (c copyCall) folder(p string) bool {
 // --parents of its whole path. A glob source lands on each entry of dir
 // its last part matches. A source that is the consumer's input, or a whole
 // $( ) of a feeder, may land on any entry of dir (intoFolder).
-func (j *discardJudge) copySource(c copyCall, dir, destRaw string, src shWord, s walkStep, in *copyInput) *fileLoss {
+func (j *discardJudge) copySource(
+	c copyCall,
+	dir, destRaw string,
+	src shWord,
+	s walkStep,
+	in *copyInput,
+) *fileLoss {
 	whole, part := in.marks(src)
 	body, subst := substBody(src)
 	switch {
 	case part:
 		return unresolvable(copyLoss("", s), src)
 	case (whole || subst) && c.parents:
-		return &fileLoss{call: copyLoss("", s), why: "belt does not read a cp --parents of paths a feeder hands it"}
+		return &fileLoss{
+			call: copyLoss("", s),
+			why:  "belt does not read a cp --parents of paths a feeder hands it",
+		}
 	case whole:
 		return j.intoFolder(dir, destRaw, c.follows(), in.fd, s)
 	case subst:
@@ -319,8 +331,10 @@ func (j *discardJudge) copySource(c copyCall, dir, destRaw string, src shWord, s
 		return nil
 	}
 	w := shWord{
-		raw:   destRaw + "/" + name.raw,
-		parts: append([]wordPart{{kind: partLit, text: strings.TrimRight(dir, "/") + "/", quoted: true}}, name.parts...),
+		raw: destRaw + "/" + name.raw,
+		parts: append(
+			[]wordPart{{kind: partLit, text: strings.TrimRight(dir, "/") + "/", quoted: true}},
+			name.parts...),
 	}
 	return j.pathOperand(copyLoss(w.raw, s), lossOperand{word: w, follows: c.follows()}, w, s)
 }
@@ -361,7 +375,12 @@ func baseWord(w shWord) (shWord, bool) {
 // with one is judged (pathFeed.mayName), and every entry when the command
 // cuts what the feeder prints. A folder in a temp or cache folder passes
 // unread.
-func (j *discardJudge) intoFolder(dir, destRaw string, follows bool, fd *pathFeed, s walkStep) *fileLoss {
+func (j *discardJudge) intoFolder(
+	dir, destRaw string,
+	follows bool,
+	fd *pathFeed,
+	s walkStep,
+) *fileLoss {
 	if fd.why != "" {
 		return &fileLoss{call: copyLoss("", s), why: fd.why}
 	}
@@ -371,10 +390,16 @@ func (j *discardJudge) intoFolder(dir, destRaw string, follows bool, fd *pathFee
 	entries, err := os.ReadDir(dir)
 	switch {
 	case err != nil:
-		return &fileLoss{call: copyLoss("", s), why: fmt.Sprintf("belt cannot read `%s` (%v)", dir, err)}
+		return &fileLoss{
+			call: copyLoss("", s),
+			why:  fmt.Sprintf("belt cannot read `%s` (%v)", dir, err),
+		}
 	case len(entries) > j.g.maxPaths:
-		return &fileLoss{call: copyLoss("", s), why: fmt.Sprintf("belt cannot judge every file the copy "+
-			"may overwrite in `%s`: it holds more than %d entries", dir, j.g.maxPaths)}
+		return &fileLoss{
+			call: copyLoss("", s),
+			why: fmt.Sprintf("belt cannot judge every file the copy "+
+				"may overwrite in `%s`: it holds more than %d entries", dir, j.g.maxPaths),
+		}
 	}
 	cut := fd.split != "" && !j.printsWhole(fd, s)
 	for _, e := range entries {
@@ -419,13 +444,20 @@ func (j *discardJudge) printsWhole(fd *pathFeed, s walkStep) bool {
 			continue
 		}
 		cut := false
-		err := j.walkDirs(lit, walkMode{skipGit: r.filter.skipsGitData()}, func(_ string, entries []fs.DirEntry) walkNext {
-			cut = slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return strings.ContainsAny(e.Name(), fd.split) })
-			if cut {
-				return walkStop
-			}
-			return walkOn
-		})
+		err := j.walkDirs(
+			lit,
+			walkMode{skipGit: r.filter.skipsGitData()},
+			func(_ string, entries []fs.DirEntry) walkNext {
+				cut = slices.ContainsFunc(
+					entries,
+					func(e fs.DirEntry) bool { return strings.ContainsAny(e.Name(), fd.split) },
+				)
+				if cut {
+					return walkStop
+				}
+				return walkOn
+			},
+		)
 		if err != nil || cut {
 			return false
 		}
@@ -450,7 +482,13 @@ func (fd *pathFeed) mayName(name string) bool {
 // input with a literal suffix (`{}.bak`) names each input's sibling of
 // that name (fedSuffix). A -t folder from the inputs and any other word
 // that holds a mark name a path belt cannot tell.
-func (j *discardJudge) fedCopy(c copyCall, dest shWord, whole bool, s walkStep, in *copyInput) *fileLoss {
+func (j *discardJudge) fedCopy(
+	c copyCall,
+	dest shWord,
+	whole bool,
+	s walkStep,
+	in *copyInput,
+) *fileLoss {
 	call := copyLoss("", s)
 	switch {
 	case c.target != nil:
@@ -474,7 +512,13 @@ func (j *discardJudge) fedCopy(c copyCall, dest shWord, whole bool, s walkStep, 
 // the file each such path that is a symlink leads to, for a copy that
 // writes through one (fedLinks). The feeder's -type tests and tracked-only
 // filter say nothing about those paths.
-func (j *discardJudge) fedSuffix(call *lossCall, fd *pathFeed, suffix string, follows bool, s walkStep) *fileLoss {
+func (j *discardJudge) fedSuffix(
+	call *lossCall,
+	fd *pathFeed,
+	suffix string,
+	follows bool,
+	s walkStep,
+) *fileLoss {
 	if fd.why != "" {
 		return &fileLoss{call: call, why: fd.why}
 	}
@@ -523,7 +567,10 @@ func (j *discardJudge) placeDest(w shWord, s walkStep) (p string, temp, ok bool)
 		if s.pwd == "" || !parts[0].quoted && strings.ContainsAny(s.pwd, " \t\n*?[") {
 			return "", false, false
 		}
-		w = shWord{raw: w.raw, parts: append([]wordPart{{kind: partLit, text: s.pwd, quoted: true}}, parts[1:]...)}
+		w = shWord{
+			raw:   w.raw,
+			parts: append([]wordPart{{kind: partLit, text: s.pwd, quoted: true}}, parts[1:]...),
+		}
 	}
 	lit, active, ok := j.scan.staticGlobs(w)
 	if !ok || slices.Contains(active, true) {
@@ -543,8 +590,11 @@ func (j *discardJudge) placeDest(w shWord, s walkStep) (p string, temp, ok bool)
 // the command as written. With no path the form names none.
 func copyLoss(written string, s walkStep) *lossCall {
 	if written == "" {
-		return &lossCall{replace: true, toss: "move each file it overwrites to the trash first with `" +
-			TossBin + " --safe-mode <file>`"}
+		return &lossCall{
+			replace: true,
+			toss: "move each file it overwrites to the trash first with `" +
+				TossBin + " --safe-mode <file>`",
+		}
 	}
 	return replaceCall(written, writtenCommand(s))
 }
