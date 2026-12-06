@@ -111,7 +111,9 @@ Rules the note must meet:
    or one on the `Makefile`'s retired list. When `main only` is used, it is
    the only item in `since`. The check does not catch a mix, so read for it.
 6. `run` says who needs the step when it is not everyone, and gives commands
-   to paste, not a description of them.
+   to paste, not a description of them. A hand edit of a file has no command:
+   then name the file, the key or line before the edit, and the same key or
+   line after it, so the reader can copy the result.
 7. `verify` is a command plus the output to look for, and it also passes on a
    machine where the step was already done.
 8. The note names this repo and the consuming repo's settings template only.
@@ -120,7 +122,15 @@ Rules the note must meet:
 
 The root `CLAUDE.md` asks for two more things in the same pull request: the
 same steps in the pull request body, and a doctor check when a missed step is
-detectable.
+detectable. The author of the change adds that check, in the component's own
+doctor command. When the check needs code the change has not written yet,
+report it as `needed, not added` and say what it must detect.
+
+When the change breaks a setup that worked before (a renamed or removed
+config key, command or flag), its commit is `feat!:` or carries a
+`BREAKING CHANGE:` footer, which bumps the component's major version
+(`docs/RELEASING.md`). Say so in the report: the release job then writes that
+major version into `since`.
 
 Then report the result in this shape:
 
@@ -132,7 +142,8 @@ note: |
   id: srtspec-srt-run-moves
   ...
 pr_body: the same steps, in one or two lines
-doctor_check: exists | added | not detectable
+doctor_check: exists | added | needed, not added | not detectable
+breaking: false            # true when the commit must be feat!: (major bump)
 checked: make notes-check passes
 ```
 
