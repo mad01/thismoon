@@ -103,8 +103,8 @@ another repo is the repo name and then `ADR-0007`, in code as well, so
 the check does not read it as a local pointer: `thismoon ADR-0012`.
 
 One form means one search finds every use, and a renamed slug breaks
-nothing. Do not write `ADR 7`, `ADR-7` or `adr/0007-some-slug.md` in
-code.
+nothing. Do not write `ADR 7`, `ADR-7` or a path with the slug
+(`adr/NNNN-some-slug.md`) in code.
 
 Two cases widen the form:
 
@@ -113,7 +113,7 @@ Two cases widen the form:
   `tools/suspenders/docs/adr/0001`. A bare `docs/adr/0001` means the
   root folder.
 - A markdown link keeps the file name, because the link has to resolve:
-  `[layering](docs/adr/0006-recipe-layering.md)`. The check then looks
+  `[layering](docs/adr/0006-recipe-layering-and-platform-deps.md)`. The check then looks
   for that exact file.
 
 A pointer comment keeps the local rule, and drops the story:
