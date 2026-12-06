@@ -164,9 +164,12 @@ history, not a rule.
 
 ## Changing code in a repo that has records
 
-1. Before you edit, look for `docs/adr/NNNN` in the comments around the
-   code, and search the records for the package or folder you will touch
-   (the Scope line names it).
+1. Before you edit, look for a pointer in the comments around the code.
+   Then search the records for the package or folder you will touch (the
+   Scope line names it). Search for `adr` without case, not for one
+   form: older code may write `ADR-0007` or `ADR 7` where new code writes
+   `docs/adr/0007`. A pointer in a file's header comment covers the whole
+   file.
 2. Read each record you find, status first. A superseded or retired
    record is history.
 3. If the change fits the record, make it, and keep the pointer comment
@@ -218,9 +221,9 @@ The reason for a design decision is written once, in `docs/adr/NNNN-slug.md`.
 Code, docs and this file point at a record as `docs/adr/NNNN`. A record
 in another repo is its repo name and then `ADR-NNNN`.
 
-- Before you change code, read the record behind any `docs/adr/NNNN`
-  pointer near it, and check `docs/adr/` for records whose Scope names
-  the package.
+- Before you change code, read the record behind any pointer near it
+  (`docs/adr/NNNN`, or `ADR-NNNN` in older code), and check `docs/adr/`
+  for records whose Scope names the package.
 - A change that goes against a record stops for a question. A change
   that alters a decision amends its record in the same pull request.
 - Most changes need no record and no pointer. A reason that two places
