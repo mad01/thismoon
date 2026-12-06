@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.30.0](https://github.com/mad01/thismoon/compare/belt/v2.29.0...belt/v2.30.0) (2026-12-06)
+
+
+### Features
+
+* **kit:** check decision record pointers and use one pointer form ([#599](https://github.com/mad01/thismoon/issues/599)) ([7296959](https://github.com/mad01/thismoon/commit/7296959c212cea0c5168ab03c1c426d4198d15a0))
+
 ## [2.29.0](https://github.com/mad01/thismoon/compare/belt/v2.28.0...belt/v2.29.0) (2026-11-23)
 
 
