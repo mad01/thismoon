@@ -20,7 +20,8 @@ concurrency:
   cancel-in-progress: false
 
 # Read-only by default; release-please, image and artifacts widen it per job.
-# plan only checks out and reads releases.
+# plan only checks out and reads releases. upgrade-notes writes through the
+# App token alone.
 permissions:
   contents: read
 
@@ -269,3 +270,64 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/*.tar.gz dist/checksums.txt dist/checksums.txt.bundle --clobber
+
+  # Writes each released version into the upgrade notes ("belt unreleased"
+  # becomes "belt 2.21.0"), rebuilds docs/UPGRADING.md on every release, and
+  # lands either change as a docs: PR that merges itself. A docs: commit
+  # bumps no component, so its merge cuts no release and this job skips that
+  # run. Runs queue on the workflow's release concurrency group, so two
+  # releases never build the branch at once. A job of its own: a failure
+  # here blocks no artifact.
+  upgrade-notes:
+    name: upgrade notes
+    needs: plan
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.plan.result == 'success' && needs.plan.outputs.paths != '' && needs.plan.outputs.paths != '[]' }}
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: docs/upgrade-notes-fill
+      TITLE: "docs: update upgrade notes after a release"
+    steps:
+      # The App token, as for the release PR: a push or PR made with
+      # GITHUB_TOKEN never triggers ci.yml, so ci-ok would never report and
+      # auto-merge would wait forever.
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
+        id: app-token
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      # Full history and tags: the fill reads the notes at the commit the
+      # release tags point at, and the branch starts from main.
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+
+      # Commits carry the App's bot account, the one that pushes them and
+      # opens the PR.
+      - name: Set the commit identity
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          id=$(gh api "/users/${SLUG}[bot]" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+
+      # The script reads the release commit from the tags, fills only notes
+      # that commit held, rebuilds the page, and opens or updates the PR. The
+      # open PR counts only when the App's bot opened it from this repo: a
+      # fork PR can use the same branch name, and auto-merge must never land
+      # one. Its test covers the lookup and re-runs
+      # (.github/scripts/notes-fill-pr-test.sh).
+      - name: Fill released versions and open the PR
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAGS: ${{ needs.plan.outputs.tags }}
+          SLUG: ${{ steps.app-token.outputs.app-slug }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/notes-fill-pr.sh

@@ -7,7 +7,17 @@ RECIPE_TESTS := $(wildcard recipes/*/*-test.sh)
 FMT_BASE ?= origin/main
 GOLINES := golines -m 100 --base-formatter=gofumpt --no-reformat-tags
 
-.PHONY: build test test-recipes sandbox-settings sandbox-verify fmt-changed install-all components
+# The notes targets run ralph's notes command through go run at the version
+# pinned here. thismoon imports no ralph package: go run builds ralph apart
+# from this module, so ralph's dependencies never enter go.mod.
+RALPH_VERSION := v0.5.0
+RALPH := go run github.com/mad01/ralph/cmd/ralph@$(RALPH_VERSION)
+NOTES_DIR := docs/upgrade-notes
+# Retired components (comma-separated): no longer released, but old notes still name them.
+RETIRED_COMPONENTS := harvest
+
+.PHONY: build test test-recipes sandbox-settings sandbox-verify fmt-changed install-all components \
+	notes-check notes-generate notes-fill
 
 build:
 	@for c in $(COMPONENTS); do $(MAKE) -C "$$c" build || exit 1; done
@@ -62,6 +72,27 @@ fmt-changed:
 	[ -n "$$dirty" ] || { echo "fmt-changed: changed Go files already formatted"; exit 0; }; \
 	printf '%s\n' "$$dirty" | tr '\n' '\0' | xargs -0 $(GOLINES) -w || exit 1; \
 	printf '%s\n' "$$dirty" | sed 's/^/fmt-changed: formatted /'
+
+# Check the form of every upgrade note; CI runs this target. A since item may
+# name a component release-please-config.json releases or one in
+# RETIRED_COMPONENTS. jq fails the target when a package has no component.
+notes-check:
+	@components=$$(jq -r '[.packages[] | .component // error("a package has no component")] | join(",")' \
+		release-please-config.json) || exit 1; \
+	[ -n "$$components" ] || { echo "notes-check: release-please-config.json lists no components" >&2; exit 1; }; \
+	$(RALPH) notes check --dir $(NOTES_DIR) --components "$$components,$(RETIRED_COMPONENTS)"
+
+# Write docs/UPGRADING.md from the notes, _header.md and _legacy.md. A release
+# step: a pull request adds a note file and leaves the page alone, so no check
+# compares the page with the notes.
+notes-generate:
+	$(RALPH) notes generate --dir $(NOTES_DIR) --out docs/UPGRADING.md
+
+# Write VERSION into every note whose since item reads "COMPONENT unreleased".
+notes-fill:
+	@[ -n "$(COMPONENT)" ] && [ -n "$(VERSION)" ] || { \
+		echo "usage: make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>" >&2; exit 2; }
+	$(RALPH) notes fill --dir $(NOTES_DIR) $(COMPONENT) $(VERSION)
 
 install-all:
 	@for c in $(COMPONENTS); do $(MAKE) -C "$$c" install || exit 1; done
