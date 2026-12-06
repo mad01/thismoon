@@ -415,6 +415,11 @@ jobs:
       - name: Upgrade notes follow the form
         run: make notes-check
 
+      # The release job fills released versions into the notes with this
+      # script; its test runs the fill against scratch repositories.
+      - name: Release fill script passes its test
+        run: bash .github/scripts/notes-fill-released-test.sh
+
       # go list exits non-zero both when the module has no packages AND when a
       # package is broken — only the first may skip; the second must fail loud
       # (a broken go:embed once turned this job into a silent false green).

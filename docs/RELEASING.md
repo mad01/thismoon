@@ -59,7 +59,8 @@ release step builds that page from the notes.
 
 When a release run cuts tags, a job in `release.yml` writes each new version
 into the notes that read `<component> unreleased`, so `belt unreleased`
-becomes `belt 2.12.0`. It then rebuilds `UPGRADING.md` and lands both in a
+becomes `belt 2.12.0`. It fills only notes the release commit already held,
+so a note merged after the release waits for the next one. It then rebuilds `UPGRADING.md` and lands both in a
 `docs:` PR that merges itself. A `docs:` commit triggers no release. Until
 that PR lands, the newest notes are only in `docs/upgrade-notes/`.
 
