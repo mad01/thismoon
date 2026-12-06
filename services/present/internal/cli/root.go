@@ -57,10 +57,8 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&flagAuthorKey, "author-key",
 		envdefault.String("PRESENT_AUTHOR_KEY", ""),
 		"author key sent to the shared instance as a bearer token; prefer the env var (env PRESENT_AUTHOR_KEY)")
-	// Expand a leading ~ in the workdir before any subcommand runs. A literal
-	// "~/..." reaches Go from PRESENT_WORKDIR or --workdir without shell
-	// expansion; left unexpanded the MCP and serve processes resolve different
-	// directories and updates land where nothing serves them.
+	// Expand a leading ~ in the workdir before any subcommand runs, so every
+	// process resolves the same workdir (docs/adr/0054).
 	rootCmd.PersistentPreRunE = func(_ *cobra.Command, _ []string) error {
 		workdir, err := confdir.Expand(flagWorkdir)
 		if err != nil {

@@ -14,7 +14,6 @@ import (
 
 var listResources bool
 
-// listCmd represents the list command
 var listCmd = &cobra.Command{
 	Use:     "list",
 	Aliases: []string{"ls"},
@@ -30,15 +29,12 @@ func init() {
 }
 
 func runList(cmd *cobra.Command, args []string) error {
-	// Check for sudo if needed
 	if err := checkSudo(); err != nil {
 		return err
 	}
 
-	// Create manager
 	manager := launchd.NewManager(GetVersion(), !daemonMode)
 
-	// Get all services
 	services, err := manager.List(getContext())
 	if err != nil {
 		return fmt.Errorf("failed to list services: %w", err)
@@ -57,11 +53,9 @@ func runList(cmd *cobra.Command, args []string) error {
 		return printListWithSchedule(getContext(), manager, services, time.Now())
 	}
 
-	// Print table header
 	fmt.Printf("%-30s %-15s %-50s\n", "NAME", "STATUS", "COMMAND")
 	fmt.Println(strings.Repeat("-", 95))
 
-	// Print each service
 	for _, svc := range services {
 		status := serviceStatus(manager, svc.Name)
 		fmt.Printf("%-30s %-15s %-50s\n", svc.Name, status, formatCommand(svc, 50))

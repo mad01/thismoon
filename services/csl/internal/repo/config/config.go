@@ -567,7 +567,8 @@ func loadFrom(path string) (*Config, error) {
 
 	// Expand tildes once, here at the boundary, so everything downstream
 	// works with real paths. An unresolvable home is an error rather than a
-	// path relative to whatever directory csl happened to start in.
+	// path relative to whatever directory csl happened to start in
+	// (docs/adr/0011).
 	if err := expandAll(cfg.Dirs); err != nil {
 		return nil, fmt.Errorf("parsing %s: %w", path, err)
 	}

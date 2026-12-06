@@ -20,7 +20,7 @@ import (
 // The copy taken last before an edit holds the file as the edit found it
 // only while nothing else edited the file in between: a second edit of the
 // same file in one turn finds the file as the first edit left it, which no
-// copy holds. The emitter checks that (usable).
+// copy holds. The emitter checks that (fromHistory).
 type history struct {
 	byPath map[string][]version
 }

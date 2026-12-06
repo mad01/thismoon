@@ -323,7 +323,6 @@ func shortLine(line string) string {
 	return line
 }
 
-// joinDir places p under dir unless it is absolute.
 func joinDir(dir, p string) string {
 	if filepath.IsAbs(p) {
 		return filepath.Clean(p)

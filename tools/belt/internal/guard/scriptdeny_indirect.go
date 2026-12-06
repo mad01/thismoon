@@ -179,7 +179,6 @@ func optionTail(s string) optArg {
 	return argNone
 }
 
-// hasWord reports whether a space-separated list holds a word.
 func hasWord(list, word string) bool {
 	return slices.Contains(strings.Fields(list), word)
 }
@@ -282,7 +281,6 @@ func launches(words []string) bool {
 	})
 }
 
-// wrapperName reports whether a command name is a wrapper or a shell runner.
 func wrapperName(name string) bool {
 	_, runner := shellRunners[name]
 	return runner || isWrapper(name)

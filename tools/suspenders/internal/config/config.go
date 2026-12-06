@@ -1,10 +1,8 @@
 // Package config manages the suspenders global configuration file.
 //
-// Loading never writes. suspenders runs inside git pre-commit hooks, where
-// the process environment is whatever git handed it and the working
-// directory is the repository being committed to; a load that creates files
-// puts them somewhere nobody asked for. Defaults live in memory, and
-// `suspenders config init` is the one command that puts a file on disk.
+// Loading never writes. Defaults live in memory, and `suspenders config
+// init` is the one command that puts a file on disk. A pre-commit hook runs
+// in the repo being committed to, so a write on load could land in that repo.
 package config
 
 import (
@@ -138,10 +136,7 @@ func (c *Config) WithDefaults() *Config {
 // Path returns the default path of the config file:
 // $XDG_CONFIG_HOME/suspenders/config.yaml, else
 // ~/.config/suspenders/config.yaml. An unresolvable home directory is an
-// error, never a path relative to the working directory — under a
-// pre-commit hook that working directory is the repository being committed
-// to, so the old fallback both read a config nobody wrote and wrote one into
-// somebody's repo.
+// error, never a path relative to the working directory (docs/adr/0011).
 func Path() (string, error) {
 	return confdir.Path(Component, "config.yaml")
 }
@@ -175,8 +170,9 @@ func ExpandPath(p string) string {
 	return expanded
 }
 
-// Load reads the config from the default path (or the one --config and
-// $SUSPENDERS_CONFIG select, via PathFor).
+// Load reads the config from the default path. It ignores --config and
+// $SUSPENDERS_CONFIG; to honor them, resolve the path with PathFor and call
+// LoadFrom.
 func Load() (*Config, error) {
 	p, err := Path()
 	if err != nil {
@@ -188,9 +184,10 @@ func Load() (*Config, error) {
 // LoadFrom reads the config from path. A missing file yields the defaults
 // with a nil error; a file that exists but cannot be read or parsed is an
 // error, which the guard entrypoints turn into a failed hook rather than a
-// commit checked against nothing. The names files under guard.include are
-// read here too, and one that is missing or broken is the same kind of
-// error: the guard would otherwise run against a silently shorter list.
+// commit checked against nothing (docs/adr/0010). The names files under
+// guard.include are read here too, and one that is missing or broken is the
+// same kind of error: the guard would otherwise run against a silently
+// shorter list (docs/adr/0016).
 func LoadFrom(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {

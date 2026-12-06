@@ -2,7 +2,8 @@
 // fallback. It is the shared form of the idiom every component here uses to
 // get flag > env > default precedence out of cobra: the environment read
 // happens inside the function that computes the flag's default, so a flag
-// the user passed still wins and no second resolution pass is needed.
+// the user passed still wins and no second resolution pass is needed
+// (docs/adr/0011).
 //
 // An unset or empty variable falls back silently. A variable that is set to
 // something the type cannot hold warns once on stderr and then falls back,

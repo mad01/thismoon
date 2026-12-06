@@ -1,10 +1,8 @@
 // Package jsdelivr looks up a file on jsDelivr by its sha256 and reports the
 // published package version it is a copy of. Discovery uses it to name
-// vendored JavaScript files; apart from the OSV check and go list's module
-// downloads, it is the only way deps reaches the network. Lookups are cached
-// in memory: a hit for the life of the process, since a hash always names the
-// same bytes, and a miss for a day, since jsDelivr indexes a file only after
-// serving it once.
+// vendored JavaScript files. Lookups are cached in memory: a hit for the life
+// of the process, since a hash always names the same bytes, and a miss for a
+// day, since jsDelivr indexes a file only after serving it once.
 package jsdelivr
 
 import (

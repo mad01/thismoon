@@ -22,8 +22,8 @@ import (
 )
 
 // ErrPush marks a write that was committed locally but could not be pushed to
-// the configured upstream. The write succeeded; callers surface this as a
-// warning, not a failure.
+// the configured upstream. Callers surface it as a warning, not a failure
+// (docs/adr/0049).
 var ErrPush = errors.New("worklog: push failed")
 
 // Remote is the store's resolved upstream: the git URL origin should point at
@@ -41,9 +41,9 @@ type Store struct {
 }
 
 // DefaultRoot returns $WORKLOG_DIR, or worklog.DefaultRoot with ~ expanded.
-// An unresolvable home directory is an error: a store rooted at a relative
-// path would scatter work items through whatever directory each caller
-// happened to start in.
+// An unresolvable home directory is an error (docs/adr/0011): a store rooted
+// at a relative path would scatter work items through whatever directory each
+// caller happened to start in.
 func DefaultRoot() (string, error) {
 	if d := os.Getenv("WORKLOG_DIR"); d != "" {
 		return confdir.Expand(d)
@@ -89,7 +89,8 @@ func (s *Store) Exists(key string) bool {
 
 // ensureGit makes the store directory a usable git repo. Failure here is the
 // store-broken chokepoint every write shares (the CLI and the MCP tools both
-// call through it), so the error carries the operating-doc hint.
+// call through it), so the error carries the operating-doc hint
+// (docs/adr/0009).
 func (s *Store) ensureGit() error {
 	return agentdoc.Hint(s.initGit(), worklog.Facts())
 }
@@ -99,9 +100,8 @@ func (s *Store) ensureGit() error {
 // remote either way. An existing local-only store therefore adopts a newly
 // configured remote on its next write.
 func (s *Store) initGit() error {
-	// A failed bootstrap clone (offline, bad URL) degrades to a local repo:
-	// the write must still succeed, and the push that follows reports the
-	// remote problem as ErrPush.
+	// A failed bootstrap clone leaves a local repo, and the push that follows
+	// reports the remote problem as ErrPush (docs/adr/0049).
 	_ = s.EnsureCloned()
 	if err := os.MkdirAll(s.Root, 0o755); err != nil {
 		return err
@@ -154,8 +154,7 @@ func (s *Store) ensureOrigin() error {
 }
 
 // maybePush pushes the current branch to origin when the remote asks for it.
-// Failures come back wrapped in ErrPush so callers can downgrade them to a
-// warning — the local write already succeeded.
+// Failures come back wrapped in ErrPush.
 func (s *Store) maybePush() error {
 	if s.Remote.URL == "" || !s.Remote.Push {
 		return nil
@@ -214,7 +213,7 @@ func (s *Store) gitOut(args ...string) (string, error) {
 // commit stages everything and commits. A no-op tree (nothing changed) is not
 // an error — the caller's write already succeeded on disk. The store commits
 // under a fixed synthetic identity so it works on machines (and CI runners)
-// with no global git config — the history is local-only plumbing.
+// with no global git config.
 func (s *Store) commit(msg string) error {
 	if err := s.git("add", "-A"); err != nil {
 		return err
@@ -266,8 +265,8 @@ func (s *Store) List(status, repo string) ([]*Item, error) {
 	return items, nil
 }
 
-// Search returns items whose CONTEXT.md or repo notes contain query (case
-// -insensitive substring), active items first then by recency.
+// Search returns items whose key, body or repo notes contain query (a
+// case-insensitive substring), active items first then by recency.
 func (s *Store) Search(query string) ([]*Item, error) {
 	items, err := s.List("", "")
 	if err != nil {

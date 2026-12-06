@@ -67,7 +67,6 @@ type Config struct {
 	Checks func(ctx context.Context) []doctor.Check
 }
 
-// New builds the present MCP server.
 func New(version string, cfg Config) (*mcp.Server, error) {
 	if cfg.Checks == nil {
 		return nil, errors.New(

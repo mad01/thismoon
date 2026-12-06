@@ -44,7 +44,7 @@ var (
 )
 
 // moduleColors is how many module border colours app.js's graph style defines
-// (modBorder in render/graph.go); subgraph indexes wrap around it.
+// (MODULE_COLORS in server/app.js); subgraph indexes wrap around it.
 const moduleColors = 4
 
 // snippetLen caps the statement text quoted in error messages.

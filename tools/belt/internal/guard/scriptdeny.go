@@ -753,7 +753,6 @@ func compilePatterns(patterns []string) []deny {
 	return out
 }
 
-// inText reports whether the text match finds the pattern in a line.
 func (d deny) inText(line string) bool {
 	return d.re != nil && d.re.MatchString(line)
 }

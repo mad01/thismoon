@@ -29,7 +29,6 @@ func Walk(dirs []string) ([]Repo, error) {
 	}
 	results := make(chan result, 256)
 
-	// Track in-flight work to know when to stop
 	var inflight sync.WaitGroup
 
 	// Seed initial directories before starting the closer goroutine
@@ -42,7 +41,6 @@ func Walk(dirs []string) ([]Repo, error) {
 		work <- dir
 	}
 
-	// Workers: read a directory, check for .git, queue children
 	var workerWg sync.WaitGroup
 	for range numWorkers {
 		workerWg.Add(1)
@@ -55,7 +53,6 @@ func Walk(dirs []string) ([]Repo, error) {
 					continue
 				}
 
-				// Check if this directory is a git repo
 				isRepo := false
 				for _, e := range entries {
 					if e.Name() == ".git" {
@@ -79,7 +76,6 @@ func Walk(dirs []string) ([]Repo, error) {
 					continue
 				}
 
-				// Not a repo — queue subdirectories for scanning
 				for _, e := range entries {
 					if !e.IsDir() || e.Name()[0] == '.' {
 						continue
@@ -92,13 +88,11 @@ func Walk(dirs []string) ([]Repo, error) {
 		}()
 	}
 
-	// Close work channel when all in-flight items are done
 	go func() {
 		inflight.Wait()
 		close(work)
 	}()
 
-	// Collect results until workers finish
 	go func() {
 		workerWg.Wait()
 		close(results)
@@ -227,7 +221,6 @@ func repoInfo(dir string) (name, remote, host string) {
 	if raw != "" {
 		return ParseRemote(raw), raw, ParseHost(raw)
 	}
-	// Fallback to directory name — no remote info available
 	return filepath.Base(filepath.Dir(dir)) + "/" + filepath.Base(dir), "", ""
 }
 

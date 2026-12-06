@@ -33,10 +33,9 @@ type scanGoBlock struct {
 type scanGoFile struct {
 	Path   string        `json:"path"`
 	Blocks []scanGoBlock `json:"blocks"`
-	// Detection is set when the caller asked for detect and reuses
-	// detectOutput, the same shape humanizer_detect and
-	// humanizer_detect_file return, so findings from any of the three
-	// tools are interchangeable.
+	// Detection is set when the caller asked for detect. It reuses
+	// detectOutput, the shape humanizer_detect and humanizer_detect_file
+	// return (docs/adr/0057).
 	Detection *detectOutput `json:"detection,omitempty"`
 }
 
@@ -127,11 +126,10 @@ func detectBlocks(ctx context.Context, blocks []goscan.Block) ([]rules.Finding, 
 	return findings, nil
 }
 
-// scanGoPathError translates a sandbox permission denial into a structured
-// error, mirroring detectFileError's shape. Go extraction needs filesystem
-// access to a real path, so unlike humanizer_detect there is no "pass it as
-// text" fallback over MCP; the hint points at the CLI instead, which runs
-// unsandboxed.
+// scanGoPathError turns a sandbox permission denial into a structured error
+// like detectFileError's, without use_instead: Go extraction needs a real
+// path, so there is no text fallback over MCP and the hint names the CLI
+// (docs/adr/0028).
 func scanGoPathError(err error, path string) error {
 	if !errors.Is(err, fs.ErrPermission) {
 		return err

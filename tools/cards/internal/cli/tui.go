@@ -11,13 +11,12 @@ import (
 	"github.com/mad01/thismoon/tools/cards/internal/input"
 )
 
-// ttyPath is the controlling terminal. Every mode reads keys from it and
-// draws on it, because stdin is the card stream.
+// ttyPath is the controlling terminal. Stdin is the card stream, so every
+// mode reads keys from this terminal and draws on it.
 const ttyPath = "/dev/tty"
 
-// checkPipe returns a usage error when stdin is a terminal: the cards come
-// on stdin and the keys from the terminal, so stdin must be a pipe or a
-// file. mode names the command in the message.
+// checkPipe returns a usage error when stdin is a terminal; mode names the
+// command in the message.
 func checkPipe(stdin io.Reader, mode string) error {
 	if isTerminal(stdin) {
 		return fmt.Errorf("%w: stdin is a terminal; pipe card messages in: producer | cards %s",

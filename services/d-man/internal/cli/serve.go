@@ -223,8 +223,8 @@ func reloadOnce(rh *reloadableHandler) error {
 }
 
 // resolveSettingsFile returns the UI settings file: --settings-file when set,
-// else SettingsFile beside the routes file. The root daemon has no user HOME,
-// so the routes file's directory is the one user path it can keep them in.
+// else SettingsFile beside the routes file, not under root's home
+// (docs/adr/0011).
 func resolveSettingsFile() (string, error) {
 	if flagSettingsFile != "" {
 		return confdir.Expand(flagSettingsFile)
@@ -233,7 +233,8 @@ func resolveSettingsFile() (string, error) {
 }
 
 // watchLoop reloads on routes.toml changes and SIGHUP, and exits(0) when the
-// running binary is replaced so launchd relaunches the new build.
+// running binary is replaced so launchd relaunches the new build
+// (docs/adr/0035).
 func watchLoop(ctx context.Context, rh *reloadableHandler) {
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)

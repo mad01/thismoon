@@ -25,7 +25,6 @@ var copyCommands = map[string]string{
 	"ln": "ln", "gln": "ln",
 }
 
-// isCopyFamily reports whether a loss command name is cp, mv, install or ln.
 func isCopyFamily(name string) bool {
 	return name == "cp" || name == "mv" || name == "install" || name == "ln"
 }

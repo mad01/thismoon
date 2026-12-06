@@ -137,7 +137,8 @@ func (m *Manager) scriptParts(event Event) (header, body string) {
 
 // Install writes hook scripts to the repo's git hooks dir for the given events.
 // If a non-suspenders hook exists for an event, it is backed up with a
-// .backup suffix before being replaced.
+// .backup suffix before being replaced. A csl-managed hook is parked at
+// <event>.csl-replaced instead, so it is not chained.
 func (m *Manager) Install(repoPath string, events []Event) error {
 	for _, event := range events {
 		if err := m.installOne(repoPath, event); err != nil {

@@ -1,7 +1,7 @@
 # ADR-0008: belt gains advisory hints alongside deny-only guards
 
 **Date:** 2026-07-18
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-06
 
 **Scope:** `tools/belt`. Decided after a 14-day audit of local session
 transcripts measured how often the documented tool conventions are actually
@@ -103,3 +103,28 @@ and risks breaking anything that parses the output.
 - belt's short description is now inaccurate wherever it says the binary is
   only a PreToolUse guard. README, CLAUDE.md, and the cobra command help all
   need to describe both concepts.
+
+## Amendment (2026-12-06)
+
+Recorded from the code on 2026-12-06. The pattern dates from 2026-09-08
+(#81), when `publish-internal-names` became the first guard on two
+events.
+
+A guard or a hint names one event (`Event()`). One that must watch two
+events is registered twice under one id, one instance per event, in
+`guard.All` or `hint.All`:
+
+- `ForEvent` keeps the two halves apart. It returns only the instances
+  whose event matches the call.
+- The config is keyed by id. `GuardEnabled` or `HintEnabled` switches both
+  halves, and both read the same `guards.<id>` or `hints.<id>` entry.
+- The guards `publish-internal-names` (bash and external-text) and
+  `main-checkout` (bash and write), and the hint `em-dash` (external-text
+  and bash), are registered this way.
+
+The alternatives were not recorded.
+
+Consequences: one config entry turns such a guard or hint on or off for
+both events at once. For the two guards it also sets `mode` and
+`allow_repos` for both. `belt doctor` lists the id once per event, each
+line with the same enabled state.

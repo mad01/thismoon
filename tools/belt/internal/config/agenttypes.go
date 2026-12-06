@@ -26,11 +26,11 @@ type AgentTypeTags struct {
 // model and effort its definition declares. A key ending in * matches by
 // prefix (MatchAgentType), any other key exactly. The SubagentStart payload
 // names the agent type and no model, so the map restates a fact the
-// definition already holds; belt never infers one. Like every ledger value it is
-// resolved, never rejected. Any shape decodes, a malformed entry or value
-// is dropped, and Adjustments names each drop for doctor to warn about. A
-// typo here must not fail the file, because a config error denies every
-// guarded tool call.
+// definition already holds; belt never infers one. Like every ledger value
+// it is resolved, never rejected (docs/adr/0024). Any shape decodes, a
+// malformed entry or value is dropped, and Adjustments names each drop for
+// doctor to warn about. A typo here must not fail the file, because a
+// config error denies every guarded tool call.
 type AgentTypes struct {
 	tags  map[string]AgentTypeTags
 	warns []string
@@ -299,7 +299,6 @@ func isMergeKey(n *yaml.Node) bool {
 	return n.Kind == yaml.ScalarNode && n.ShortTag() == "!!merge"
 }
 
-// dealias follows an alias to the node its anchor names.
 func dealias(n *yaml.Node) *yaml.Node {
 	if n.Kind == yaml.AliasNode && n.Alias != nil {
 		return n.Alias

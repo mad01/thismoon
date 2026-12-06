@@ -13,8 +13,7 @@ var md = goldmark.New(goldmark.WithExtensions(extension.GFM))
 
 // ExtractSections renders markdown and returns the plain text of each section,
 // where a new section starts at every level-1 or level-2 heading (content
-// before the first such heading is its own section). It is the Go equivalent of
-// Python's _extract_text_from_md: split at h1/h2, then take the text.
+// before the first such heading is its own section).
 func ExtractSections(source []byte) []string {
 	doc := md.Parser().Parse(text.NewReader(source))
 

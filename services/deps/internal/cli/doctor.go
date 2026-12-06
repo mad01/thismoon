@@ -20,7 +20,7 @@ func init() {
 // doctorChecks builds the diagnostics at run time so they probe the resolved
 // --port/--workdir (env vars included), not the compile-time defaults. The
 // `doctor` command and the deps_doctor MCP tool share this one set, so an
-// agent with no shell gets the same diagnosis a human does.
+// agent with no shell gets the same diagnosis a human does (docs/adr/0011).
 func doctorChecks(context.Context) []doctor.Check {
 	baseURL := fmt.Sprintf("http://localhost:%d", flagPort)
 	return []doctor.Check{
@@ -64,8 +64,9 @@ func discoveryClean(workdir string) doctor.Check {
 
 // registryAnswered fails when the last check saved dependencies whose npm,
 // PyPI or Go proxy lookup got no answer, and names the ecosystems. Those keep
-// their earlier registry findings, so a sandbox missing a registry host would
-// otherwise pass every other check while no registry is asked at all.
+// their earlier registry findings (docs/adr/0040), so a sandbox missing a
+// registry host would otherwise pass every other check while no registry is
+// asked at all.
 func registryAnswered(workdir string) doctor.Check {
 	return doctor.Check{
 		Name: "registry-answered",

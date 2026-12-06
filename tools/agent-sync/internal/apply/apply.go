@@ -4,10 +4,9 @@
 //   - Three modes. Sync applies the change, Plan prints what Sync would do
 //     and writes nothing, Check writes nothing and exits CodeDrift when Sync
 //     would change anything. In Check the first stdout line is a one-line
-//     summary, because `ralph doctor` shows only that line.
+//     summary (docs/adr/0044).
 //   - Exit codes: CodeOK, CodeDrift, CodeError, CodeExternal.
-//   - stderr lines start with "error: " or "warning: ", the prefixes the
-//     Python sync scripts this tool replaces used.
+//   - stderr lines start with "error: " or "warning: " (docs/adr/0043).
 //
 // A command reports drift on stdout itself and then returns Exit(CodeDrift),
 // which carries the code without a message. Any other error goes back up to
@@ -73,7 +72,6 @@ func (e *ExitError) Error() string {
 	return e.Err.Error()
 }
 
-// Unwrap returns the wrapped error.
 func (e *ExitError) Unwrap() error { return e.Err }
 
 // Exit returns an error that makes Main exit with code and print nothing.

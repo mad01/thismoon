@@ -27,8 +27,8 @@ type Finding struct {
 }
 
 // SkippedFile records a tracked file CheckDir did not read, with the reason
-// (too large, unreadable). A skip is surfaced, never silent: a green check
-// must not hide files the guard never scanned.
+// (too large, unreadable). A skip is surfaced, never silent
+// (tools/suspenders/docs/adr/0001).
 type SkippedFile struct {
 	Path   string
 	Reason string
@@ -40,17 +40,16 @@ type Guard struct {
 
 	// OnSkip, when set, is called for each file CheckDir skips instead of
 	// scanning it. Set it once before checking. When nil, skips are logged to
-	// stderr so they are never silent.
+	// stderr.
 	OnSkip func(SkippedFile)
 }
 
-// New creates a Guard from the given config.
 func New(cfg config.GuardConfig) *Guard {
 	return &Guard{cfg: cfg}
 }
 
 // reportSkip surfaces a file the guard did not read. It routes to OnSkip when
-// set, otherwise to stderr, so a skip is never dropped silently.
+// set, otherwise to stderr.
 func (g *Guard) reportSkip(path, reason string) {
 	sk := SkippedFile{Path: path, Reason: reason}
 	if g.OnSkip != nil {
@@ -60,8 +59,9 @@ func (g *Guard) reportSkip(path, reason string) {
 	fmt.Fprintf(os.Stderr, "suspenders: skipped %s (%s)\n", path, reason)
 }
 
-// CollectNames discovers internal repo names from workspace directories,
-// filters the allowlist, and appends blocked words. Returns deduplicated names.
+// CollectNames discovers internal repo names from workspace directories and
+// adds the blocked words, dropping any name the allowlist holds. Returns the
+// names sorted and deduplicated without regard to case.
 func (g *Guard) CollectNames() ([]string, error) {
 	var expandedDirs []string
 	for _, d := range g.cfg.WorkspaceDirs {
@@ -306,7 +306,7 @@ func (g *Guard) CheckDir(repoPath string) ([]Finding, error) {
 				continue
 			}
 			// Dedup per line by exact string; distinct casings stay
-			// distinct so each can become its own cleanup replacement.
+			// distinct (tools/suspenders/docs/adr/0002).
 			seen := make(map[string]bool, len(matches))
 			for _, m := range matches {
 				if seen[m] {

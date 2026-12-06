@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// removeCmd represents the remove command
 var removeCmd = &cobra.Command{
 	Use:     "remove <service-name>",
 	Aliases: []string{"rm", "delete"},
@@ -22,7 +21,6 @@ func init() {
 }
 
 func runRemove(cmd *cobra.Command, args []string) error {
-	// Check for sudo if needed
 	if err := checkSudo(); err != nil {
 		return err
 	}
@@ -34,10 +32,8 @@ func runRemove(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// Create manager
 	manager := launchd.NewManager(GetVersion(), !daemonMode)
 
-	// Delete the service
 	if err := manager.Delete(getContext(), serviceName); err != nil {
 		return fmt.Errorf("failed to remove service: %w", err)
 	}

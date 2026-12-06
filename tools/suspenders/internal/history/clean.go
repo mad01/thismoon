@@ -19,7 +19,8 @@ type CleanResult struct {
 }
 
 // CheckPreconditions verifies the repo is safe to rewrite: not bare, on a
-// branch, with a clean working tree.
+// branch, with a clean working tree, an empty stash, and no other linked
+// worktrees.
 func CheckPreconditions(repoPath string) error {
 	out, err := gitOutput(repoPath, "rev-parse", "--is-bare-repository")
 	if err != nil {

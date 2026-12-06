@@ -198,7 +198,7 @@ func New(st store.Store, opts Options) *Server {
 	if opts.Mode != ModeShared {
 		// The live terminal is local only: a shared instance keeps no
 		// manager, no switch path, and no origins, and Handler never
-		// registers a terminal route for it.
+		// registers a terminal route for it (docs/adr/0025).
 		srv.terminals = opts.Terminals
 		srv.terminalSwitch = opts.TerminalSwitch
 		srv.terminalOrigins = append([]string{terminalOrigin}, opts.TerminalOrigins...)
@@ -337,8 +337,8 @@ const (
 // from GET /api/pages and renders it client-side via /index.js.
 func (s *Server) handleIndex(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	// no-cache (vs the brief pages' no-store): allow the browser to keep a copy
-	// but force revalidation, so a new page added to the index shows on reload.
+	// no-cache, not the page shell's no-store, so a new page added to the
+	// index shows on reload (docs/adr/0005).
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(indexShellHTML)
 }
@@ -424,7 +424,7 @@ func (s *Server) handleAPIPages(w http.ResponseWriter, r *http.Request) {
 // handleIndexJS serves the embedded index client renderer.
 func handleIndexJS(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-	// no-cache so a present rebuild's index.js is picked up on the next load.
+	// no-cache, as for every embedded script (docs/adr/0005).
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(indexJS)
 }
@@ -564,7 +564,7 @@ func (s *Server) handleAPIPage(w http.ResponseWriter, r *http.Request) {
 // handleAppJS serves the embedded client renderer.
 func handleAppJS(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-	// no-cache so a present rebuild's app.js is picked up on the next load.
+	// no-cache, as for every embedded script (docs/adr/0005).
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(appJS)
 }
@@ -572,21 +572,22 @@ func handleAppJS(w http.ResponseWriter, _ *http.Request) {
 // handleVizJS serves the embedded deck visual helpers.
 func handleVizJS(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-	// no-cache so a present rebuild's viz.js is picked up on the next load.
+	// no-cache, as for every embedded script (docs/adr/0005).
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(vizJS)
 }
 
 // handleDelete removes a page. Local mode trusts the caller (the web index
 // behind a confirm dialog on loopback); shared mode requires the author's
-// key, so 401/403 come before the store is touched. Deleting a local page
+// key, so 401/403 come before anything is deleted. Deleting a local page
 // that was shared removes its copy from the shared instance first, so the
 // two never disagree about whether the page still exists. Once the page is
 // gone, the stored images no other page references go with it.
 func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	// Look up the title before deleting so the event carries it; best-effort
-	// locally, load-bearing in shared mode where the author check needs it.
+	// Look up the page before deleting: the event carries its title, a local
+	// delete finds the shared copy from it, and in shared mode the author
+	// check needs it. Only shared mode stops on a failed lookup.
 	title := ""
 	p, err := s.store.Get(r.Context(), id)
 	if err == nil {

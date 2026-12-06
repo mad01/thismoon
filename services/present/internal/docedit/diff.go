@@ -10,7 +10,7 @@ import (
 // SectionDiff names the sections that differ between two versions of a
 // Doc. A section is named by its anchor, or by IndexPrefix and its
 // position in the version it comes from when its anchor is empty or
-// shared. A section that only moved is not a change.
+// shared. A section named by its anchor that only moved is not a change.
 type SectionDiff struct {
 	Changed []string `json:"changed"`
 	Added   []string `json:"added"`

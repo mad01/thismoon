@@ -133,3 +133,37 @@ The Decision names three things the wrapper does and not why:
 - **`cd /` first** because the MCP client spawns the wrapper from the
   session's working directory. Inside a folder the sandbox may not read,
   `getcwd()` fails with EPERM.
+
+**A denied read is an error that names another way.** Recorded from the
+humanizer code on 2026-12-06; the rule is older. The humanizer MCP server
+runs under the read rule above, so a path outside its carve-backs fails
+with a permission error. Its code keeps that failure loud and points the
+caller at a surface that can do the job:
+
+- A read the sandbox denies is an error, never an empty result. The
+  packages under the MCP handlers wrap each file-system error with `%w`,
+  so `errors.Is(err, fs.ErrPermission)` still holds at the handler.
+  `goscan.Scan` fails when it cannot list the root directory, and skips an
+  unreadable subdirectory. Until 2026-09-30 it skipped the root's error
+  too, and a denied directory came back as zero files with no error.
+- The handler turns a permission error into a JSON error with an `error`
+  and a `hint` field, and keeps the original error wrapped. Any other
+  error passes through unchanged. When another tool or command does the
+  same job, a `use_instead` field names it: `humanizer_detect` with the
+  text inline for `humanizer_detect_file`, and the `humanizer ste` command
+  for the glossary walk of `humanizer_detect`. `humanizer_scan_go` has no
+  such field, since Go extraction needs a real path. Its hint names
+  `humanizer scan --go`.
+- The CLI is the way around a denial because it runs without the sandbox:
+  the sandbox applies only when the MCP host starts the server.
+- Which roots are readable is the consuming repo's choice, set in its srt
+  settings. No message lists a machine's roots: the hints for a file or a
+  Go path refer to the `allowRead` roots in `~/.config/srt/humanizer.json`
+  instead. A list of
+  roots was taken out of the messages on 2026-07-12, because it was wrong
+  on any other machine.
+
+The structured redirect came in on 2026-08-25, after a session retried
+`humanizer_detect_file` on seven sibling paths in one denied directory.
+With the field, one failure redirects instead of starting a retry chain.
+The alternatives were not recorded.

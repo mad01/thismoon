@@ -14,9 +14,8 @@
  *   session_shutdown     Stop for a turn still open, then waits for records
  *
  * The edit and write records are waited for, up to the 3 s the Claude Edit
- * hook is registered with, because moondb reads the file from disk and a
- * later tool call must not change it first. The others start and run on
- * their own, as the async Claude hooks do. A handler never throws and never
+ * hook is registered with, and the others start and run on their own, as
+ * the async Claude hooks do (docs/adr/0050). A handler never throws and never
  * changes the event it sees; with no moondb on PATH every handler is a no-op.
  */
 

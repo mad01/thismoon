@@ -12,7 +12,6 @@ import (
 // Name is the MCP server name reported to the host.
 const Name = "clipboard"
 
-// New builds the clipboard MCP server with both tools registered.
 func New(version string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{
 		Name:    Name,

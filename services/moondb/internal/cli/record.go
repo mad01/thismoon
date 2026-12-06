@@ -13,11 +13,9 @@ import (
 )
 
 // recordCeiling bounds the whole record run, budget overruns included. It
-// sits under the 3 s timeout the Edit/Write hook is registered with, so the
-// hook never reports moondb as hung, and it holds the turn-edge snapshot
-// budget, the Bash budget, the agent budget and the Stop's flush wait with
-// room to spare. A Stop whose wait runs out leaves its post snapshots
-// what is left under the ceiling.
+// sits under the Edit hook's 3 s timeout and holds every budget with room
+// to spare (docs/adr/0050). A Stop whose wait runs out leaves its post
+// snapshots what is left under the ceiling.
 const recordCeiling = 2500 * time.Millisecond
 
 var recordCmd = &cobra.Command{

@@ -161,8 +161,8 @@ func registerTools(s *mcp.Server, h *handlers) {
 	registerSectionTool(s, h)
 	registerExportTool(s, h)
 
-	// A shared instance lists nothing (pages are reachable by id alone) and
-	// has no browser to open.
+	// A shared instance lists nothing (pages are reachable by id alone,
+	// docs/adr/0018) and has no browser to open.
 	if h.mode == ModeLocal {
 		mcp.AddTool(s, &mcp.Tool{
 			Name:        "present_list",
@@ -297,10 +297,10 @@ func (h *handlers) expiry(ephemeral bool) *time.Time {
 }
 
 // resolveContent detects whether s is a Doc JSON object or a legacy HTML
-// string and returns rendered HTML either way. When the input is a Doc, it also
-// returns the canonical Doc JSON (re-marshaled from the parsed struct) so the
-// caller can persist it for future re-renders, and the Doc itself; JSON is nil
-// and the Doc empty for HTML input.
+// string and compiles it. The result holds the rendered HTML either way.
+// For a Doc it also holds the canonical Doc JSON (re-marshaled from the
+// parsed struct), which the caller persists for future re-renders, and the
+// Doc itself; for HTML input JSON is nil and the Doc empty.
 func resolveContent(s string, title string) (render.Compiled, error) {
 	s = strings.TrimSpace(s)
 	if len(s) == 0 {

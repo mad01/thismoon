@@ -1,7 +1,7 @@
 // Package agentdoc renders a component's agent-facing operating doc, MCP
 // instructions, and error hints from one set of mechanical facts. Components
 // fill Facts from their own config and constants, so the rendered text
-// cannot drift from the code that serves it.
+// cannot drift from the code that serves it (docs/adr/0009).
 package agentdoc
 
 import (

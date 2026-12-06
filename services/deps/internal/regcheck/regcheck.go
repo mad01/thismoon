@@ -8,7 +8,8 @@
 // below.
 //
 // A lookup the registry did not answer comes back as an unknown Result, never
-// as a clean one. The scanner then keeps the findings the version had before.
+// as a clean one. The scanner then keeps the findings the version had before
+// (docs/adr/0040).
 package regcheck
 
 import (
@@ -290,7 +291,6 @@ func finding(rule, summary string) store.Advisory {
 	return store.Advisory{ID: rule, Kind: ruleKinds[rule], Summary: summary}
 }
 
-// found is a Result holding the given findings.
 func found(fs ...store.Advisory) Result {
 	return Result{Findings: fs}
 }

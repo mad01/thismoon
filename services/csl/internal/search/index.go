@@ -173,7 +173,8 @@ func InvalidateFingerprint(repoPath string) {
 }
 
 // Fingerprint computes a staleness fingerprint for a repo.
-// It combines HEAD hash, branch name, and git status output into a sha256 hash.
+// It combines HEAD hash, branch name, git status output and indexFormatVersion
+// into a sha256 hash.
 // Any change to committed state, branch, or working tree will produce a new fingerprint.
 func Fingerprint(repoPath string) (RepoState, error) {
 	head, err := gitOutput(repoPath, "rev-parse", "HEAD")
@@ -207,7 +208,6 @@ func fingerprintOf(head, branch, status string, formatVersion int) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
-// StalenessResult holds the result of a staleness check.
 type StalenessResult struct {
 	Fresh []finder.Repo
 	Stale []finder.Repo

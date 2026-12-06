@@ -94,10 +94,8 @@ func configuredEvents(cfg *config.Config) []hook.Event {
 
 func runHookInstall(cmd *cobra.Command, args []string) error {
 	mgr := hook.New()
-	// config.Load returns a default config (nil error) when no config file
-	// exists, and (nil, error) only when the file exists but can't be read or
-	// parsed. Propagate that error rather than swallowing it: a broken config
-	// must fail the command, not silently disable the guard and external hooks.
+	// A broken config must fail the command, not silently disable the guard
+	// and external hooks (docs/adr/0010).
 	cfg, err := loadConfig()
 	if err != nil {
 		return err
@@ -267,9 +265,8 @@ func runHookRun(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("resolve path: %w", err)
 	}
 
-	// A missing config yields defaults (nil error); a present-but-broken config
-	// yields an error. Fail the hook run on the latter rather than silently
-	// running with the guard and external hooks disabled.
+	// Fail the hook run on a present-but-broken config rather than silently
+	// running with the guard and external hooks disabled (docs/adr/0010).
 	cfg, err := loadConfig()
 	if err != nil {
 		return err
@@ -293,7 +290,6 @@ func runPreCommit(root string, cfg *config.Config) error {
 	skips := &skipCollector{}
 	defer skips.report()
 
-	// 1. External pre-commit hooks.
 	if cfg != nil {
 		for _, h := range cfg.Hooks.PreCommit {
 			if !h.IsEnabled() {
@@ -314,8 +310,6 @@ func runPreCommit(root string, cfg *config.Config) error {
 		}
 	}
 
-	// 2. Built-in guard — skip for exempt repos (inside workspace_dirs or
-	// matching a top-level exclude pattern).
 	if cfg != nil && cfg.Guard.Enabled && !guardExempt(root, cfg) {
 		g := guard.New(guardConfigFor(root, cfg))
 		g.OnSkip = skips.guardSkip
@@ -331,7 +325,6 @@ func runPreCommit(root string, cfg *config.Config) error {
 		}
 	}
 
-	// 3. Built-in scan.
 	if cfg == nil || cfg.Scan.ScanEnabled() {
 		return runBuiltinScan(root, cfg, skips)
 	}

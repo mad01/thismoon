@@ -27,7 +27,7 @@ apply, `check` as verify. Each port keeps its script's stdout,
 exit codes and written bytes, which needs JSON that behaves like Python's:
 ordered keys, Python's equality and `json.dumps` output. Go's
 `encoding/json` reorders keys and escapes differently, so the tool carries
-its own small JSON package.
+its own small JSON package (docs/adr/0043).
 
 ## Non-goals
 

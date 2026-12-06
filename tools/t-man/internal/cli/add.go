@@ -25,7 +25,6 @@ var (
 	addSchedule       scheduleFlags
 )
 
-// addCmd represents the add command
 var addCmd = &cobra.Command{
 	Use:   "add [flags] -- <command> [args...]",
 	Short: "Add or update a service",
@@ -93,13 +92,10 @@ func init() {
 }
 
 func runAdd(cmd *cobra.Command, args []string) error {
-	// Check for sudo if needed
 	if err := checkSudo(); err != nil {
 		return err
 	}
 
-	// Parse command and arguments
-	// Everything passed to the command is the actual command + args to run
 	if len(args) == 0 {
 		return fmt.Errorf(
 			"command is required (e.g., t-man add --name myservice -- /path/to/command)",
@@ -112,7 +108,6 @@ func runAdd(cmd *cobra.Command, args []string) error {
 	}
 	commandArgs := args[1:]
 
-	// Parse environment variables
 	envMap := make(map[string]string)
 	for _, env := range addEnv {
 		parts := strings.SplitN(env, "=", 2)
@@ -122,7 +117,6 @@ func runAdd(cmd *cobra.Command, args []string) error {
 		envMap[parts[0]] = parts[1]
 	}
 
-	// Add PATH if specified
 	if addPath != "" {
 		if existingPath, ok := envMap["PATH"]; ok {
 			envMap["PATH"] = addPath + ":" + existingPath
@@ -131,7 +125,6 @@ func runAdd(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Determine log directory and paths
 	logDir := addLogDir
 	if logDir == "" {
 		if !daemonMode {
@@ -142,7 +135,6 @@ func runAdd(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Create log directory if it doesn't exist
 	if !dryRun {
 		if err := os.MkdirAll(logDir, 0o755); err != nil {
 			return fmt.Errorf("failed to create log directory: %w", err)
@@ -152,7 +144,6 @@ func runAdd(cmd *cobra.Command, args []string) error {
 	stdoutPath := filepath.Join(logDir, "stdout.log")
 	stderrPath := filepath.Join(logDir, "stderr.log")
 
-	// Resolve sandbox profile to an absolute path (~ expansion + abs)
 	sandboxProfile := addSandboxProfile
 	if sandboxProfile != "" {
 		resolved, err := expandPath(sandboxProfile)
@@ -162,7 +153,6 @@ func runAdd(cmd *cobra.Command, args []string) error {
 		sandboxProfile = resolved
 	}
 
-	// Parse extra log sources (NAME=PATH)
 	extraLogs := make(map[string]string)
 	for _, entry := range addExtraLogs {
 		parts := strings.SplitN(entry, "=", 2)
@@ -176,10 +166,9 @@ func runAdd(cmd *cobra.Command, args []string) error {
 		extraLogs[parts[0]] = path
 	}
 	if len(extraLogs) == 0 {
-		extraLogs = nil // keep the hash identical to definitions predating extra logs
+		extraLogs = nil // the same value plistToDefinition gives for a plist without ExtraLogs
 	}
 
-	// Build service definition
 	def := &service.Definition{
 		Name:            addName,
 		Command:         commandPath,
@@ -201,12 +190,12 @@ func runAdd(cmd *cobra.Command, args []string) error {
 	def.RunAtLoad = longLived
 	def.KeepAlive = longLived
 
-	// Validate the definition
 	if err := def.Validate(); err != nil {
 		return fmt.Errorf("invalid service configuration: %w", err)
 	}
 
-	// Record the profile content digest so profile edits reconcile
+	// Record the profile digest before the compare, so profile edits
+	// reconcile (docs/adr/0045).
 	if err := def.PopulateSandboxDigest(); err != nil {
 		return fmt.Errorf("invalid sandbox profile: %w", err)
 	}
@@ -237,17 +226,14 @@ func runAdd(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// Create manager and reconciler
 	manager := launchd.NewManager(GetVersion(), !daemonMode)
 	reconciler := reconcile.NewReconciler(manager)
 
-	// Reconcile the service
 	result, err := reconciler.Reconcile(getContext(), def)
 	if err != nil {
 		return fmt.Errorf("reconciliation failed: %w", err)
 	}
 
-	// Report the result
 	switch result.Change.Type {
 	case reconcile.ChangeTypeCreate:
 		fmt.Printf("✓ Service '%s' created\n", addName)
@@ -318,7 +304,8 @@ func resolveCommand(cmd string) (string, error) {
 		}
 	}
 
-	// Try exec.LookPath as fallback
+	// Then each PATH entry, walked by hand: unlike exec.LookPath, this does
+	// not check the executable bit.
 	path := os.Getenv("PATH")
 	if path != "" {
 		for _, dir := range strings.Split(path, ":") {

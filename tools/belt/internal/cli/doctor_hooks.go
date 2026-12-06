@@ -152,7 +152,6 @@ func firstCommand(words []string) []string {
 	return words
 }
 
-// unquote trims the shell quotes around a word.
 func unquote(word string) string { return strings.Trim(word, `"'`) }
 
 // matcherSeesCSLRead reports whether a Claude Code hook matcher matches

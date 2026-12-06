@@ -27,7 +27,6 @@ type Manager struct {
 	plistDir  string // overrides the platform plist directory when set (tests only)
 }
 
-// NewManager creates a new launchd manager
 func NewManager(version string, userMode bool) *Manager {
 	return &Manager{
 		launchctl: NewLaunchctlClient(),
@@ -36,7 +35,6 @@ func NewManager(version string, userMode bool) *Manager {
 	}
 }
 
-// getPlistDir returns the directory where plist files are stored
 func (m *Manager) getPlistDir() (string, error) {
 	if m.plistDir != "" {
 		return m.plistDir, nil
@@ -51,7 +49,6 @@ func (m *Manager) getPlistDir() (string, error) {
 	return SystemLaunchDaemonsDir, nil
 }
 
-// getPlistPath returns the full path to a service's plist file
 func (m *Manager) getPlistPath(name string) (string, error) {
 	dir, err := m.getPlistDir()
 	if err != nil {
@@ -60,15 +57,12 @@ func (m *Manager) getPlistPath(name string) (string, error) {
 	return filepath.Join(dir, fmt.Sprintf("%s.plist", name)), nil
 }
 
-// createService creates a new service
 func (m *Manager) createService(ctx context.Context, def *service.Definition) error {
-	// Generate plist content
 	plistContent, err := GeneratePlist(def, m.version)
 	if err != nil {
 		return fmt.Errorf("failed to generate plist: %w", err)
 	}
 
-	// Write plist file
 	plistPath, err := m.getPlistPath(def.Name)
 	if err != nil {
 		return err
@@ -91,9 +85,7 @@ func (m *Manager) createService(ctx context.Context, def *service.Definition) er
 		return fmt.Errorf("failed to close plist file: %w", err)
 	}
 
-	// Load the service
 	if err := m.launchctl.Load(ctx, plistPath); err != nil {
-		// Clean up plist file if load fails
 		_ = os.Remove(plistPath)
 		return fmt.Errorf("failed to load service: %w", err)
 	}
@@ -126,7 +118,6 @@ func (m *Manager) updateService(ctx context.Context, def *service.Definition) er
 		return fmt.Errorf("failed to read existing plist for backup: %w", err)
 	}
 
-	// Generate new plist content
 	plistContent, err := GeneratePlist(def, m.version)
 	if err != nil {
 		return fmt.Errorf("failed to generate plist: %w", err)
@@ -139,7 +130,7 @@ func (m *Manager) updateService(ctx context.Context, def *service.Definition) er
 		return fmt.Errorf("failed to create temp file: %w", err)
 	}
 	tmpPath := tmpFile.Name()
-	defer func() { _ = os.Remove(tmpPath) }() // clean up temp file in all paths
+	defer func() { _ = os.Remove(tmpPath) }()
 
 	if _, err := tmpFile.Write(plistContent); err != nil {
 		_ = tmpFile.Close()
@@ -149,19 +140,15 @@ func (m *Manager) updateService(ctx context.Context, def *service.Definition) er
 		return fmt.Errorf("failed to close temp plist: %w", err)
 	}
 
-	// Unload the existing service
 	_ = m.launchctl.Unload(ctx, plistPath) // continue even if unload fails
 
-	// Replace the plist file
 	if err := os.Rename(tmpPath, plistPath); err != nil {
 		// Rename failed; try to reload old service
 		_ = m.launchctl.Load(ctx, plistPath)
 		return fmt.Errorf("failed to replace plist file: %w", err)
 	}
 
-	// Load the updated service
 	if err := m.launchctl.Load(ctx, plistPath); err != nil {
-		// Loading new plist failed — restore old plist and reload
 		if writeErr := os.WriteFile(plistPath, oldContent, 0o644); writeErr != nil {
 			return fmt.Errorf(
 				"failed to load new service (%w) AND failed to restore old plist: %v",
@@ -196,12 +183,10 @@ func (m *Manager) List(ctx context.Context) ([]*service.Definition, error) {
 		return nil, err
 	}
 
-	// Check if directory exists
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return []*service.Definition{}, nil
 	}
 
-	// Read all plist files in the directory
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read directory: %w", err)
@@ -215,7 +200,6 @@ func (m *Manager) List(ctx context.Context) ([]*service.Definition, error) {
 
 		plistPath := filepath.Join(dir, entry.Name())
 
-		// Read plist file
 		data, err := os.ReadFile(plistPath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "warning: skipping unreadable plist %s: %v\n", plistPath, err)
@@ -236,17 +220,15 @@ func (m *Manager) List(ctx context.Context) ([]*service.Definition, error) {
 		isServicemanManaged := IsServicemanPlist(data)
 
 		if !isTManManaged && !isServicemanManaged {
-			continue // Skip plists not managed by t-man or serviceman
+			continue
 		}
 
-		// Parse the plist
 		plistData, err := ParsePlist(data)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "warning: skipping invalid plist %s: %v\n", plistPath, err)
 			continue
 		}
 
-		// Convert to service.Definition
 		def := m.plistToDefinition(plistData)
 		definitions = append(definitions, def)
 	}
@@ -254,14 +236,12 @@ func (m *Manager) List(ctx context.Context) ([]*service.Definition, error) {
 	return definitions, nil
 }
 
-// Get retrieves a specific service by name
 func (m *Manager) Get(ctx context.Context, name string) (*service.Definition, error) {
 	plistPath, err := m.getPlistPath(name)
 	if err != nil {
 		return nil, err
 	}
 
-	// Check if plist file exists
 	data, err := os.ReadFile(plistPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -281,7 +261,6 @@ func (m *Manager) Get(ctx context.Context, name string) (*service.Definition, er
 		return nil, fmt.Errorf("service %s is not managed by t-man or serviceman", name)
 	}
 
-	// Parse the plist
 	plistData, err := ParsePlist(data)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse plist: %w", err)
@@ -290,7 +269,6 @@ func (m *Manager) Get(ctx context.Context, name string) (*service.Definition, er
 	return m.plistToDefinition(plistData), nil
 }
 
-// Delete removes a service
 func (m *Manager) Delete(ctx context.Context, name string) error {
 	plistPath, err := m.getPlistPath(name)
 	if err != nil {
@@ -311,7 +289,6 @@ func (m *Manager) Delete(ctx context.Context, name string) error {
 	return nil
 }
 
-// Start starts a service
 func (m *Manager) Start(ctx context.Context, name string) error {
 	// Verify service exists and is managed by t-man
 	if _, err := m.Get(ctx, name); err != nil {
@@ -321,7 +298,6 @@ func (m *Manager) Start(ctx context.Context, name string) error {
 	return m.launchctl.Start(ctx, name)
 }
 
-// Stop stops a service
 func (m *Manager) Stop(ctx context.Context, name string) error {
 	// Verify service exists and is managed by t-man
 	if _, err := m.Get(ctx, name); err != nil {
@@ -351,7 +327,8 @@ func (m *Manager) Restart(ctx context.Context, name string) error {
 }
 
 // Status returns the status of a service: what launchd reports, except that
-// a scheduled job idle between runs reads "scheduled" rather than stopped.
+// a scheduled job with no live process reads "scheduled", even when its last
+// run failed.
 func (m *Manager) Status(ctx context.Context, name string) (string, error) {
 	// Verify service exists and is managed by t-man
 	def, err := m.Get(ctx, name)
@@ -400,13 +377,9 @@ func (m *Manager) RunningPIDs(ctx context.Context) (map[string]int, error) {
 	return pids, nil
 }
 
-// plistToDefinition converts a LaunchdPlist to a service.Definition
 func (m *Manager) plistToDefinition(plist *LaunchdPlist) *service.Definition {
-	// Extract command and args from ProgramArguments. For sandboxed services
-	// the arguments are wrapped as [sandbox-exec -D HOME=... -f <profile>
-	// command args...]; strip that prefix symmetrically to GeneratePlist so
-	// reconcile compares the real command — otherwise every reconcile would
-	// see a phantom diff.
+	// For a sandboxed service, strip the sandbox-exec prefix GeneratePlist
+	// adds, so Command and Args read back as written (docs/adr/0045).
 	programArgs := plist.ProgramArguments
 	if plist.TManMetadata.SandboxProfile != "" {
 		programArgs = unwrapSandboxArgs(programArgs)

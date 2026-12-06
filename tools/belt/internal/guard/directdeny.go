@@ -8,7 +8,6 @@ import (
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
-// DirectDenyListID is the direct-deny-list guard's id.
 const DirectDenyListID = "direct-deny-list"
 
 // askUserToRun ends a denial for an entry of the Claude settings deny list.

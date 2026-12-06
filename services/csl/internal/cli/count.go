@@ -110,8 +110,7 @@ func runCount(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
-	// --docs counts in the main index: the docs sources are main checkouts,
-	// so a --repo that selects the worktree's repo does not pick it.
+	// --docs skips the worktree pick: docscope.Resolve finds main checkouts only.
 	if !countDocsFlag {
 		choice, err := countWorktree.choose(cfg, countRepoFlag)
 		if err != nil {

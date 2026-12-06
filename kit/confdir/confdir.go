@@ -3,11 +3,12 @@
 // the conventional ~/.config and ~/.local/state roots otherwise, so a
 // component gets the same answer wherever it asks.
 //
-// An unresolvable home directory is an error here, never a relative path.
-// Components run from launchd agents, git hooks, and sandboxed execs, all
-// of which can hand a process an environment without HOME; degrading to a
-// relative path there writes ".config/<component>" into whatever the
-// working directory happens to be and reads a config nobody wrote.
+// An unresolvable home directory is an error here, never a relative path
+// (docs/adr/0011). Components run from launchd agents, git hooks, and
+// sandboxed execs, all of which can hand a process an environment without
+// HOME; degrading to a relative path there writes ".config/<component>"
+// into whatever the working directory happens to be and reads a config
+// nobody wrote.
 package confdir
 
 import (
@@ -58,7 +59,7 @@ func Path(component, file string) (string, error) {
 // there" as "my state is there" pins every machine to the legacy location
 // forever, which is the opposite of a migration seam. Name something only
 // the component itself writes: an index directory, a page store, a cache of
-// generated audio.
+// generated audio (docs/adr/0011).
 //
 // An empty Probe falls back to testing the directory itself, for the rare
 // caller whose legacy directory cannot be anything but its own.

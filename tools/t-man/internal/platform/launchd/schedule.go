@@ -52,11 +52,9 @@ func calendarToPlist(entries []service.CalendarEntry) CalendarIntervals {
 	return out
 }
 
-// calendarFromPlist is the inverse of calendarToPlist, so a parsed plist
-// hashes identically to the definition that produced it. The entries are
-// normalized on the way in: a plist t-man wrote is already in that form, and
-// a hand-edited one (Weekday 7, duplicates, another order) reconciles once
-// to the canonical plist instead of printing oddities forever.
+// calendarFromPlist is the inverse of calendarToPlist (docs/adr/0045). It
+// normalizes on the way in, so a hand-edited plist (Weekday 7, duplicates,
+// another order) reads back and hashes as the canonical form.
 func calendarFromPlist(intervals CalendarIntervals) []service.CalendarEntry {
 	if len(intervals) == 0 {
 		return nil

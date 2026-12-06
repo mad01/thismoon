@@ -26,7 +26,7 @@ const maxSourceLen = 64
 // Event is one record in the audit log. Time and ID are stamped server-side at
 // ingest; producers supply the rest.
 type Event struct {
-	ID        string            `json:"id"`                  // time-sortable: "%020d-%04x" of unixNanos + 2 random bytes, so lexical order == time order
+	ID        string            `json:"id"`                  // time-sortable (see NewID): lexical order == time order
 	Time      time.Time         `json:"time"`                // UTC, stamped at ingest
 	Source    string            `json:"source"`              // required; sanitized into the per-source filename
 	Component string            `json:"component,omitempty"` // optional sub-area within a source

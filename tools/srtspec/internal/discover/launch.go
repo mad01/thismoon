@@ -21,7 +21,7 @@ import (
 // a launch. This repo renders srt settings only from its own manifests, so
 // an srt-run exec whose settings it renders already has one, and an exec
 // whose manifest the consuming repo owns is outside what this repo can
-// verify.
+// verify (docs/adr/0027).
 var tmanAdd = regexp.MustCompile(`\bt-man\b(\s+-\S+)*\s+add\b`)
 
 // commandKeys are the recipe.toml keys whose values ralph runs as shell
@@ -73,9 +73,10 @@ type Launch struct {
 // something in that directory registers a t-man service (t-man, root flags,
 // add): a value under a command key of its recipe.toml, a file a build runs
 // as script, or a line of a *.sh or *.bash file at any depth, except a test
-// script (*-test.sh, *_test.sh). Shell comments never count. An MCP server,
-// which the consuming repo registers, is not checked here even when its
-// wrapper sits in the recipe directory.
+// script (*-test.sh, *_test.sh, *-test.bash, *_test.bash). Shell comments
+// never count. An MCP server, which the consuming repo registers, is not
+// checked here even when its wrapper sits in the recipe directory
+// (docs/adr/0027).
 func Undeclared(root string, targets []Target) ([]Launch, error) {
 	declared := map[string]bool{}
 	for _, t := range targets {

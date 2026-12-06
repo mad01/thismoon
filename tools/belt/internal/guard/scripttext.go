@@ -398,7 +398,6 @@ func (w *textWalk) systemPath(path string) bool {
 	)
 }
 
-// homeLibrary reports whether an absolute path is under ~/Library.
 func (w *textWalk) homeLibrary(path string) bool {
 	return w.home != "" && pathUnder(path, filepath.Join(w.home, "Library"))
 }

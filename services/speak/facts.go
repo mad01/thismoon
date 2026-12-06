@@ -67,11 +67,11 @@ const (
 )
 
 // LegacyStateDir is the pre-XDG location of the playback engine's on-disk
-// state: per-part WAV files under audio/ and the cross-process
+// state: per-part WAV or MP3 files under audio/ and the cross-process
 // playback.lock. An install that has played audio there keeps using it,
-// while every other install lands in the XDG state directory
-// (~/.local/state/speak). The leading ~ is expanded at runtime, never at
-// build time.
+// while every other install lands in the XDG state directory,
+// ~/.local/state/speak (docs/adr/0011). The leading ~ is expanded at
+// runtime, never at build time.
 const LegacyStateDir = "~/.local/share/speak"
 
 // LegacyStateProbe is the artifact that proves playback state lives in
@@ -79,7 +79,7 @@ const LegacyStateDir = "~/.local/share/speak"
 // this binary talks to installs its virtualenv and logs there, so on a
 // machine that has the TTS engine but has never played anything, the
 // directory exists while the state does not. The generated-audio cache is
-// what playback itself creates.
+// what playback itself creates (docs/adr/0011).
 const LegacyStateProbe = "audio"
 
 // Facts returns the mechanical facts rendered into OperatingDoc, the MCP

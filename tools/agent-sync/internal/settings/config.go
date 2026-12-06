@@ -35,7 +35,6 @@ const (
 	OverlayFileName = "settings.local.json"
 )
 
-// The section's keys.
 const (
 	keyTemplate = "template"
 	keyLive     = "live"

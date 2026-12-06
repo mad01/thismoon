@@ -155,7 +155,6 @@ func (e *denyEntry) addGroup(group []string) bool {
 	return true
 }
 
-// isFlagWord reports whether an entry word is a flag.
 func isFlagWord(w string) bool {
 	return len(w) > 1 && w[0] == '-'
 }
@@ -325,12 +324,10 @@ func cutWord(word string) bool {
 	return strings.Count(word, "'")%2 == 1 || strings.Count(word, `"`)%2 == 1 || strings.HasSuffix(word, `\`)
 }
 
-// isLetter reports whether c is an ASCII letter.
 func isLetter(c byte) bool {
 	return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z')
 }
 
-// isDigit reports whether c is an ASCII digit.
 func isDigit(c byte) bool {
 	return '0' <= c && c <= '9'
 }

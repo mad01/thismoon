@@ -19,7 +19,8 @@ import (
 
 // skipCollector accumulates files the scanner or guard skipped (too large or
 // unreadable) so they surface as one aggregated note rather than one stderr
-// line each. Safe for concurrent use: ScanDir walks files in parallel.
+// line each (tools/suspenders/docs/adr/0001). Safe for concurrent use, as
+// secretscan asks of an OnSkip callback.
 type skipCollector struct {
 	mu    sync.Mutex
 	files []string
@@ -76,10 +77,8 @@ func runScan(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("resolve path: %w", err)
 	}
 
-	// config.Load returns defaults (nil error) when no config file exists, and
-	// an error only when the file exists but can't be read or parsed. Surface
-	// that error instead of silently scanning without the configured guard,
-	// watch rules, and allowlist.
+	// A broken config fails the scan instead of silently scanning without
+	// the configured guard, watch rules, and allowlist (docs/adr/0010).
 	cfg, err := loadConfig()
 	if err != nil {
 		return err

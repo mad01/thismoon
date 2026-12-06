@@ -101,8 +101,9 @@ func BlockedNames(s config.InternalNames) []string {
 
 // Which repos are public-bound is config.PublicBound's call: the
 // public_repos list when the rendering carries one, else every github.com
-// repo. Both guards ask it with a canonical host/owner/repo identity, so
-// an org that is internal yet hosted on github.com is handled in one place.
+// repo (docs/adr/0015). Both guards ask it with a canonical host/owner/repo
+// identity, so an org that is internal yet hosted on github.com is handled
+// in one place.
 
 // stripAllowedPhrases blanks case-insensitive occurrences of each allowed
 // phrase before name matching, so a sanctioned compound that contains a

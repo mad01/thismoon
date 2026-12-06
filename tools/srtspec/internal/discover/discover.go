@@ -152,7 +152,7 @@ func checkUnique(targets []Target) error {
 
 // Orphans returns the settings files under recipes/ that no target renders,
 // relative to root. With the manifest as the source of truth, such a file is
-// either hand-written or left behind by a removed manifest.
+// either hand-written or left behind by a removed manifest (docs/adr/0027).
 func Orphans(root string, targets []Target) ([]string, error) {
 	files, err := glob(root, settingsGlobs)
 	if err != nil {

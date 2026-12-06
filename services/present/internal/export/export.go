@@ -35,7 +35,6 @@ type Exporter struct {
 	workdir string
 }
 
-// New returns an Exporter over pages and workdir.
 func New(pages Pages, workdir string) *Exporter {
 	return &Exporter{pages: pages, workdir: workdir}
 }

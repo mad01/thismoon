@@ -170,12 +170,11 @@ func handleDetectFile(
 	return nil, buildDetectOutput(findings), nil
 }
 
-// detectFileError translates a sandbox permission denial into a structured
-// error with a machine-readable use_instead field. The sandbox settings
-// (~/.config/srt/humanizer.json, the consuming repo's overlay) only expose
-// prose files under the code roots; everything else under $HOME is denied,
-// including every sibling of a denied path, so the hint says to switch
-// tools, not retry with the next file from the same directory.
+// detectFileError turns a sandbox permission denial into a structured error
+// whose use_instead field names humanizer_detect (docs/adr/0028). Outside
+// the readable roots a denied path's siblings are denied too, so the hint
+// says to switch tools, not retry with the next file from the same
+// directory.
 func detectFileError(err error, path string) error {
 	if !errors.Is(err, fs.ErrPermission) {
 		return err
@@ -204,10 +203,9 @@ func steCLIForm(profile rules.Profile, in detectInput) string {
 	return form
 }
 
-// repoGlossaryError translates a sandbox denial on the repo walk into a
-// structured error whose use_instead field names cliForm, the unsandboxed
-// CLI command. Which roots the sandbox lets the walk read is the consuming
-// repo's choice.
+// repoGlossaryError turns a sandbox denial on the repo walk into a
+// structured error whose use_instead field names cliForm, the CLI command
+// (docs/adr/0028).
 func repoGlossaryError(err error, repo, cliForm string) error {
 	if !errors.Is(err, fs.ErrPermission) {
 		return err

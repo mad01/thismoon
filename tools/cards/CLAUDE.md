@@ -68,7 +68,8 @@ argv, writing an `emit` line).
   The mode tests drive the models directly. Keep it that way: CI runs with
   no /dev/tty to open.
 - **Card text is untrusted.** Decode replaces control characters in every
-  string a mode draws. A new text field goes through `protocol.Sanitize`.
+  string a mode draws (docs/adr/0046). A new text field goes through
+  `protocol.Sanitize`.
   An id and a `run` argv are never drawn and pass verbatim: an id is a key,
   and emit writes it back as sent.
 - **Count cells with the model's `render.Cells`.** Bubble Tea's renderer

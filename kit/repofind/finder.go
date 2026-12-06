@@ -2,7 +2,7 @@
 // parses their remotes. It is the shared git/file-tree layer under the
 // suspenders pre-commit guard and the belt write-time firewall, so the two
 // tools discover the same repos and derive the same org/repo names from
-// them.
+// them (docs/adr/0010).
 package repofind
 
 import (
@@ -30,7 +30,7 @@ var (
 // Repo represents a discovered git repository.
 type Repo struct {
 	Path   string // absolute path to repo root
-	Name   string // org/repo extracted from remote
+	Name   string // org/repo extracted from remote, else parentdir/repodir
 	Remote string // full remote URL
 	Host   string // git host extracted from remote, e.g. "github.com"; "" when there is none
 }
@@ -115,7 +115,7 @@ func InsideWorkTree(dir string) bool {
 }
 
 // ParseRemote extracts "org/repo" from SSH or HTTPS git remote URLs.
-// Falls back to "parentdir/repodir" when the URL cannot be parsed.
+// Returns "" when the URL cannot be parsed.
 func ParseRemote(url string) string {
 	url = strings.TrimSpace(url)
 
@@ -172,13 +172,13 @@ func ExpandHome(p string) string {
 func walkDir(root string, workCh chan<- string) error {
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			// Swallow permission errors on individual entries.
+			// Swallow any error on an individual entry, such as a
+			// permission error.
 			return nil
 		}
 		if !d.IsDir() {
 			return nil
 		}
-		// Skip hidden dirs that are not the root itself.
 		if path != root && strings.HasPrefix(d.Name(), ".") {
 			return filepath.SkipDir
 		}
@@ -199,7 +199,6 @@ func inspect(path string) (Repo, bool) {
 	}
 	name := ParseRemote(remote)
 	if name == "" {
-		// Fall back to parent-dir/repo-dir.
 		parent := filepath.Base(filepath.Dir(path))
 		name = parent + "/" + filepath.Base(path)
 	}

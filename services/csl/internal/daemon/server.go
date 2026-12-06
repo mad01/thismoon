@@ -255,7 +255,6 @@ func Serve(indexDir, socketPath string, idleTimeout time.Duration, semanticEnabl
 	grpcServer := grpc.NewServer()
 	pb.RegisterSearchDaemonServer(grpcServer, srv)
 
-	// Handle SIGTERM/SIGINT.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 	go func() {
@@ -276,7 +275,6 @@ func Serve(indexDir, socketPath string, idleTimeout time.Duration, semanticEnabl
 		_ = closer.Close()
 	}
 
-	// Cleanup socket and PID files.
 	_ = os.Remove(socketPath)
 	_ = os.Remove(pidPath)
 

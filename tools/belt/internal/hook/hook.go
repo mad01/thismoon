@@ -39,8 +39,7 @@ type payload struct {
 	// The session fields ride every event, and AgentID and AgentType every
 	// event that fires inside a subagent (its tool calls included) and the
 	// subagent lifecycle events; both are empty in the main session. They
-	// decode leniently: no guard reads them, so a value of the wrong type
-	// must not deny a call (see lenientString).
+	// decode leniently (see lenientString).
 	SessionID      lenientString `json:"session_id"`
 	TranscriptPath lenientString `json:"transcript_path"`
 	AgentID        lenientString `json:"agent_id"`
@@ -49,8 +48,8 @@ type payload struct {
 
 // lenientString is a payload field that keeps a JSON string and ignores any
 // other JSON value, leaving the field empty instead of failing the whole
-// payload decode. A guard entrypoint denies a payload it cannot decode, so
-// every field added for something other than a guard decodes this way.
+// payload decode. Every field payload gains for something other than a
+// guard decision decodes this way (docs/adr/0042).
 type lenientString string
 
 // UnmarshalJSON keeps a string value and drops anything else. It never
@@ -65,10 +64,9 @@ func (s *lenientString) UnmarshalJSON(raw []byte) error {
 
 // recordPayload is what the ledger reads from a lifecycle event: the shared
 // fields plus the ones only lifecycle events carry. They live here rather
-// than in payload because a guard entrypoint denies a payload it cannot
-// decode: a field the guards never read must not be able to fail their
-// decode. Each is set only by the events that carry it: SubagentStop
-// the first three, TaskCompleted the task fields, TaskCompleted and
+// than in payload, out of the guard decode's reach (docs/adr/0042). Each
+// is set only by the events that carry it: SubagentStop the first three,
+// TaskCompleted the task fields, TaskCompleted and
 // TeammateIdle the teammate name, PermissionDenied the tool use id and a
 // reason (beside the shared tool_name), Notification the message, title
 // and type, PreCompact and PostCompact the trigger, SessionEnd a reason,
@@ -314,9 +312,9 @@ func configDenial(err error) *guard.Denial {
 // invoked belt or Claude Code drops the output (see hintAdviceByEvent).
 //
 // A payload belt cannot read (see decodePayload) runs no hint and writes
-// nothing: a hint has no denial path, and the tool call it would advise on
-// has already run. It leaves a warn event naming the decode error instead,
-// so the silence is visible on the timeline.
+// nothing: a hint has no denial path (docs/adr/0008), and the tool call it
+// would advise on has already run. It leaves a warn event naming the decode
+// error instead, so the silence is visible on the timeline.
 //
 // agent is the --agent value the settings entry passes ("" without one).
 // It reaches the hints as hint.Input.Agent; belt never infers it.
@@ -404,9 +402,10 @@ const configTag = "config"
 // run records one event. Its deferred recover is what makes "prints
 // nothing, exits 0" hold for bugs too: an escaped panic exits 2 with a
 // stack trace on stderr, which blocks TaskCompleted, TeammateIdle,
-// PreCompact and SubagentStop and hands the trace to the model. The panic
-// report follows the ledger settings once the config has loaded, so a
-// disabled ledger posts nothing at all; before that it uses the defaults.
+// PreCompact and SubagentStop and hands the trace to the model
+// (docs/adr/0024). The panic report follows the ledger settings once the
+// config has loaded, so a disabled ledger posts nothing at all; before that
+// it uses the defaults.
 func (rc recorder) run(event string, r io.Reader) {
 	var settings config.Ledger // the defaults until the config loads
 	defer func() {
@@ -435,7 +434,6 @@ func (rc recorder) run(event string, r io.Reader) {
 	rc.emit(ev)
 }
 
-// postEntry posts one entry to the events service within recordBudget.
 func postEntry(ev notify.Event) {
 	notify.EmitEventSyncWithin(recordBudget, ev.Source, ev.Level, ev.Title, ev.Message, ev.Tags)
 }
@@ -468,7 +466,6 @@ func (rc recorder) reportPanic(event, source string, v any) {
 	})
 }
 
-// toLedgerInput maps a lifecycle payload onto the ledger input.
 func toLedgerInput(p recordPayload) ledger.Input {
 	return ledger.Input{
 		SessionID:            string(p.SessionID),

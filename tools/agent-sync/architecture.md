@@ -63,4 +63,4 @@ CLI: `settings|mods|mcp sync|plan|check` (`--force` on mcp sync and
 check), `doctor`, `docs`, and `version` (bare token, or the shared
 four-key build metadata object with `-o json`). Exit codes: 0 ok, 1 drift
 or error, 2 a failed `claude` command. The `check` modes' first stdout
-line is the summary `ralph doctor` shows.
+line is the summary `ralph doctor` shows (docs/adr/0044).

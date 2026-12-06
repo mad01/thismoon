@@ -64,8 +64,7 @@ func (t terminal) checks() []doctor.Check {
 	}
 }
 
-// checkOpen fails when the controlling terminal cannot be opened: both modes
-// read keys from it and draw on it.
+// checkOpen fails when the controlling terminal cannot be opened.
 func (t terminal) checkOpen(context.Context) error {
 	tty, err := t.open()
 	if err != nil {

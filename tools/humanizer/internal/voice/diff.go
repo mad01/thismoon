@@ -3,8 +3,8 @@ package voice
 import "math"
 
 // MetricDelta is a single metric's value in draft, value in sample, and
-// the absolute difference. direction is "draft-higher", "sample-higher",
-// or "same".
+// the signed difference draft minus sample. direction is "draft-higher",
+// "sample-higher", or "same".
 type MetricDelta struct {
 	Metric    string  `json:"metric"`
 	Draft     float64 `json:"draft"`
@@ -20,7 +20,6 @@ type Diff struct {
 	Metrics []MetricDelta `json:"metrics"`
 }
 
-// DiffProfiles produces a Diff between two profiles.
 func DiffProfiles(draft, sample Profile) Diff {
 	metrics := []MetricDelta{
 		delta("sentence_length_mean", draft.SentenceLengthMean, sample.SentenceLengthMean),
@@ -50,7 +49,6 @@ func DiffProfiles(draft, sample Profile) Diff {
 		delta("type_token_ratio", draft.TypeTokenRatio, sample.TypeTokenRatio),
 		delta("flesch_reading_ease", draft.FleschReadingEase, sample.FleschReadingEase),
 	}
-	// Sort by magnitude of delta.
 	for i := 0; i < len(metrics); i++ {
 		for j := i + 1; j < len(metrics); j++ {
 			if math.Abs(metrics[j].Delta) > math.Abs(metrics[i].Delta) {

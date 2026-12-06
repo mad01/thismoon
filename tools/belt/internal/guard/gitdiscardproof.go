@@ -845,7 +845,6 @@ type gitRunError struct {
 
 func (e *gitRunError) Error() string { return "git " + e.sub + " failed" }
 
-// exitedWith reports whether err is a git run that exited with status.
 func exitedWith(err error, status int) bool {
 	var f *gitRunError
 	return errors.As(err, &f) && f.status == status

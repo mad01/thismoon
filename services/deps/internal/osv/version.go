@@ -9,9 +9,9 @@ import (
 
 // affects reports whether an advisory found by package name alone applies to
 // q.Version: whether the version falls in one of the record's ECOSYSTEM or
-// SEMVER ranges for the package. It fails open, so no advisory is hidden: a
-// label that is not a full numeric version (v4, main), a record that didn't
-// load, and a range bound it can't compare all keep the advisory.
+// SEMVER ranges for the package. It fails open: a label that is not a full
+// numeric version (v4, main), a record that didn't load, and a range bound it
+// can't compare all keep the advisory (docs/adr/0040).
 func (v *vuln) affects(q Query) bool {
 	ver, ok := parseVersion(q.Version)
 	if !ok {

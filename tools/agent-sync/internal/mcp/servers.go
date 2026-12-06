@@ -17,7 +17,8 @@ import (
 	"github.com/mad01/thismoon/tools/agent-sync/internal/pypath"
 )
 
-// Transports that name a remote server: a url instead of a command.
+// The transports an entry can set. stdio, the default, runs a command;
+// http and sse name a remote server: a url instead of a command.
 const (
 	transportStdio = "stdio"
 	transportHTTP  = "http"

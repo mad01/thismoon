@@ -17,7 +17,6 @@ var (
 	dryRun     bool
 )
 
-// rootCmd represents the base command
 var rootCmd = &cobra.Command{
 	Use:   "t-man",
 	Short: "t-man - Service manager for macOS launchd",
@@ -30,7 +29,6 @@ Compatible with serviceman CLI for easy migration.`,
 }
 
 func init() {
-	// Global flags available to all commands
 	rootCmd.PersistentFlags().BoolVar(&agentMode, "agent", true, "Run as user agent (LaunchAgent)")
 	rootCmd.PersistentFlags().
 		BoolVar(&daemonMode, "daemon", false, "Run as system daemon (LaunchDaemon) - requires sudo")
@@ -76,12 +74,10 @@ func (m modeFlags) daemonSelected() (bool, error) {
 	}
 }
 
-// Execute runs the root command
 func Execute() error {
 	return rootCmd.Execute()
 }
 
-// getContext returns a context for the current command execution
 func getContext() context.Context {
 	return context.Background()
 }
@@ -92,17 +88,14 @@ func GetVersion() string {
 	return buildinfo.Get().Version
 }
 
-// IsDryRun returns whether dry run mode is enabled
 func IsDryRun() bool {
 	return dryRun
 }
 
-// IsUserMode returns whether user mode is enabled
 func IsUserMode() bool {
 	return !daemonMode
 }
 
-// checkSudo verifies that the command is running with appropriate permissions
 func checkSudo() error {
 	if daemonMode && os.Geteuid() != 0 {
 		return fmt.Errorf("system daemon mode requires sudo/root privileges")

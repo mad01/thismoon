@@ -200,7 +200,8 @@ type Block struct {
 	Cite string `json:"cite,omitempty"`
 
 	// t=details: a collapsible Summary line over Blocks, closed by default.
-	// The body may hold any block but graph, columns, and details.
+	// The body may hold any block but graph, terminal, columns, and details,
+	// and no stepped chart or diagram.
 	Summary string  `json:"summary,omitempty"`
 	Blocks  []Block `json:"blocks,omitempty"`
 
@@ -349,7 +350,6 @@ type blockDecodeError struct{ err error }
 func (e *blockDecodeError) Error() string { return e.err.Error() }
 func (e *blockDecodeError) Unwrap() error { return e.err }
 
-// blockDecodeErrorf formats a blockDecodeError.
 func blockDecodeErrorf(format string, args ...any) error {
 	return &blockDecodeError{fmt.Errorf(format, args...)}
 }
@@ -808,7 +808,6 @@ func sectionID(heading string) string {
 			return -1
 		}
 	}, s)
-	// Collapse multiple dashes.
 	for strings.Contains(s, "--") {
 		s = strings.ReplaceAll(s, "--", "-")
 	}
@@ -1269,9 +1268,9 @@ func countGraphs(blocks []Block) int {
 // details block without a summary or without blocks, a container below the
 // top level, since a container holds plain blocks only, a graph inside a
 // details block, where a closed disclosure would hide the page's one graph,
-// a stepped chart or a terminal inside a details block for the same reason,
-// and a chart, diagram, image, or terminal its own validator refuses. A
-// graph and a terminal may sit in a column.
+// a stepped chart or diagram or a terminal inside a details block for the
+// same reason, and a chart, diagram, image, or terminal its own validator
+// refuses. A graph and a terminal may sit in a column.
 func validateBlocks(blocks []Block, depth int) error {
 	for _, b := range blocks {
 		if depth > 0 && isContainer(b) {
@@ -1421,7 +1420,7 @@ func validatePrefill(b Block) error {
 // session, cmd, cwd, prefill, and rows height on any other block, the cols
 // and the rows of cells a terminal shares wire keys with on a terminal,
 // where its rows height would shadow the cells, and frame on anything but a
-// chart or an image.
+// chart, an image, or a diagram, whose own validator refuses it.
 func validateFieldHomes(b Block) error {
 	if b.T != "diagram" &&
 		(len(b.Nodes) > 0 || len(b.Groups) > 0 || len(b.Edges) > 0 || b.Direction != "" || len(b.Key) > 0) {

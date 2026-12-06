@@ -2,7 +2,7 @@
 // operating doc and the mechanical facts it renders with. internal/cli,
 // internal/mcpserver, and internal/rules all read from here, so the doc, the
 // MCP instructions, and the error hints cannot drift from the defaults the
-// code actually uses.
+// code actually uses (docs/adr/0009).
 package humanizer
 
 import _ "embed"

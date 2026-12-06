@@ -12,9 +12,9 @@ import (
 const idBytes = 5
 
 // sharedIDBytes is the number of random bytes per shared page id. A shared
-// page is reachable only by its id, so the id is the capability: 16 bytes
-// (128 bits) makes it unguessable, and 32 hex chars is still a valid
-// Kubernetes object name.
+// page is reachable only by its id (docs/adr/0018), so the id is the
+// capability: 16 bytes (128 bits) makes it unguessable, and 32 hex chars is
+// still a valid Kubernetes object name.
 const sharedIDBytes = 16
 
 // idPattern accepts exactly the two shapes present mints. Anything else is

@@ -27,18 +27,13 @@ type Manager interface {
 	// List returns all currently managed services
 	List(ctx context.Context) ([]*Definition, error)
 
-	// Get retrieves a specific service by name
 	Get(ctx context.Context, name string) (*Definition, error)
 
-	// Delete removes a service
 	Delete(ctx context.Context, name string) error
 
-	// Start starts a service
 	Start(ctx context.Context, name string) error
 
-	// Stop stops a service
 	Stop(ctx context.Context, name string) error
 
-	// Status returns the status of a service
 	Status(ctx context.Context, name string) (string, error)
 }

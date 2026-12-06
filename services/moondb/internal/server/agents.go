@@ -19,7 +19,8 @@ const MainAgentType = trace.MainAgent
 // AgentRow is one agent of a session or a turn: the main conversation or a
 // subagent. In a session it covers the agent's whole run, in a turn its
 // work under that turn. A subagent known only from its edits has no
-// record behind it (Recorded false), so no calls, time, cost or brief.
+// record behind it (Recorded false), so no calls, cost or brief, and its
+// time runs from its first edit to its last.
 type AgentRow struct {
 	ID          string    `json:"id"`
 	Type        string    `json:"type"`

@@ -20,7 +20,6 @@ const (
 	Top
 )
 
-// names holds each Newest's name, indexed by the constant.
 var names = [...]string{Bottom: "bottom", Top: "top"}
 
 // Names returns the names in order: bottom, top.

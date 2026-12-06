@@ -32,9 +32,8 @@ const (
 	StateFailed State = "failed"
 )
 
-// maxAttempts is how many syntheses a clip gets before it counts as failed.
-// A remote model stalls now and then on a text it reads fine the next time,
-// so one failure is not the text's fault.
+// maxAttempts is how many syntheses a clip gets before it counts as failed:
+// one failure is not the text's fault (docs/adr/0051).
 const maxAttempts = 3
 
 // retryDelays are the waits before the second and third attempts: long
@@ -363,8 +362,7 @@ func (p *Preparer) finish(j *job, audio tts.Audio, synthErr, storeErr error) {
 			p.halt()
 		case j.attempts >= maxAttempts && tts.TimedOut(synthErr):
 			// A part out of attempts on stalls says the provider is
-			// stalling, not that this text is hard: each queued part would
-			// spend its attempts the same way.
+			// stalling, so the background queue halts (docs/adr/0051).
 			p.halt()
 		case j.attempts < maxAttempts && p.jobs[j.key] == j:
 			p.scheduleRetry(j, synthErr)

@@ -48,9 +48,7 @@ type Emitter interface {
 // errNoEmitter is the footer error for an emit action with no Emitter.
 var errNoEmitter = errors.New("emit needs --out FILE")
 
-// Config is what New needs.
 type Config struct {
-	// Starter starts run actions.
 	Starter Starter
 	// Emitter writes emit actions. Nil means there is nowhere to emit to,
 	// and an emit action fails with a footer error.
@@ -73,13 +71,11 @@ type Config struct {
 
 // Model is the list-mode state. Construct with New.
 type Model struct {
-	store   *liststore.Store
-	starter Starter
-	emitter Emitter
-	style   render.CardStyle
-	// escQuits is Config.EscQuits.
+	store    *liststore.Store
+	starter  Starter
+	emitter  Emitter
+	style    render.CardStyle
 	escQuits bool
-	// wrapLast is Config.WrapLast.
 	wrapLast bool
 	// cells counts cells the way the renderer does; see render.Cells.
 	cells  render.Cells
@@ -103,7 +99,7 @@ func New(cfg Config) *Model {
 	}
 }
 
-// Init starts nothing: input arrives from Read through the program.
+// Init starts nothing: input arrives from input.Read through the program.
 func (m *Model) Init() tea.Cmd { return nil }
 
 // Update applies one message and returns the model, with tea.Quit on a key
@@ -179,9 +175,9 @@ func (m *Model) setQuery(q string) {
 	m.store.SetQuery(q)
 }
 
-// paste appends pasted text to the filter. Its control characters, line
-// breaks among them, become spaces, and then every space is dropped, since
-// the filter is one word.
+// paste appends pasted text to the filter with every space dropped, since
+// the filter is one word. Its control characters, line breaks among them,
+// become spaces first (docs/adr/0046).
 func (m *Model) paste(text string) {
 	m.setQuery(m.query + strings.Join(strings.Fields(protocol.Sanitize(text)), ""))
 }

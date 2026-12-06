@@ -90,7 +90,7 @@ func parseJSDelivrScript(script, path string) []Package {
 			Version:      version,
 			ManifestPath: path,
 			Direct:       true,
-			Imported:     true, // npm reachability isn't computed; never hide.
+			Imported:     true, // npm reachability isn't computed (docs/adr/0040).
 		})
 	}
 	return pkgs

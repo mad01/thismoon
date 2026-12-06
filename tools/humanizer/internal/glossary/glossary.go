@@ -66,9 +66,9 @@ const (
 	reasonEdge = "starts or ends with a non-word character, so the rule's word boundaries never match it"
 )
 
-// Parse reads one CONTEXT.md and returns its entries in file order. An
-// _Avoid_ line belongs to the closest **Term** line above it; an _Avoid_ line
-// with no term above it is ignored. Pieces of an _Avoid_ line that cannot
+// Parse reads one CONTEXT.md and returns its entries in file order. Each
+// **Term** line takes the first _Avoid_ line below it, up to the next term;
+// any other _Avoid_ line is ignored. Pieces of an _Avoid_ line that cannot
 // become a working swap are returned as skips, not entries.
 func Parse(r io.Reader) (Context, error) {
 	sc := bufio.NewScanner(r)

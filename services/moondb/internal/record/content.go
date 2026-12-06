@@ -43,8 +43,9 @@ type observed struct {
 }
 
 // observe reads path, or only hashes it when it is over the chunk cap. A
-// file that is missing, not regular, or changes size under the read yields
-// the zero observed; a hash the budget cuts short yields no blob.
+// file that is missing or not regular, or whose read fails or grows past
+// the cap, yields the zero observed; a hash the budget cuts short, or that
+// sees the file change size, yields no blob.
 func observe(ctx context.Context, path string) observed {
 	// Stat before opening: opening a FIFO would block until a writer came.
 	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {

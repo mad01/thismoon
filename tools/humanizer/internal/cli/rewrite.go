@@ -75,8 +75,8 @@ func init() {
 		StringVarP(&rewriteOutput, "output", "o", "", "write result here (default: stdout)")
 	rewriteCmd.Flags().
 		BoolVar(&rewriteJSON, "json-stats", false, "emit the info block as JSON on stderr")
-	// NOTE: no --api-key flag on purpose — keys on argv leak via `ps` and shell
-	// history. Set WATERMARKS_REWRITE_API_KEY instead.
+	// No --api-key flag: the key comes from WATERMARKS_REWRITE_API_KEY only
+	// (docs/adr/0011).
 	rootCmd.AddCommand(rewriteCmd)
 }
 

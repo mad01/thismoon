@@ -6,7 +6,7 @@
 > in-module `github.com/mad01/thismoon/webkit` package (see ADR-0002).
 
 **Date:** 2026-06-29
-**Status:** Accepted (rollout in progress)
+**Status:** Accepted (rollout in progress), amended 2026-12-06
 
 **Scope:** the local `*.this` web tools that mount `github.com/mad01/webkit`:
 `present`, `status`, `pr`, `reminder`, `deps`, `speak` (server-rendered today),
@@ -75,3 +75,37 @@ rendering.** Two sub-questions had real trade-offs:
   consumers take a no-op version bump.
 
 **Repo:** the shared helpers live in `github.com/mad01/webkit` (`src/render.ts`).
+
+## Amendment (2026-12-06)
+
+Recorded from the code on 2026-12-06; the rule is older.
+
+**Cache headers on the shell and its scripts.** A shell loads the script
+that renders it from a fixed path: `/app.js` in deps, moondb, present and
+status, plus `/index.js` and `/viz.js` in present. csl serves its scripts
+and styles under `/assets/`. moondb came after this record and follows the
+same shell and `app.js` pattern. A rebuild changes the bytes behind the
+same path, so:
+
+- Each tool serves the scripts it embeds with `Cache-Control: no-cache`.
+  The browser checks with the service before it reuses a stored copy, so
+  the first load after a rebuild runs the new script, with no
+  force-refresh. These handlers send no ETag, so the browser fetches the
+  whole file on each load.
+- The shell is never reused without a check. deps and events send it
+  through `webkit.NoCacheHTML`, present's index sends `no-cache`, and csl,
+  moondb, status, present's page view and speak's landing page send
+  `no-store`. The Consequences call the shell
+  "cacheable-by-revalidation"; that holds for the `no-cache` shells only.
+- `webkit.NoCacheHTML` exists because a browser caches a document that
+  carries no cache header by its own rules. The soft reload that webkit's
+  version poll triggers can then race a stale copy from the back and
+  forward cache.
+- webkit's own files under `/webkit/` send `no-cache` with an ETag made
+  from a hash of their bytes, so a check costs a 304 when nothing changed.
+  present's embedded logo does the same.
+- A file whose name carries its version, such as present's vendored
+  libraries (ADR-0022), gets a one-year immutable cache instead: a new
+  version is a new URL.
+
+The alternatives were not recorded.

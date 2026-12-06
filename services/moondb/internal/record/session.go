@@ -205,7 +205,7 @@ func (s sessionState) replace(ext, body string) {
 	}
 }
 
-// safeName makes a session id safe for a file name: every byte outside
+// safeName makes a session id safe for a file name: every character outside
 // [A-Za-z0-9_-] becomes '_', so no id can climb out of the directory.
 func safeName(id string) string {
 	return strings.Map(func(r rune) rune {

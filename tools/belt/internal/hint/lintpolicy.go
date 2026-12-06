@@ -65,8 +65,8 @@ func (h *LintPolicy) Check(in Input) *Advice {
 		}
 		overlay, err := loadRepoOverlay(h.resolveRoot(dir))
 		if err != nil {
-			// Fail visible, never deny: a broken repo file draws one
-			// line on every commit there until it is fixed.
+			// A broken repo file draws one line on every commit there
+			// until it is fixed (docs/adr/0012).
 			return &Advice{Hint: LintPolicyID, Text: fmt.Sprintf(
 				"could not evaluate this repo's lint policy: %v — fix or remove the file.", err)}
 		}

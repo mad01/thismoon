@@ -281,8 +281,8 @@ func (in *Ingester) sessionsWithoutPromptLine(ctx context.Context) ([]string, er
 
 // fillPromptLines fills the prompt line of each session in ids that has
 // none from its first prompt (fillSession), whether or not its turns need
-// totals. It returns how many of ids it went through: all of them, or
-// fewer with the store failure that stopped it.
+// totals. It returns how many of ids it went through: all of them, fewer
+// when ctx ends, or fewer with the store failure that stopped it.
 func (in *Ingester) fillPromptLines(ctx context.Context, ids []string) (int, error) {
 	for i, id := range ids {
 		if ctx.Err() != nil {

@@ -1,6 +1,6 @@
-// Package cli is the moondb command tree. serve owns the store; record
-// writes the spool the hooks feed; every other command is an HTTP client of
-// serve, so the store keeps a single writer.
+// Package cli is the moondb command tree. Only serve writes the store; the
+// hooks feed record, the capture commands write the spool, and every other
+// command is an HTTP client of serve (docs/adr/0037).
 package cli
 
 import (
@@ -91,7 +91,6 @@ func apiURL() string {
 	return fmt.Sprintf("http://localhost:%d", flagPort)
 }
 
-// Execute runs the root command.
 func Execute() error {
 	return rootCmd.Execute()
 }

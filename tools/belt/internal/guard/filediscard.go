@@ -444,7 +444,8 @@ func (j *discardJudge) lossCall(call *lossCall, name string, args []shWord, s wa
 }
 
 // callOperand judges one operand of a loss call (lossCall). A file an
-// in-place edit names as plain text passes (namedLiterally).
+// in-place edit names as plain text passes (namedLiterally,
+// docs/adr/0033).
 func (j *discardJudge) callOperand(call *lossCall, op lossOperand, s walkStep, fd *pathFeed) *fileLoss {
 	v, lit := op.word.literal()
 	switch {
@@ -580,7 +581,6 @@ func runsAt(words []shWord, at int) bool {
 	return how == runsAsText || len(words)-len(rest) == at
 }
 
-// isRmFamily reports whether a loss command name is rm, unlink or shred.
 func isRmFamily(name string) bool {
 	return name == "rm" || name == "unlink" || name == "shred"
 }

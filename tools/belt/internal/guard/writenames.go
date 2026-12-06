@@ -14,10 +14,10 @@ const WriteInternalNamesID = "write-internal-names"
 // WriteInternalNames blocks Write/Edit content that references internal
 // org/repo names when the target file lives in a public-bound repo: one on
 // the config's public_repos list, or, when the rendering has no such list,
-// any github.com repo. Files outside any repo are exempt. The name list
-// comes from the internal_names section of the belt config (see
-// BlockedNames); the publish-internal-names guard matches the same set on
-// the way out to a public remote.
+// any github.com repo (docs/adr/0015). Files outside any repo are exempt.
+// The name list comes from the internal_names section of the belt config
+// (see BlockedNames); the publish-internal-names guard matches the same set
+// on the way out to a public remote.
 type WriteInternalNames struct {
 	cfg config.Config
 	// remoteURL returns the origin URL for the repo containing dir, or ""

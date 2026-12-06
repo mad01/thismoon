@@ -1,7 +1,7 @@
 // Package client is the HTTP client for a running `moondb serve`. The CLI and
-// the MCP server read through it, so neither opens the store: serve is its
-// single writer and the one process that reads it. The records come back as
-// the store and query types themselves, so the wire shape has one definition.
+// the MCP server read through it and never open the store (docs/adr/0037).
+// The records come back as the store and query types themselves, so the wire
+// shape has one definition.
 package client
 
 import (
@@ -59,7 +59,8 @@ func New(baseURL string) *Client {
 // SessionQuery narrows a Sessions listing. Zero values mean no filter, and a
 // zero Limit takes the server's default.
 type SessionQuery struct {
-	// Repo keeps sessions with at least one edit in the repository.
+	// Repo keeps sessions that edited the repository, worked in it without
+	// editing it (cwd_repos), or attribute a part of their cost to it.
 	Repo string
 	// Since is an RFC 3339 time or a duration before now: 90m, 24h, 7d.
 	Since string

@@ -332,7 +332,6 @@ func (f *facts[T]) add(id, turn string, r *rec[T]) bool {
 	return true
 }
 
-// set is a set of strings.
 type set map[string]struct{}
 
 func addTo(m map[string]set, key, v string) {

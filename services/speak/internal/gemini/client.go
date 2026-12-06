@@ -30,17 +30,14 @@ import (
 const maxErrorBody = 4 << 10
 
 // requestTimeout bounds one synthesis attempt, as ttsclient's remoteTimeout
-// does: the speech models answer with the whole clip at once, in 15 to 22
-// seconds for a part of up to about 700 characters with tails near 45, and
-// now and then a request stalls at random, so one that runs out is retried
-// rather than waited out.
+// does. One that runs out is retried rather than waited out (docs/adr/0051).
 const requestTimeout = 90 * time.Second
 
 // retryDelay is the pause before the one retry. Google documents that the
 // speech models now and then return text instead of audio, failing the
 // request with a 500 at random, and says to retry. An answer that arrives
-// without audio is the same fault getting past the server, and a stalled
-// request another random fault, so both get the same retry.
+// without audio is the same fault getting past the server, so it gets the
+// same retry, as a stalled request does (docs/adr/0051).
 const retryDelay = 500 * time.Millisecond
 
 // errRedirectRefused stops the client before it can re-send the request, and
@@ -64,7 +61,6 @@ type Client struct {
 	retryDelay time.Duration
 }
 
-// New returns a Client for cfg.
 func New(cfg Config) *Client {
 	cfg.BaseURL = strings.TrimSuffix(strings.TrimRight(cfg.BaseURL, "/"), "/v1beta")
 	cfg.Model = strings.TrimPrefix(cfg.Model, "models/")

@@ -23,8 +23,8 @@ const MainCheckoutID = "main-checkout"
 // checkout; on the bash event, a git command that changes one
 // (changesCheckout). Read-only git, `git worktree add` and a fast-forward
 // pull of the default branch (pullSyncs) still run there, so sync keeps
-// working. A linked worktree is never judged. One id on two events, like
-// publish-internal-names.
+// working. A linked worktree is never judged. One id on two events
+// (docs/adr/0008).
 //
 // The rule is a working habit, not lost work: in hint mode (the default) the
 // call goes through and the reason reaches the model as advice; in deny mode

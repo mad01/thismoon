@@ -297,8 +297,9 @@ func isVowel(r rune) bool {
 	return false
 }
 
-// topNGrams returns the n most frequent n-grams. Stopword-heavy n-grams
-// are filtered so results highlight content-word patterns.
+// topNGrams returns up to top of the most frequent n-word n-grams, each seen
+// at least twice. N-grams made only of stopwords are dropped so results
+// highlight content-word patterns.
 func topNGrams(words []string, n, top int) []NGramCount {
 	if len(words) < n {
 		return nil

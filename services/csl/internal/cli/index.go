@@ -176,8 +176,8 @@ func dispatchIndex(cmd *cobra.Command, status *progstatus.Reporter) error {
 		return printIndexStatus(cmd, cfg, repos, state, staleness)
 	}
 
-	// Determine what to index. A repo whose git timed out is left as it
-	// was, even under --all: no build, no record.
+	// A repo whose git timed out is left as it was, even under --all: no
+	// build, no record.
 	toIndex := staleness.Stale
 	if indexAllFlag || indexLexicalAllFlag {
 		toIndex = staleness.WithoutTimedOut(repos)
@@ -304,7 +304,6 @@ func repoStatusOf(
 	}
 }
 
-// pathSet is the set of repos' paths.
 func pathSet(repos []finder.Repo) map[string]bool {
 	set := make(map[string]bool, len(repos))
 	for _, r := range repos {
@@ -654,8 +653,7 @@ func runIndexSemantic(cmd *cobra.Command, repoFilter string, status *progstatus.
 	if err := emb.CheckModel(ctx); err != nil {
 		return fmt.Errorf("embedding backend not ready: %w", err)
 	}
-	// Bulk indexing shouldn't leave the model resident for the keep-alive
-	// window once the run is over.
+	// A bulk run unloads the model when it ends (docs/adr/0053).
 	defer func() { _ = emb.Unload(context.Background()) }()
 
 	tty := false
@@ -705,9 +703,8 @@ func runIndexSemantic(cmd *cobra.Command, repoFilter string, status *progstatus.
 	}
 	fmt.Fprintln(cmd.OutOrStdout(), summary)
 
-	// A running daemon loaded the semantic index at startup and will not see
-	// the rebuild. Shut it down best-effort so the next query spawns a fresh
-	// daemon that loads the updated index.
+	// A running daemon holds the index from before the rebuild. Shut it down,
+	// best-effort, so the next query loads the new one (docs/adr/0053).
 	_ = daemon.Shutdown(daemon.DefaultSocketPath())
 
 	// The docs index's build fails the same way: what was refused is listed

@@ -19,7 +19,6 @@ import (
 // each runs as: GNU sed from Homebrew installs as gsed.
 var rewriteCommands = map[string]string{"sed": "sed", "gsed": "sed", "perl": "perl"}
 
-// isRewriteFamily reports whether a loss command name is sed or perl.
 func isRewriteFamily(name string) bool { return name == "sed" || name == "perl" }
 
 // rewriteKeep is the lossless form a rewrite's denial offers.
@@ -279,8 +278,6 @@ func perlNumberEnd(s string, at int) int {
 	return digitsEnd(s, at, "01234567")
 }
 
-// digitsEnd is the index of the first byte in s from at that is not in
-// digits.
 func digitsEnd(s string, at int, digits string) int {
 	for at < len(s) && strings.IndexByte(digits, s[at]) >= 0 {
 		at++

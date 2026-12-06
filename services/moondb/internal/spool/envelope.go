@@ -1,8 +1,7 @@
 // Package spool is the on-disk inbox between the capture hook and the
 // service. `moondb record` and `moondb import` write envelopes here and
-// return; `moondb serve`, the only writer of the store, drains them. The
-// spool is not the store: an envelope lives until serve has ingested it,
-// and nothing is lost while serve is down or restarting.
+// return; `moondb serve` drains them. An envelope lives until serve has
+// ingested it (docs/adr/0037).
 //
 // Layout under <workdir>/spool:
 //

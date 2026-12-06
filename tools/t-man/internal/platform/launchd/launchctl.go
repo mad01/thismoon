@@ -9,12 +9,10 @@ import (
 	"strings"
 )
 
-// LaunchctlClient provides methods to interact with launchctl
 type LaunchctlClient struct {
 	execCommand func(ctx context.Context, name string, args ...string) *exec.Cmd
 }
 
-// NewLaunchctlClient creates a new launchctl client
 func NewLaunchctlClient() *LaunchctlClient {
 	return &LaunchctlClient{
 		execCommand: exec.CommandContext,
@@ -31,7 +29,6 @@ func (c *LaunchctlClient) Load(ctx context.Context, plistPath string) error {
 	return nil
 }
 
-// Unload unloads a service plist file
 func (c *LaunchctlClient) Unload(ctx context.Context, plistPath string) error {
 	cmd := c.execCommand(ctx, "launchctl", "unload", plistPath)
 	output, err := cmd.CombinedOutput()
@@ -41,7 +38,6 @@ func (c *LaunchctlClient) Unload(ctx context.Context, plistPath string) error {
 	return nil
 }
 
-// Start starts a service by its label
 func (c *LaunchctlClient) Start(ctx context.Context, label string) error {
 	cmd := c.execCommand(ctx, "launchctl", "start", label)
 	output, err := cmd.CombinedOutput()
@@ -51,7 +47,6 @@ func (c *LaunchctlClient) Start(ctx context.Context, label string) error {
 	return nil
 }
 
-// Stop stops a service by its label
 func (c *LaunchctlClient) Stop(ctx context.Context, label string) error {
 	cmd := c.execCommand(ctx, "launchctl", "stop", label)
 	output, err := cmd.CombinedOutput()
@@ -61,7 +56,6 @@ func (c *LaunchctlClient) Stop(ctx context.Context, label string) error {
 	return nil
 }
 
-// ServiceStatus represents the status of a launchd service
 type ServiceStatus struct {
 	Label  string
 	PID    string
@@ -95,7 +89,6 @@ func (c *LaunchctlClient) GetStatus(ctx context.Context, label string) (*Service
 		return parsePrintOutput(label, string(output))
 	}
 
-	// launchctl print failed — fall back to launchctl list
 	services, listErr := c.List(ctx)
 	if listErr != nil {
 		return nil, fmt.Errorf("service not found: %s", label)

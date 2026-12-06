@@ -64,7 +64,6 @@ func init() {
 	}
 }
 
-// Execute runs the root command tree and returns any error to main.
 func Execute() error {
 	return rootCmd.Execute()
 }
@@ -72,8 +71,8 @@ func Execute() error {
 // defaultConfig resolves the routes file for the --config default, honoring
 // DMAN_CONFIG. A home directory that cannot be resolved leaves only the
 // system path — never a cwd-relative one, which would read a routes file
-// nobody wrote. The root launchd daemon reaches the same system path the
-// ordinary way, by having no routes file under root's home.
+// nobody wrote (docs/adr/0011). The root launchd daemon reaches the same
+// system path the ordinary way, by having no routes file under root's home.
 func defaultConfig() string {
 	path, err := resolveConfig(os.Getenv("DMAN_CONFIG"), fileExists)
 	if err != nil {

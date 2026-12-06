@@ -1,6 +1,6 @@
-// Package mcpserver exposes the event log as MCP tools. Each tool is a thin HTTP
-// call to a running `events serve`, which owns the store — so the MCP server
-// holds no state and never writes the JSONL files directly.
+// Package mcpserver exposes the event log as MCP tools. Each tool is an HTTP
+// call to a running `events serve`; the MCP server holds no state and never
+// writes the JSONL files (docs/adr/0037).
 package mcpserver
 
 import (
@@ -33,7 +33,7 @@ type Config struct {
 
 // New builds the events MCP server. The HTTP client always targets
 // localhost:<Port> (always reachable, no d-man dependency); BaseURL is used only
-// for the human-facing link returned in tool responses.
+// for the human-facing link returned in tool responses (docs/adr/0011).
 func New(version string, cfg Config) (*mcp.Server, error) {
 	if cfg.Checks == nil {
 		return nil, errors.New(

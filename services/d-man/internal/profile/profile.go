@@ -43,7 +43,6 @@ const (
 	blocklistSuffix = ".toml"
 )
 
-// BlocklistFile returns the block-list file name for the profile name.
 func BlocklistFile(name string) string {
 	return blocklistPrefix + name + blocklistSuffix
 }
@@ -63,8 +62,8 @@ func CheckName(name string) error {
 // the first [[route]] header as a field of that route. A nil blocklist
 // renders base alone.
 //
-// The rewrite exists because the daemon runs as root, where ~ expands to
-// /var/root; the profile command runs as the user and knows the right home.
+// The root daemon would read ~ as root's home, so the rewrite happens here,
+// as the user (docs/adr/0011).
 func Render(base, blocklist []byte, home string) []byte {
 	out := make([]byte, 0, len(blocklist)+1+len(base))
 	out = append(out, blocklist...)

@@ -678,8 +678,10 @@ func (g *PublishInternalNames) ghPublications(
 // fallback comes the public-by-nature floor: a gist, an api call on the
 // gists endpoints, or a repo created without --private/--internal is
 // public whatever the cwd's origin is, so it is guarded under both modes.
-// Other calls with no repo to name follow unknownTargetGuarded. An internal
-// --hostname exempts an api call the way an internal remote does.
+// With no repo resolved, an api call or a `repo create` follows
+// unknownTargetGuarded, and any other call is unguarded. A --hostname other
+// than github.com exempts any call the way an internal remote does: it is
+// checked right after -R/--repo, before the named repo and the floor.
 func (g *PublishInternalNames) ghTarget(c ghInvocation, cwd string) (repo string, public bool) {
 	if v, ok := flagValue(c.args, "-R", "--repo"); ok {
 		repo = ghRepoArg(v)
@@ -713,7 +715,8 @@ func (g *PublishInternalNames) ghTarget(c ghInvocation, cwd string) (repo string
 // just the parsed subcommand, because `gh api -X POST gists` puts the
 // method where the endpoint usually sits. Other api endpoints stay out of
 // the floor on purpose: the whole command text is scanned, so guarding
-// `gh api orgs/<org>/...` would deny every call into an internal org.
+// `gh api orgs/<org>/...` would deny every call into an internal org
+// (docs/adr/0015).
 func (c ghInvocation) publicByNature() bool {
 	switch c.group {
 	case "gist":

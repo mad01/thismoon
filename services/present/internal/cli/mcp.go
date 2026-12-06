@@ -41,8 +41,7 @@ func init() {
 
 func runMCP(_ *cobra.Command, _ []string) error {
 	// Log the resolved workdir/port to stderr (stdout is the MCP protocol
-	// channel). If this diverges from what `present serve` uses, updates land
-	// where nothing serves them — this line makes the divergence visible.
+	// channel), so a workdir that differs from serve's shows (docs/adr/0054).
 	log.Printf("present mcp: workdir=%s port=%d base-url=%s", flagWorkdir, flagPort, flagBaseURL)
 	server, err := mcpserver.New(
 		buildinfo.Get().Version,

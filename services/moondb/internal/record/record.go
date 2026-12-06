@@ -111,9 +111,10 @@ type Options struct {
 }
 
 // Run records one hook payload read from in. It returns an error only for
-// a payload it cannot decode (or that lacks the ids its event needs) and
-// for a spool it cannot write; everything else it fails to gather is left
-// out of the envelope. The caller recovers panics and exits 0 regardless.
+// an empty Workdir, a payload it cannot decode (or that lacks the ids its
+// event needs) and a spool it cannot write; everything else it fails to
+// gather is left out of the envelope. The caller recovers panics and exits
+// 0 regardless.
 func Run(ctx context.Context, in io.Reader, opts Options) error {
 	if opts.Workdir == "" {
 		return errors.New("record: no workdir")
@@ -189,10 +190,9 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-// budgetFor is how long Run gathers for p: BashBudget for a Bash payload
-// and AgentBudget for a SubagentStop, whose async hooks nobody waits on,
-// Budget plus FlushWait for a Stop, whose async hook waits for the
-// transcript first, Budget for every other.
+// budgetFor is how long Run gathers for p (docs/adr/0050): BashBudget for
+// a Bash payload, AgentBudget for a SubagentStop, Budget plus FlushWait for
+// a Stop, which waits for the transcript first, and Budget for every other.
 func (o Options) budgetFor(p payload) time.Duration {
 	switch {
 	case p.event == eventToolUsed && p.tool == toolBash:
@@ -248,10 +248,9 @@ func (rec *recorder) require(handle func() error, key, id string) error {
 
 // envelope starts an envelope of kind with what every payload carries,
 // stamped when the hook began: the session with its entrypoint and tags
-// from the environment. The Bash hook is async, so an Edit of a file the
-// command changed can land before the hook reads it; stamped before the
-// read, the Bash edit sorts before that Edit. A snapshot restamps its
-// envelope once its reads are done.
+// from the environment. The stamp comes before any read, so a Bash edit
+// sorts before a later Edit of the same file (docs/adr/0050). A snapshot
+// restamps its envelope once its reads are done.
 func (rec *recorder) envelope(kind spool.Kind, id string) spool.Envelope {
 	p := rec.p
 	harness := rec.harness

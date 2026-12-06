@@ -12,9 +12,10 @@
 // which is why the package never asks the terminal whether it does: the
 // spec's feature query (OSC 7501 ; ?) is optional, and answering it needs a
 // raw-mode read of the tty with a deadline for a result that changes
-// nothing. The only check is whether stderr is a terminal at all. A pipe, a
-// file, CI, and go test get a Reporter that discards, so a tool run under
-// `| jq` or inside a test never leaks escape bytes into its output.
+// nothing. The only checks are whether stderr is a terminal at all and
+// whether the program runs under go test. A pipe, a file, CI, and go test
+// get a Reporter that discards, so a tool run under `| jq` or inside a test
+// never leaks escape bytes into its output.
 //
 // Every write is best effort: a write error is ignored, and every method is
 // safe on a nil or zero Reporter, so a caller wires one in and never guards

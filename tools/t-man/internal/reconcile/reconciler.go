@@ -14,14 +14,12 @@ type Reconciler struct {
 	manager service.Manager
 }
 
-// NewReconciler creates a new Reconciler with the given service manager
 func NewReconciler(manager service.Manager) *Reconciler {
 	return &Reconciler{
 		manager: manager,
 	}
 }
 
-// ReconcileResult represents the result of a single service reconciliation
 type ReconcileResult struct {
 	ServiceName string
 	Change      *Change
@@ -29,7 +27,6 @@ type ReconcileResult struct {
 	Error       error
 }
 
-// String returns a human-readable description of the reconcile result
 func (r *ReconcileResult) String() string {
 	if r.Error != nil {
 		return fmt.Sprintf("%s: error - %v", r.ServiceName, r.Error)
@@ -50,7 +47,6 @@ func (r *Reconciler) Reconcile(
 		return nil, fmt.Errorf("desired definition cannot be nil")
 	}
 
-	// Validate desired state before proceeding
 	if err := desired.Validate(); err != nil {
 		return &ReconcileResult{
 			ServiceName: desired.Name,
@@ -61,15 +57,12 @@ func (r *Reconciler) Reconcile(
 	// READ: Get current state
 	current, err := r.manager.Get(ctx, desired.Name)
 	if err != nil {
-		// If service doesn't exist, current will be nil (not an error)
-		// Only return error if it's a real failure
 		if !errors.Is(err, service.ErrServiceNotFound) {
 			return &ReconcileResult{
 				ServiceName: desired.Name,
 				Error:       fmt.Errorf("failed to get current state: %w", err),
 			}, err
 		}
-		// Service doesn't exist, set current to nil
 		current = nil
 	}
 
@@ -133,7 +126,6 @@ func (r *Reconciler) Reconcile(
 		)
 
 	case ChangeTypeDelete:
-		// Delete service
 		if err := r.manager.Delete(ctx, current.Name); err != nil {
 			result.Error = fmt.Errorf("failed to delete service: %w", err)
 			emitReconcile(
@@ -155,7 +147,6 @@ func (r *Reconciler) Reconcile(
 		)
 
 	case ChangeTypeNone:
-		// No change needed - idempotency achieved!
 		result.Applied = false
 
 	default:
@@ -174,7 +165,6 @@ func emitReconcile(level, name, action, title, message string) {
 		map[string]string{"service": name, "action": action})
 }
 
-// ReconcileMany reconciles multiple services
 func (r *Reconciler) ReconcileMany(
 	ctx context.Context,
 	desired []*service.Definition,

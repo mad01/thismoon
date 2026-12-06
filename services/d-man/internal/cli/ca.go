@@ -60,7 +60,7 @@ func init() {
 // directory beside the routes config so the CA travels with the config. A
 // ~-prefixed --ca-dir that cannot be expanded is an error rather than a
 // directory relative to the working directory — the CA key minted there
-// signs certificates the whole system trusts.
+// signs certificates the whole system trusts (docs/adr/0011).
 func resolveCADir() (string, error) {
 	if flagCADir != "" {
 		return confdir.Expand(flagCADir)

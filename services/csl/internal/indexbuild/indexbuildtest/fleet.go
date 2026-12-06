@@ -93,7 +93,6 @@ func refusingOllama(t *testing.T) string {
 	return srv.URL
 }
 
-// Repo returns the fleet repo with name.
 func (f Fleet) Repo(t *testing.T, name string) finder.Repo {
 	t.Helper()
 	i := slices.IndexFunc(f.Repos, func(r finder.Repo) bool { return r.Name == name })

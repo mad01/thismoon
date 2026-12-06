@@ -72,7 +72,7 @@ func parseSwiftResolved(path string) ([]Package, error) {
 			Version:      pin.State.Version,
 			ManifestPath: path,
 			Direct:       true,
-			Imported:     true, // Swift reachability isn't computed; never hide.
+			Imported:     true, // Swift reachability isn't computed (docs/adr/0040).
 		})
 	}
 	return pkgs, nil

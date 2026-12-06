@@ -366,7 +366,6 @@ func mayNameFsmonitor(text string) bool {
 // command, fail closed.
 var gitBooleans = wordSet("true yes on 1 false no off 0")
 
-// gitBoolean reports whether a config value is one of gitBooleans or empty.
 func gitBoolean(value string) bool {
 	return value == "" || gitBooleans[strings.ToLower(value)]
 }
@@ -383,8 +382,6 @@ func asOtherUser(word string) bool {
 	return word == "sudo" || word == "doas" || word == "su"
 }
 
-// unquoteAll returns each token with its quotes and backslashes dropped
-// (unquoteWord).
 func unquoteAll(tokens []string) []string {
 	out := make([]string, 0, len(tokens))
 	for _, t := range tokens {

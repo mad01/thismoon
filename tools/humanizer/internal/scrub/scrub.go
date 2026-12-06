@@ -325,7 +325,6 @@ type bucketKey struct {
 // informational); confusables are only flagged when AggressiveHomoglyphs is
 // set. StripEmojiGlue widens the net to load-bearing invisibles.
 func Inspect(text string, opts Options) Report {
-	// Inspect always considers spaces so it can report them.
 	opts.NormalizeSpaces = true
 
 	buckets := map[bucketKey][]int{}

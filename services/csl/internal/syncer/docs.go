@@ -38,8 +38,7 @@ func runDocsSync(ctx context.Context, w io.Writer, cfg *config.Config, repos []f
 		Repos:   repos,
 	})
 	if ix.Embedded() {
-		// Bulk indexing shouldn't leave the model resident for the
-		// keep-alive window once the run is over.
+		// A bulk run that embedded a file unloads the model (docs/adr/0053).
 		_ = emb.Unload(context.Background())
 	}
 	if err != nil {

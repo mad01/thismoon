@@ -6,21 +6,15 @@ import (
 	"github.com/mad01/thismoon/tools/t-man/internal/service"
 )
 
-// ChangeType represents the type of change detected
 type ChangeType string
 
 const (
-	// ChangeTypeNone indicates no change is needed
-	ChangeTypeNone ChangeType = "none"
-	// ChangeTypeCreate indicates a service needs to be created
+	ChangeTypeNone   ChangeType = "none"
 	ChangeTypeCreate ChangeType = "create"
-	// ChangeTypeUpdate indicates a service needs to be updated
 	ChangeTypeUpdate ChangeType = "update"
-	// ChangeTypeDelete indicates a service needs to be deleted
 	ChangeTypeDelete ChangeType = "delete"
 )
 
-// Change represents a detected change in service state
 type Change struct {
 	Type        ChangeType
 	ServiceName string
@@ -29,7 +23,6 @@ type Change struct {
 	Desired     *service.Definition
 }
 
-// String returns a human-readable description of the change
 func (c *Change) String() string {
 	switch c.Type {
 	case ChangeTypeCreate:
@@ -48,7 +41,6 @@ func (c *Change) String() string {
 // CompareStates compares current and desired service definitions
 // Returns a Change describing what action is needed
 func CompareStates(current, desired *service.Definition) (*Change, error) {
-	// Case 1: Desired exists but current doesn't - CREATE
 	if desired != nil && current == nil {
 		return &Change{
 			Type:        ChangeTypeCreate,
@@ -58,7 +50,6 @@ func CompareStates(current, desired *service.Definition) (*Change, error) {
 		}, nil
 	}
 
-	// Case 2: Current exists but desired doesn't - DELETE
 	if current != nil && desired == nil {
 		return &Change{
 			Type:        ChangeTypeDelete,
@@ -68,7 +59,6 @@ func CompareStates(current, desired *service.Definition) (*Change, error) {
 		}, nil
 	}
 
-	// Case 3: Neither exists - NONE
 	if current == nil && desired == nil {
 		return &Change{
 			Type:   ChangeTypeNone,
@@ -76,7 +66,6 @@ func CompareStates(current, desired *service.Definition) (*Change, error) {
 		}, nil
 	}
 
-	// Case 4: Both exist - compare using hash
 	currentHash, err := current.Hash()
 	if err != nil {
 		return nil, fmt.Errorf("failed to compute current hash: %w", err)
@@ -101,7 +90,6 @@ func CompareStates(current, desired *service.Definition) (*Change, error) {
 		}, nil
 	}
 
-	// Hashes match - no change needed
 	return &Change{
 		Type:        ChangeTypeNone,
 		ServiceName: desired.Name,

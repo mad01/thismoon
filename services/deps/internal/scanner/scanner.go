@@ -110,10 +110,9 @@ func Check(
 }
 
 // actionNameErrors gives each repo with a GitHub Action a discovery error
-// naming err, the name list that could not be read. A log line alone would
-// let the page and deps_check read as clean while an advisory filed under
-// another capitalization or a longer name went unasked for; a discovery error
-// marks the scan as incomplete there and warns in the scan-complete event.
+// naming err, the name list that could not be read. An advisory filed under
+// another capitalization or a longer name could go unasked for, so the scan
+// is marked incomplete there, not only logged (docs/adr/0040).
 func actionNameErrors(deps []store.Dependency, err error) []store.DiscoveryError {
 	var out []store.DiscoveryError
 	seen := map[string]bool{}
@@ -191,10 +190,9 @@ func addFindings(have, found []store.Advisory) []store.Advisory {
 // returns the annotated set. The registry's answer replaces any registry
 // finding the dependency already carried; the other findings stay. A
 // dependency whose lookup got no answer is marked RegistryUnknown and keeps the
-// registry findings previous holds for the same version, so a registry outage
-// neither drops a finding nor makes a resolved one read as fixed. A dependency
-// registryQuery has no query for is never asked and ends with no registry
-// finding.
+// registry findings previous holds for the same version (docs/adr/0040). A
+// dependency registryQuery has no query for is never asked and ends with no
+// registry finding.
 func CheckRegistry(
 	ctx context.Context,
 	deps []store.Dependency,
@@ -306,10 +304,9 @@ func registryStates(deps []store.Dependency) map[string]registryState {
 }
 
 // keepRegistry gives each dependency the registry state previous holds for
-// the same version, for a save that asks no registry. Without it a scan would
-// drop the registry findings, and a check during a later registry outage
-// would have none left to keep. A dependency the registry is never asked
-// about (registryQuery) takes nothing.
+// the same version, for a save that asks no registry, so a check during a
+// later outage still has them to keep (docs/adr/0040). A dependency the
+// registry is never asked about (registryQuery) takes nothing.
 func keepRegistry(deps, previous []store.Dependency) []store.Dependency {
 	kept := registryStates(previous)
 	for i := range deps {
@@ -411,9 +408,8 @@ func (e *Engine) Check(ctx context.Context) ([]store.Dependency, error) {
 // scanCompleteEvent builds the events-archive record for a finished full
 // check. It warns when anything is flagged, any repo and ecosystem failed
 // discovery, or any registry lookup got no answer, and the message names each
-// gap, so an unchecked ecosystem or registry shows up there instead of reading
-// as a clean scan. A dependency whose only findings are signals does not count
-// as flagged: signals stay on the page.
+// gap (docs/adr/0040). A dependency whose only findings are signals does not
+// count as flagged: signals stay on the page.
 func scanCompleteEvent(
 	repos int,
 	deps []store.Dependency,
@@ -586,7 +582,7 @@ func (e *Engine) Notify() (int, error) {
 }
 
 // CheckAndNotify is one full cycle for the background loop: re-check every dep
-// against OSV, then notify on anything newly flagged.
+// against OSV and the registries, then notify on anything newly flagged.
 func (e *Engine) CheckAndNotify(ctx context.Context) error {
 	if _, err := e.Check(ctx); err != nil {
 		return err
@@ -660,9 +656,8 @@ func splitMalicious(flags []store.Flag) (malicious, rest []store.Flag) {
 }
 
 // maliciousBanner names each malicious package version with the repos that
-// pin it, and says what to do. A malicious version may already have run its
-// install scripts, so the move is to check whether it was installed and rotate
-// the credentials it could reach, not to wait for a version bump.
+// pin it, and says what to do: check whether it was installed and rotate the
+// credentials it could reach, not wait for a version bump (docs/adr/0040).
 func maliciousBanner(flags []store.Flag) (title, body string) {
 	const maxNamed = 3
 	var pkgs []string

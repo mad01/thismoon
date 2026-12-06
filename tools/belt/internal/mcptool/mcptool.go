@@ -43,8 +43,6 @@ func Publishes(tool string) bool {
 	}
 	op = strings.ToLower(op)
 	for _, verb := range readOnlyVerbs {
-		// Servers put the verb at either end (get_file_contents, issue_read),
-		// so both orders have to be recognised.
 		if op == verb || strings.HasPrefix(op, verb+"_") || strings.HasSuffix(op, "_"+verb) {
 			return false
 		}

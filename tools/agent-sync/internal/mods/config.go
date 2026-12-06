@@ -9,7 +9,6 @@ import (
 // config that names only the mods file reads the same drop-ins.
 const DefaultDropins = "~/.config/claude-mods/mods.d"
 
-// The section's keys.
 const (
 	keyFile         = "file"
 	keyDropins      = "dropins"

@@ -89,7 +89,6 @@ func handleRead(
 		return nil, readOutput{}, err
 	}
 
-	// Apply the default cap when no range is specified.
 	effectiveEnd := in.EndLine
 	unbounded := in.StartLine <= 0 && in.EndLine <= 0
 	if unbounded {

@@ -111,10 +111,11 @@ func (e encoder) close(b *strings.Builder, level int) {
 	}
 }
 
-// formatFloat renders f as Python's float repr does: the shortest digits
-// that round-trip, positional between 1e-4 and 1e16 with ".0" on whole
-// values, scientific outside it with a signed exponent of at least two
-// digits, and NaN, Infinity and -Infinity for the non-finite values.
+// formatFloat renders f as json.dumps does. A finite value reads as
+// Python's float repr: the shortest digits that round-trip, positional
+// between 1e-4 and 1e16 with ".0" on whole values, scientific outside it
+// with a signed exponent of at least two digits. The non-finite values read
+// as NaN, Infinity and -Infinity.
 func formatFloat(f float64) string {
 	switch {
 	case math.IsNaN(f):

@@ -17,8 +17,7 @@ import (
 )
 
 // Version is the scorecard's JSON shape. Raise it when a field changes
-// meaning or goes away; a new field keeps it. Version 2 dropped sources.kof
-// and hints.kof.
+// meaning or goes away; a new field keeps it.
 const Version = 2
 
 // Scorecard is one session's account of its context use.

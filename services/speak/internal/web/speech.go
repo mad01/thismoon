@@ -171,7 +171,6 @@ func writeFailure(w http.ResponseWriter, health *tts.Health, err error) {
 	}
 }
 
-// writeAudio answers a clip.
 func writeAudio(w http.ResponseWriter, audio tts.Audio) {
 	w.Header().Set("Content-Type", audio.ContentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(audio.Data)))

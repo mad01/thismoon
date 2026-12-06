@@ -7,7 +7,7 @@ installs and enables Claude Code mods through `claude plugin`, and `mcp`
 registers MCP servers through `claude mcp`. It replaces the dotfiles repo's
 three Python sync scripts. Each section keeps its script's stdout, exit
 codes and written bytes, apart from the deviations listed below, so a ralph
-recipe can swap one command for the other.
+recipe can swap one command for the other (docs/adr/0043).
 
 ## Module layout
 
@@ -44,7 +44,7 @@ into the exit code and prints any error once as `error: <message>`.
 
 - Modes: `apply.Sync` writes; `apply.Plan` prints what Sync would do and
   writes nothing; `apply.Check` writes nothing, prints a one-line summary
-  first (the line `ralph doctor` shows) and returns
+  first (the line `ralph doctor` shows, docs/adr/0044) and returns
   `apply.Exit(apply.CodeDrift)` on drift.
 - Exit codes: `CodeOK` 0, `CodeDrift` 1, `CodeError` 1 (any plain
   error), `CodeExternal` 2 (`apply.Fail(apply.CodeExternal, err)` when the

@@ -31,7 +31,8 @@ var chunkKey = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // TurnView is a turn as GET /api/turns/{id} answers it: the turn with
 // everything recorded under it, plus its trace totals when its transcript
-// lines put anything on the timeline, and the agents that worked in it.
+// lines put anything on the timeline or a subagent with a record ran under
+// it, and the agents that worked in it.
 // The totals add the work of the subagents with a record under the turn
 // (trace.WithAgents) beside the main conversation's.
 type TurnView struct {

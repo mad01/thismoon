@@ -84,8 +84,8 @@ func (s Stats) Total() int {
 
 // Rewriter transforms a git fast-export stream: every occurrence of a
 // replacement string in blob data and commit/tag messages becomes
-// RedactedPlaceholder (or its ReplaceTable target). Everything else
-// round-trips byte-identical.
+// RedactedPlaceholder (or its ReplaceTable target). Commit signatures are
+// dropped. Everything else round-trips byte-identical.
 //
 // Blobs whose file path matches ProtectedPaths are passed through untouched
 // to avoid corrupting integrity checksums in lockfiles and module metadata.

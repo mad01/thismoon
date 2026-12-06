@@ -84,7 +84,7 @@ func Run(root, home string) ([]Result, error) {
 
 // launches fails every component whose recipe registers a t-man service
 // while its service-info.yaml declares no spec.access. An unsandboxed
-// process still declares one, as sandbox none with a reason.
+// process still declares one, as sandbox none with a reason (docs/adr/0027).
 func launches(root string, targets []discover.Target) ([]Result, error) {
 	found, err := discover.Undeclared(root, targets)
 	if err != nil {

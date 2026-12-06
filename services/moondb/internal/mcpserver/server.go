@@ -1,7 +1,7 @@
 // Package mcpserver exposes the moondb history as MCP tools. Each tool is a
-// thin HTTP call to a running `moondb serve`, which owns the store and runs
-// the queries, so the MCP server holds no state and never opens the store.
-// Every tool is read-only: moondb records through hooks, never through MCP.
+// thin HTTP call to a running `moondb serve`, which runs the queries; the MCP
+// server holds no state (docs/adr/0037). Every tool is read-only: moondb
+// records through hooks, never through MCP.
 package mcpserver
 
 import (

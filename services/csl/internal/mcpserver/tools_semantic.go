@@ -84,9 +84,9 @@ func handleSemanticSearch(
 	}
 	filter := semanticFilter(in.Repo, in.Lang)
 
-	// Daemon-first: the daemon loads both the lexical and semantic indexes, so
-	// we ensure it via the lexical index dir like the other tools. semantic
-	// cannot import daemon (cycle), so the fallback is duplicated here.
+	// Daemon-first, ensured via the lexical index dir like the other tools
+	// (docs/adr/0053). semantic cannot import daemon (cycle), so the
+	// fallback is duplicated here.
 	socketPath := daemon.DefaultSocketPath()
 	if lexDir, lexErr := search.DefaultIndexDir(); lexErr == nil {
 		if err := daemon.EnsureDaemon(lexDir, socketPath); err == nil {

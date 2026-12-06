@@ -116,9 +116,9 @@ func (h *historyFindings) addSecrets(c history.Commit, ff []secretscan.Finding) 
 	h.secrets[c.Hash] = append(h.secrets[c.Hash], ff...)
 }
 
-// addBlocked records blocked-name matches, deduplicated by exact string:
-// the history rewrite replaces case-sensitively, so every casing that
-// appears must be collected as its own replacement.
+// addBlocked records blocked-name matches, deduplicated by exact string, so
+// every casing is collected as its own replacement
+// (tools/suspenders/docs/adr/0002).
 func (h *historyFindings) addBlocked(c history.Commit, matches []string) {
 	if len(matches) == 0 {
 		return
@@ -336,10 +336,11 @@ func runHistoryClean(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// buildRewriter assembles the replacement set from flags, or from a history
-// scan when no --replace flags were given, plus the replace table (from
-// --replace-map flags and config history.replace_table) and the redact list
-// (from --redact-file flags and config history.redact_files).
+// buildRewriter assembles the replacement set (from --replace and
+// --replace-file), the replace table (from --replace-map flags and config
+// history.replace_table) and the redact list (from --redact-file flags and
+// config history.redact_files). Only when all three are empty does it fill
+// the replacement set and redact list from a history scan instead.
 func buildRewriter(root string, cfg *config.Config) (*history.Rewriter, error) {
 	rw := &history.Rewriter{
 		ReplaceTable:   make(map[string]string),
@@ -401,7 +402,6 @@ func buildRewriter(root string, cfg *config.Config) (*history.Rewriter, error) {
 		return rw, nil
 	}
 
-	// No explicit replacements: collect them by scanning history.
 	ref, err := history.ResolveRef(root, historyBranch)
 	if err != nil {
 		return nil, err

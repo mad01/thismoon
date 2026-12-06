@@ -354,7 +354,6 @@ func (c claudeCLI) addInvocation(name string, s server) (invocation, error) {
 	return invocation{args: args, shown: c.show(args)}, nil
 }
 
-// removeInvocation builds the claude call that removes name.
 func (c claudeCLI) removeInvocation(name string) invocation {
 	args := []string{"mcp", "remove", "--scope", scope, name}
 	return invocation{args: args, shown: c.show(args)}

@@ -56,7 +56,6 @@ func WritePID(path string) error {
 	return nil
 }
 
-// ReadPID reads the PID from file.
 func ReadPID(path string) (int, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -96,9 +95,8 @@ func RemoveStale(socketPath, pidPath string) error {
 	return nil
 }
 
-// StartBackground forks `csl search --serve` as a background process.
-// Uses the same pattern as agent.go: exec.Command, Setpgid: true,
-// stdout/stderr redirected to log file.
+// StartBackground forks `csl search --serve` as a background process in its
+// own process group, with stdout and stderr appended to DefaultLogPath.
 func StartBackground() error {
 	exePath, err := os.Executable()
 	if err != nil {

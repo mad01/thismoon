@@ -33,7 +33,6 @@ const (
 	maxScope = 32
 )
 
-// enterKey is the action key name for the enter key.
 const enterKey = "enter"
 
 // Decode parses one JSON line into a Message. Unknown fields are ignored, so
@@ -330,11 +329,9 @@ func parseAt(s string) (time.Time, error) {
 
 // Sanitize replaces each control character in s with a space: C0
 // (U+0000 to U+001F, which holds ESC, CR, LF and tab), DEL (U+007F) and C1
-// (U+0080 to U+009F, which holds the one-byte CSI). That is exactly the set
-// unicode.IsControl reports, and it is what a terminal escape needs to start.
-// Decode applies it to every string it keeps that a mode draws; a UI applies
-// it to other text it draws that may carry producer input, such as an error
-// message.
+// (U+0080 to U+009F, which holds the one-byte CSI), exactly the set
+// unicode.IsControl reports. Decode and the UIs pass every string cards draws
+// through it (docs/adr/0046).
 func Sanitize(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {

@@ -15,7 +15,7 @@ import (
 
 // Index indexes a two-file repo named test/repo, a git repo with one
 // commit, into a fresh index dir and returns the dir and the repo. a.go
-// holds IndexRepo twice and symbolSections once; b.go holds Blocks. No file
+// holds IndexRepo and symbolSections twice each; b.go holds Blocks. No file
 // holds both IndexRepo and Blocks. The index has no state.json, so the repo
 // counts as unindexed in a zero-result hint, which counts only repos with a
 // commit.

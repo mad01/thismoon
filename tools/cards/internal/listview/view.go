@@ -52,8 +52,7 @@ type grid struct {
 	// cellWidth is the cells each card takes in its column, gutter included.
 	cellWidth int
 	// cells counts cells the way the renderer does; see render.Cells.
-	cells render.Cells
-	// wrapLast is Config.WrapLast.
+	cells    render.Cells
 	wrapLast bool
 }
 

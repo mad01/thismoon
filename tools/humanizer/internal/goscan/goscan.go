@@ -72,9 +72,9 @@ type Options struct {
 	// Kinds restricts extraction to these kinds. Empty means every kind.
 	Kinds []Kind
 	// Recursive controls whether a directory path descends into
-	// subdirectories. Nil or true walks recursively, the existing
-	// default; false scans only the direct children of the given
-	// directory. Ignored when path is a single file.
+	// subdirectories. Nil or true walks recursively (the default); false
+	// scans only the direct children of the given directory. Ignored when
+	// path is a single file.
 	Recursive *bool
 }
 
@@ -92,9 +92,8 @@ func (o Options) recursive() bool {
 // testdata and dot-directories are skipped, as are generated files (a
 // .pb.go name or a "Code generated ... DO NOT EDIT." header). Test files
 // are included: they carry prose too. Files with no prose are left out of
-// the result. A root directory that cannot be listed is an error, so a
-// sandbox denial surfaces instead of passing as an empty result; an
-// unreadable subdirectory is skipped.
+// the result. A root directory that cannot be listed is an error, not an
+// empty result (docs/adr/0028); an unreadable subdirectory is skipped.
 func Scan(path string, opts Options) ([]File, error) {
 	info, err := os.Stat(path)
 	if err != nil {

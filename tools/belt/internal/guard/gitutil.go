@@ -1118,7 +1118,6 @@ func nameWords(command, name string) int {
 	return count
 }
 
-// wordSet returns the whitespace-separated words as a set.
 func wordSet(words string) map[string]bool {
 	set := map[string]bool{}
 	for _, w := range strings.Fields(words) {

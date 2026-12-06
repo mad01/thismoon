@@ -116,9 +116,8 @@ func Prompt() string {
 	return b.String()
 }
 
-// Rubric bundles the payload served by both `humanizer narrative --json`
-// and the humanizer_narrative_rubric MCP tool, so the two surfaces share
-// one shape and cannot drift apart.
+// Rubric is the payload both `humanizer narrative --json` and the
+// humanizer_narrative_rubric MCP tool serve (docs/adr/0057).
 type Rubric struct {
 	Features []Feature `json:"features"`
 	Total    int       `json:"total"`
