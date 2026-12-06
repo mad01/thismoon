@@ -1,7 +1,7 @@
 # Sandbox access for an agent's shell tool: the policy every command the
 # agent runs gets, launched by agent-shell.sh through srt-run. srtspec
 # renders this file to agent-shell.srt.json; edit it here and re-render,
-# never the JSON (thismoon docs/adr/0027 and docs/SANDBOXING.md,
+# never the JSON (thismoon ADR-0027 and docs/SANDBOXING.md,
 # "Sandboxing an agent's shell").
 sandbox: srt
 # The label is the directory name, agent-shell: the settings link to

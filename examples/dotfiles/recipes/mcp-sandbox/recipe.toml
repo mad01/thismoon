@@ -10,7 +10,7 @@
 # so one settings file serves every machine and no hostname is committed.
 #
 # The settings are rendered from access.yaml by srtspec (thismoon
-# docs/adr/0027). Edit the manifest, then re-render:
+# thismoon ADR-0027). Edit the manifest, then re-render:
 #   srtspec render recipes/mcp-sandbox/access.yaml -o recipes/mcp-sandbox/github-mcp.srt.json
 # and `srtspec check recipes/mcp-sandbox/access.yaml recipes/mcp-sandbox/github-mcp.srt.json`
 # in CI, so a hand edit to the JSON never merges.

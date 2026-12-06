@@ -1,7 +1,7 @@
 # Sandbox access for github-mcp-server, the third-party MCP server this
 # recipe registers. github-mcp-wrapper.sh launches it through srt-run.
 # srtspec renders this file to github-mcp.srt.json; edit it here and
-# re-render, never the JSON (thismoon docs/adr/0027 and docs/SANDBOXING.md,
+# re-render, never the JSON (thismoon ADR-0027 and docs/SANDBOXING.md,
 # "Declaring access").
 sandbox: srt
 # The recipe directory is mcp-sandbox, so the srt-run label is set by hand.

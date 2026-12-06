@@ -1,7 +1,7 @@
 # Sandbox access for the humanizer MCP server (`humanizer mcp`, with vale as
 # its subprocess), launched by thismoon's humanizer-mcp-sandbox.sh through
 # srt-run. srtspec renders this file to humanizer.srt.json; edit it here and
-# re-render, never the JSON (thismoon docs/adr/0027 and docs/SANDBOXING.md,
+# re-render, never the JSON (thismoon ADR-0027 and docs/SANDBOXING.md,
 # "Declaring access").
 sandbox: srt
 # The judge backend host differs per machine: the wrapper derives it from

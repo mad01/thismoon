@@ -64,7 +64,7 @@ guards:
   # The outbound half: PR/issue text, branch and tag names, commit messages,
   # gh CLI bodies, and gh MCP calls headed for github.com. Same name set as
   # write-internal-names; allow_repos is kept as a copy of that guard's list
-  # on purpose (docs/adr/0013). mode: soft warns instead of denying while
+  # on purpose (thismoon ADR-0013). mode: soft warns instead of denying while
   # the name set is tuned.
   publish-internal-names:
     enabled: true

@@ -13,7 +13,7 @@ bun = "1"
 # ripgrep: srt needs it on PATH.
 ripgrep = "latest"
 # srt: the sandbox every confined MCP server and service runs under
-# (thismoon docs/adr/0028). Exact pin, not "latest": it is a security
+# (thismoon ADR-0028). Exact pin, not "latest": it is a security
 # boundary, so a bump is a deliberate edit with every settings file
 # re-checked.
 "npm:@anthropic-ai/sandbox-runtime" = "0.0.81"

@@ -1,7 +1,7 @@
 # ADR-0024: belt records lifecycle events, and one command wakes sessions
 
 **Date:** 2026-10-16
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-06
 
 **Scope:** `tools/belt`. Amends ADR-0008. Decided in MAD-395, the hook
 layer for running one orchestrator session with worker subagents and
@@ -105,3 +105,18 @@ source names are rewritten the way the events service stores them, and
   ledger from evicting guard denials, and inbox items from either.
 - Adding a lifecycle event means adding it to the ledger catalog and to the
   hooks block. It never means writing to stdout.
+
+## Amendment (2026-12-06)
+
+Recorded from the code on 2026-12-06; the change is from 2026-10-16
+(#227).
+
+The Decision says the config may switch the ledger off or rename its
+source and nothing else. It now holds a third key, `ledger.agent_types`:
+a map from an agent type pattern to the model and effort that agent's
+definition declares. A subagent-start entry whose type matches a key
+gets `model` and `effort` tags. No other event reads the map.
+
+The map never fails the config file: a malformed entry is dropped with a
+doctor warning. That keeps the rule above, that a config problem never
+stops the ledger from recording.

@@ -11,7 +11,7 @@
 # The agent-sync binary ships from the thismoon source (thismoon/agent-sync,
 # build and install only). Which settings, mods and servers a machine gets
 # is machine-private, so the data files, the config that names them and the
-# sync hooks live here (docs/adr/0006 in thismoon). This recipe replaces the
+# sync hooks live here (thismoon ADR-0006). This recipe replaces the
 # hand-written sync scripts an earlier version of this example carried: the
 # data files stay, the script calls become agent-sync commands.
 #
@@ -22,7 +22,7 @@
 # first `ralph up` on a fresh machine builds agent-sync and then runs the
 # three syncs below, in that one run. A depends_on on packages.agent-sync
 # would say the same thing, but a cross-source dep is reserved for t-man and
-# d-man (docs/adr/0006), so the wave is the ordering here. The hooks name
+# d-man (thismoon ADR-0006), so the wave is the ordering here. The hooks name
 # the binary by its install path instead of relying on PATH.
 [recipe]
 name = "agent-config"

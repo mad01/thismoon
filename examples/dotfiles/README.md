@@ -2,7 +2,7 @@
 
 A minimal dotfiles repo layout that pulls this monorepo's recipes in as a
 remote source and layers machine-private wiring on top. This is the two-layer
-model from `docs/adr/0006`: thismoon ships the portable recipes (build,
+model from `thismoon ADR-0006`: thismoon ships the portable recipes (build,
 install, hooks, skills); the consuming repo owns everything machine-private.
 Copy it, point ralph at it, and `ralph up` gives you a machine whose services,
 agent settings, mods and MCP servers come from this repo and stay in step
@@ -41,7 +41,7 @@ the real file per machine.
 | Machine-private wiring | your dotfiles repo | the `[[recipe_sources]]` pin, and the overlay patterns below |
 
 Hard `depends_on` across the boundary is allowed only onto the platform
-foundations (`packages.t_man`, `packages.d_man`); see `docs/adr/0006`.
+foundations (`packages.t_man`, `packages.d_man`); see `thismoon ADR-0006`.
 
 Each kind of machine-private wiring has a worked example in `recipes/`:
 
@@ -50,7 +50,7 @@ Each kind of machine-private wiring has a worked example in `recipes/`:
 | Agent config: settings, mods, MCP | [`recipes/agent-config/`](recipes/agent-config/) | the Claude Code settings template and its machine overlay, the mods list, the MCP server set, and the agent-sync config that names them; synced on every `ralph up` |
 | Sandboxed MCP server | [`recipes/mcp-sandbox/`](recipes/mcp-sandbox/) | the access manifest, the srt settings srtspec renders from it (linked to `~/.config/srt/<label>.json`) and the launch wrapper for a third-party server, registered through agent-sync's drop-in dir instead of the base file |
 | Agent shell under srt | [`recipes/agent-shell/`](recipes/agent-shell/) | the policy every command a coding agent runs gets: the access manifest, the settings srtspec renders from it (linked to `~/.config/srt/agent-shell.json`), the wrapper the agent's tool spawns in place of `bash -c`, and the watcher ignore line that keeps the agent's denials in the ledger only |
-| Settings for a thismoon MCP server | [`recipes/humanizer/`](recipes/humanizer/) | the access manifest and rendered settings for humanizer; its binary and spawn wrapper ship from the source. The code roots it may read are this machine's choice, so the manifest is yours (`docs/adr/0006`) |
+| Settings for a thismoon MCP server | [`recipes/humanizer/`](recipes/humanizer/) | the access manifest and rendered settings for humanizer; its binary and spawn wrapper ship from the source. The code roots it may read are this machine's choice, so the manifest is yours (`thismoon ADR-0006`) |
 | Toolchain (mise) | [`recipes/mise/`](recipes/mise/) | the runtimes and CLIs mise installs per user, with srt pinned exactly and bun for the srt launcher |
 | Agent hooks (belt) | [`recipes/claude-hooks/`](recipes/claude-hooks/) | the belt config and the internal-names file belt and suspenders share; the hooks block that registers belt sits in the settings template |
 | Routes + block list | [`recipes/d-man/`](recipes/d-man/) | which `.this` names resolve on this machine, and which hosts the work profile blocks |
@@ -123,7 +123,7 @@ defaults; the `dropins` key in each section of `config.yaml` moves one.
 
 The agent-sync binary ships from the thismoon source (`thismoon/agent-sync`,
 wave 0, build and install only). The overlay can't `depends_on` it: a
-cross-source dependency is reserved for t-man and d-man (`docs/adr/0006`).
+cross-source dependency is reserved for t-man and d-man (`thismoon ADR-0006`).
 Waves are the ordering instead. ralph finishes every wave-0 package before any
 wave-1 build starts, and it pulls the sources cache before any wave runs. So
 the wave-1 sync hooks in `agent-config` always find the binary, on the first
