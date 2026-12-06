@@ -71,7 +71,15 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 
 	printRepoStatus(out, root, cfg)
 
-	names, err := guard.New(guardConfigFor(root, cfg)).CollectNames()
+	// A broken per-repo config is a failed check: the report above still
+	// prints, but no name list is derived from the global lists alone, since
+	// that is not the list the hook would check against.
+	gcfg, err := guardConfigFor(root, cfg)
+	if err != nil {
+		fmt.Fprintln(out, "\nblocked names: not derived (fix the per-repo config above first)")
+		return fmt.Errorf("doctor: %w", err)
+	}
+	names, err := guard.New(gcfg).CollectNames()
 	if err != nil {
 		return err
 	}
@@ -137,7 +145,7 @@ func printRepoStatus(out io.Writer, root string, cfg *config.Config) {
 
 	if p := repoConfigPath(root); p != "" {
 		if ic, err := secretscan.LoadIgnoreConfig(p); err != nil {
-			fmt.Fprintf(out, "  per-repo config: %s (unreadable: %v)\n", p, err)
+			fmt.Fprintf(out, "  per-repo config: %s (BROKEN: %v)\n", p, err)
 		} else {
 			fmt.Fprintf(out, "  per-repo config: %s (+%d safe references, +%d blocked words)\n",
 				p, len(ic.Guard.Allowlist), len(ic.Guard.BlockedWords))

@@ -144,6 +144,38 @@ allow_phrases:
 	}
 }
 
+// TestDoctorReportsBrokenRepoConfig: a .suspenders.yaml that does not parse is
+// a failed check. Doctor still prints the rest of the report, marks the file
+// BROKEN, derives no blocked-name list from the global lists alone, and
+// returns an error naming the file.
+func TestDoctorReportsBrokenRepoConfig(t *testing.T) {
+	target := t.TempDir()
+	p := writeBrokenRepoConfig(t, target)
+	xdgConfig(t, "guard:\n  enabled: true\n  blocked_words:\n    - acmecorp\n")
+
+	var b strings.Builder
+	doctorCmd.SetOut(&b)
+	defer doctorCmd.SetOut(nil)
+	err := runDoctor(doctorCmd, []string{target})
+	if err == nil || !strings.Contains(err.Error(), p) {
+		t.Fatalf("runDoctor error = %v, want one naming %s", err, p)
+	}
+
+	out := b.String()
+	for _, want := range []string{
+		"per-repo config: " + p + " (BROKEN: ",
+		"guard exempt: no",
+		"blocked names: not derived",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "acmecorp") {
+		t.Errorf("output lists blocked names without the per-repo ones:\n%s", out)
+	}
+}
+
 // TestDoctorFailsOnMissingInclude: a names file the config lists but that is
 // absent fails doctor the way it fails every other command, with the build
 // and config path already printed and the error naming the include.

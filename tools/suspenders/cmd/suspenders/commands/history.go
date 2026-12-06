@@ -139,14 +139,18 @@ func (h *historyFindings) addBlocked(c history.Commit, matches []string) {
 // scanHistory walks ref and runs the built-in checks over every commit's
 // added lines, new file names, and commit message.
 func scanHistory(root string, cfg *config.Config, ref string) (*historyFindings, error) {
-	s := buildScanner(root, cfg)
+	s, err := buildScanner(root, cfg)
+	if err != nil {
+		return nil, err
+	}
 
 	var matcher *guard.Matcher
 	if cfg != nil && cfg.Guard.Enabled && !guardExempt(root, cfg) {
-		var err error
-		matcher, err = guard.New(cfg.Guard).NewMatcher()
+		matcher, err = guardMatcherFor(root, cfg)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "warning: guard check skipped: %v\n", err)
+			// A guard that cannot run fails the walk instead of skipping the
+			// blocked names (tools/suspenders/docs/adr/0001).
+			return nil, fmt.Errorf("guard check failed: %w (fix the cause and run again)", err)
 		}
 	}
 
@@ -193,6 +197,17 @@ func scanHistory(root string, cfg *config.Config, ref string) (*historyFindings,
 		return nil, err
 	}
 	return results, nil
+}
+
+// guardMatcherFor compiles the blocked-name matcher from the repo's guard
+// config, so a per-repo config that cannot be parsed fails like any other
+// guard error.
+func guardMatcherFor(root string, cfg *config.Config) (*guard.Matcher, error) {
+	gcfg, err := guardConfigFor(root, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return guard.New(gcfg).NewMatcher()
 }
 
 func runHistoryScan(cmd *cobra.Command, args []string) error {

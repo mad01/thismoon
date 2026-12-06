@@ -311,12 +311,14 @@ func runPreCommit(root string, cfg *config.Config) error {
 	}
 
 	if cfg != nil && cfg.Guard.Enabled && !guardExempt(root, cfg) {
-		g := guard.New(guardConfigFor(root, cfg))
-		g.OnSkip = skips.guardSkip
-		findings, err := g.Check(root)
+		findings, err := stagedGuardCheck(root, cfg, skips)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "warning: guard check failed: %v\n", err)
-		} else if len(findings) > 0 {
+			// A guard that cannot run blocks the commit, like an unreadable
+			// staged file (tools/suspenders/docs/adr/0001).
+			return fmt.Errorf("guard check failed: %w (commit blocked; fix the cause and "+
+				"commit again, or bypass with git commit --no-verify)", err)
+		}
+		if len(findings) > 0 {
 			printGuardFindings(findings)
 			notify.EmitEventSync("suspenders", "warn",
 				fmt.Sprintf("commit blocked: %d internal reference(s)", len(findings)),
@@ -330,6 +332,23 @@ func runPreCommit(root string, cfg *config.Config) error {
 	}
 
 	return nil
+}
+
+// stagedGuardCheck runs the guard over the staged diff with the repo's guard
+// config, so a per-repo config that cannot be parsed fails the check like any
+// other guard error.
+func stagedGuardCheck(
+	root string,
+	cfg *config.Config,
+	skips *skipCollector,
+) ([]guard.Finding, error) {
+	gcfg, err := guardConfigFor(root, cfg)
+	if err != nil {
+		return nil, err
+	}
+	g := guard.New(gcfg)
+	g.OnSkip = skips.guardSkip
+	return g.Check(root)
 }
 
 // guardExempt reports whether the guard should not run in the repo at root:
@@ -383,7 +402,10 @@ func runPostMerge(root string, cfg *config.Config) error {
 }
 
 func runBuiltinScan(root string, cfg *config.Config, skips *skipCollector) error {
-	s := buildScanner(root, cfg)
+	s, err := buildScanner(root, cfg)
+	if err != nil {
+		return err
+	}
 	if skips != nil {
 		s.OnSkip = skips.scannerSkip
 	}
