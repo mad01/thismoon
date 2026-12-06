@@ -1,7 +1,8 @@
 // Package events holds the events component identity: the embedded operating
 // doc and the mechanical facts it renders with. internal/cli and
 // internal/mcpserver both read from here, so the doc, the MCP instructions,
-// and the error hints cannot drift from the defaults the code actually uses.
+// and the error hints cannot drift from the defaults the code actually uses
+// (docs/adr/0009).
 package events
 
 import (

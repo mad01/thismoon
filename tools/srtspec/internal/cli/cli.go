@@ -23,7 +23,6 @@ import (
 	"github.com/mad01/thismoon/tools/srtspec/internal/layers"
 )
 
-// Execute runs the root command.
 func Execute() error { return root().Execute() }
 
 func root() *cobra.Command {

@@ -195,7 +195,8 @@ func backoffDelay(failures int) time.Duration {
 }
 
 // listenAddr pins the loopback interface: findings are personal and nothing
-// authenticates requests, so the server stays reachable only from localhost.
+// authenticates requests, so the server stays reachable only from localhost
+// (docs/adr/0011).
 func listenAddr(port int) string {
 	return fmt.Sprintf("127.0.0.1:%d", port)
 }

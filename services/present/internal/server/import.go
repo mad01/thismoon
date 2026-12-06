@@ -36,12 +36,13 @@ const maxImportBodyBytes = present.MaxPageBytes
 
 // handleImport converts a markdown file into a page: the index's Import
 // button and file drop. The request has to look like one present's own index
-// made: a JSON content type, and when the browser names an Origin, this
-// server's own or a loopback one (docs/adr/0011). The page gets the same
-// fields present_create gives one, the graph included when the file's first
-// mermaid flowchart became one, and the size cap a shared instance enforces
-// applies here already, so a page that imports can also be shared later
-// instead of failing with 413 then.
+// made: a JSON content type, and when the browser names an Origin, an http
+// or https one on localhost, a loopback address, or a .this host
+// (docs/adr/0011). The page gets the same fields present_create gives one,
+// the graph included when the file's first mermaid flowchart became one,
+// and the size cap a shared instance enforces applies here already, so a
+// page that imports can also be shared later instead of failing with 413
+// then.
 func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	if !isJSONRequest(r) {
 		writeJSONError(w, http.StatusUnsupportedMediaType,

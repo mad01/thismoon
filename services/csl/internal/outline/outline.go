@@ -88,8 +88,8 @@ type Result struct {
 }
 
 // Build outlines repo under opts. A file whose symbols cannot be extracted
-// is logged and still counted for references; only a bad scope or a walk
-// failure fails the call.
+// is logged and still counted for references; only a bad scope, an unknown
+// kind or a walk failure fails the call.
 func Build(repo finder.Repo, opts Options) (Result, error) {
 	scope, err := cleanScope(repo.Path, opts.Path)
 	if err != nil {

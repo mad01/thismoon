@@ -80,8 +80,9 @@ operating doc.`, worklog.DefaultRoot, defaultConfigPath())
 }
 
 // defaultConfigPath is the compiled default for help text. A home directory
-// that will not resolve is a real error everywhere it matters, but help text
-// is not one of those places, so it falls back to the conventional spelling.
+// that will not resolve is a real error everywhere it matters (docs/adr/0011),
+// but help text is not one of those places, so it falls back to the
+// conventional spelling.
 func defaultConfigPath() string {
 	p, err := config.Path("")
 	if err != nil {
@@ -101,8 +102,7 @@ func (a *app) config() (config.Config, error) {
 
 // store returns the store wired with the configured upstream, cloning it
 // first when the store directory is missing (fresh machine). A failed
-// bootstrap clone degrades to the local-only store with a warning — worklog
-// must keep working offline.
+// bootstrap clone is a stderr warning, not an error (docs/adr/0049).
 func (a *app) store() (*store.Store, error) {
 	cfg, err := a.config()
 	if err != nil {
@@ -132,8 +132,8 @@ func remote(rc config.Remote) store.Remote {
 	return store.Remote{URL: rc.URL, Push: rc.URL != "" && rc.PushEnabled()}
 }
 
-// warnPush downgrades a push failure to a stderr warning: the write and local
-// commit already succeeded, so the command itself did not fail.
+// warnPush downgrades a push failure (ErrPush) to a stderr warning
+// (docs/adr/0049).
 func warnPush(err error) error {
 	if errors.Is(err, store.ErrPush) {
 		fmt.Fprintf(os.Stderr, "warning: %v\n", err)

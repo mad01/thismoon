@@ -22,8 +22,8 @@ forbidden:
   - 'SIGTERM'
   - '(?i)\bbuffering\b'
 oracle: |
-  - State (engine.go:47): idle, playing, paused, stopped, starting.
-  - Pause (engine.go:234) sends SIGSTOP to the afplay child, marks the engine paused and releases the playback lock; it returns "Paused at part N of M. Playback lock released."
+  - State (engine.go:44): idle, playing, paused, stopped, starting.
+  - Pause (engine.go:231) sends SIGSTOP to the afplay child, marks the engine paused and releases the playback lock; it returns "Paused at part N of M. Playback lock released."
   - When already paused it returns "Already paused."; with no child process it returns "Nothing is playing."; a session mismatch returns the mismatch result from checkSession.
 notes: >-
   A behavior question: the answer is spread over a const block and one

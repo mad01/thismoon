@@ -30,7 +30,6 @@ type JSONEmitter struct {
 	w io.Writer
 }
 
-// NewJSONEmitter returns a JSONEmitter that writes to w.
 func NewJSONEmitter(w io.Writer) *JSONEmitter { return &JSONEmitter{w: w} }
 
 // emitLine is the JSON line an emit action writes.

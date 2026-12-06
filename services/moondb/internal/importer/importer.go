@@ -17,9 +17,10 @@
 // its pre-edit content is taken from the session's file history when the
 // history holds the file as the edit found it.
 //
-// Location is the git placement of the file's directory today: a deleted
-// worktree yields no worktree and an absolute path, as the hook records a
-// file outside any repository.
+// Location is the git placement of the file's directory today. A file
+// whose directory is gone is placed by the fallbacks of placer.placeGone;
+// one no fallback places gets no worktree and an absolute path, as the hook
+// records a file outside any repository.
 package importer
 
 import (

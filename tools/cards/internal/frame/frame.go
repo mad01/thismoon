@@ -68,10 +68,9 @@ func Empty(total int, ended bool) string {
 }
 
 // EditQuery applies key k to the filter query q. Backspace deletes the last
-// rune, and a key that types text, as Typed says, appends it. The footer
-// draws the query, so a control character in the key's text (a C1 code
-// point can arrive as one) is appended as a space. ok is false when k does
-// not edit the query.
+// rune, and a key that types text, as Typed says, appends it. ok is false
+// when k does not edit the query. A control character in the key's text (a
+// C1 code point can arrive as one) is appended as a space (docs/adr/0046).
 func EditQuery(q string, k tea.KeyPressMsg) (edited string, ok bool) {
 	if k.Keystroke() == "backspace" {
 		_, size := utf8.DecodeLastRuneInString(q)
@@ -111,8 +110,8 @@ func (s *Status) Fail(err error) {
 	s.Note(err.Error(), true)
 }
 
-// Note sets the latest message, drawn red when isErr is set. An error can
-// quote producer input, so the text is sanitized before it is drawn.
+// Note sets the latest message, drawn red when isErr is set. The text is
+// sanitized before it is drawn (docs/adr/0046).
 func (s *Status) Note(text string, isErr bool) {
 	s.note, s.noteIsErr = protocol.Sanitize(text), isErr
 }

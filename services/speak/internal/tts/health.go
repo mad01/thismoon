@@ -93,7 +93,6 @@ func (h *Health) Record(err error) {
 	h.state.Status, h.state.Kind, h.state.Reason = statusFor(kind, h.failures), kind, reason
 }
 
-// Snapshot returns the current state.
 func (h *Health) Snapshot() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()

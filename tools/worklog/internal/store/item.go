@@ -136,8 +136,7 @@ func (s *Store) Checkpoint(key string, in CheckpointInput) (*Item, error) {
 	if err := s.commit(fmt.Sprintf("worklog: checkpoint %s", key)); err != nil {
 		return nil, err
 	}
-	// The item is returned even when only the push fails (ErrPush): the write
-	// and local commit succeeded, and callers report the push as a warning.
+	// The item is returned even when only the push fails (docs/adr/0049).
 	return it, s.maybePush()
 }
 
@@ -156,8 +155,9 @@ func (s *Store) loadOrNew(key string, in CheckpointInput, now time.Time) (*Item,
 	}, nil
 }
 
-// apply writes the checkpoint onto it: the time, cwd, repo, status, the
-// Where I am snapshot and a new log entry, each only when in carries it.
+// apply writes the checkpoint onto it. The updated time is always set; the
+// cwd, repo, status, Where I am snapshot and a new log entry only when in
+// carries them.
 func (in CheckpointInput) apply(it *Item, now time.Time) {
 	it.FM.Updated = now
 	if in.Cwd != "" {

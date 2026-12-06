@@ -132,7 +132,7 @@ func agentLabel(agentType string) string {
 	return agentType
 }
 
-// fmtCount is a right-aligned count for a table cell.
+// fmtCount renders a count for a table cell.
 func fmtCount(n int) string {
 	return fmt.Sprintf("%d", n)
 }

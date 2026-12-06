@@ -23,7 +23,7 @@ type Package struct {
 	Direct       bool
 	// Imported is true when the package contributes compiled code to the main
 	// module's build (Go reachability via `go list -deps`). Ecosystems that
-	// don't compute reachability set it true so nothing is hidden.
+	// don't compute reachability set it true (docs/adr/0040).
 	Imported bool
 	// Advisories holds the findings the discoverer raised itself, such as a
 	// signal on how the package is pinned. The checker's findings are added

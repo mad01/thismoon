@@ -24,9 +24,8 @@ var valeFS embed.FS
 var ensureOnce sync.Map // map[string]*sync.Once
 
 // EnsurePack writes the embedded Vale pack into destDir, creating any
-// missing directories. Files are only rewritten when the content differs
-// so it's cheap to call on every MCP invocation. destDir typically ends
-// up being ~/.cache/humanizer/vale.
+// missing directories. Files are only rewritten when the content differs.
+// destDir typically ends up being ~/.cache/humanizer/vale.
 //
 // Safe to call concurrently — extraction for a given destDir runs at
 // most once per process.
@@ -110,7 +109,7 @@ func writeFileIfChanged(target string, data []byte) error {
 }
 
 // DefaultCacheDir returns the canonical extraction target: the first of
-//   - $HUMANIZER_CACHE_DIR
+//   - $HUMANIZER_CACHE_DIR/vale
 //   - $XDG_CACHE_HOME/humanizer/vale
 //   - ~/.cache/humanizer/vale
 //

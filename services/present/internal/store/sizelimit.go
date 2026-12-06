@@ -8,7 +8,7 @@ import (
 )
 
 // WithSizeLimit wraps s so that a write whose page would exceed maxBytes is
-// refused with ErrTooLarge before the wrapped store is touched. It measures
+// refused with ErrTooLarge before the wrapped store writes it. It measures
 // the whole page (title, content, deck, graph, references, and all three
 // sources) as one encoded object, which is how the cluster store measures the object it
 // persists, so a page this wrapper accepts also fits in a Page custom

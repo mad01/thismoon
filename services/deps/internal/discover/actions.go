@@ -168,7 +168,7 @@ func (g GitHubActions) pkg(r actionRef, manifest string, cache refCache) (Packag
 		Name:         r.repo,
 		ManifestPath: manifest,
 		Direct:       true,
-		Imported:     true, // Actions reachability isn't computed; never hide.
+		Imported:     true, // Actions reachability isn't computed (docs/adr/0040).
 	}
 	if isCommitSHA(r.ref) {
 		p.Version = actionVersion(r.label, strings.ToLower(r.ref))

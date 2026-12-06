@@ -55,7 +55,7 @@ func parseRequirements(path string) ([]Package, error) {
 			Version:      version,
 			ManifestPath: path,
 			Direct:       true,
-			Imported:     true, // PyPI reachability isn't computed; never hide.
+			Imported:     true, // PyPI reachability isn't computed (docs/adr/0040).
 			OtherIndex:   otherIndex,
 		})
 	}

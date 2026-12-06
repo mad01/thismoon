@@ -96,7 +96,6 @@ func (e *makeExpand) expand(text string) []string {
 	return out
 }
 
-// joinEach adds s to the end of each value.
 func joinEach(vals []string, s string) []string {
 	for i := range vals {
 		vals[i] += s

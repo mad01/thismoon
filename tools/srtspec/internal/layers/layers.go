@@ -7,7 +7,7 @@
 // The expansion layer may only widen: add to allowedDomains, allowRead,
 // allowWrite, allowMachLookup and allowUnixSockets, and set
 // allowLocalBinding or enableWeakerNetworkIsolation to true. run refuses to
-// launch on anything else, and so does Resolve.
+// launch on anything else, and so does Resolve (docs/adr/0027).
 package layers
 
 import (
@@ -264,8 +264,7 @@ func object(out map[string]any, key string) map[string]any {
 	return m
 }
 
-// union is the sorted, deduplicated set of both lists, the way jq's unique
-// read them.
+// union is the sorted, deduplicated set of both lists.
 func union(a, b []string) []string {
 	all := slices.Concat(a, b)
 	slices.Sort(all)
@@ -430,7 +429,7 @@ func addItem(entries []Entry, key, value string, layer Layer) []Entry {
 	return append(entries, Entry{Key: key, Value: value, Layer: layer})
 }
 
-// setTrue makes a boolean key true, crediting layer only when it changed it.
+// setTrue makes a boolean key true, crediting Local only when it changed it.
 func setTrue(entries []Entry, key string) []Entry {
 	for i, e := range entries {
 		if e.Key == key {

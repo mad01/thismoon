@@ -146,7 +146,6 @@ func runSearch(cmd *cobra.Command, args []string) error {
 	}
 	socketPath := daemon.DefaultSocketPath()
 
-	// Handle --serve: start daemon in foreground.
 	if searchServeFlag {
 		if daemon.IsRunning(daemon.DefaultPIDPath()) {
 			fmt.Fprintln(cmd.ErrOrStderr(), "search daemon is already running")
@@ -158,7 +157,6 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		return daemon.Serve(indexDir, socketPath, cfg.DaemonIdleTimeout(), cfg.SemanticEnabled())
 	}
 
-	// Handle --stop: kill running daemon.
 	if searchStopFlag {
 		if err := daemon.Shutdown(socketPath); err != nil {
 			fmt.Fprintf(
@@ -172,7 +170,6 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// Normal search: require pattern.
 	if len(args) == 0 {
 		return fmt.Errorf(
 			"pattern is required\n\nUsage: csl search <pattern>\nRun 'csl search --help' for examples",
@@ -188,8 +185,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
 
-	// --docs searches the main index: the docs sources are main checkouts,
-	// so a --repo that selects the worktree's repo does not pick it.
+	// --docs skips the worktree pick: docscope.Resolve finds main checkouts only.
 	if !searchDocsFlag {
 		choice, err := searchWorktreeFlags.choose(cfg, searchRepoFlag)
 		if err != nil {
@@ -221,7 +217,6 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		return errors.New(cfg.EmptyDiscoveryHint(dropped))
 	}
 
-	// Build repo name → path map for search.
 	repoNames := make(map[string]string, len(repos))
 	for _, r := range repos {
 		repoNames[r.Name] = r.Path
@@ -250,7 +245,6 @@ func runSearch(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Try daemon first (auto-starts if not running).
 	if !searchReindexFlag {
 		if err := ensureDaemon(indexDir, socketPath); err == nil {
 			matches, err := daemon.SearchVia(ctx, socketPath, req.Options, repoNames)
@@ -258,7 +252,6 @@ func runSearch(cmd *cobra.Command, args []string) error {
 				backend := lexical.Daemon{Local: local, SocketPath: socketPath}
 				return reportSearch(ctx, cmd, backend, req, matches)
 			}
-			// Daemon failed — fall through to in-process search.
 			fmt.Fprintf(
 				cmd.ErrOrStderr(),
 				"daemon search failed, falling back to in-process: %v\n",

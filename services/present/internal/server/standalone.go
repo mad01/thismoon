@@ -17,8 +17,8 @@ type Standalone struct {
 	AppJS           string
 }
 
-// shellStyle is the shell's one inline stylesheet; reFixation the header's
-// fixation-targets attribute.
+// shellStyleOpen and shellStyleClose bound the shell's one inline
+// stylesheet; reFixation finds the header's fixation-targets attribute.
 var (
 	shellStyleOpen  = []byte("<style>\n")
 	shellStyleClose = []byte("</style>")

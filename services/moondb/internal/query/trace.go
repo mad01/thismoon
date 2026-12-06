@@ -13,8 +13,9 @@ import (
 
 // TurnTrace computes one turn's trace from its transcript chunk. The result
 // is cached by the chunk's key together with the turn's times and edit
-// count: an edit can land after the turn closed (the Bash hook is async,
-// an import fills a turn later) and must not be hidden by an old trace.
+// count: an edit can land after the turn closed, from the async Bash hook
+// (docs/adr/0050) or an import that fills a turn later, and must not be
+// hidden by an old trace.
 func (s *Service) TurnTrace(ctx context.Context, d store.TurnDetail) (trace.TurnTrace, error) {
 	if d.TranscriptChunk == "" {
 		return trace.Build(d, nil, s.Prices), nil

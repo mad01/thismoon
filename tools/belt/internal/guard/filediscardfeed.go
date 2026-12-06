@@ -514,7 +514,8 @@ func grepFeed(args []shWord) ([]feedRoot, string) {
 	return roots, ""
 }
 
-// readLong reads one long grep option at args[*i], and its value.
+// readLong reads one long grep option at args[*i], and its value. It
+// returns why belt does not read the option, "" when it does.
 func (g *grepOpts) readLong(v string, args []shWord, i *int) string {
 	name, val, inline := strings.Cut(v[2:], "=")
 	if grepValues[name] && !inline && *i+1 < len(args) {

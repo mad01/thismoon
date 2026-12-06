@@ -72,8 +72,8 @@ docs' prints the operating doc.`, defaultConfigPath(), agentsync.ConfigEnv)
 }
 
 // defaultConfigPath is the compiled default for help text. A home directory
-// that will not resolve is a real error everywhere it matters, but help text
-// is not one of those places.
+// that will not resolve is a real error everywhere it matters
+// (docs/adr/0011), but help text is not one of those places.
 func defaultConfigPath() string {
 	p, err := config.Path("")
 	if err != nil {

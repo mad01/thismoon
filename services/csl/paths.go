@@ -42,7 +42,8 @@ const LegacyStateDir = "~/.config/" + Component
 // LegacyStateProbe is the artifact that proves csl actually kept state in
 // LegacyStateDir. The directory alone proves nothing: fleet provisioning
 // symlinks config.yaml into it on every machine, so treating its existence
-// as evidence would pin even a brand-new machine to the pre-split location.
+// as evidence would pin even a brand-new machine to the pre-split location
+// (docs/adr/0011).
 // The lexical index is the right witness — csl builds it on the first
 // search and nothing else creates it.
 const LegacyStateProbe = "search-index"

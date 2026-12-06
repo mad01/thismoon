@@ -141,7 +141,8 @@ func expandTilde(path string) string {
 }
 
 // hint points an error's reader at opener's self-diagnosis surface. Every
-// exec result crosses here — the one chokepoint the CLI and MCP share.
+// exec result crosses here: the one chokepoint the CLI and MCP share
+// (docs/adr/0009).
 func hint(err error) error { return agentdoc.Hint(err, opener.Facts()) }
 
 // run executes /usr/bin/open with args, riding stderr on the error so

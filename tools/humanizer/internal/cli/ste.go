@@ -173,9 +173,10 @@ func glossaryLocation(args []string) (string, error) {
 }
 
 // repoGlossary returns the glossary rule of --repo for text at location, or
-// nil without a repo. location is absolute, relative to the repo root, or
-// empty for every glossary. It prints the _Avoid_ pieces the glossaries skip
-// to stderr, so a broken line is visible without failing the check.
+// nil without a repo; --path without --repo is an error. location is
+// absolute, relative to the repo root, or empty for every glossary. It
+// prints the _Avoid_ pieces the glossaries skip to stderr, so a broken line
+// is visible without failing the check.
 func repoGlossary(stderr io.Writer, location string) ([]byte, error) {
 	if steRepo == "" {
 		if stePath != "" {

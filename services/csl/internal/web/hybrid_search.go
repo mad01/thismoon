@@ -82,8 +82,8 @@ func (s *Service) HybridSearch(ctx context.Context, req HybridRequest) (HybridRe
 		return HybridResult{}, fmt.Errorf("hybrid semantic search: %w", err)
 	}
 
-	// Convert SemanticHit → semantic.Result for Fuse. When semantic is
-	// unavailable, semResult.Hits is empty, so Fuse returns lexical-only.
+	// When semantic is unavailable, semResult.Hits is empty, so Fuse returns
+	// lexical-only.
 	semResults := make([]semantic.Result, len(semResult.Hits))
 	for i, h := range semResult.Hits {
 		semResults[i] = semantic.Result{

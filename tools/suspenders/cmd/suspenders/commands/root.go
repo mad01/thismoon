@@ -33,7 +33,8 @@ func configFilePath() (string, error) {
 
 // loadConfig reads that file. A missing one yields the in-memory defaults;
 // a present one that cannot be parsed is an error every caller propagates,
-// so a broken config fails the command instead of running it unguarded.
+// so a broken config fails the command instead of running it unguarded
+// (docs/adr/0010).
 func loadConfig() (*config.Config, error) {
 	path, err := configFilePath()
 	if err != nil {
@@ -42,8 +43,9 @@ func loadConfig() (*config.Config, error) {
 	return config.LoadFrom(path)
 }
 
-// Execute runs the root command. Returns ErrFindingsFound when scan
-// detects secrets with --fail-on-findings, which main translates to exit 1.
+// Execute runs the root command. It returns ErrFindingsFound when a check
+// finds secrets or blocked names (scan and history scan with
+// --fail-on-findings, and hook run), which main translates to exit 1.
 func Execute() error {
 	return rootCmd.Execute()
 }

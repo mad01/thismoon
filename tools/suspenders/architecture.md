@@ -59,7 +59,7 @@ into `git fast-import` (tools/suspenders/docs/adr/0002) and resets the refs.
 
 ## Storage
 
-- `~/.config/suspenders/config.yaml` (or `$XDG_CONFIG_HOME/...`): YAML config, created with defaults on first run. Read and written once; everything else only reads it.
+- `~/.config/suspenders/config.yaml` (or `$XDG_CONFIG_HOME/...`): YAML config, optional. Loading never creates it; only `suspenders config init` writes one.
 - `.suspenders.yaml` / `.yml` at a repo root: per-repo overrides, read only.
 - `.git/hooks/pre-commit` and `.git/hooks/post-merge`: generated shell scripts carrying a SHA-256 checksum line; `hook update` compares checksums to detect stale scripts.
 - `.git/hooks/<event>.backup`: a foreign hook found at install time, chained to by the generated script and restored on uninstall.

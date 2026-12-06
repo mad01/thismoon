@@ -71,9 +71,7 @@ func addNewestFlag(c *cobra.Command, newest *order.Newest, usage string) {
 	c.Flags().TextVar(newest, "newest", *newest, usage+": "+strings.Join(order.Names(), ", "))
 }
 
-// runList runs list mode on stdin, with the card style, the newest end,
-// whether Esc quits and whether a long last line wraps in cfg, until the
-// user quits.
+// runList runs list mode on stdin with cfg until the user quits.
 func runList(stdin io.Reader, outPath string, cfg listview.Config) error {
 	if err := checkPipe(stdin, "list"); err != nil {
 		return err

@@ -222,7 +222,7 @@ func parseAubeLock(path string) ([]Package, error) {
 			Version:      version,
 			ManifestPath: path,
 			Direct:       dep || optional,
-			Imported:     true, // npm reachability isn't computed; never hide.
+			Imported:     true, // npm reachability isn't computed (docs/adr/0040).
 		})
 	}
 	return pkgs, nil
@@ -306,7 +306,7 @@ func readSitePackages(dir, tool string) ([]Package, error) {
 				Version:      version,
 				ManifestPath: site,
 				Direct:       name == tool,
-				Imported:     true, // PyPI reachability isn't computed; never hide.
+				Imported:     true, // PyPI reachability isn't computed (docs/adr/0040).
 			})
 		}
 	}

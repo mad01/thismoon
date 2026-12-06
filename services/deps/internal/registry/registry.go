@@ -49,7 +49,8 @@ func Repos(path string) ([]string, error) {
 	for _, s := range f.Sources {
 		// Registry paths are stored with a leading ~ so the same file works
 		// across machines; a home directory that cannot be resolved fails the
-		// scan rather than silently producing a cwd-relative root.
+		// scan rather than silently producing a cwd-relative root
+		// (docs/adr/0011).
 		dir, err := confdir.Expand(s.Path)
 		if err != nil {
 			return nil, fmt.Errorf("registry %s: source %q: %w", path, s.Path, err)

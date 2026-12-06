@@ -28,7 +28,7 @@ const origHostKey ctxKey = 0
 // the picker's fetch is same-origin. It is answered after the block check and
 // the route lookup, so an unknown host gets the 502 and a blocked host the
 // block page: a page that rebinds its own name to 127.0.0.1 arrives with its
-// own Host and never reads the list.
+// own Host and never reads the list (docs/adr/0011).
 const SitesPath = "/__this/sites.json"
 
 // SettingsPath is the reserved path for the UI settings that follow the user
@@ -149,7 +149,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Every path d-man answers itself sits below this check, so a Host that is
-	// not a configured route (a rebound name, a bare 127.0.0.1) gets only this.
+	// not a configured route (a rebound name, a bare 127.0.0.1) gets only this
+	// (docs/adr/0011).
 	if _, ok := h.routes[host]; !ok {
 		http.Error(w,
 			fmt.Sprintf("d-man: no route for %q (add it to routes.toml)", host),

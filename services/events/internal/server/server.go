@@ -1,6 +1,7 @@
 // Package server exposes the event store over HTTP: a webkit-chromed,
 // client-rendered timeline page, a JSON API the MCP server and CLI call, plus
-// /version and /webkit/. The serve process is the single writer of the store.
+// /version and /webkit/. The serve process is the store's only writer
+// (docs/adr/0037).
 package server
 
 import (
@@ -23,7 +24,6 @@ import (
 //go:embed index.html
 var indexHTML []byte
 
-// Server serves the event store.
 type Server struct {
 	store *store.Store
 	info  buildinfo.Info
@@ -54,8 +54,8 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) handleIndex(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	// A webkit asset bump soft-reloads the open page on the next navigation
-	// instead of waiting for a force-refresh.
+	// The page revalidates before reuse, so a webkit bump shows on the next
+	// navigation (docs/adr/0005).
 	webkit.NoCacheHTML(w)
 	_, _ = w.Write(indexHTML)
 }

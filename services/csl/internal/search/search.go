@@ -86,7 +86,6 @@ func scopedPattern(pattern, scope string) string {
 	return "( " + pattern + " ) ( " + scope + " )"
 }
 
-// CountOptions configures a count query.
 type CountOptions struct {
 	// Pattern is the zoekt query string.
 	Pattern string
@@ -107,7 +106,6 @@ func (o CountOptions) ScopedPattern() string {
 	return scopedPattern(o.Pattern, o.Scope)
 }
 
-// CountResult holds the result of a count query.
 type CountResult struct {
 	// Group is the repo name or language, depending on GroupBy.
 	Group string `json:"group"`

@@ -4,8 +4,7 @@
 // afplay, controlling pause/resume by sending SIGSTOP/SIGCONT to the afplay
 // child. A single afplay session runs at a time, serialised across processes
 // by an flock on playback.lock in the state directory, so two agents can't
-// talk over each other. It started as a port of the Python speak_mcp.py
-// playback worker.
+// talk over each other.
 package playback
 
 import (
@@ -33,10 +32,8 @@ import (
 
 const audioTTL = 24 * time.Hour
 
-// prefetchDepth is how many parts are synthesized ahead of the one playing.
-// A remote provider takes seconds per part and answers with the whole clip at
-// once, so a single part ahead leaves a gap whenever a short part plays out
-// before a long one arrives.
+// prefetchDepth is how many parts are synthesized ahead of the one playing;
+// with a remote provider one part ahead leaves gaps (docs/adr/0051).
 const prefetchDepth = 2
 
 // followingSections sizes the parts of every file section after the first:

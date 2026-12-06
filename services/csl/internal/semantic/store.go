@@ -121,15 +121,16 @@ func (s *Store) ChunkerVersion() int {
 	return s.chunkerVer
 }
 
-// RepoName returns the repo name this store covers ("" until first PutFile).
+// RepoName returns the repo name this store covers ("" in a new store until
+// setRepo or the first PutFile sets it).
 func (s *Store) RepoName() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.repoName
 }
 
-// RepoPath returns the absolute path to the repo this store covers ("" until
-// set by SetRepoPath).
+// RepoPath returns the absolute path to the repo this store covers ("" in a
+// new store until SetRepoPath or setRepo sets it).
 func (s *Store) RepoPath() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

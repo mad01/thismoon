@@ -744,7 +744,6 @@ func (w *shellWalk) echoText(text string, words []placedWord) script {
 	return script{text: unescape(strings.Join(parts, " ")) + "\n", ok: true}
 }
 
-// echoFlag is an echo option word.
 var echoFlag = regexp.MustCompile(`^-[neE]+$`)
 
 // printfText returns what printf prints: its format with each directive

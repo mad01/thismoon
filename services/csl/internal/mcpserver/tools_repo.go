@@ -289,8 +289,8 @@ func handleRepoInfo(
 			Host:   r.Host,
 		}
 
-		// Git state. A git that ran past its bound leaves the state unknown,
-		// which the match says instead of a clean tree; no second git runs.
+		// A git that ran past its bound leaves the state unknown, which the
+		// match says instead of a clean tree; no second git runs.
 		fp, err := search.Fingerprint(r.Path)
 		switch {
 		case errors.Is(err, search.ErrGitTimeout):
@@ -311,7 +311,6 @@ func handleRepoInfo(
 			}
 		}
 
-		// Index state
 		stored, ok := state.GetRepo(r.Path)
 		if !ok {
 			m.IndexStale = true
@@ -321,7 +320,6 @@ func handleRepoInfo(
 			m.IndexStale = m.Error != "" || stored.Fingerprint != fp.Fingerprint
 		}
 
-		// Derive action
 		m.Action = deriveAction(m)
 		matches = append(matches, m)
 	}
@@ -342,7 +340,7 @@ func deriveAction(m repoInfoMatch) string {
 	if m.IndexStale {
 		return "needs_reindex"
 	}
-	// Check if index is old (>30min) — likely behind remote
+	// An old index is likely behind the remote.
 	if t, err := time.Parse(time.RFC3339, m.IndexedAt); err == nil {
 		if time.Since(t) > 30*time.Minute {
 			return "pull_recommended"
@@ -460,7 +458,6 @@ func handleRepoPull(
 		Path: repo.Path,
 	}
 
-	// Get current state
 	fp, err := search.Fingerprint(repo.Path)
 	if err != nil {
 		return nil, repoPullOutput{}, fmt.Errorf("fingerprint %s: %w", repo.Name, err)
@@ -468,7 +465,6 @@ func handleRepoPull(
 	out.Branch = fp.Branch
 	out.OldHEAD = fp.HEAD
 
-	// Safety checks
 	if fp.Branch == "HEAD" {
 		out.Warning = "detached HEAD — pull may not work as expected"
 		if !in.Force {
@@ -490,7 +486,6 @@ func handleRepoPull(
 		return nil, out, nil
 	}
 
-	// Pull
 	cmd := exec.Command("git", "pull", "--ff-only")
 	cmd.Dir = repo.Path
 	if pullOut, err := cmd.CombinedOutput(); err != nil {
@@ -506,7 +501,6 @@ func handleRepoPull(
 	// checks re-read it instead of waiting out the TTL.
 	search.InvalidateFingerprint(repo.Path)
 
-	// Check new HEAD
 	fpAfter, err := search.Fingerprint(repo.Path)
 	if err != nil {
 		out.Warning = fmt.Sprintf("pulled, but reading the new HEAD failed, so updated is unknown: %v", err)

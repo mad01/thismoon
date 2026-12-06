@@ -38,9 +38,8 @@ import (
 	"github.com/mad01/thismoon/tools/agent-sync/internal/pypath"
 )
 
-// The report reproduces sync_mcp.py's output byte for byte, and the plan
-// footer carries an em dash. It is spelled as a code point so the source
-// stays free of the character itself.
+// The plan footer keeps sync_mcp.py's em dash (docs/adr/0043). It is
+// spelled as a code point so the source stays free of the character itself.
 const emDash = string(rune(0x2014))
 
 // Report text.
@@ -276,7 +275,7 @@ func (r runner) invoke(verb, name string, inv invocation) error {
 	return r.claude.change(verb, name, inv)
 }
 
-// driftSummary is check's first line, the one `ralph doctor` shows, e.g.
+// driftSummary is check's first line (docs/adr/0044), e.g.
 // "drift: 1 MCP server to add, 2 to update (run 'ralph up' to sync)".
 func driftSummary(d delta) string {
 	var parts []string

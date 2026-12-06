@@ -2,7 +2,7 @@
 // operating doc, the mechanical facts it renders with, and the defaults
 // every section shares. internal/cli, internal/config and the section
 // packages read from here, so the doc, the help text and the code cannot
-// disagree about a default.
+// disagree about a default (docs/adr/0009).
 package agentsync
 
 import _ "embed"

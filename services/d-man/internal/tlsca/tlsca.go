@@ -35,9 +35,9 @@ const (
 	caCertFile = "ca.pem"
 	caKeyFile  = "ca-key.pem"
 
-	caValidity   = 10 * 365 * 24 * time.Hour // ~10 years
-	leafValidity = 365 * 24 * time.Hour      // ~1 year
-	backdate     = time.Hour                 // tolerate small clock skew
+	caValidity   = 10 * 365 * 24 * time.Hour
+	leafValidity = 365 * 24 * time.Hour
+	backdate     = time.Hour // tolerate small clock skew
 
 	// fallbackName is the leaf served to a client that sends no server name
 	// (it dialed an IP literal). It is always allowed, and is the only name

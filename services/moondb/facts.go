@@ -37,25 +37,24 @@ const (
 	// stores them again under the new cap.
 	OldMaxTranscriptBytes = 4 << 20
 	// RecordBudget is how long `moondb record` works before it writes what
-	// it has and returns. The Edit/Write hook is synchronous, so this is
-	// latency the session feels on every edit.
+	// it has and returns. The Edit hook is synchronous, so the session
+	// feels this on every edit (docs/adr/0050).
 	RecordBudget = 200 * time.Millisecond
 	// BashBudget is how long `moondb record` works on a Bash payload. The
-	// Bash hook is async, so no session waits on it, and one command can
-	// change hundreds of files: a status check, a placement and a disk
-	// read each need more time than RecordBudget gives the Edit hook. It
-	// stays under the ceiling the CLI puts on every record run. The files
-	// the budget does not reach are skipped: counted on the turn as
-	// timeout, with no edit.
+	// Bash hook is async (docs/adr/0050), and one command can change
+	// hundreds of files: a status check, a placement and a disk read each
+	// need more time than RecordBudget gives the Edit hook. The files the
+	// budget does not reach are skipped: counted on the turn as timeout,
+	// with no edit.
 	BashBudget = 2 * time.Second
 	// FlushWait is how long the Stop hook waits for the transcript to
 	// hold the turn's final message before it reads the turn's lines.
 	// Claude Code writes the transcript asynchronously, and at Stop the
 	// file usually still lacks the turn's last response, which landed
 	// about 140 ms later when watched; 1 s leaves room for a busy machine.
-	// The hook is async, so no session waits on it; its budget is
-	// RecordBudget plus this wait, and when the wait runs out it records
-	// the lines there are.
+	// The hook is async (docs/adr/0050); its budget is RecordBudget plus
+	// this wait, and when the wait runs out it records the lines there
+	// are.
 	FlushWait = 1 * time.Second
 	// GitBudget bounds every git call a hook makes.
 	GitBudget = 1 * time.Second
@@ -96,11 +95,10 @@ const (
 	// many bytes it lost.
 	MaxBriefBytes = 64 << 10
 	// AgentBudget is how long `moondb record` works on a SubagentStop
-	// payload. The hook is async, so no session waits on it, and reading
-	// and cutting a large transcript takes longer than RecordBudget. It
-	// stays under the ceiling the CLI puts on every record run. A file the
-	// budget does not reach the end of is recorded up to where it got and
-	// marked partial.
+	// payload. The hook is async (docs/adr/0050), and reading and cutting
+	// a large transcript takes longer than RecordBudget. A file the budget
+	// does not reach the end of is recorded up to where it got and marked
+	// partial.
 	AgentBudget = 2 * time.Second
 )
 

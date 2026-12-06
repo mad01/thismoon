@@ -26,7 +26,6 @@ var (
 // followPollInterval is how often follow mode checks the files for new data
 const followPollInterval = 500 * time.Millisecond
 
-// logsCmd represents the logs command
 var logsCmd = &cobra.Command{
 	Use:   "logs <service-name>",
 	Short: "View service logs",
@@ -48,7 +47,6 @@ registered with 'add --extra-log' (e.g. --source sandbox).`,
 	RunE: hintRunE(runLogs),
 }
 
-// logsSandboxCmd represents the logs sandbox subcommand
 var logsSandboxCmd = &cobra.Command{
 	Use:   "sandbox [service-name]",
 	Short: "View sandbox logs",
@@ -207,7 +205,8 @@ func displayPath(path string) string {
 }
 
 // resolveLogSources maps the flag selection to the ordered list of log files
-// to read. With no selection both standard streams are returned.
+// to read. With no selection each standard stream that has a path is
+// returned, and it is an error when neither has one.
 func resolveLogSources(
 	svc *service.Definition,
 	source string,
@@ -258,7 +257,6 @@ func availableSources(svc *service.Definition) []string {
 	return append(sources, sortedKeys(svc.ExtraLogs)...)
 }
 
-// sortedKeys returns the map keys in sorted order
 func sortedKeys(m map[string]string) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {

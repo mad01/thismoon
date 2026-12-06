@@ -37,9 +37,7 @@ type Rule struct {
 	File string `json:"file,omitempty"`
 }
 
-// Rule metadata is parsed once on first access, then cached. Both the
-// ordered slice and an ID-indexed map are built so All() and Get() are
-// each O(1) to O(n) as appropriate.
+// Rule metadata is parsed once on first access, then cached.
 var (
 	loadOnce    sync.Once
 	loadedRules []Rule
@@ -199,7 +197,6 @@ func parseMetadata(data []byte) (Rule, bool) {
 	for sc.Scan() {
 		line := sc.Text()
 
-		// Capture level: suggestion|warning|error.
 		if !inBlock && strings.HasPrefix(line, "level:") {
 			v := strings.TrimSpace(strings.TrimPrefix(line, "level:"))
 			r.DefaultSeverity = v
@@ -216,15 +213,14 @@ func parseMetadata(data []byte) (Rule, bool) {
 		body = strings.TrimPrefix(body, " ")
 
 		if inBlock {
-			// YAML block value continues until we hit a non-indented comment
-			// or a non-comment line. Block lines inside a `#`-comment keep
+			// A YAML block value continues until a new humanizer-* key or a
+			// non-comment line. Block lines inside a `#`-comment keep
 			// a leading "  " from YAML indentation; preserve it after the
 			// comment marker is stripped.
 			if !strings.HasPrefix(body, "humanizer-") {
 				blockBuf = append(blockBuf, body)
 				continue
 			}
-			// hit a new humanizer-* key — flush the previous block
 			flushBlock()
 			inBlock = false
 		}

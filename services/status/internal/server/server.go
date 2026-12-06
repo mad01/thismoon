@@ -1,5 +1,6 @@
 // Package server runs the status HTTP server: a poller (Monitor) probing
-// every t-man-managed service, and handlers rendering the dashboard.
+// every t-man-managed service, and handlers serving the dashboard shell and
+// its JSON.
 package server
 
 import (
@@ -20,8 +21,9 @@ import (
 )
 
 // shellHTML is the static page shell (chrome only). The dashboard body is
-// rendered client-side by appJS from the JSON at GET /api/status — the backend
-// serves data, the frontend renders. appJS is served at GET /app.js.
+// rendered client-side by appJS from the JSON at GET /api/status: the backend
+// serves data, the frontend renders (docs/adr/0005). appJS is served at
+// GET /app.js.
 //
 //go:embed shell.html
 var shellHTML []byte
@@ -85,8 +87,6 @@ func NewMux(m *Monitor, info buildinfo.Info) *http.ServeMux {
 	mux := http.NewServeMux()
 	webkit.Mount(mux)
 
-	// The page serves a static chrome-only shell; app.js fetches GET /api/status
-	// and builds the dashboard in the browser.
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
@@ -95,7 +95,7 @@ func NewMux(m *Monitor, info buildinfo.Info) *http.ServeMux {
 
 	mux.HandleFunc("GET /app.js", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-		// no-cache so a status rebuild's app.js is picked up on the next load.
+		// no-cache: a rebuild's app.js runs on the next load (docs/adr/0005).
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(appJS)
 	})

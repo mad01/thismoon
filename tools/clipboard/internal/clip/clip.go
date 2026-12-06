@@ -38,7 +38,7 @@ func New() *Board { return &Board{run: run} }
 func (b *Board) Copy(text string) error {
 	_, err := b.run(copyBin, text)
 	// The one chokepoint every copy goes through (CLI and MCP); the hint
-	// points the reader at the operating doc from here.
+	// points the reader at the operating doc from here (docs/adr/0009).
 	return agentdoc.Hint(err, clipboard.Facts())
 }
 
@@ -51,8 +51,8 @@ func (b *Board) Paste() (string, error) {
 }
 
 // run executes bin with stdin on its standard input and returns its stdout.
-// stderr rides the error so "no such file" (not macOS) and pasteboard
-// failures surface with the binary named.
+// The error names bin and carries its stderr when there is any, so "no such
+// file" (not macOS) and pasteboard failures say which binary failed.
 func run(bin, stdin string) (string, error) {
 	cmd := exec.Command(bin)
 	cmd.Stdin = strings.NewReader(stdin)

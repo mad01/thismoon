@@ -206,7 +206,6 @@ func prunedIDs(ctx context.Context, common string, expire []string) ([]string, e
 	return ids, nil
 }
 
-// commonDir returns the absolute common dir of the repository at dir.
 func commonDir(ctx context.Context, dir string) (string, error) {
 	out, err := runProofGit(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {

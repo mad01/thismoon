@@ -19,7 +19,8 @@ import (
 // or MOONDB_CONFIG relocates it (docs/adr/0011).
 const configFile = "config.toml"
 
-// config is the file's shape. Flags and env override every key here.
+// config is the file's shape. Flags and env override every key here
+// (docs/adr/0011).
 type config struct {
 	Port    int    `toml:"port"`
 	Workdir string `toml:"workdir"`
@@ -173,8 +174,9 @@ func fromConfig(flags *pflag.FlagSet, name, env string) bool {
 	return !flags.Changed(name) && os.Getenv(env) == ""
 }
 
-// requireConfig is the fail-closed gate every command but record runs: a
-// broken config stops the command with the path to fix.
+// requireConfig is the fail-closed gate every command but record, doctor,
+// docs and version runs: a broken config stops the command with the path
+// to fix (docs/adr/0011).
 func requireConfig() error {
 	if cfgErr != nil {
 		return fmt.Errorf("config: %w (fix or remove it; moondb doctor shows the path)", cfgErr)

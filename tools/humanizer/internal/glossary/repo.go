@@ -28,8 +28,8 @@ type Repo struct {
 }
 
 // Load walks root and parses every CONTEXT.md under it. Errors wrap the
-// underlying fs error, so a sandbox denial still matches
-// errors.Is(err, fs.ErrPermission).
+// underlying fs error, so a sandbox denial still matches fs.ErrPermission
+// (docs/adr/0028).
 func Load(root string) (*Repo, error) {
 	paths, err := findContextFiles(root)
 	if err != nil {

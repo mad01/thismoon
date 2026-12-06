@@ -20,9 +20,9 @@ func pageBytes(name string) ([]byte, error) {
 }
 
 // assetsHandler serves static files under assets/static at /assets/*. The
-// paths are not content-hashed, so they must revalidate on every load —
-// no-cache (still allows ETag/304) keeps browsers from pinning stale JS/CSS
-// across csl upgrades. Returns 404s gracefully if no static dir is embedded.
+// paths carry no version, so every file goes out with Cache-Control:
+// no-cache (docs/adr/0005). Returns 404s gracefully if no static dir is
+// embedded.
 func assetsHandler() http.Handler {
 	sub, err := fs.Sub(assetsFS, "assets/static")
 	if err != nil {

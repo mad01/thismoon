@@ -16,7 +16,6 @@ import (
 	"github.com/mad01/thismoon/services/status/internal/server"
 )
 
-// Output formats list takes.
 const (
 	outputText = "text"
 	outputJSON = "json"
@@ -61,7 +60,6 @@ type listing struct {
 	Services    []listService `json:"services"`
 }
 
-// listService is one service as list reports it.
 type listService struct {
 	Label     string `json:"label"`
 	Up        bool   `json:"up"`

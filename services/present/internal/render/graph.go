@@ -20,7 +20,6 @@ type GraphInput struct {
 	Direction string      `json:"direction,omitempty"` // TB or LR (dagre and ELK layered); empty = auto: LR for small graphs, TB otherwise
 }
 
-// GraphNode is a node in the graph.
 type GraphNode struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
@@ -29,7 +28,6 @@ type GraphNode struct {
 	Tone  string `json:"tone,omitempty"`  // a graphTones key: box background, border, and text as one family, over the type's colors
 }
 
-// GraphEdge is an edge in the graph.
 type GraphEdge struct {
 	From   string  `json:"from"`
 	To     string  `json:"to"`

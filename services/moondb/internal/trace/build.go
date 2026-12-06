@@ -230,8 +230,8 @@ func toolSpan(
 }
 
 // subagentSpans makes one span per subagent that recorded an edit in the
-// turn, from its first edit to its last, kept inside [start, end]: the Bash
-// hook is async, so an edit can be recorded after the turn's Stop.
+// turn, from its first edit to its last, kept inside [start, end]: an edit
+// can be recorded after the turn's Stop (docs/adr/0050).
 func subagentSpans(edits []store.Edit, start, end time.Time) []Span {
 	byAgent := map[string]*Span{}
 	var order []string

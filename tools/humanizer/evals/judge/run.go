@@ -79,7 +79,7 @@ func selectArms(ids string) ([]Arm, error) {
 
 // prices is USD per million tokens, input then output, as OpenRouter listed
 // the Anthropic ids on 2026-10-08. Cost is derived from the row's recorded
-// usage and model, never estimated from text length.
+// usage at the arm's model id, never estimated from text length.
 var prices = map[string][2]float64{
 	"anthropic/claude-haiku-4.5": {1.00, 5.00},
 	"anthropic/claude-haiku-5.5": {0.10, 0.50},
@@ -94,8 +94,8 @@ func costUSD(model string, promptTokens, completionTokens int) float64 {
 }
 
 // Row is one scored (case, arm, rep) result. Grade is nil for the
-// ambiguous bucket. Token counts sum every HTTP call the attempt made, so
-// a contract retry is paid for; latency is the final call alone.
+// ambiguous bucket. Token counts sum every HTTP call made for the row,
+// transient and contract retries included; latency is the final call alone.
 type Row struct {
 	ID               string             `json:"id"`
 	Bucket           string             `json:"bucket"`

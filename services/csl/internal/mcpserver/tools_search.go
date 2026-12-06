@@ -364,8 +364,7 @@ func (e searchEnv) search(ctx context.Context, r searchRequest) (searchOutput, e
 }
 
 // docsScope resolves the docs sources a search with docs set keeps to, and
-// returns nil without it. The sources are main checkouts, so a search over a
-// worktree's own index refuses it.
+// returns nil without it. A search over a worktree's own index refuses it.
 func (e searchEnv) docsScope(docs bool) (*lexical.DocsScope, error) {
 	if !docs {
 		return nil, nil
@@ -377,7 +376,7 @@ func (e searchEnv) docsScope(docs bool) (*lexical.DocsScope, error) {
 }
 
 // errDocsWorktree refuses docs with worktree set, on csl_search and
-// csl_count alike: the docs sources are main checkouts.
+// csl_count alike; docscope.Resolve finds main checkouts only.
 var errDocsWorktree = errors.New(
 	"docs searches the docs sources in the main index; drop worktree to use it",
 )
@@ -551,9 +550,9 @@ func countGroups(results []search.CountResult) []countGroup {
 	return groups
 }
 
-// countDocs counts with docs set. The docs sources are main checkouts, so
-// a worktree is refused before any setup, and the count runs over the main
-// index with the repos discovery found, which the sources resolve against.
+// countDocs counts with docs set. A worktree is refused before any setup,
+// and the count runs over the main index with the repos discovery found,
+// which the sources resolve against.
 // The note names the sources' repos the index never held, as in countMain.
 func countDocs(ctx context.Context, wt, repo string, opts search.CountOptions) (countOutput, error) {
 	if strings.TrimSpace(wt) != "" {

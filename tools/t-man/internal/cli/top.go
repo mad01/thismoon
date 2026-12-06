@@ -17,7 +17,6 @@ import (
 
 var topInterval time.Duration
 
-// topCmd represents the top command
 var topCmd = &cobra.Command{
 	Use:   "top",
 	Short: "Live resource view of managed services",

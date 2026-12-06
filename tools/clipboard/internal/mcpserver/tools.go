@@ -65,9 +65,10 @@ type pasteOutput struct {
 	Note string `json:"note,omitempty" jsonschema:"set only when text is empty: names why an empty result is expected"`
 }
 
-// pasteView shapes the tool output: empty text gets the note naming why, so
-// an agent can tell "nothing there" from "non-text content" without a
-// follow-up call. Pure, so the test covers it without a real pasteboard.
+// pasteView shapes the tool output: empty text gets a note that names both
+// causes, an empty clipboard or non-text content, so an agent knows the empty
+// result is expected without a follow-up call. Pure, so the test covers it
+// without a real pasteboard.
 func pasteView(text string) pasteOutput {
 	out := pasteOutput{Text: text}
 	if text == "" {

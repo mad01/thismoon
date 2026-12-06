@@ -54,7 +54,8 @@ func runServe(_ *cobra.Command, _ []string) error {
 }
 
 // listenAddr pins the loopback interface: the event log is personal and nothing
-// authenticates requests, so the server must stay reachable only from localhost.
+// authenticates requests, so the server must stay reachable only from
+// localhost (docs/adr/0011).
 func listenAddr(port int) string {
 	return fmt.Sprintf("127.0.0.1:%d", port)
 }

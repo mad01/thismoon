@@ -87,7 +87,7 @@ func (r runner) run() error {
 		r.printLines(notes)
 		return nil
 	}
-	// The first line is the summary ralph doctor shows; notes follow it.
+	// The first line is the summary (docs/adr/0044); notes follow it.
 	switch {
 	case len(actions) == 0:
 		fmt.Fprintln(r.out, inSyncSummary(present))

@@ -12,8 +12,8 @@ import (
 	"github.com/mad01/thismoon/services/events/internal/client"
 )
 
-// apiClient targets the local serve agent. The CLI, like the MCP, is a thin
-// client of serve (the single writer) rather than touching the store directly.
+// apiClient targets the local serve agent. The CLI reaches the store only
+// through serve (docs/adr/0037).
 func apiClient() *client.Client {
 	return client.New(fmt.Sprintf("http://localhost:%d", flagPort))
 }

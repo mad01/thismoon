@@ -1,7 +1,7 @@
 // Package store is the single source of truth for events: per-source in-memory
 // ring buffers guarded by a mutex, each persisted to its own append-only JSONL
-// file. The serve process owns a Store; HTTP handlers append and query through
-// these methods, so there is exactly one writer and no file-lock contention.
+// file. The serve process owns the only Store; HTTP handlers append and query
+// through these methods (docs/adr/0037).
 package store
 
 import (

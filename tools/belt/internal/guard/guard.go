@@ -123,10 +123,9 @@ func All(cfg config.Config) []Guard {
 		NewDirectDenyList(cfg),
 		NewScriptDenyList(cfg),
 		NewWriteInternalNames(cfg),
-		// One guard id on two events: the bash half watches git push, git
-		// commit, branch and tag creation, and gh; the external-text half
-		// watches the gh MCP tools. ForEvent keeps them apart, GuardEnabled
-		// switches both.
+		// One id on two events: the bash half watches git push, git commit,
+		// branch and tag creation, and gh; the external-text half watches
+		// the gh MCP tools (docs/adr/0008).
 		NewPublishInternalNames(cfg, EventBash),
 		NewPublishInternalNames(cfg, EventExternalText),
 		NewRmTemp(),

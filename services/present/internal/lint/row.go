@@ -12,7 +12,7 @@ import (
 
 // A diagram as viz.js lays it out (DIAGRAM_BOX, DIAGRAM_DENSITY,
 // DIAGRAM_HALO, DIAGRAM_SPACING, DIAGRAM_KIND_ROOM, and ELK's own padding),
-// in px at scale 1. rowWidth and columnHeight read them to say how large a
+// in px at scale 1. rowWidth and flowStretch read them to say how large a
 // path draws before the browser draws it.
 const (
 	nameCharPx   = 7.8 // a box name's character: Fira Code, the default face, at 600 13px

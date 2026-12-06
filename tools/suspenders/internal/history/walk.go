@@ -1,7 +1,7 @@
 // Package history walks and rewrites a repository's commit history. The
 // walker attributes every added line to the commit that introduced it; the
-// rewriter streams git fast-export through a string/email transform into
-// git fast-import.
+// rewriter streams git fast-export through a string transform into git
+// fast-import.
 package history
 
 import (

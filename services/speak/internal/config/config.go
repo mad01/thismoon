@@ -8,7 +8,7 @@
 // failing the load, so doctor can list it and the active provider keeps
 // working. What does fail the load is a file that cannot be parsed or an
 // active provider that names no block; callers turn that into a config
-// failure every surface reports, never a quiet fallback.
+// failure every surface reports, never a quiet fallback (docs/adr/0011).
 package config
 
 import (

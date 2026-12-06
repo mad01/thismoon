@@ -1,6 +1,6 @@
 // Package mcpserver exposes dependency scanning as MCP tools. Each tool is a
-// thin HTTP call to a running `deps serve`, which owns the store and reaches OSV
-// — so the MCP server holds no state and never scans or writes directly.
+// thin HTTP call to a running `deps serve`, so the MCP server holds no state
+// and never scans or writes (docs/adr/0037).
 package mcpserver
 
 import (
@@ -33,7 +33,7 @@ type Config struct {
 
 // New builds the deps MCP server. The HTTP client always targets localhost:<Port>
 // (always reachable, no d-man dependency); BaseURL is used only for the
-// human-facing link returned in tool responses.
+// human-facing link returned in tool responses (docs/adr/0011).
 func New(version string, cfg Config) (*mcp.Server, error) {
 	if cfg.Checks == nil {
 		return nil, errors.New(

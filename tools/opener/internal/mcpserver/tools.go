@@ -72,8 +72,8 @@ func registerTools(s *mcp.Server) {
 	}, handleReveal)
 }
 
-// openedOutput confirms what was handed to the open command, resolved: the
-// URL verbatim, paths after ~ expansion, app names as given.
+// openedOutput confirms what was handed to the open command, resolved:
+// paths after ~ expansion, app names as given.
 type openedOutput struct {
 	Opened string `json:"opened" jsonschema:"the URL, resolved path, or app name that was opened"`
 }

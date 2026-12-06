@@ -23,9 +23,8 @@ func loadConfig() (config.Config, error) {
 
 // activeProvider builds the provider every subcommand synthesizes through. A
 // config that cannot load, or an active block that cannot be used, becomes
-// a provider that fails every synthesis with the reason: serve and mcp stay
-// up and say what is wrong on every surface instead of refusing to start or
-// quietly using another provider. The reason is also logged to stderr.
+// a provider that fails every synthesis with the reason, which is also
+// logged to stderr (docs/adr/0011).
 func activeProvider(ctx context.Context) *provider.Provider {
 	cfg, err := loadConfig()
 	if err != nil {
@@ -47,8 +46,8 @@ func activeProvider(ctx context.Context) *provider.Provider {
 // label is the sandbox label srt-run sets as SRT_RUN, empty outside one.
 // srt checks the resolved path, so inside a sandbox a permission error
 // usually means the config is a symlink whose target the settings do not
-// allow, and the line names the machine-local expansion layer that takes
-// the target.
+// allow (docs/adr/0028). The line then names the machine-local expansion
+// layer that takes the target.
 func configLoadMessage(err error, label string) string {
 	msg := "speak: " + err.Error()
 	if label == "" || !errors.Is(err, fs.ErrPermission) {

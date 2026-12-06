@@ -38,7 +38,6 @@ func init() {
 		"path to the YAML config (env CSL_CONFIG; default ~/.config/csl/config.yaml)")
 }
 
-// Execute runs the root cobra command.
 func Execute() error {
 	return rootCmd.Execute()
 }

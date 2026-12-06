@@ -70,7 +70,7 @@ func registerTools(s *mcp.Server, h *handlers) {
 			"An installed mise tool rescans by its whole label from the inventory's repo field (e.g. 'mise:npm:yarn'). " +
 			"Returns the full flagged set.",
 		// Replaces that repo's slice of the store (other repos are kept), and
-		// queries OSV for the rescanned versions.
+		// queries OSV and the registries for the rescanned versions.
 		Annotations: &mcp.ToolAnnotations{
 			DestructiveHint: new(true),
 			IdempotentHint:  true,
@@ -150,8 +150,8 @@ type flaggedOut struct {
 }
 
 // flaggedZeroHint explains a deps_list_flagged response whose store holds no
-// dependencies at all — the one case where an empty flagged list must not be
-// read as clean. Additive: it appears only when total is zero.
+// dependencies at all: then nothing was checked (docs/adr/0040). Additive: it
+// appears only when total is zero.
 type flaggedZeroHint struct {
 	Notes []string `json:"notes" jsonschema:"why the store is empty and what to run"`
 }

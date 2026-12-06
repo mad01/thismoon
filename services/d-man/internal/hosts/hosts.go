@@ -103,8 +103,8 @@ func Splice(existing []byte, block string) []byte {
 	_, eEnd, eok := findMarkerLine(text, endMarker)
 
 	if bok && eok && eEnd >= bStart {
-		// before ends with the newline that preceded the begin marker (or is
-		// empty); after starts right past the end marker's newline.
+		// text[:bStart] ends with the newline that preceded the begin marker (or
+		// is empty); text[eEnd:] starts right past the end marker's newline.
 		return []byte(text[:bStart] + block + "\n" + text[eEnd:])
 	}
 
@@ -157,7 +157,7 @@ func Sync(path string, hosts []string) (Result, error) {
 	}
 
 	if bytes.Equal(next, existing) {
-		return res, nil // idempotent: nothing to do
+		return res, nil
 	}
 
 	backup, err := writeAtomic(path, next, existing)
@@ -169,8 +169,7 @@ func Sync(path string, hosts []string) (Result, error) {
 	return res, nil
 }
 
-// writeAtomic backs up the current file then atomically replaces it: write a
-// temp file in the same directory, fsync, and rename over the target.
+// writeAtomic backs up the current file then atomically replaces it.
 func writeAtomic(path string, data, existing []byte) (string, error) {
 	dir := filepath.Dir(path)
 

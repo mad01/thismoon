@@ -27,8 +27,7 @@ func runSemanticSync(ctx context.Context, w io.Writer, repos []finder.Repo, tty 
 		fmt.Fprintf(w, "semantic: skipped (embedding backend not ready: %v)\n", err)
 		return
 	}
-	// Bulk indexing shouldn't leave the model resident for the keep-alive
-	// window once the run is over.
+	// A bulk run unloads the model when it ends (docs/adr/0053).
 	defer func() { _ = emb.Unload(context.Background()) }()
 
 	fmt.Fprintf(w, "\nSemantically indexing %d repo(s)...\n", len(repos))
@@ -42,8 +41,8 @@ func runSemanticSync(ctx context.Context, w io.Writer, repos []finder.Repo, tty 
 	}
 	fmt.Fprintln(w)
 
-	// The running daemon loaded the semantic index at startup; bounce it so the
-	// next query spawns a fresh daemon that reloads the updated index.
+	// A running daemon holds the index from before the rebuild. Shut it down,
+	// best-effort, so the next query loads the new one (docs/adr/0053).
 	_ = daemon.Shutdown(daemon.DefaultSocketPath())
 }
 

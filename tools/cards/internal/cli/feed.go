@@ -45,8 +45,7 @@ be a pipe: producer | cards feed.`,
 	return c
 }
 
-// runFeed runs feed mode on stdin, with the entry limit, the card style, the
-// newest end and whether a long last line wraps in cfg, until the user quits.
+// runFeed runs feed mode on stdin with cfg until the user quits.
 func runFeed(stdin io.Reader, cfg feedview.Config) error {
 	if cfg.Max < 1 {
 		return fmt.Errorf("%w: --max must be at least 1, got %d", ErrUsage, cfg.Max)

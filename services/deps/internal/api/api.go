@@ -39,7 +39,7 @@ type Dependency struct {
 // least one unresolved finding whose kind Alerts. A vulnerability on a
 // graph-only (not imported) dep never counts, since it isn't a real exposure
 // and can't be fixed by a version bump; a malicious finding always counts; a
-// signal never does.
+// signal never does (docs/adr/0040).
 func (d Dependency) Active() bool {
 	for _, a := range d.Advisories {
 		if !a.Resolved && a.Kind.Alerts(d.Imported) {
@@ -108,7 +108,6 @@ func Flagged(deps []Dependency) []Dependency {
 	return out
 }
 
-// ActiveCount counts the deps that are Active.
 func ActiveCount(deps []Dependency) int {
 	n := 0
 	for _, d := range deps {

@@ -40,9 +40,10 @@ type Skip struct {
 
 // Resolve matches each configured source to exactly one main checkout among
 // repos, by org/repo name, case-insensitively. A linked worktree never
-// matches: its .git is a file, and the docs sources are main checkouts only.
-// A source with no match, or with more than one, comes back in the second
-// return with the reason, so one missing checkout never stops the others.
+// matches: its .git is a file. So a docs search reads the main index, and
+// the CLI and the MCP tools refuse it with a worktree. A source with no
+// match, or with more than one, comes back in the second return with the
+// reason, so one missing checkout never stops the others.
 func Resolve(sources []config.DocsSource, repos []finder.Repo) ([]Source, []Skip) {
 	var resolved []Source
 	var skipped []Skip

@@ -7,9 +7,9 @@ import (
 	"github.com/mad01/thismoon/tools/agent-sync/internal/pyjson"
 )
 
-// The report reproduces sync_settings.py's output byte for byte, and that
-// output carries an em dash and an arrow. They are spelled as code points so
-// the source stays free of the characters themselves.
+// The report keeps sync_settings.py's em dash and arrow (docs/adr/0043).
+// They are spelled as code points so the source stays free of the
+// characters themselves.
 const (
 	emDash = string(rune(0x2014))
 	arrow  = string(rune(0x2192))
@@ -24,7 +24,7 @@ const (
 		" add to template to persist):"
 )
 
-// driftSummary is check's first line: the one `ralph doctor` shows.
+// driftSummary is check's first line (docs/adr/0044).
 func driftSummary(n int) string {
 	keys, verb := "keys", "differ"
 	if n == 1 {

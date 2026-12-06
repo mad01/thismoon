@@ -32,13 +32,9 @@ const maxErrorBody = 4 << 10
 // forever.
 const localTimeout = 30 * time.Second
 
-// remoteTimeout bounds one attempt at a remote provider. Remote speech
-// models answer with the whole clip at once: parts of up to about 700
-// characters took 15 to 22 seconds, with tails near 45. A request also
-// stalls now and then, at random: one 323-character part took 14.0, 15.2,
-// 15.7 and 44.8 seconds in four tries, after a first that ran past two
-// minutes. So an attempt gets twice the slow tail, and one that runs out is
-// retried rather than waited out.
+// remoteTimeout bounds one attempt at a remote provider: about twice a
+// healthy part's slow tail. An attempt that runs out is retried rather than
+// waited out (docs/adr/0051).
 const remoteTimeout = 90 * time.Second
 
 // retryDelay is the pause before a remote request's one retry.
@@ -67,7 +63,6 @@ type Client struct {
 	retryDelay time.Duration
 }
 
-// New returns a Client for cfg.
 func New(cfg Config) *Client {
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	timeout := remoteTimeout

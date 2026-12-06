@@ -6,8 +6,7 @@
 //
 // A config that cannot produce a working client still yields a Provider,
 // one whose every synthesis fails with a config-kind error naming the
-// problem. serve and mcp then start and report it on every surface instead
-// of refusing to run or quietly falling back to another provider.
+// problem (docs/adr/0011).
 package provider
 
 import (

@@ -21,8 +21,8 @@ import (
 )
 
 // Ingester moves envelopes from a spool into a store. Serve runs one, and
-// it is the store's only writer. Now stamps an envelope that carries no
-// time and paces retries; nil means time.Now. Logf receives one line per
+// it is the store's only writer (docs/adr/0037). Now stamps an envelope
+// that carries no time and paces retries; nil means time.Now. Logf receives one line per
 // envelope that fails, is moved aside, or loses a turn chunk; nil discards
 // them. Prices only decides which side of a model's long-prompt threshold
 // a call in a turn's totals falls on; its zero value is the default table.

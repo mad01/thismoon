@@ -17,7 +17,6 @@ import (
 // nothing piped to stdin. main exits 2 on it, and 1 on any other error.
 var ErrUsage = errors.New("usage")
 
-// Execute runs the root command.
 func Execute() error { return root().Execute() }
 
 func root() *cobra.Command {

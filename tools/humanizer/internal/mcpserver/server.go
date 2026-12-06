@@ -1,6 +1,5 @@
-// Package mcpserver exposes humanizer functionality (pattern detection,
-// rule metadata, voice profiling) as MCP tools over stdio. Each tool
-// handler is a thin adapter over the internal rules and voice packages.
+// Package mcpserver exposes humanizer functionality as MCP tools over
+// stdio. Each tool handler is a thin adapter over an internal package.
 package mcpserver
 
 import (

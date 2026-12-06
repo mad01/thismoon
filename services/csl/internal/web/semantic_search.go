@@ -63,8 +63,8 @@ func (s *Service) SemanticSearch(ctx context.Context, req SemanticRequest) (Sema
 	}
 	filter := semanticFilter(req.Repo, req.Lang)
 
-	// Daemon-first: the daemon serves both lexical and semantic from the warm
-	// index, so ensure it via the lexical index dir like the lexical path.
+	// Daemon-first, ensured via the lexical index dir like the lexical path
+	// (docs/adr/0053).
 	if err := daemon.EnsureDaemon(s.indexDir, s.socketPath); err == nil {
 		res, fallback, derr := s.semanticViaDaemon(req, k, filter)
 		if derr == nil {

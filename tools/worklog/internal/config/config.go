@@ -2,7 +2,7 @@
 // there is fine — worklog runs on built-in defaults — but a file that exists
 // and cannot be read or parsed is an error: it carries this machine's
 // ticket-firewall strings and the store's push remote, and dropping those
-// without a word looks exactly like working software.
+// without a word looks exactly like working software (docs/adr/0011).
 package config
 
 import (
@@ -29,7 +29,7 @@ type Config struct {
 }
 
 // Remote configures a git upstream for the store. The zero value keeps the
-// store a local-only git repo, which is the pre-remote behavior.
+// store a local-only git repo.
 type Remote struct {
 	// URL is the git remote origin points at. Empty means local-only.
 	URL string `yaml:"url,omitempty"`
@@ -56,8 +56,9 @@ func (r Remote) RetiredUpstreams() bool {
 	return r.URL == "" && len(r.Upstreams) > 0
 }
 
-// Scan carries the ticket-firewall strings for `worklog scan`. Empty fields
-// fall back to the scan package's built-in defaults where it has any.
+// Scan carries the ticket-firewall strings for `worklog scan`
+// (docs/adr/0048). Empty fields fall back to the scan package's built-in
+// defaults where it has any.
 type Scan struct {
 	// LinearPrefixes lists the TEAM-NN key prefixes routed to the personal
 	// (Linear) world; any other key is treated as internal (Jira).
@@ -80,7 +81,8 @@ type Scan struct {
 // Path returns the config file location: override when it is non-empty (the
 // --config flag or $WORKLOG_CONFIG), otherwise config.yaml in worklog's
 // directory under $XDG_CONFIG_HOME or ~/.config. A home directory that cannot
-// be resolved is an error, never a path relative to the working directory.
+// be resolved is an error, never a path relative to the working directory
+// (docs/adr/0011).
 func Path(override string) (string, error) {
 	if override != "" {
 		return confdir.Expand(override)

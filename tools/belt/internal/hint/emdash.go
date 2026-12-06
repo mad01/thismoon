@@ -12,7 +12,7 @@ import (
 )
 
 // EmDashID identifies the em dash hint. One id is registered twice in All,
-// once for external-text and once for bash, like publish-internal-names.
+// once for external-text and once for bash (docs/adr/0008).
 const EmDashID = "em-dash"
 
 // emDash is U+2014, written as an escape so this file stays free of the

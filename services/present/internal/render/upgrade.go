@@ -105,7 +105,6 @@ func upgradeNode(n *html.Node) {
 		dropClassAttr(n)
 
 	case classes["toc-list"]:
-		// <ul class="toc-list"> → plain <ul>.
 		setClass(n, removeClasses(n, "toc-list"))
 
 	case classes["kv-row"]:
@@ -161,7 +160,6 @@ func upgradeNode(n *html.Node) {
 		}
 
 	case classes["data-table"]:
-		// <table class="data-table"> → <wk-table><table>…</table></wk-table>.
 		dropClassAttr(n)
 		wrapInElement(n, "wk-table")
 

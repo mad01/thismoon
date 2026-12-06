@@ -110,7 +110,6 @@ func writtenCut(call *lossCall, f *pathFilter, lit string, active []bool) *fileL
 	return nil
 }
 
-// emptyWord reports whether a word holds nothing but empty literal text.
 func emptyWord(w shWord) bool {
 	v, ok := w.literal()
 	return ok && v == ""

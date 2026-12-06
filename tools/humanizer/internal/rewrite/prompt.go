@@ -11,7 +11,7 @@
 // Security posture (mirrors the Python original): only http(s) endpoints are
 // accepted, non-loopback hosts are denied unless explicitly opted in, redirects
 // are refused so an API-key header can never be re-sent to an unvalidated host,
-// and API keys come from the environment only — never a flag.
+// and API keys come from the environment only, never a flag (docs/adr/0011).
 //
 // Ported from watermarks-remover's rewrite_text.py (MIT,
 // guillaumemeyer/watermarks-remover @28eca2d).

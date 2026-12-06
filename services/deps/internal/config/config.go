@@ -170,8 +170,8 @@ func dropLeadingSegment(path string) string {
 }
 
 // compile turns one key's patterns into matchers, failing on the first that
-// does not compile and naming it. An unclosed bracket used to disable its own
-// exclusion in silence, which scans a repo the operator asked to skip.
+// does not compile and naming it. A bad pattern that only disabled itself
+// would scan a repo the operator asked to skip.
 func compile(path, key string, patterns []string) ([]glob.Glob, error) {
 	if len(patterns) == 0 {
 		return nil, nil

@@ -1,8 +1,8 @@
 // Package store is the single source of truth for the latest dependency scan:
 // the discovered dependencies, the advisories flagged against them, and the set
-// of advisory occurrences already notified. The serve process owns a Store; the
-// scanner and HTTP handlers go through these methods, so there is exactly one
-// writer and no file-lock contention.
+// of advisory occurrences already notified. The serve process owns a Store and
+// is its only writer; the scanner and HTTP handlers go through these methods
+// (docs/adr/0037).
 package store
 
 import (
@@ -33,8 +33,8 @@ const (
 	KindVuln Kind = "vuln"
 	// KindMalicious is a version known to be malicious: an OSV MAL- record, or
 	// a version another producer's rule marks as such. It counts as active and
-	// fires its own banner even when the dependency is not compiled in,
-	// because its install scripts may already have run.
+	// fires its own banner even when the dependency is not compiled in
+	// (docs/adr/0040).
 	KindMalicious Kind = "malicious"
 	// KindSignal is a warning sign that is not an advisory. It shows on the
 	// page only: it never notifies and never counts as active, though it can
@@ -85,25 +85,24 @@ type Advisory struct {
 // findings OSV, its registry or a discoverer raised against that exact version
 // (empty = clean).
 type Dependency struct {
-	Ecosystem    string `json:"ecosystem"` // OSV ecosystem: Go | npm | PyPI
+	Ecosystem    string `json:"ecosystem"` // OSV ecosystem: Go | npm | PyPI | SwiftURL | GitHub Actions
 	Name         string `json:"name"`
 	Version      string `json:"version"`
-	Repo         string `json:"repo"`          // repo root the dep was found in
+	Repo         string `json:"repo"`          // repo root the dep was found in, or a mise tool label
 	ManifestPath string `json:"manifest_path"` // module/lockfile that declared it
 	Direct       bool   `json:"direct"`        // direct vs transitive
 	// Imported is true when the dependency contributes at least one package to
-	// the main module's build (Go) — i.e. it is actually compiled in, not a
-	// graph-only transitive. Ecosystems where reachability isn't computed (npm,
-	// PyPI) leave it true. A vulnerability on a not-imported dep is
-	// informational only: it doesn't count as active and never notifies. A
-	// malicious finding ignores this gate (see Kind.Alerts).
+	// the main module's build (Go): it is compiled in, not a graph-only
+	// transitive. Ecosystems where reachability isn't computed leave it true.
+	// A vulnerability on a not-imported dep doesn't count as active and never
+	// notifies; a malicious finding ignores this gate (Kind.Alerts,
+	// docs/adr/0040).
 	Imported   bool       `json:"imported"`
 	Advisories []Advisory `json:"advisories,omitempty"`
 	// RegistryUnknown is true when the last check's registry lookup for this
 	// version got no answer. Its registry findings are then the ones the check
-	// before found, kept so that an outage neither drops a finding nor makes a
-	// resolved one read as fixed, and whether the registry withdrew or yanked
-	// the version since is unknown rather than clean.
+	// before found, and whether the registry withdrew or yanked the version
+	// since is unknown, not clean (docs/adr/0040).
 	RegistryUnknown bool `json:"registry_unknown,omitempty"`
 	// OtherIndex is true when the manifest points its package manager at a
 	// source besides the public registry (a requirements.txt with
@@ -122,8 +121,8 @@ func (d Dependency) Flagged() bool { return len(d.Advisories) > 0 }
 
 // DiscoveryError is one repo and ecosystem whose discovery failed in the last
 // scan, so none of its dependencies were checked. Serve persists these with the
-// scan; the API, MCP tools, doctor, event, and web page read them back, so a
-// failed `go list` can't pass for a clean scan.
+// scan; the API, MCP tools, doctor, event, and web page read them back
+// (docs/adr/0040).
 type DiscoveryError struct {
 	Repo      string `json:"repo"`
 	Ecosystem string `json:"ecosystem"`

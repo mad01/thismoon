@@ -4,7 +4,7 @@
 // that has no component. The manifest is the source of truth; the srt
 // (anthropics/sandbox-runtime) settings JSON the kernel enforces is derived
 // from it by Render, so a reviewer reads the YAML and never hand-edits the
-// JSON.
+// JSON (docs/adr/0027).
 //
 // The model, its parsing and its validation live here. Rendering lives in
 // render.go. Both are pure: Load is the only function that touches the

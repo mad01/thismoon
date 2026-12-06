@@ -14,7 +14,8 @@ import (
 var flagCheckRepo string
 
 // apiClient builds an HTTP client to the local serve instance. It always targets
-// localhost:<port> (reachable without d-man); base-url is only for display.
+// localhost:<port> (reachable without d-man); base-url is only for display
+// (docs/adr/0011).
 func apiClient() *client.Client {
 	return client.New(fmt.Sprintf("http://localhost:%d", flagPort))
 }
@@ -142,8 +143,8 @@ func printFlagged(cmd *cobra.Command, total int, flagged []api.Dependency) {
 	}
 }
 
-// printDiscoveryErrors lists the repos and ecosystems the scan could not read,
-// so a short or empty flagged list isn't taken for a clean scan.
+// printDiscoveryErrors lists the repos and ecosystems the scan could not read
+// (docs/adr/0040).
 func printDiscoveryErrors(cmd *cobra.Command, errs []store.DiscoveryError) {
 	if len(errs) == 0 {
 		return

@@ -157,8 +157,6 @@ The rule, as present, speak and d-man follow it:
   configured route: a rebound name gets a 502 before any path d-man
   answers itself.
 
-The alternatives were not recorded.
-
 **The CORS deviations are gone.** The Consequences say speak's TTS proxy
 and d-man's proxy send `Access-Control-Allow-Origin: *`. Neither does now:
 both moved to an allowlist on 2026-08-29, the day this record was written.
@@ -178,5 +176,51 @@ must not be pointed somewhere else. Each of these tools therefore has two
 possible state locations. Their docs name both, and doctor checks the one
 the binary resolved.
 
-When the legacy path may be dropped was not recorded. The alternatives were
-not recorded.
+When the legacy path may be dropped was not recorded.
+
+**The root daemon's files.** d-man's daemon runs as root under launchd. A
+leading `~` there means root's home (`/var/root`), not the user's, and no
+routes live there. The daemon is registered with a `--config` that names the
+user's routes file, so that file's directory is the one user path it holds.
+d-man keeps three rules for it:
+
+- serve keeps its UI settings file, `ui-settings.json`, beside the routes
+  file unless `--settings-file` moves it. serve writes this file, but it
+  does not go under `XDG_STATE_HOME` as the Directory kinds rule asks.
+- `d-man profile` runs as the user. It rewrites a leading `~/` in
+  `games_dir` to that user's home before it writes the routes file the
+  daemon reads.
+- With no `--config` and no `DMAN_CONFIG`, the per-user routes file
+  resolves under root's home and is not there. Then `/etc/d-man/routes.toml`
+  is used when it exists. A daemon whose plist passes no `--config`, such as
+  the one brew services writes, needs this.
+
+The fallback came in on 2026-07-15, the `games_dir` rewrite on 2026-10-21
+and the settings file on 2026-11-13.
+
+**A service that starts on a broken config.** The Parse failure rule names
+two postures for a service: degrade to defaults and say so on stderr, or a
+hard startup error. speak takes a third, which its `config.md` describes. A
+config file that cannot be parsed, has an unknown field or selects a
+provider with no block, and an active block that cannot be used, yield a
+provider that fails every synthesis with the reason as a `config` error.
+serve and mcp start anyway and log the reason to stderr. The landing page,
+the speech endpoint, the MCP tools and doctor all show it, and speak never
+falls back to another provider quietly. speak has done this since
+2026-09-23.
+
+**API keys come from the environment only.** The Precedence rule puts a
+flag first. An API key is the exception: no flag takes one, and no config
+file holds one. The Go code that reads a key follows this:
+
+- humanizer's `rewrite` reads its key from `WATERMARKS_REWRITE_API_KEY`
+  and has no `--api-key` flag, because a key on the command line leaks
+  through `ps` and shell history. It took the rule from the Python tool it
+  was ported from, on 2026-08-14.
+- `kit/llm` reads `LITELLM_API_KEY` and `OPENROUTER_API_KEY` from the
+  environment, and csl's config file has no key for them.
+- A speak config block names the variable that holds its key
+  (`api_key_env`), and speak reads the key from there. speak rejects
+  unknown fields, so a key pasted into the file as `api_key` fails loudly.
+
+For every part of this amendment, the alternatives were not recorded.

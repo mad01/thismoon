@@ -147,7 +147,7 @@ func (e Envelope) validate() error {
 	return nil
 }
 
-// nameID makes an envelope id safe for a file name: every byte outside
+// nameID makes an envelope id safe for a file name: every character outside
 // [A-Za-z0-9._-] becomes '_', and the result is capped in length. The name
 // is for people listing the spool; identity stays in the envelope.
 func nameID(id string) string {

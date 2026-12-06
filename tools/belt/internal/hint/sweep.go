@@ -697,7 +697,6 @@ func spansManyFiles(tool string, recursive bool, paths []string, cwd string) boo
 	return false
 }
 
-// isRegularFile reports whether p names an existing regular file.
 func isRegularFile(p string) bool {
 	if p == "" {
 		return false

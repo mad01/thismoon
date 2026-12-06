@@ -20,7 +20,8 @@ import (
 // Every other outcome reports false with nothing written: watch disabled
 // (the default), a config belt cannot read, a payload with no session id,
 // an events service that never answers, or a max wait with no items. The
-// watcher is advisory plumbing, not a guard, so it fails open and quiet.
+// watcher is advisory plumbing, not a guard, so it fails open and quiet
+// (docs/adr/0024).
 func RunWatch(ctx context.Context, load Load, r io.Reader, stderr io.Writer) bool {
 	cfg, err := load()
 	if err != nil || !cfg.Watch.Enabled {

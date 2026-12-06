@@ -20,7 +20,7 @@ import (
 type Service struct {
 	Label  string `json:"label"`
 	Binary string `json:"binary"`
-	Port   int    `json:"port,omitempty"` // 0 = no HTTP port; PID check
+	Port   int    `json:"port,omitempty"` // 0 = no HTTP port; checked through launchctl
 	Daemon bool   `json:"daemon"`         // LaunchDaemon (system) vs LaunchAgent (user)
 	Link   string `json:"link,omitempty"` // http://<route>.this/ when a d-man route fronts the port
 	// Scheduled marks a job launchd starts on a timer (t-man add --every or

@@ -40,8 +40,8 @@ func armRow(st ArmStats) string {
 	return "| " + strings.Join(cells, " | ") + " |"
 }
 
-// writeSummary renders summary.md: the arm table, the per-case grid, the
-// ambiguous bucket, and the error classes.
+// writeSummary renders summary.md: the arm table, the per-split table, the
+// per-case grid, the ambiguous bucket, and the error classes.
 func writeSummary(
 	w io.Writer,
 	runID string,

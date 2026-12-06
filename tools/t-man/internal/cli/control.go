@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// startCmd represents the start command
 var startCmd = &cobra.Command{
 	Use:   "start <service-name>",
 	Short: "Start a service",
@@ -16,7 +15,6 @@ var startCmd = &cobra.Command{
 	RunE:  hintRunE(runStart),
 }
 
-// stopCmd represents the stop command
 var stopCmd = &cobra.Command{
 	Use:   "stop <service-name>",
 	Short: "Stop a service",
@@ -24,7 +22,6 @@ var stopCmd = &cobra.Command{
 	RunE:  hintRunE(runStop),
 }
 
-// restartCmd represents the restart command
 var restartCmd = &cobra.Command{
 	Use:   "restart <service-name>",
 	Short: "Restart a service",
@@ -32,7 +29,6 @@ var restartCmd = &cobra.Command{
 	RunE:  hintRunE(runRestart),
 }
 
-// runCmd represents the run command
 var runCmd = &cobra.Command{
 	Use:   "run <service-name>",
 	Short: "Run a scheduled job once, now",
@@ -44,7 +40,6 @@ service is controlled with start, stop, and restart instead.`,
 	RunE: hintRunE(runRun),
 }
 
-// statusCmd represents the status command
 var statusCmd = &cobra.Command{
 	Use:   "status <service-name>",
 	Short: "Get status of a service",
@@ -170,20 +165,17 @@ func runStatus(cmd *cobra.Command, args []string) error {
 
 	manager := launchd.NewManager(GetVersion(), !daemonMode)
 
-	// Get service details
 	svc, err := manager.Get(getContext(), serviceName)
 	if err != nil {
 		return fmt.Errorf("failed to get service: %w", err)
 	}
 
-	// Get status
 	status := "unknown"
 	state, err := manager.RunState(getContext(), svc)
 	if err == nil {
 		status = state.Status
 	}
 
-	// Print service information
 	fmt.Printf("Service: %s\n", svc.Name)
 	fmt.Printf("Status: %s\n", status)
 	fmt.Printf("Command: %s", svc.Command)

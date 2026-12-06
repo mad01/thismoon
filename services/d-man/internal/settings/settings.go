@@ -168,8 +168,6 @@ func (s *Store) Patch(patch map[string]string) (Document, error) {
 	return Document{V: Version, Settings: maps.Clone(next)}, nil
 }
 
-// save writes doc to the store's file, indented, through a temp file and a
-// rename.
 func (s *Store) save(doc Document) error {
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {

@@ -109,8 +109,8 @@ func CheckStatus(ctx context.Context, opts DetectOptions) Status {
 // from the embedded rule pack (category + friendly name).
 //
 // Failure modes:
-//   - Vale not installed: returns *ValeNotInstalledError (stable type so
-//     callers can surface a good error).
+//   - Vale not installed: returns an error wrapping *ValeNotInstalledError
+//     (stable type so callers can match it with errors.As).
 //   - Pack extraction failed: wrapped os error.
 //   - Vale process failed: wraps the process error, including stderr.
 func Detect(ctx context.Context, text string, opts DetectOptions) ([]Finding, error) {
@@ -122,8 +122,7 @@ func Detect(ctx context.Context, text string, opts DetectOptions) ([]Finding, er
 		ext = ".md"
 	}
 	// Vale is most reliable linting a real file (stdin + --ext or --path
-	// is brittle across versions). Stage a temp file with the right
-	// extension, lint it, clean up.
+	// is brittle across versions).
 	tmp, err := os.CreateTemp("", "humanizer-*"+ext)
 	if err != nil {
 		return nil, fmt.Errorf("create temp file: %w", err)
@@ -154,9 +153,8 @@ func DetectFile(ctx context.Context, filePath string, opts DetectOptions) ([]Fin
 	return findings, agentdoc.Hint(err, humanizer.Facts())
 }
 
-// runVale is the shared backbone for Detect / DetectFile. It resolves the
-// rule filter, prepares the vale config the run needs, resolves the vale
-// binary, runs vale on the given file path, and filters+enriches the result.
+// runVale is the shared backbone for Detect / DetectFile: it runs vale on
+// filePath and returns the filtered, enriched findings.
 func runVale(ctx context.Context, filePath string, opts DetectOptions) ([]Finding, error) {
 	filter, err := ruleFilter(opts.Profile, opts.Rules)
 	if err != nil {
@@ -371,9 +369,8 @@ func severityRank(s string) int {
 	return 0
 }
 
-// ValeNotInstalledError is returned by Detect when the `vale` binary is
-// not on PATH. Callers should surface a clear message pointing the user
-// at the claude-mcp install hook.
+// ValeNotInstalledError is the error Detect and DetectFile wrap when the
+// `vale` binary is not on PATH. Its message names the install commands.
 type ValeNotInstalledError struct{ Binary string }
 
 func (e *ValeNotInstalledError) Error() string {

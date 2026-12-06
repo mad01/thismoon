@@ -41,7 +41,6 @@ type healthCache struct {
 	running bool
 }
 
-// NewService builds a Service from the given config.
 func NewService(cfg *config.Config) (*Service, error) {
 	indexDir, err := search.DefaultIndexDir()
 	if err != nil {
@@ -86,7 +85,6 @@ func (s *Service) Search(ctx context.Context, opts search.SearchOptions) ([]sear
 		repoNames[r.Name] = r.Path
 	}
 
-	// Try the daemon first (auto-starts if not running).
 	if err := daemon.EnsureDaemon(s.indexDir, s.socketPath); err == nil {
 		matches, err := daemon.SearchVia(ctx, s.socketPath, opts, repoNames)
 		if err == nil {

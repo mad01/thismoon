@@ -34,9 +34,8 @@ const maxDocs = 32
 const prepareWorkers = 3
 
 // prepareTimeout backstops one background synthesis. The provider clients
-// give up first (a remote one makes two attempts of 90 seconds each); this
-// only stops a synthesis that somehow never returns from holding a worker
-// forever.
+// give up first (docs/adr/0051); this only stops a synthesis that somehow
+// never returns from holding a worker forever.
 const prepareTimeout = 4 * time.Minute
 
 // audioMaxAge is how long a browser may reuse a part's audio. A key names
@@ -572,7 +571,6 @@ func (s *docServer) readyCount(parts []Part) int {
 	return ready
 }
 
-// joinStored joins the stored clips of parts into one.
 func (s *docServer) joinStored(parts []Part) (tts.Audio, error) {
 	clips := make([]tts.Audio, 0, len(parts))
 	for _, p := range parts {

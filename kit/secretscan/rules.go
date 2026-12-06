@@ -22,8 +22,8 @@ type Rule struct {
 	// rule does not apply, e.g. lockfiles full of high-entropy hashes.
 	ExcludeFiles []string
 
-	// SkipOverlapping drops a match whose span is contained within a match
-	// already reported by an earlier rule on the same line. Used by broad
+	// SkipOverlapping drops a match whose span overlaps a match already
+	// reported by an earlier rule on the same line. Used by broad
 	// rules that would otherwise duplicate specific ones.
 	SkipOverlapping bool
 

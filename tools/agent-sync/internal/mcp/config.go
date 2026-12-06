@@ -16,7 +16,6 @@ const (
 	DefaultStamp = "~/.cache/claude-mcp/sync.hash"
 )
 
-// The section's keys.
 const (
 	keyServers      = "servers"
 	keyDropins      = "dropins"

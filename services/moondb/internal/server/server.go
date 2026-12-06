@@ -1,8 +1,7 @@
 // Package server exposes a moondb store over HTTP: a webkit-chromed page, the
 // read-only JSON API the CLI and the MCP server call, plus /healthz, /version
-// and /webkit/. There is no write route: `moondb record` writes the spool and
-// serve drains it, so serve stays the store's single writer. Binding to
-// loopback is the caller's concern, not the handler's.
+// and /webkit/. There is no write route (docs/adr/0037). Binding to loopback
+// is the caller's concern, not the handler's.
 package server
 
 import (
@@ -104,8 +103,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(shellHTML)
 }
 
-// handleAppJS serves the client renderer; no-cache so a rebuild's app.js is
-// picked up on the next load.
+// handleAppJS serves the client renderer with no-cache (docs/adr/0005).
 func (s *Server) handleAppJS(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")

@@ -1,9 +1,8 @@
 // Package pypath reproduces the parts of Python's path handling the sync
-// scripts' output depends on, so the sections that port them print the
-// same paths and the same errors: pathlib's normalizing and joining,
-// Path.expanduser, Path.resolve (os.path.realpath in Python 3.13), a sorted
-// Path.glob, Path.mkdir(parents=True, exist_ok=True), and the text of an
-// OSError.
+// scripts' paths and errors depend on (docs/adr/0043): pathlib's
+// normalizing and joining, Path.expanduser, Path.resolve (os.path.realpath
+// in Python 3.13), a sorted Path.glob, Path.mkdir(parents=True,
+// exist_ok=True), and the text of an OSError.
 //
 // Paths are plain strings with "/" separators, as on macOS and Linux.
 package pypath

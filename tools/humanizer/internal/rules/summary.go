@@ -1,9 +1,8 @@
 package rules
 
-// Summary aggregates detect findings the way the humanizer_detect MCP
-// payload reports them: a total plus per-severity, per-category, and
-// per-rule counts. The CLI --json output and both MCP detect tools share
-// this shape so the two entrypoints stay interchangeable.
+// Summary aggregates detect findings: a total plus per-severity,
+// per-category, and per-rule counts. The CLI --json output and the MCP
+// tools share this type (docs/adr/0057).
 type Summary struct {
 	Total      int            `json:"total"`
 	BySeverity map[string]int `json:"by_severity"`

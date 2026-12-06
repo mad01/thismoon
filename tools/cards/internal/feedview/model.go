@@ -31,7 +31,6 @@ import (
 	"github.com/mad01/thismoon/tools/cards/internal/render"
 )
 
-// Config is what New needs.
 type Config struct {
 	// Max is how many entries the feed keeps; the oldest go first.
 	Max int
@@ -54,12 +53,11 @@ type Config struct {
 
 // Model is the feed-mode state. Construct with New.
 type Model struct {
-	store  *feedstore.Store
-	now    func() time.Time
-	loc    *time.Location
-	style  render.CardStyle
-	newest order.Newest
-	// wrapLast is Config.WrapLast.
+	store    *feedstore.Store
+	now      func() time.Time
+	loc      *time.Location
+	style    render.CardStyle
+	newest   order.Newest
 	wrapLast bool
 	// cells counts cells the way the renderer does; see render.Cells.
 	cells  render.Cells
@@ -118,7 +116,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.key(msg)
 	case tea.PasteMsg:
-		// Control characters, line breaks among them, become spaces.
+		// Control characters, line breaks among them, become spaces
+		// (docs/adr/0046).
 		m.setQuery(m.query + protocol.Sanitize(msg.Content))
 	case input.LineMsg:
 		m.input(msg)

@@ -278,7 +278,6 @@ func (h *CustomHint) UnmarshalYAML(node *yaml.Node) error {
 // format has no null, so a non-nil list is the signal there.
 func (h CustomHint) agentTypesSet() bool { return h.agentTypesKey || h.AgentTypes != nil }
 
-// mappingHasKey reports whether a YAML mapping node holds key.
 func mappingHasKey(node *yaml.Node, key string) bool {
 	if node.Kind != yaml.MappingNode {
 		return false
@@ -690,7 +689,6 @@ func ReadOverride(name string) (Override, bool) {
 	return parseOverride(name, data), true
 }
 
-// parseOverride interprets one override file's bytes.
 func parseOverride(name string, data []byte) Override {
 	text := strings.TrimSpace(string(data))
 	if text == "" {
@@ -1020,7 +1018,8 @@ func (f File) validate() error {
 	errs := customGuardErrors(f.CustomGuards)
 	errs = append(errs, customHintErrors(f.CustomHints)...)
 	// The ledger and watch sections are deliberately absent here: their
-	// values are resolved and warned about, never rejected (lifecycle.go).
+	// values are resolved and warned about, never rejected (lifecycle.go,
+	// docs/adr/0024).
 	errs = append(errs, toggleModeErrors("guards", f.Guards)...)
 	errs = append(errs, toggleModeErrors("hints", f.Hints)...)
 	errs = append(errs, toggleFieldErrors("guards", f.Guards, GuardFields)...)

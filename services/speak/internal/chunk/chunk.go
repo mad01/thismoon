@@ -1,10 +1,7 @@
 // Package chunk splits text into the parts speak synthesizes one request
-// each. A remote model answers slowly (seconds per request, whole clip at
-// once) and reads better with a few sentences of context, so parts run to a
-// few hundred characters; the first part of live playback stays one sentence
-// so the first sound comes after one short request. The ramps here are
-// mirrored by webkit/src/sentences.ts for the browser player; change both
-// together.
+// each. Parts run to a few hundred characters, and the first part of live
+// playback stays one sentence (docs/adr/0051). The ramps here are mirrored
+// by webkit/src/sentences.ts for the browser player; change both together.
 package chunk
 
 import (
@@ -13,9 +10,8 @@ import (
 	"unicode/utf8"
 )
 
-// MaxChars bounds a part: about 40 seconds of speech. Gemini 3.1 Flash TTS
-// took about 22 seconds for 700 characters, so a part this size answers well
-// inside the remote client timeout.
+// MaxChars bounds a part: about 40 seconds of speech, small enough to answer
+// well inside the remote client timeout (docs/adr/0051).
 const MaxChars = 600
 
 // Ramp bounds the size of each part in turn: part i holds at most Ramp[i]

@@ -15,7 +15,6 @@ import (
 	"github.com/mad01/thismoon/tools/opener/internal/sysopen"
 )
 
-// Execute runs the root command.
 func Execute() error { return root().Execute() }
 
 func root() *cobra.Command {

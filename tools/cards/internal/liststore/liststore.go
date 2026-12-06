@@ -40,7 +40,7 @@ import (
 // snapshot: list mode keys every card by id.
 var ErrMissingID = errors.New("liststore: card id is required")
 
-// Store is the list-mode state. Construct with New.
+// Store is the list-mode state. Construct with New or NewAt.
 type Store struct {
 	header protocol.Line
 	// newest is the end of Visible that a card with a new id goes to.
@@ -219,7 +219,6 @@ func (s *Store) ToggleMark() {
 	s.marks[id] = true
 }
 
-// IsMarked reports whether the card with id is marked.
 func (s *Store) IsMarked(id string) bool { return s.marks[id] }
 
 // HasMarks reports whether any card is marked, hidden ones included.

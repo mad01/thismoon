@@ -23,7 +23,8 @@ const (
 	defaultOllamaDim = 768
 	// ollamaKeepAlive is how long Ollama keeps the model resident after a
 	// request. Interactive queries reuse the warm model; bulk indexing calls
-	// Unload when done instead of leaving it loaded for this window.
+	// Unload when done instead of leaving it loaded for this window
+	// (docs/adr/0053).
 	ollamaKeepAlive = "20m"
 	// ollamaNumCtx is the context window requested per embed call. It must
 	// exceed the largest chunk EmbedText (maxChunkBodyChars plus breadcrumb,

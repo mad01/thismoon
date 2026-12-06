@@ -181,7 +181,6 @@ func failureText(in Input) string {
 	return noDetail
 }
 
-// failureLevel is warn for a transient error type and error for the rest.
 func failureLevel(in Input) string {
 	if transientErrors[failureType(in)] {
 		return levelWarn

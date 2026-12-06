@@ -1,6 +1,5 @@
 // Package client is the HTTP client for a running `events serve`. The MCP server
-// and the CLI commands use it, so neither writes the JSONL store directly — serve
-// stays the single writer.
+// and the CLI commands use it and never write the JSONL store (docs/adr/0037).
 package client
 
 import (
@@ -157,7 +156,8 @@ func (c *Client) do(method, path string, body, out any) error {
 	res, err := c.http.Do(req)
 	if err != nil {
 		// The one transport chokepoint every CLI command and MCP tool goes
-		// through; Hint points the reader at the operating doc from here.
+		// through; Hint points the reader at the operating doc from here
+		// (docs/adr/0009).
 		return agentdoc.Hint(fmt.Errorf(
 			"events serve not reachable at %s — is the t-man agent running? (t-man status events): %w",
 			c.baseURL,

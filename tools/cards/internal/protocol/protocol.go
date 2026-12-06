@@ -3,12 +3,9 @@
 // a typed Message and enforces the protocol rules, so the rest of the tool
 // only sees valid values.
 //
-// Card text comes from untrusted sources (pull request titles, commit
-// messages). Decode replaces every control character in the strings it keeps
-// with a space, so no producer can inject a terminal escape sequence. Two
-// fields are never drawn and pass through verbatim: an id, which is a key
-// that an emit action writes back as sent, and a run action's argv, which is
-// executed.
+// Decode replaces every control character in the strings it keeps with a
+// space. An id and a run action's argv are never drawn and pass verbatim
+// (docs/adr/0046).
 //
 // A card's actions are keyed by the key that fires them: enter, or one of
 // the letter keys a to z. A key name outside that set is a rule violation,

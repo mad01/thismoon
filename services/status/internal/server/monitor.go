@@ -186,8 +186,8 @@ func (m *Monitor) cycle(ctx context.Context) {
 	}
 	m.mu.RUnlock()
 
-	// Routed web services first, then other HTTP services, then PID-checked
-	// jobs; alphabetical within each group.
+	// Routed web services first, then other HTTP services, then jobs checked
+	// through launchctl; alphabetical within each group.
 	sort.SliceStable(statuses, func(i, j int) bool {
 		gi, gj := group(statuses[i]), group(statuses[j])
 		if gi != gj {

@@ -31,9 +31,7 @@ type HashLookup interface {
 // discoverers it walks into vendor directories, since static/vendor/ is where
 // such files usually live. Each candidate is hashed and looked up: a match
 // names the npm package and version for certain. Without one, the file name
-// supplies them and the row carries the deps-vendored-modified signal. Apart
-// from the module downloads go list may make, this is the one discoverer that
-// reaches the network.
+// supplies them and the row carries the deps-vendored-modified signal.
 type VendoredJS struct {
 	Lookup HashLookup
 }
@@ -103,7 +101,7 @@ func vendoredPackage(path, sum string, file jsdelivr.File, found bool) (Package,
 		Ecosystem:    "npm",
 		ManifestPath: path,
 		Direct:       true,
-		Imported:     true, // npm reachability isn't computed; never hide.
+		Imported:     true, // npm reachability isn't computed (docs/adr/0040).
 	}
 	if found && file.Type == "npm" {
 		pkg.Name, pkg.Version = file.Name, file.Version

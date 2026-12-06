@@ -1,6 +1,6 @@
 // Package server exposes the dependency scan over HTTP: a webkit-chromed web
-// page, a JSON API the CLI and MCP call, plus /version and /webkit/. The serve
-// process is the single writer of the store and the only one that reaches OSV.
+// page, a JSON API the CLI and MCP call, plus /version and /webkit/. Only the
+// serve process writes the store and reaches OSV (docs/adr/0037).
 package server
 
 import (
@@ -22,8 +22,8 @@ import (
 )
 
 // shellHTML is the static page shell (chrome only). The page body is rendered
-// client-side by appJS from the JSON at GET /api/deps — the backend serves
-// data, the frontend renders. appJS is served at GET /app.js.
+// client-side by appJS from the JSON at GET /api/deps: the backend serves
+// data, the frontend renders (docs/adr/0005). appJS is served at GET /app.js.
 //
 //go:embed shell.html
 var shellHTML []byte
@@ -72,7 +72,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, _ *http.Request) {
 
 func handleAppJS(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-	// no-cache so a deps rebuild's app.js is picked up on the next load.
+	// An embedded script is served no-cache (docs/adr/0005).
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(appJS)
 }
@@ -187,8 +187,8 @@ func (s *Server) handleNotify(w http.ResponseWriter, _ *http.Request) {
 // writeFlagged is the common flagged-list response (used by /api/flagged and
 // /api/check): flagged_count is the *active* (unresolved) count,
 // discovery_errors names what the last scan could not read, and
-// registry_unknown counts the deps whose registry lookup got no answer, so an
-// empty flagged list is never mistaken for a clean scan.
+// registry_unknown counts the deps whose registry lookup got no answer
+// (docs/adr/0040).
 func (s *Server) writeFlagged(
 	w http.ResponseWriter,
 	scannedAt any,

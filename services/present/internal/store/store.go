@@ -52,9 +52,9 @@ type Page struct {
 	HasBrief bool `json:"has_brief"`
 	HasDeck  bool `json:"has_deck"`
 	// HasDoc reports whether a canonical Doc source (doc.json) is persisted for
-	// this page. It is derived from disk at read time, not stored in
-	// meta.json: the file's existence is the single source of truth, so it
-	// never goes stale relative to the doc an edit wrote.
+	// this page. Every read derives it from disk, whatever meta.json holds:
+	// the file's existence is the single source of truth, so it never goes
+	// stale relative to the doc an edit wrote.
 	HasDoc    bool      `json:"has_doc"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -286,8 +286,9 @@ func (s *FS) Get(_ context.Context, id string) (Page, error) {
 	return p, nil
 }
 
-// GetMeta loads a page's metadata only, reading meta.json and nothing else.
-// Returns ErrNotFound when the page does not exist.
+// GetMeta loads a page's metadata only: it reads meta.json and checks
+// whether doc.json exists, and loads no body. Returns ErrNotFound when the
+// page does not exist.
 func (s *FS) GetMeta(_ context.Context, id string) (Page, error) {
 	p, err := s.readMeta(id)
 	if err != nil {
@@ -334,7 +335,7 @@ func (s *FS) decodeMeta(id string, metaBytes []byte) (Page, error) {
 
 // Update applies a patch to an existing page, bumps its version, and stamps
 // UpdatedAt. Unset patch fields are preserved. It is an Edit, so it takes
-// the page lock like every other write.
+// the page lock (docs/adr/0054).
 func (s *FS) Update(ctx context.Context, id string, patch Patch) (Page, error) {
 	return s.Edit(ctx, id, PatchEdit(patch))
 }
@@ -413,7 +414,8 @@ func (p *Page) Apply(patch Patch) {
 
 // Delete removes a page and everything under its directory (content, sources,
 // graph, refs). Irreversible. Returns ErrNotFound when no page exists for id.
-// It holds the page lock, so an edit waiting on it finds the page gone.
+// It holds the page lock, so an edit waiting on it finds the page gone
+// (docs/adr/0054).
 func (s *FS) Delete(_ context.Context, id string) error {
 	return s.withPageLock(id, func() error {
 		if err := os.RemoveAll(s.pageDir(id)); err != nil {
@@ -488,7 +490,8 @@ func SortNewestFirst(pages []Page) {
 
 // SetShared records where the page was pushed (nil clears it). Only meta.json
 // changes; the version is untouched so open tabs do not reload. It holds the
-// page lock, so it cannot write back a version an edit has moved past.
+// page lock, so it cannot write back a version an edit has moved past
+// (docs/adr/0054).
 func (s *FS) SetShared(_ context.Context, id string, info *SharedInfo) error {
 	return s.withPageLock(id, func() error {
 		p, err := s.readMeta(id)

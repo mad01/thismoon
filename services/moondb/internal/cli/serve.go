@@ -120,7 +120,7 @@ func listen(ctx context.Context, s *server.Server) error {
 
 // listenAddr pins the loopback interface: the store holds prompts and
 // source and nothing authenticates requests, so the server must stay
-// reachable only from localhost.
+// reachable only from localhost (docs/adr/0011).
 func listenAddr(port int) string {
 	return fmt.Sprintf("127.0.0.1:%d", port)
 }

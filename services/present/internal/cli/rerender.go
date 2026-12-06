@@ -115,8 +115,8 @@ const (
 // through the legacy upgrader. A deck (deck.json) and a graph with a persisted
 // source (graph.json) are re-rendered too; legacy JS graphs are left as-is.
 // The render runs inside a store edit, so it reads the sources and writes the
-// output under the page lock, and an edit landing meanwhile is never
-// overwritten with output from older sources. Files are overwritten and the
+// output under the page lock (docs/adr/0054), and an edit landing meanwhile is
+// never overwritten with output from older sources. Files are overwritten and the
 // version bumped only when the rendered output actually changed.
 func rerenderOne(ctx context.Context, st store.Store, id string) (string, error) {
 	var outcome string

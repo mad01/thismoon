@@ -74,8 +74,8 @@ func withStderr(err error) error {
 // build — the import graph, as opposed to the full module graph from `go list -m
 // all`. Both a module's own path and any replacement path are recorded so a
 // replaced-and-imported module still matches. ok is false when the analysis
-// can't run (a build error, no Go toolchain, etc.); callers then fall back to
-// treating every dependency as imported rather than hiding a real finding. Note
+// can't run (a build error, no Go toolchain, etc.); callers then treat every
+// dependency as imported (docs/adr/0040). Note
 // this resolves for the current GOOS/GOARCH only, so a dep imported solely on
 // another platform reads as not-imported here.
 func goListDeps(dir string) (set map[string]struct{}, ok bool) {
@@ -123,7 +123,7 @@ func parseGoListDeps(r io.Reader) (map[string]struct{}, bool) {
 // isImported reports whether module m is in the import graph. It fails open: if
 // reachability couldn't be determined (importedOK false) or the analysis found
 // no modules at all (an empty set, e.g. `./...` matched no buildable package),
-// everything is treated as imported so a real advisory is never hidden. A
+// everything is treated as imported (docs/adr/0040). A
 // replaced module matches on either its original or its replacement path.
 func isImported(m goModule, imported map[string]struct{}, importedOK bool) bool {
 	if !importedOK || len(imported) == 0 {

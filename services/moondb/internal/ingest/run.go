@@ -127,8 +127,8 @@ func (r *runner) backfillTotals(ctx context.Context) {
 }
 
 // backfillPromptLines fills the prompt lines of up to
-// moondb.TotalsBackfillTurns of the sessions that had none when Run
-// started. A store failure leaves the rest for the next batch.
+// moondb.TotalsBackfillTurns of the sessions that had none when the first
+// batch listed them. A store failure leaves the rest for the next batch.
 func (r *runner) backfillPromptLines(ctx context.Context) {
 	if !r.listed {
 		ids, err := r.in.sessionsWithoutPromptLine(ctx)

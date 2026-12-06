@@ -142,7 +142,7 @@ func runServe(cmd *cobra.Command, _ []string) error {
 		// where they land.
 		opts.Sharer = sharer()
 		// The live terminal is local only, so a shared instance never
-		// builds the manager and never has a terminal route.
+		// builds the manager and never has a terminal route (docs/adr/0025).
 		terms := startTerminals(ctx, &opts)
 		defer terms.Close()
 	}
@@ -302,7 +302,8 @@ func serveUntilDone(
 
 // checkBind enforces the bind posture. Local mode authenticates nothing, so
 // it may only listen on loopback; shared mode is meant to be reached over a
-// network, so it must be told where to listen rather than guess.
+// network, so it must be told where to listen rather than guess
+// (docs/adr/0018).
 func checkBind(shared bool, bind string, explicit bool) error {
 	if shared {
 		if !explicit {
@@ -329,7 +330,6 @@ func isLoopback(bind string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// bindAddr joins the interface and port into a listen address.
 func bindAddr(bind string, port int) string {
 	return net.JoinHostPort(bind, strconv.Itoa(port))
 }

@@ -188,8 +188,8 @@ func WriteJSON(t testing.TB, path string, v any) {
 	}
 }
 
-// SetShowStatus makes /api/show answer with status and no body when it is
-// not 200.
+// SetShowStatus makes /api/show answer with status and an error body when it
+// is not 200.
 func (s *Server) SetShowStatus(status int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

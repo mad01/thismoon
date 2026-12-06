@@ -27,7 +27,6 @@ type worktreeFlags struct {
 	off bool
 }
 
-// register adds the pair to cmd.
 func (f *worktreeFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.arg, "worktree", "",
 		"answer from this linked git worktree (a path in it, . for the one you are in, or its org/repo@branch name) instead of the main index")

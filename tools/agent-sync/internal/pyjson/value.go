@@ -1,5 +1,5 @@
-// Package pyjson reads and writes JSON the way Python's json module does, so
-// agent-sync can replace the Python sync scripts byte for byte.
+// Package pyjson reads and writes JSON the way Python's json module does
+// (docs/adr/0043).
 //
 // A decoded document is a tree of plain Go values: nil (null), bool,
 // *big.Int (an integer, any size), float64 (a number with a fraction or an
@@ -29,12 +29,10 @@ type Object struct {
 	vals map[string]any
 }
 
-// NewObject returns an empty Object.
 func NewObject() *Object {
 	return &Object{vals: map[string]any{}}
 }
 
-// Len returns the number of keys.
 func (o *Object) Len() int { return len(o.keys) }
 
 // Keys returns the keys in insertion order. The slice is a copy.
@@ -48,7 +46,6 @@ func (o *Object) Get(key string) (any, bool) {
 	return v, ok
 }
 
-// Has reports whether key is present.
 func (o *Object) Has(key string) bool {
 	_, ok := o.vals[key]
 	return ok

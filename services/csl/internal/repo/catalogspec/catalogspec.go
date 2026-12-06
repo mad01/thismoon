@@ -15,7 +15,8 @@
 // The package is a file-format reader, not a catalog client: it never talks
 // to a catalog service such as Backstage, and it does not validate the entity
 // beyond what it needs, because a descriptor a catalog would reject (say, a
-// Component with no owner) still names a system worth matching on.
+// Component with no owner) still names a system worth matching on
+// (docs/adr/0017).
 package catalogspec
 
 import (

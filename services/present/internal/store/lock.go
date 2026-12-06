@@ -9,11 +9,8 @@ import (
 )
 
 // withPageLock runs fn while holding an exclusive flock on the page's
-// directory. Every writer of a page takes it: the MCP server, serve, and the
-// CLI are separate processes over one workdir. The lock belongs to the open
-// file, not the process, so it orders goroutines of one process too. A page
-// that is gone once the lock is held is ErrNotFound and fn never runs, so a
-// writer that waited out a Delete cannot bring the directory back.
+// directory. A page that is gone once the lock is held is ErrNotFound and fn
+// never runs (docs/adr/0054).
 func (s *FS) withPageLock(id string, fn func() error) error {
 	if !ValidID(id) {
 		return ErrNotFound

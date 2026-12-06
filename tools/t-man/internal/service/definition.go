@@ -10,7 +10,6 @@ import (
 	"regexp"
 )
 
-// Definition represents a service definition with its configuration
 type Definition struct {
 	Name            string            `json:"name"`
 	Command         string            `json:"command"`
@@ -24,22 +23,18 @@ type Definition struct {
 	// SandboxProfile is the absolute path to a seatbelt profile (.sb); when
 	// set, the service runs wrapped in sandbox-exec -f <profile>.
 	SandboxProfile string `json:"sandbox_profile,omitempty"`
-	// SandboxProfileSHA256 is the content digest of the profile file at the
-	// time the definition was built. It feeds Hash() so profile edits
-	// reconcile; it must be a stored field (round-tripped via the plist), not
-	// re-read at compare time — otherwise current and desired would always
-	// agree on content and edits would never produce a diff.
+	// SandboxProfileSHA256 is the content digest of the profile file when the
+	// definition was built. It is stored in the plist and never re-read at
+	// compare time (docs/adr/0045).
 	SandboxProfileSHA256 string `json:"sandbox_profile_sha256,omitempty"`
 	// ExtraLogs maps a source name (e.g. "sandbox") to an additional log file
 	// written for this service outside stdout/stderr — like a sandbox
 	// notification log produced by an external watcher. Viewed via
-	// `t-man logs <name> --source <source>`. Round-tripped through the plist
-	// (TManMetadata) so reconcile compares it like any other field.
+	// `t-man logs <name> --source <source>`.
 	ExtraLogs map[string]string `json:"extra_logs,omitempty"`
 	// Calendar makes the service a scheduled job: launchd starts it at every
 	// wall-clock minute matching any entry (StartCalendarInterval). Mutually
-	// exclusive with IntervalSeconds. Round-tripped through the plist and
-	// part of Hash() like every other field.
+	// exclusive with IntervalSeconds.
 	Calendar []CalendarEntry `json:"calendar,omitempty"`
 	// IntervalSeconds makes the service a scheduled job that launchd starts
 	// every N seconds from load (StartInterval). Zero means no interval.
@@ -77,7 +72,6 @@ func (d *Definition) Hash() (string, error) {
 // validNamePattern matches safe service names: alphanumeric, dots, hyphens, underscores
 var validNamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 
-// Validate checks if the service definition is valid
 func (d *Definition) Validate() error {
 	if d.Name == "" {
 		return fmt.Errorf("service name is required")
@@ -94,7 +88,6 @@ func (d *Definition) Validate() error {
 		return fmt.Errorf("command is required")
 	}
 
-	// Check if command exists and is executable
 	if !filepath.IsAbs(d.Command) {
 		return fmt.Errorf("command must be an absolute path: %s", d.Command)
 	}
@@ -111,13 +104,11 @@ func (d *Definition) Validate() error {
 		return fmt.Errorf("command is a directory: %s", d.Command)
 	}
 
-	// Check if file is executable (Unix permission check)
 	mode := info.Mode()
 	if mode&0o111 == 0 {
 		return fmt.Errorf("command is not executable: %s", d.Command)
 	}
 
-	// Validate sandbox profile if specified
 	if d.SandboxProfile != "" {
 		if !filepath.IsAbs(d.SandboxProfile) {
 			return fmt.Errorf("sandbox profile must be an absolute path: %s", d.SandboxProfile)
@@ -136,7 +127,6 @@ func (d *Definition) Validate() error {
 		}
 	}
 
-	// Validate extra log sources if specified
 	for source, path := range d.ExtraLogs {
 		if !validNamePattern.MatchString(source) {
 			return fmt.Errorf(
@@ -156,7 +146,6 @@ func (d *Definition) Validate() error {
 		return err
 	}
 
-	// Validate working directory if specified
 	if d.WorkingDir != "" {
 		if !filepath.IsAbs(d.WorkingDir) {
 			return fmt.Errorf("working directory must be an absolute path: %s", d.WorkingDir)

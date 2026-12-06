@@ -28,9 +28,8 @@ type handlers struct{ configPath string }
 
 // store mirrors the CLI's store construction: remote resolved from the config,
 // with a bootstrap clone when the store directory is missing. A failed clone
-// degrades to the local-only store — a tool call must not break because the
-// network is away. A config that exists but cannot be read is a different
-// matter and is returned, since it decides where writes get pushed.
+// is dropped, not returned (docs/adr/0049). A config that exists but cannot be
+// read is returned, since it decides where writes get pushed.
 func (h *handlers) store() (*store.Store, error) {
 	path, err := config.Path(h.configPath)
 	if err != nil {
@@ -163,8 +162,7 @@ func (h *handlers) handleCheckpoint(
 		Status: in.Status,
 	})
 	if errors.Is(err, store.ErrPush) {
-		// The checkpoint is written and committed; surface the failed push
-		// without failing the tool call.
+		// A failed push is a warning on the item, not a tool error.
 		v := view(it)
 		v.Warning = err.Error()
 		return nil, v, nil

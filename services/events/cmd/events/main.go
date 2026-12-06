@@ -1,6 +1,7 @@
 // Command events is a local event/audit log service: a CLI, an HTTP server with
-// an embedded webkit web UI, and an MCP server, all over a single-writer JSON
-// log store. It is archive-only — events are recorded, never fired.
+// an embedded webkit web UI, and an MCP server, all over one JSONL log store
+// that only serve writes (docs/adr/0037). It is archive-only: events are
+// recorded, never fired.
 package main
 
 import (

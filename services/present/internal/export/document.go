@@ -121,7 +121,6 @@ func newDocument(in parts) (document, error) {
 	}, nil
 }
 
-// render executes the template.
 func (d document) render() ([]byte, error) {
 	var b strings.Builder
 	if err := documentTmpl.Execute(&b, d); err != nil {

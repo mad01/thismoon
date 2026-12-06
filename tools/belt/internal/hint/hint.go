@@ -106,9 +106,8 @@ func All(cfg config.Config) []Hint {
 		NewLintPolicy(cfg),
 		NewMoondbInflight(cfg),
 		NewHumanizer(cfg),
-		// One hint id on two events, like the publish-internal-names guard:
-		// MCP publishing calls and gh publishing commands. ForEvent keeps
-		// them apart, HintEnabled switches both.
+		// One id on two events: MCP publishing calls and gh publishing
+		// commands (docs/adr/0008).
 		NewEmDash(cfg, EventExternalText),
 		NewEmDash(cfg, EventBash),
 		NewPreferCSL(cfg),

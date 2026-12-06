@@ -75,7 +75,6 @@ func recordOf(snap store.Snapshot) record {
 	}
 }
 
-// specOf builds the spec for a record.
 func specOf(rec record) pageSpec {
 	p := rec.Page
 	spec := pageSpec{

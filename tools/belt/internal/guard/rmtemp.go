@@ -449,9 +449,11 @@ func (s *rmScan) mktempVar(value []wordPart) (tempVar, bool) {
 
 // parseMktemp places a mktemp call from its arguments. With no template, or
 // with -t, it creates in $TMPDIR (or /tmp). With -p DIR or --tmpdir=DIR it
-// creates in DIR, and otherwise at the template as given. Flags outside
-// -d -q -u -t -p, a relative template and more than one template are not
-// understood, so the variable stays unknown.
+// creates in DIR, and otherwise at the template as given. The flags it
+// understands are -d -q -u -t (alone or bundled), -p DIR, --tmpdir=DIR,
+// --directory, --quiet and --dry-run. Any other flag, a relative template
+// and more than one template are not understood, so the variable stays
+// unknown.
 func (s *rmScan) parseMktemp(args []shWord) (tempVar, bool) {
 	var dir, template string
 	tmpdirMode, haveTemplate := false, false

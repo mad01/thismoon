@@ -106,7 +106,6 @@ func envSettings(steps []walkStep, i int) []callSetting {
 	return out
 }
 
-// hasKey reports whether vars assigns the GIT_CONFIG_KEY_<n> for n.
 func hasKey(vars map[string]string, n string) bool {
 	_, ok := vars["GIT_CONFIG_KEY_"+n]
 	return ok

@@ -697,7 +697,6 @@ func readsStdinFile(args []string, long, short string) bool {
 	return false
 }
 
-// namesStdin reports whether a file argument is standard input.
 func namesStdin(file string) bool {
 	return file == "-" || file == "/dev/stdin"
 }

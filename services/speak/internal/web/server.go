@@ -71,8 +71,9 @@ func NewMux(cfg Config) *http.ServeMux {
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		// no-store: the page is small, probed often (status, every present
-		// page view) and a rebuild's copy must show on the next load.
+		// no-store: never reused unchecked, so a rebuild's copy shows on the
+		// next load (docs/adr/0005). The page is small and probed often
+		// (status, every present page view).
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(indexHTML)
 	})
@@ -86,8 +87,9 @@ func NewMux(cfg Config) *http.ServeMux {
 		speech.ServeHTTP(w, r)
 	})
 
-	// CORS on the root probe too: <wk-read-aloud> checks GET / cross-origin
-	// before injecting any buttons.
+	// /healthz proves serve is up. It sets CORS itself, like the speech
+	// route, so the mux alone answers a cross-origin probe. <wk-read-aloud>
+	// probes GET / instead, which takes its CORS header from handler.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		setCORS(w, r)
 		w.WriteHeader(http.StatusNoContent)

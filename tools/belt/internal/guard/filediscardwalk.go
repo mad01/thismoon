@@ -90,7 +90,6 @@ func splitGlob(lit string, active []bool) (prefix string, parts []globPart, err 
 	return "/" + strings.Join(names, "/"), parts, nil
 }
 
-// readGlobPart reads one part of a glob path.
 func readGlobPart(text string, act []bool) (globPart, error) {
 	globbing, stars := false, 0
 	for i, a := range act {
