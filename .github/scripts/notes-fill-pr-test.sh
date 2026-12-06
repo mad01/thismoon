@@ -61,7 +61,7 @@ case "$1 $2" in
     if [ -f "$FAKE_GH/list.$n" ]; then cat "$FAKE_GH/list.$n"; else cat "$FAKE_GH/list"; fi
     ;;
   "pr create") echo "https://github.com/o/r/pull/99" ;;
-  "pr merge") ;;
+  "pr merge" | "pr close") ;;
   *) echo "fake gh: unexpected call: $*" >&2; exit 1 ;;
 esac
 GH
@@ -140,11 +140,25 @@ branch_head() {
   git -C "$origin" rev-parse --quiet --verify "refs/heads/$BRANCH" || true
 }
 
-# A fork PR and a PR by someone else use the branch name: both are ignored,
-# and the PR this run opens is the one that gets auto-merge. The tag is not
-# in the clone, so the script fetches it. The release commit comes from the
-# tag: late-belt was merged after it and stays unreleased.
-setup first "[{\"number\":7,\"isCrossRepository\":true,\"author\":{\"is_bot\":true,\"login\":\"app/test-app\"}},{\"number\":8,\"isCrossRepository\":false,\"author\":{\"is_bot\":false,\"login\":\"someone\"}}]"
+# A PR by someone else from this repo's branch: the run fails before any
+# write and names the PR, since the push would overwrite that PR's branch.
+# The branch exists on origin from here on, as it would with such a PR open.
+sgit -C "$origin" branch "$BRANCH" main
+before=$(branch_head)
+setup foreign "[{\"number\":8,\"isCrossRepository\":false,\"author\":{\"is_bot\":false,\"login\":\"someone\"}}]"
+run_case foreign '{"tools/belt":"belt/v2.21.0"}'
+[ "$status" -ne 0 ] || fail "foreign: exit 0, want a failure"
+grep -q "PR #8" "$scratch/foreign.log" || fail "foreign: the error does not name the PR"
+[ "$(branch_head)" = "$before" ] || fail "foreign: the branch was pushed"
+expect_gh foreign no "pr create"
+expect_gh foreign no "pr merge"
+[ -z "$(git -C "$dir" status --porcelain)" ] || fail "foreign: the clone was changed"
+
+# A fork PR uses the branch name: it is ignored, and the PR this run opens is
+# the one that gets auto-merge. The tag is not in the clone, so the script
+# fetches it. The release commit comes from the tag: late-belt was merged
+# after it and stays unreleased.
+setup first "[{\"number\":7,\"isCrossRepository\":true,\"author\":{\"is_bot\":true,\"login\":\"app/test-app\"}}]"
 git -C "$dir" tag -d belt/v2.21.0 > /dev/null
 run_case first '{"tools/belt":"belt/v2.21.0"}'
 expect_ok first
@@ -153,7 +167,6 @@ expect_since first late-belt "belt unreleased"
 expect_gh first yes "pr create"
 expect_gh first yes "pr merge https://github.com/o/r/pull/99 --auto --squash"
 expect_gh first no "pr merge 7"
-expect_gh first no "pr merge 8"
 git -C "$origin" diff --quiet main "$BRANCH" -- docs/UPGRADING.md &&
   fail "first: the page was not rebuilt"
 
@@ -187,6 +200,15 @@ expect_ok current
 [ "$(branch_head)" = "$before" ] || fail "current: the branch was pushed"
 expect_gh current no "pr create"
 expect_gh current no "pr merge"
+
+# Main already holds the notes and the page while our PR is still open, as
+# after a fill landed by hand: the stale PR is closed, not merged.
+setup closed "[{\"number\":42,$OWN}]"
+run_case closed '{"tools/opener":"opener/v0.4.0"}'
+expect_ok closed
+[ "$(branch_head)" = "$before" ] || fail "closed: the branch was pushed"
+expect_gh closed yes "pr close 42"
+expect_gh closed no "pr merge"
 
 # Our PR merges after the first lookup: the push recreates the branch, the
 # second lookup finds no open PR, and a new one opens.

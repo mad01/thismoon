@@ -71,9 +71,12 @@ The job runs `.github/scripts/notes-fill-pr.sh`. It treats an open PR on its
 branch as its own only when the App's bot opened it from this repo, so a fork
 PR with the same branch name never gets auto-merge. A re-run is safe: it
 pushes only when the notes or the page differ from the open PR, and it still
-turns auto-merge on for that PR.
+turns auto-merge on for that PR. When main already holds the notes and the
+page, it closes its open PR. The branch `docs/upgrade-notes-fill` belongs to
+the job: an open PR from that branch that someone else opened fails the job
+until it is closed.
 
-To do the same by hand, open a `docs:` PR from a checkout. Run
+To do the same by hand, open a `docs:` PR from a checkout on another branch. Run
 `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` for each released
 component, then `make notes-generate`. Both targets run `ralph notes` at the
 version the `Makefile` pins, so they need no ralph install.

@@ -17,7 +17,8 @@
 # bot (SLUG) opened. Its fills come along as a staged patch, and only that PR
 # or one this run opens gets auto-merge. The page is rebuilt on every run, so
 # a note that is never filled ("main only") still reaches it. A run that
-# changes neither the notes nor the page opens no PR. Bash 3.2 compatible.
+# changes neither the notes nor the page opens no PR, and closes the bot's
+# open one. Bash 3.2 compatible.
 set -euo pipefail
 
 : "${TAGS:?TAGS must hold the plan job map of released path to tag}"
@@ -31,12 +32,22 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # own_pr: the number of the open PR on BRANCH that the App's bot opened from
 # this repo, or nothing. gh names an App's bot "app/<slug>". A fork PR can use
-# the same branch name, so the branch alone proves nothing.
+# the same branch name, so the branch alone proves nothing. An open PR from
+# this repo's BRANCH that someone else opened fails the run before any write:
+# the push would overwrite that PR's branch, and GitHub allows one open PR
+# for each head branch.
 own_pr() {
-  gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open \
-    --json number,isCrossRepository,author |
-    jq -r --arg login "app/$SLUG" \
-      'map(select(.isCrossRepository == false and .author.login == $login))[0].number // empty'
+  local prs foreign
+  prs=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open \
+    --json number,isCrossRepository,author)
+  foreign=$(jq -r --arg login "app/$SLUG" \
+    'map(select(.isCrossRepository == false and .author.login != $login))[0].number // empty' <<< "$prs")
+  if [ -n "$foreign" ]; then
+    echo "::error::PR #$foreign comes from $BRANCH, but the App's bot did not open it; close it or move it to another branch, then re-run this job" >&2
+    return 1
+  fi
+  jq -r --arg login "app/$SLUG" \
+    'map(select(.isCrossRepository == false and .author.login == $login))[0].number // empty' <<< "$prs"
 }
 
 # release_ref <tags>: set RELEASE_REF to the commit every tag points at. A tag
@@ -100,6 +111,11 @@ main() {
 
   if git diff --cached --quiet origin/main -- "$NOTES_DIR" "$PAGE"; then
     echo "the notes and the page match main; nothing to land"
+    # Main got there another way, by hand for one; the open PR is now stale.
+    if [ -n "$pr" ]; then
+      gh pr close "$pr" --repo "$GITHUB_REPOSITORY" \
+        --comment "Main already holds these notes and this page."
+    fi
     return 0
   fi
   if [ -n "$head" ] && git diff --cached --quiet "$head" -- "$NOTES_DIR" "$PAGE"; then
