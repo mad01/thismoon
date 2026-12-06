@@ -170,8 +170,9 @@ history, not a rule.
    form: older code may write `ADR-0007` or `ADR 7` where new code writes
    `docs/adr/0007`. A pointer in a file's header comment covers the whole
    file.
-2. Read each record you find, status first. A superseded or retired
-   record is history.
+2. Open and read each record a pointer names, status first. A keyword
+   search over `docs/adr/` does not replace this: the pointer says which
+   record governs the spot. A superseded or retired record is history.
 3. If the change fits the record, make it, and keep the pointer comment
    true: it moves with the code it describes.
 4. If the change goes against the record, stop and ask in one line. Name
@@ -180,10 +181,16 @@ history, not a rule.
 5. If the user confirms the decision is changing, change the record in
    the same change (next section), and update each pointer comment whose
    local rule moved.
-6. If the change makes a new decision that passes the tests in "Where a
+6. If the change extends or refines a decision without going against it
+   (a new rule under it, a new case it now covers), amend the record in
+   the same change. Nobody has to ask for this. Before you report done,
+   go back to each record you read and check its Decision section
+   against what you changed.
+7. If the change makes a new decision that passes the tests in "Where a
    reason goes", write its record in the same change. Do not leave the
    reason in a long comment to move later.
-7. Run the repo's pointer check before you report done.
+8. Run the repo's pointer check before you report done, when the repo
+   has one.
 
 A reviewer looks for three things:
 
@@ -221,11 +228,12 @@ The reason for a design decision is written once, in `docs/adr/NNNN-slug.md`.
 Code, docs and this file point at a record as `docs/adr/NNNN`. A record
 in another repo is its repo name and then `ADR-NNNN`.
 
-- Before you change code, read the record behind any pointer near it
+- Before you change code, open the record behind any pointer near it
   (`docs/adr/NNNN`, or `ADR-NNNN` in older code), and check `docs/adr/`
   for records whose Scope names the package.
 - A change that goes against a record stops for a question. A change
-  that alters a decision amends its record in the same pull request.
+  that extends or refines a decision amends its record in the same pull
+  request.
 - Most changes need no record and no pointer. A reason that two places
   would repeat, or a decision that is hard to reverse, surprising and a
   real trade-off, gets a record. A short reason for one spot stays a
