@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+
 	"github.com/spf13/cobra"
 
 	"github.com/mad01/thismoon/tools/agent-sync/internal/apply"
@@ -47,11 +49,16 @@ func (a *app) sectionCommand(s section) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return s.run(
-					file,
-					mode,
-					apply.Streams{Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr()},
-				)
+				out := apply.Streams{Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr()}
+				if mode == apply.Check {
+					// Check's warnings wait until the run ends, so its summary
+					// is the first line ralph doctor reads. An error still
+					// prints last (docs/adr/0044).
+					var held bytes.Buffer
+					defer func() { _, _ = held.WriteTo(cmd.ErrOrStderr()) }()
+					out.Err = &held
+				}
+				return s.run(file, mode, out)
 			},
 		})
 	}

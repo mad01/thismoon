@@ -15,6 +15,8 @@ out the change, and exits. Every section has the same three modes:
 - `plan` prints what sync would change and writes nothing.
 - `check` writes nothing and exits 1 when sync would change anything. Its
   first stdout line is a one-line summary, the line `ralph doctor` shows.
+  Its warnings print after the report, so the summary is also the first
+  line of stdout and stderr together.
 
 Exit codes: 0 ok, 1 drift or an error, 2 a failed `claude` command. An
 error prints once on stderr as `error: ...`, a warning as `warning: ...`.
