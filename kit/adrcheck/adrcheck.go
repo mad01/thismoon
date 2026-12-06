@@ -175,7 +175,7 @@ func scan(fsys fs.FS) (map[key][]record, []pointer, error) {
 			return err
 		}
 		if d.IsDir() {
-			if d.Name() == ".git" {
+			if d.Name() == ".git" || nestedCheckout(fsys, p) {
 				return fs.SkipDir
 			}
 			return nil
@@ -194,6 +194,17 @@ func scan(fsys fs.FS) (map[key][]record, []pointer, error) {
 		return nil
 	})
 	return records, pointers, err
+}
+
+// nestedCheckout reports whether dir is a git checkout below the root, such
+// as a linked worktree an agent keeps inside the repo. Its files are another
+// copy of the tree, not part of this one.
+func nestedCheckout(fsys fs.FS, dir string) bool {
+	if dir == "." {
+		return false
+	}
+	_, err := fs.Stat(fsys, path.Join(dir, ".git"))
+	return err == nil
 }
 
 // isSource reports whether p is a text file outside fixtureSources.
