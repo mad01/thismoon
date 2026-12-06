@@ -7,15 +7,13 @@ import (
 	"strings"
 )
 
-// Allow configures one allow (docs/adr/0032): a PreToolUse check that may
-// answer allow for one narrow call shape, run only after every guard
-// passed cleanly. Unlike a guard or a hint, an allow is off until a config
-// sets enabled: it lets a call run without a prompt, which a machine should
-// choose rather than inherit from a hook entry.
+// Allow configures one allow: a PreToolUse check that may answer allow for
+// one narrow call shape, run only after every guard passed cleanly. Unlike
+// a guard or a hint, an allow is off until a config sets enabled
+// (docs/adr/0032).
 //
-// Like the ledger and watch values, the roots are resolved, never
-// rejected. A config error denies every guarded call, far too much for a
-// typo in a feature that may be off, so an unusable root is dropped and
+// Like the ledger and watch values, the roots are resolved, never rejected
+// (docs/adr/0024, docs/adr/0032): an unusable root is dropped and
 // Adjustments names it for `belt doctor`.
 type Allow struct {
 	Enabled bool `toml:"enabled" yaml:"enabled"`

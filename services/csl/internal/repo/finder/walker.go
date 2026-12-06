@@ -123,9 +123,8 @@ func Walk(dirs []string) ([]Repo, error) {
 
 // readCatalog returns the Component a repo's root descriptor declares, or nil
 // when there is none or it cannot be read. A malformed descriptor is dropped
-// silently here on purpose: discovery feeds every search and index path, and
-// one repo's broken YAML must not take the walk down with it. The repo still
-// lists, just without owner and system; `csl repo --json` shows the gap.
+// silently: the repo still lists, without owner and system (docs/adr/0017).
+// `csl repo --json` shows the gap.
 func readCatalog(dir string) *catalogspec.Component {
 	c, ok, err := catalogspec.Read(dir)
 	if err != nil || !ok {

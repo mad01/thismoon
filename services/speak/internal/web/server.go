@@ -154,14 +154,13 @@ func handler(cfg Config) http.Handler {
 }
 
 // crossSite explains why r comes from a page that is not this machine's
-// own, or returns "" when it does not. Leaving out CORS headers is not
-// enough: a browser still sends a simple request (a form post, a text/plain
-// fetch, an <audio src>) and only hides the answer, and these routes spend
-// synthesis before they answer. A page that is not on the allowlist gives
-// itself away by its Origin, or, where a browser sends none (media, image
-// and frame loads, links), by Sec-Fetch-Site. Requests with neither (curl,
-// speak doctor) pass, and so does a link to the page itself from anywhere;
-// a link or frame pointing at an audio route does not.
+// own, or returns "" when it does not. Missing CORS headers do not stop a
+// simple request, and these routes spend synthesis before they answer
+// (docs/adr/0011). A page that is not on the allowlist gives itself away by
+// its Origin, or, where a browser sends none (media, image and frame loads,
+// links), by Sec-Fetch-Site. Requests with neither (curl, speak doctor)
+// pass, and so does a link to the page itself from anywhere; a link or frame
+// pointing at an audio route does not.
 func crossSite(r *http.Request) string {
 	if origin := r.Header.Get("Origin"); origin != "" {
 		if originAllowed(origin) {

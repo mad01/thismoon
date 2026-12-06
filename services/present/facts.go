@@ -13,12 +13,10 @@ import (
 const DefaultWorkdir = "~/.local/state/present"
 
 // LegacyWorkdir is where the page store lived before it moved to the XDG
-// state directory. An install that has published pages there keeps using
-// it — pages are not migrated, so a machine that has them must not be
-// pointed somewhere else. Every other machine lands in DefaultWorkdir. The
-// fleet recipe and the MCP's srt settings both name this path
-// explicitly, so a supervised process never depends on which branch the
-// resolution takes.
+// state directory. An install that has published pages there keeps using it
+// (docs/adr/0011); every other machine lands in DefaultWorkdir. The fleet
+// recipe and the MCP's srt settings both name this path explicitly, so a
+// supervised process never depends on which branch the resolution takes.
 const LegacyWorkdir = "~/.config/present"
 
 // LegacyWorkdirProbe is the artifact that proves pages live in
@@ -32,9 +30,8 @@ const LegacyWorkdirProbe = "pages"
 const DefaultPort = 7423
 
 // DefaultBind is the interface `present serve` listens on when PRESENT_BIND
-// is unset: loopback, because local mode authenticates nothing. A shared
-// instance has to name its bind explicitly, so exposure is always a stated
-// choice.
+// is unset: loopback. A shared instance has to name its bind explicitly
+// (docs/adr/0018).
 const DefaultBind = "127.0.0.1"
 
 // DefaultSpeakURL is the speak service the page view registers a page's text

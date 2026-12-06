@@ -13,12 +13,11 @@ import (
 const thisSuffix = ".this"
 
 // setSitesCORS reflects an allowed request origin back on the site-list
-// response and sends no CORS headers for anything else. The endpoint answers
-// on every configured host, so pages behind d-man reach it same-origin and
-// need no header at all; the allowlist exists for the localhost-port case (a
-// page opened at 127.0.0.1:<port> instead of through the front door). "*"
-// would additionally hand the list of this machine's local services to any
-// page the user happens to be browsing.
+// response and sends no CORS headers for anything else, never "*"
+// (docs/adr/0011). The endpoint answers on every configured host, so pages
+// behind d-man reach it same-origin and need no header at all; the allowlist
+// exists for the localhost-port case (a page opened at 127.0.0.1:<port>
+// instead of through the front door).
 func setSitesCORS(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
 	if !originAllowed(origin) {

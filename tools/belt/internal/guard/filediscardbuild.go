@@ -17,7 +17,7 @@ import (
 // from the folder the tool runs it in, so the rm, find and language deletes
 // in it take the same ladder as the command's own. The targets a target
 // runs first are read too. A body from a build file git holds committed is
-// trusted (discardJudge.unknown).
+// trusted (discardJudge.unknown, docs/adr/0034).
 
 // buildBody is one body a build target runs: what runs it, for a denial;
 // its shell text; the folder it runs in; and the file it is written in, for
@@ -135,8 +135,10 @@ func (j *discardJudge) buildTargets(s walkStep) *fileLoss {
 	run, ok := read(args, env, s.cwd, v)
 	switch {
 	case v.blind != "":
-		return &fileLoss{why: "this command changes `" + v.blind + "` before " + tool + " reads it, in a way " +
-			"belt cannot read, so it cannot tell what the target deletes: run the change as a command of its own first"}
+		return &fileLoss{
+			why: "this command changes `" + v.blind + "` before " + tool + " reads it, in a way " +
+				"belt cannot read, so it cannot tell what the target deletes: run the change as a command of its own first",
+		}
 	case !ok:
 		return nil
 	}
@@ -164,8 +166,10 @@ func (j *discardJudge) runBuild(tool string, run buildRun) *fileLoss {
 		return j.unreadRun(run)
 	}
 	if j.depth >= maxBuildDepth {
-		return j.unknown(&fileLoss{why: fmt.Sprintf("belt reads build targets only %d deep, and `%s` "+
-			"runs one deeper", maxBuildDepth, tool)})
+		return j.unknown(
+			&fileLoss{why: fmt.Sprintf("belt reads build targets only %d deep, and `%s` "+
+				"runs one deeper", maxBuildDepth, tool)},
+		)
 	}
 	j.depth++
 	defer func() { j.depth-- }()
@@ -174,7 +178,11 @@ func (j *discardJudge) runBuild(tool string, run buildRun) *fileLoss {
 			return j.unknown(overBodies(run.file))
 		}
 		if time.Now().After(j.deadline) {
-			return j.unknown(&fileLoss{why: "belt ran out of time reading the build targets `" + tool + "` runs"})
+			return j.unknown(
+				&fileLoss{
+					why: "belt ran out of time reading the build targets `" + tool + "` runs",
+				},
+			)
 		}
 		if loss := j.walkBody(b, run.files); loss != nil {
 			return loss
@@ -230,7 +238,11 @@ func (r buildRun) bodyText() string {
 // drop it leaves for git, names the body (buildBody.what).
 func (j *discardJudge) walkBody(b buildBody, files []string) *fileLoss {
 	if b.unread != "" {
-		return j.inCode(b.file, files, func() *fileLoss { return j.unknown(&fileLoss{via: b.what, why: b.unread}) })
+		return j.inCode(
+			b.file,
+			files,
+			func() *fileLoss { return j.unknown(&fileLoss{via: b.what, why: b.unread}) },
+		)
 	}
 	covered, vars := j.covered, j.scan.vars
 	j.covered, j.scan.vars = map[int]bool{}, map[string]tempVar{}

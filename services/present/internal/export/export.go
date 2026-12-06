@@ -1,12 +1,8 @@
 // Package export turns a stored page into one HTML file that opens anywhere,
-// offline included, with no present server behind it. What is ours goes into
-// the file: webkit's stylesheet and scripts, the page shell's stylesheet,
-// app.js and viz.js, the rendered body, the page data app.js reads in place
-// of the API, and the page's local images as data URIs. The third-party
-// browser libraries load from a public npm CDN at the versions the asset
-// cache holds, each pinned by an integrity hash of the cached file, and only
-// the ones the page's blocks use. The fonts' latin faces are inlined. See
-// docs/adr/0029-present-standalone-export.md.
+// offline included, with no present server behind it. Our own files, the
+// body, the page data and local images are inlined; the third-party browser
+// libraries load from a public npm CDN, each pinned by an integrity hash;
+// the fonts' latin faces are inlined (docs/adr/0029).
 package export
 
 import (

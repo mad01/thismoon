@@ -21,14 +21,9 @@ const hookMarkerPrefix = "# csl-managed-hook:"
 // `csl hooks install` recognize and overwrite older managed hooks.
 const hookMarker = hookMarkerPrefix + " post-merge v2"
 
-// hookScript renders the post-merge hook, which appends the repo path to the
-// queue file instead of indexing directly. A subsequent `csl index --drain`
-// or `csl sync` batch-indexes all queued repos in a single process, avoiding
-// concurrent state.json writes.
-//
-// queuePath is baked in at install time rather than derived in the script:
-// the hook runs in a bare git environment where csl may not be on PATH, so it
-// cannot ask csl where the queue lives.
+// hookScript renders the post-merge hook. The hook only appends the repo path
+// to the queue file, and queuePath is written into it at install time
+// (docs/adr/0036).
 func hookScript(queuePath string) string {
 	return `#!/usr/bin/env sh
 ` + hookMarker + `

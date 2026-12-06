@@ -2,17 +2,13 @@
 # Spawn the humanizer MCP server inside its sandbox (anthropics/sandbox-runtime,
 # launched through srt-run).
 #
-# Exists because servers.json can't express the whole launch:
-#   - secret resolution has to happen outside the sandbox, which can't read
-#     the secrets file
-#   - srt doesn't filter the environment, so it is rebuilt with an env -i
-#     allow-list and shell secrets never enter the confined process
-#   - the MCP client spawns from the session cwd, which may sit inside a
-#     read-denied subtree; getcwd() there is an EPERM, so cd / first
-#   - the settings file names no host. The judge backend depends on which
-#     secrets this machine has, so the wrapper derives the host and passes it
-#     as SRT_RUN_ALLOW_DOMAINS, which srt-run merges into the allow-list at
-#     launch
+# A wrapper, because servers.json can't express the whole launch
+# (docs/adr/0028). Secrets resolve here: the sandbox can't read the secrets
+# file. srt doesn't filter the environment, so env -i rebuilds it from an
+# allow-list and shell secrets stay out. cd / first: the MCP client spawns
+# from the session cwd, and getcwd() in a read-denied one is an EPERM. The
+# judge host depends on which secrets this machine has, so it reaches srt-run
+# as SRT_RUN_ALLOW_DOMAINS and the settings file names no host.
 #
 # The sandbox settings are ~/.config/srt/humanizer.json. This repo does not
 # ship them: the consuming repo provides the file as part of its machine-private
@@ -22,15 +18,13 @@
 # from. Without the file srt exits 1 and humanizer never starts (fail closed).
 set -eu
 
-# humanizer_judge needs an LLM backend, and MCP hosts launched outside a login
-# shell don't carry the env. Pull only the backend vars from the ralph-managed
-# secrets file (legacy ~/.secrets.sh as a fallback) through the shared helper
-# in ../lib/provider-env.sh; never source the whole file into the sandboxed
-# server's env. The personal profile provides OPENROUTER_API_KEY; the work
-# profile provides LITELLM_BASE_URL, LITELLM_API_KEY and HUMANIZER_MODEL.
-# humanizer selects the backend from whichever is set, so generic var names
-# only: the proxy host and token stay in that gitignored file. A test in
-# tools/humanizer keeps judge_vars in step with kit/llm's llm.ProviderEnv.
+# humanizer_judge needs an LLM backend. Pull only the backend vars from the
+# secrets file; recipes/lib/provider-env.sh says why. The personal profile
+# provides OPENROUTER_API_KEY; the work profile provides LITELLM_BASE_URL,
+# LITELLM_API_KEY and HUMANIZER_MODEL. humanizer selects the backend from
+# whichever is set, so generic var names only: the proxy host and token stay
+# in that gitignored file. A test in tools/humanizer keeps judge_vars in step
+# with kit/llm's llm.ProviderEnv.
 judge_vars="OPENROUTER_API_KEY LITELLM_BASE_URL LITELLM_API_KEY HUMANIZER_MODEL"
 # shellcheck source=../lib/provider-env.sh
 . "$(dirname "$(realpath "$0")")/../lib/provider-env.sh"

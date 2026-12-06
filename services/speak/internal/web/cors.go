@@ -13,11 +13,9 @@ import (
 const thisSuffix = ".this"
 
 // setCORS reflects an allowed request origin back to the browser and sends
-// no CORS headers at all for anything else. Reflection rather than "*" is
-// the point: the speech endpoint drives this machine's TTS engine, and "*"
-// let any page the user happened to be browsing fetch from it. The origins
-// that legitimately fetch speech are the sibling .this pages (present, csl)
-// and localhost dev servers, all of which the allowlist keeps working.
+// no CORS headers at all for anything else, never "*" (docs/adr/0011). The
+// speech endpoint drives this machine's TTS engine; the origins that fetch
+// speech are the sibling .this pages (present, csl) and localhost dev servers.
 func setCORS(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
 	if !originAllowed(origin) {

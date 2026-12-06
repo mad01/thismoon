@@ -55,9 +55,9 @@ run = "always"
 depends_on = ["packages.code_search_local", "packages.t_man"]
 
 # Keep csl-env.sh executable in the sources cache. It is the MCP server's
-# launcher: `csl mcp` runs unwrapped and unsandboxed, and an MCP host carries
-# no login shell's env, so the script pulls the provider variables csl_ask's
-# worker reads from the secrets file and execs csl. The consuming repo's
+# launcher: `csl mcp` runs unwrapped and unsandboxed, and the script pulls
+# the provider variables csl_ask's worker reads from the secrets file, then
+# execs csl (recipes/lib/provider-env.sh says why). The consuming repo's
 # agent-sync servers.json registers `csl-env.sh mcp` as the csl server's
 # command, by its path in the sources cache (docs/adr/0006).
 [hooks.builds.csl_chmod_scripts]

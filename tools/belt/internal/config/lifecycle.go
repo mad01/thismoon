@@ -48,10 +48,8 @@ const (
 // maxSourceLen is the events service's cap on a source name.
 const maxSourceLen = 64
 
-// The ledger and watch values are resolved, never rejected. A rejected
-// value is a config error, and a config error makes every guarded tool call
-// deny (docs/adr/0008), which is far too much for a typo in a feature that
-// may not even be on. Each accessor below returns the value in effect, and
+// The ledger and watch values are resolved, never rejected
+// (docs/adr/0024). Each accessor below returns the value in effect, and
 // Adjustments names every value that differs from what the file says, for
 // `belt doctor` to warn about.
 

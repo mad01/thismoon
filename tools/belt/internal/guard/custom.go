@@ -22,9 +22,8 @@ const customTimeout = 5 * time.Second
 // instead of a compiled-in rule. The external receives the tool-call fields
 // as JSON on stdin and answers with its exit code: 0 allows, 1 denies with
 // stdout as the reason, anything else (or a timeout, or a start failure)
-// allows with a warn event so a broken external fails open, never closed.
-// The commands run with the user's full environment on purpose: they are
-// user-configured, not agent-configured.
+// allows with a warn event. The commands run with the user's full
+// environment (docs/adr/0010).
 type Custom struct {
 	id  string
 	cfg config.CustomGuard

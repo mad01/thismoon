@@ -1,7 +1,7 @@
 # ADR-0010: guard tools read only their own config
 
 **Date:** 2026-08-28
-**Status:** Accepted, amended 2026-11-01 and 2026-11-21
+**Status:** Accepted, amended 2026-11-01, 2026-11-21 and 2026-12-06
 
 **Scope:** `tools/belt`, `tools/suspenders`, and any future guard tool.
 Decided after a code audit of every exemption mechanism in both tools.
@@ -117,3 +117,52 @@ only as text. So the flags before and between its verbs, a `*` group of
 required options, and a phrase all count. Claude Code reads the same entry
 as a text prefix, a narrower match. belt runs first, so its wider reading
 decides. No new key or file is read.
+
+## Amendment (2026-12-06)
+
+A guard tool's own config file is either absent or usable. A missing file
+means the built-in defaults, every guard armed and no rules, so a machine
+that never wrote one still gets the guardrails. A file that is present but
+does not parse or validate is an error every caller must surface. belt
+denies every guarded tool call with `belt[config]`, naming the file to
+fix; on the hint path, which has no denial, the same text travels as
+advice. suspenders fails the hook run. A file the config lists under
+`include` that is missing or broken is the same error (ADR-0016). belt
+does not fall back from a broken YAML config to the legacy TOML file.
+
+The reason the code gives: belt cannot tell an empty rule set from an
+unreadable one, and guessing "no rules" would turn a typo into a silently
+disarmed guard. Every guard's rules live in that file, so going on would
+run write-internal-names with no names and the commit guards with no
+rules. A wedged session with a clear reason beats one that quietly
+stopped being guarded.
+
+Some surfaces are exempt, each by its own record. `belt record` writes
+its entries with the defaults (ADR-0024). The `ledger` and `watch` values
+are resolved, never rejected (ADR-0024), and an unusable allow root is
+dropped with a doctor warning (ADR-0032). A repo's `.belt.yaml` never
+denies (ADR-0012).
+
+belt has failed closed this way since commit e9384860 (2026-08-29).
+`TestRunDeniesOnUnreadableConfig` in belt and
+`TestRunHookRun_malformedConfigFails` in suspenders pin it. ADR-0012 and
+ADR-0024 already state it as a given. The alternatives were not recorded.
+
+A config-registered external, a custom guard or a custom hint, runs with
+the user's full environment. The code's reason: externals are
+user-configured, not agent-configured, and belt never writes its own
+config. A custom guard answers with its exit code: 0 allows, 1 denies.
+Any other exit, a timeout or a failure to start allows the call with a
+warn event, so a broken external fails open, never closed. A slow one
+allows because a user-configured check must never stall every tool call
+(the 5-second timeout). A custom hint that exits non-zero, runs past its
+budget, fails to start or prints nothing is silent and posts a warn
+event. So a broken external costs a session nothing but the budget, and
+the event keeps it visible in the events log instead of
+indistinguishable from a hint with nothing to say.
+
+So a broken config denies, and a broken custom guard allows. Why the two
+differ was not recorded. The alternatives were not recorded. Custom
+guards came in with #12 (2026-08-25) and custom hints with #172
+(2026-10-01). ADR-0026 keeps custom hints, and ADR-0032 counts a custom
+guard that failed open as an unclean pass; neither decides these rules.

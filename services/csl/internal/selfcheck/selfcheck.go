@@ -182,12 +182,11 @@ func reposDiscovered(s shared) doctor.Check {
 }
 
 // catalogDescriptors verifies the catalog descriptors discovery found can be
-// read. Discovery drops a broken descriptor silently, because one repo's
-// YAML must not take the walk down, so this is where the drop becomes
-// visible: it fails naming every descriptor that exists and cannot be read
-// or followed. A fleet where no repo carries one passes with a note, since
-// that is the state where --owner and --system lookups match nothing and
-// the reader may not know why.
+// read. Discovery drops a broken descriptor silently, so this is where the
+// drop becomes visible (docs/adr/0017): it fails naming every descriptor
+// that exists and cannot be read or followed. A fleet where no repo carries
+// one passes with a note, since that is the state where --owner and
+// --system lookups match nothing and the reader may not know why.
 func catalogDescriptors(s shared) doctor.Check {
 	return doctor.Check{
 		Name: "catalog-descriptors",

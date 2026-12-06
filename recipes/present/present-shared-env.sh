@@ -3,14 +3,10 @@
 #
 # Sharing a page needs the shared instance's URL and the author key in the
 # process that pushes it: `present mcp` for present_share and `present serve`
-# for the Share button. Neither runs from a login shell (MCP hosts and launchd
-# agents carry no shell env), and baking the key into a plist or servers.json
-# would leave a secret in a readable file. So pull exactly these two vars
-# from the ralph-managed secrets file (legacy ~/.secrets.sh as a fallback)
-# through the shared helper in ../lib/provider-env.sh; never source the whole
-# file into the caller. A var already in the environment wins. present enables
-# sharing only when both are set and warns at startup about a lone one, so an
-# unset pair is simply "no sharing".
+# for the Share button. Pull exactly these two vars from the secrets file;
+# recipes/lib/provider-env.sh says why. present enables sharing only when
+# both are set and warns at startup about a lone one, so an unset pair is
+# simply "no sharing".
 #
 # Both launchers run present under srt, whose static settings name no host.
 # So the shared instance's host[:port] is exported as SRT_RUN_ALLOW_DOMAINS,

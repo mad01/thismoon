@@ -1,9 +1,9 @@
-# The one version of the internal-name lists (docs/adr/0016). Installed at
+# The one version of the internal-name lists. Installed at
 # ~/.config/internal-names/common.yaml and named by belt
 # (internal_names.include) and suspenders (guard.include) in their own
-# configs; neither tool reads the other's config. Exactly these three keys
-# are legal; anything else fails to load in both tools, so a misspelled key
-# cannot parse and silently guard nothing.
+# configs. Exactly these three keys are legal; anything else fails to load
+# in both tools, so a misspelled key cannot parse and silently guard
+# nothing (thismoon ADR-0016).
 #
 # A machine class with extra names (a work overlay, say) installs a second
 # file beside this one and adds it to both include lists in that class's

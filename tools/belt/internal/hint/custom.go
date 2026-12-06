@@ -34,14 +34,12 @@ const warnGrace = 50 * time.Millisecond
 // instead of a compiled-in rule. The external receives the hook payload
 // fields as JSON on stdin and answers on stdout: its output, trailing
 // whitespace trimmed, is the advice, rendered with the usual belt[<name>]:
-// prefix. A non-zero exit, a run past the budget, a start failure, or empty
-// stdout all end in silence plus a warn event, so a broken external costs a
-// session nothing but the budget. A subagent-start hint may name the agent
-// types it briefs (agent_types); any other spawn skips the external with no
-// warn, since declining there is the configured outcome, not a failure. The
-// commands run with the user's full environment on purpose: they are
-// user-configured, not agent-configured, and belt never writes its own
-// config.
+// prefix. A subagent-start hint may name the agent types it briefs
+// (agent_types); any other spawn skips the external with no warn, since
+// declining there is the configured outcome, not a failure. A non-zero
+// exit, a run past the budget, a start failure, or empty stdout all end in
+// silence plus a warn event, and the commands run with the user's full
+// environment (docs/adr/0010).
 //
 // It exists so machine-private context (a daily journal, say) can ride the
 // session-start hook under belt's toggles, budget, and doctor report rather
@@ -187,8 +185,7 @@ func (c *Custom) payload(in Input) map[string]string {
 	return p
 }
 
-// warn records a silent outcome so a broken external is visible in the
-// events log instead of indistinguishable from a hint with nothing to say.
+// warn records a silent outcome in the events log (docs/adr/0010).
 // The emit runs on its own goroutine and the hint waits for it only up to
 // warnGrace: long enough for a local events service that answers, never
 // long enough for one that hangs to eat the session-start budget. A POST

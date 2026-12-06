@@ -15,12 +15,9 @@ const GitCReadID = "git-c-read"
 
 // GitCRead approves a Bash call whose every command is
 // `git -C <dir> <subcommand> [args]` with a read-only subcommand in a
-// read-only form, run in a repo inside an allowed root. Claude Code allow
-// rules match the command text as written, so `Bash(git status:*)` never
-// matches the -C form. A rule that did, `Bash(git -C * status *)`, would
-// also match `git -C x -c core.fsmonitor=<cmd> status`, which runs code.
-// This allow reads the whole call instead, and gives no answer for
-// anything it cannot read with certainty (docs/adr/0032).
+// read-only form, run in a repo inside an allowed root. It reads the whole
+// call and gives no answer for anything it cannot read with certainty
+// (docs/adr/0032).
 type GitCRead struct {
 	cfg config.Allow // allows.git-c-read, its roots resolved only when it runs
 }

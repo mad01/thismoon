@@ -155,9 +155,9 @@ type runner struct {
 // arriving with the wrong JSON type, see decodePayload) denies with
 // belt[payload]. A config belt cannot read denies with belt[config]: every
 // guard's rules live in that file, so continuing would run
-// write-internal-names with no names and the commit guards with no rules.
-// Both denies are loud on purpose: a wedged session with a clear reason
-// beats a session that quietly stopped being guarded.
+// write-internal-names with no names and the commit guards with no rules
+// (docs/adr/0010). Both denies are loud on purpose: a wedged session with
+// a clear reason beats a session that quietly stopped being guarded.
 func Run(event string, load Load, r io.Reader, w io.Writer) {
 	runner{load: load, emit: notify.EmitEventSync}.guards(event, r, w)
 }
@@ -198,12 +198,9 @@ func (rn runner) guards(event string, r io.Reader, w io.Writer) {
 			rn.adviseGuarded(event, p, advice, w)
 			return
 		}
-		// The allows run only here, once every guard passed cleanly: none
-		// denied, none failed open, none softened a denial into a warning
-		// and none gave advice. A deny always wins (docs/adr/0032). An
-		// approval posts no event, since it would be belt's most frequent
-		// one and push guard denials out of the events service's per-source
-		// history.
+		// The allows run only here, once every guard passed cleanly and none
+		// gave advice. A deny always wins, and an approval posts no event
+		// (docs/adr/0032).
 		if !clean {
 			return
 		}
@@ -370,19 +367,15 @@ func (rn runner) hints(event string, r io.Reader, w io.Writer) {
 }
 
 // RunRecord reads a lifecycle hook payload from r and records the event to
-// the events ledger. It takes no writer on purpose. On SubagentStop any
-// additionalContext keeps the subagent running, and TaskCompleted,
-// TeammateIdle and PreCompact treat exit 2 as a block, so the record path
-// must print nothing and fail nothing; the signature makes that structural,
-// the way a hint's interface has no denial path (docs/adr/0024). The config
-// decides only whether and where entries post (ledger.enabled,
-// ledger.source) and which model and effort a subagent-start entry carries
-// (ledger.agent_types); a broken config file records with the defaults,
-// because the ledger is not a guard and an entry is harmless. A missing or
-// unreadable payload is still recorded, at warn level, from whatever
-// fields arrived. That entry is the warn event for the payload: the record
-// path can neither deny nor print, and with ledger.enabled false it posts
-// nothing at all, a payload warning included. The session and agent fields
+// the events ledger. It takes no writer, so the record path prints nothing
+// and fails nothing (docs/adr/0024). The config decides only whether and
+// where entries post (ledger.enabled, ledger.source) and which model and
+// effort a subagent-start entry carries (ledger.agent_types); a broken
+// config file records with the defaults. A missing or unreadable payload
+// is still recorded, at warn level, from whatever fields arrived. That
+// entry is the warn event for the payload: the record path can neither
+// deny nor print, and with ledger.enabled false it posts nothing at all, a
+// payload warning included. The session and agent fields
 // decode leniently here too (recordPayload embeds payload), so a mistyped
 // session_id or transcript_path is dropped silently and the entry stays at
 // info with no warning.

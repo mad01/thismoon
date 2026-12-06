@@ -115,14 +115,10 @@ func defaultConfigPath() string {
 }
 
 // defaultStateDir resolves where playback state lives: SPEAK_STATE_DIR when
-// set, otherwise the XDG state directory — except that an install which has
-// played audio into speak.LegacyStateDir keeps using it, so an upgrade does
-// not strand its lock and audio cache. The probe is what makes that check
-// mean "state is here" rather than "some directory is here": the TTS
-// engine's virtualenv shares the legacy path. A home directory that cannot
-// be resolved leaves the ~-prefixed legacy path here; PersistentPreRunE
-// then fails with that as the cause instead of writing somewhere
-// cwd-relative.
+// set, otherwise the XDG state directory, except that an install which has
+// played audio into speak.LegacyStateDir keeps using it (docs/adr/0011). A
+// home directory that cannot be resolved leaves the ~-prefixed legacy path
+// here; PersistentPreRunE then fails with that as the cause.
 func defaultStateDir() string {
 	if v := envdefault.String("SPEAK_STATE_DIR", ""); v != "" {
 		return v

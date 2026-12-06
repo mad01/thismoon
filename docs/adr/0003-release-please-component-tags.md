@@ -5,3 +5,22 @@ Components release independently on merge to main: release-please in manifest mo
 ## Considered Options
 
 goreleaser's monorepo support was rejected because it is a Pro (paid) feature. A hand-rolled matrix job over `go build` covers the three target platforms without the license cost.
+
+## Amendment (2026-12-06)
+
+Recorded from the code on 2026-12-06; the decision is from 2026-07-10
+(#46). It replaced a fine-grained personal access token from #13.
+
+release-please runs on a token the release workflow mints from a GitHub
+App, not on the default `GITHUB_TOKEN`.
+
+- The default token may not create pull requests unless a repo-wide
+  Actions setting is turned on, which is too broad a grant for a public
+  repo. Pull requests it opens also never start the `ci.yml` checks.
+- The App mints a new token per run that expires within the hour, so
+  there is no long-lived token to rotate. Its pull requests start
+  `ci.yml`.
+- The App holds Contents, Pull requests and Issues read-write on this
+  repo only. Issues is for the release-please labels.
+
+The alternatives were not recorded.

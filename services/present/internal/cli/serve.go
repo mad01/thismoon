@@ -335,9 +335,9 @@ func bindAddr(bind string, port int) string {
 }
 
 // listenAddr is the local-mode listen address: the loopback interface,
-// explicitly. A bare ":<port>" would listen on 0.0.0.0 (all interfaces),
-// exposing pages to anything that can route to this machine, and local mode
-// authenticates no request.
+// explicitly (docs/adr/0011). A bare ":<port>" would listen on 0.0.0.0 (all
+// interfaces), exposing pages to anything that can route to this machine,
+// and local mode authenticates no request.
 func listenAddr(port int) string {
 	return bindAddr(present.DefaultBind, port)
 }

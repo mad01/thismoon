@@ -35,9 +35,7 @@ const (
 
 // Source is the events-service source entries post under unless
 // ledger.source names another. It stays apart from the source belt's
-// denies and hints use because the events service caps each source's
-// in-memory history: a session running many subagents must not push guard
-// denials out of view.
+// denies and hints use (docs/adr/0024).
 const Source = config.DefaultLedgerSource
 
 // maxMessageBytes caps an entry's message. A subagent's final message can
