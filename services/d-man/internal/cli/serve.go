@@ -180,7 +180,7 @@ func (rh *reloadableHandler) set(h http.Handler) {
 	rh.mu.Unlock()
 }
 
-// reloadOnce loads the config, syncs /etc/hosts, rebuilds the proxy, and limits
+// reloadOnce loads the config, rebuilds the proxy, syncs /etc/hosts, and limits
 // the CA to the same hosts (route hosts plus block-list hosts, the set the
 // proxy answers). On any error it returns without mutating the running handler
 // or the CA, so a bad edit leaves the previous good routes and hosts in place.
@@ -189,6 +189,16 @@ func reloadOnce(rh *reloadableHandler) error {
 	if err != nil {
 		return err
 	}
+	gamesDir, err := confdir.Expand(cfg.GamesDir)
+	if err != nil {
+		return err
+	}
+	h, err := proxy.New(cfg.RouteMap(), cfg.Sites(), cfg.BlockedHosts(), gamesDir, rh.settings)
+	if err != nil {
+		return err
+	}
+	// Every step that can fail runs before the hosts file is written, so a
+	// failed reload changes nothing.
 	res, err := hosts.Sync(flagHostsFile, cfg.Hosts())
 	if err != nil {
 		return err
@@ -207,14 +217,6 @@ func reloadOnce(rh *reloadableHandler) error {
 		notify.EmitEvent("d-man", "info", "routes reloaded",
 			strings.Join(hostNames, ", "),
 			map[string]string{"hosts": fmt.Sprintf("%d", len(hostNames))})
-	}
-	gamesDir, err := confdir.Expand(cfg.GamesDir)
-	if err != nil {
-		return err
-	}
-	h, err := proxy.New(cfg.RouteMap(), cfg.Sites(), cfg.BlockedHosts(), gamesDir, rh.settings)
-	if err != nil {
-		return err
 	}
 	rh.set(h)
 	rh.ca.SetHosts(cfg.Hosts())
