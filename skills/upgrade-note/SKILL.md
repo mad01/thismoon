@@ -1,6 +1,6 @@
 ---
 name: upgrade-note
-description: Write or check an upgrade note for the thismoon repo, the entry in docs/UPGRADING.md that tells a user what to run on a machine that already has the tools. Use when a thismoon change needs an import, a hook entry, a state move, a leftover removed or an ordered ralph up; when asked "does this need an upgrade note"; or when reviewing an entry someone else wrote.
+description: Write or check an upgrade note for the thismoon repo, a YAML file in docs/upgrade-notes/ that tells a user what to run on a machine that already has the tools. Use when a thismoon change needs an import, a hook entry, a state move, a leftover removed or an ordered ralph up; when asked "does this need an upgrade note"; or when reviewing a note someone else wrote.
 ---
 
 # Upgrade notes
@@ -8,16 +8,21 @@ description: Write or check an upgrade note for the thismoon repo, the entry in 
 An upgrade note tells a user what to do on a machine that already runs the
 tools. `ralph up` pulls main and rebuilds, but it cannot run an import, add a
 hook entry to a private settings template, or order two merges. This skill
-turns one change into one entry, the same way every time: fill in the input,
-decide whether an entry is needed, write the output, then check it.
+turns one change into one note file, the same way every time: fill in the
+input, decide whether a note is needed, write the file, then check it.
+
+A note is one file, `docs/upgrade-notes/<id>.yaml`. The pull request adds that
+file and never edits `docs/UPGRADING.md`: the release step rebuilds that page
+from the notes.
 
 ## 1. Fill in the input
 
 Collect these facts from the diff and the pull request before writing a word
-of the entry. A field you cannot fill is a question to answer, not a blank to
+of the note. A field you cannot fill is a question to answer, not a blank to
 skip.
 
 ```yaml
+id: srtspec-srt-run-moves  # lowercase, digits and dashes; becomes the file name
 date: 2026-11-14           # the day the change merges
 components: [srtspec, speak]   # every component or recipe the user sees change
 pr: 500                    # pull request number
@@ -44,15 +49,15 @@ detectable: false          # can a doctor check see a machine that missed the st
 
 `since` at merge time is `unreleased` for a component whose release will carry
 the change, and `main only` when no component release carries it, as with a
-change to a recipe. A version goes in later, once the release exists
-(`docs/RELEASING.md`, "Upgrade notes").
+change to a recipe. The release step writes the version in later, once the
+release exists (`docs/RELEASING.md`, "Upgrade notes").
 
-## 2. Decide whether an entry is needed
+## 2. Decide whether a note is needed
 
-An entry is needed when a machine that only runs `ralph up`, or only installs
+A note is needed when a machine that only runs `ralph up`, or only installs
 the new release, ends up broken, different, or carrying leftovers:
 
-| The change | Entry |
+| The change | Note |
 |---|---|
 | Needs a command run once: an import, a forced rebuild, a cleanup run | yes |
 | Needs a hook, MCP or settings entry added, moved or removed in the consuming repo | yes |
@@ -66,42 +71,51 @@ the new release, ends up broken, different, or carrying leftovers:
 
 When the answer is no, stop and report `needed: false` with the reason.
 
-## 3. Write the output
+## 3. Write the note file
 
-The entry goes at the top of the entries in `docs/UPGRADING.md`, newest first:
+Create `docs/upgrade-notes/<id>.yaml` from the input:
 
-```markdown
-## <date> <components, comma-separated>: <title>
-
-Change: thismoon #<pr>. <change>
-
-Run: <who>. <steps> <skipped>
-
-Verify: `<verify.command>` <verify.expect>.
-
-Since: <component> unreleased.
+```yaml
+id: <id>
+date: <date>
+components: [<components>]
+since: [<component> unreleased]
+title: <title>
+change: |
+  thismoon #<pr>. <change>
+run: |
+  <who>. <steps> <skipped>
+verify: |
+  `<verify.command>` <verify.expect>.
 ```
 
-When `steps_without_ralph` is set, `Run:` has two parts, "With ralph:" and
-"Without ralph:".
+When `steps_without_ralph` is set, `run` has two parts, "With ralph:" and
+"Without ralph:". Write `change`, `run` and `verify` as `|` blocks, so colons
+and backticks need no quoting. `_header.md` in the same folder shows the form
+with comments, and the other note files there are worked examples.
 
-Rules the entry must meet:
+The release step renders the note as a heading,
+`## <date> <components>: <title>`, then `Change:`, `Run:`, `Verify:` and
+`Since:` lines. Write `title` so it reads well at the end of that heading.
 
-1. The heading reads `## YYYY-MM-DD components: title`, and no entry below it
-   has a later date.
-2. `Change:`, `Run:`, `Verify:` and `Since:` each start a line, appear once,
-   and come in that order.
-3. `Change:` names the pull request as `#<number>`.
-4. `Since:` holds comma-separated items, each `unreleased`, `main only`, a
-   component with a state (`speak unreleased`) or a component with a version
-   (`belt 2.12.0`).
-5. `Run:` says who needs the step when it is not everyone, and gives commands
+Rules the note must meet:
+
+1. The file name is `<id>.yaml`, and `id` uses only lowercase letters, digits
+   and dashes. No other note has the same `id`.
+2. `date` is a real date in the form `YYYY-MM-DD`.
+3. `id`, `date`, `components`, `since`, `title`, `change`, `run` and `verify`
+   are all set and not empty. The file holds no other keys.
+4. `change` names the pull request as `#<number>`.
+5. Each `since` item is `<component> unreleased`, `<component> X.Y.Z` or
+   `main only`. The component is one `release-please-config.json` releases,
+   or one on the `Makefile`'s retired list.
+6. `run` says who needs the step when it is not everyone, and gives commands
    to paste, not a description of them.
-6. `Verify:` is a command plus the output to look for, and it also passes on a
+7. `verify` is a command plus the output to look for, and it also passes on a
    machine where the step was already done.
-7. The entry names this repo and the consuming repo's settings template only.
+8. The note names this repo and the consuming repo's settings template only.
    Machine-private wiring stays out (`docs/adr/0006`).
-8. No em dashes, short sentences, the same word for the same thing.
+9. No em dashes, short sentences, the same word for the same thing.
 
 The root `CLAUDE.md` asks for two more things in the same pull request: the
 same steps in the pull request body, and a doctor check when a missed step is
@@ -112,42 +126,50 @@ Then report the result in this shape:
 ```yaml
 needed: true
 reason: the backup link is left behind and a consuming hook may name the old build
-file: docs/UPGRADING.md
-entry: |
-  ## 2026-11-14 srtspec, speak: the srt-run launcher path moves to the srtspec recipe
+file: docs/upgrade-notes/srtspec-srt-run-moves.yaml
+note: |
+  id: srtspec-srt-run-moves
   ...
 pr_body: the same steps, in one or two lines
 doctor_check: exists | added | not detectable
-checked: go test ./kit/upgradenotes/ passes
+checked: make notes-check passes
 ```
 
 ## 4. Check it
 
-The form is checked by a test that reads the real page:
+From the repo root:
 
 ```bash
-go test ./kit/upgradenotes/
+make notes-check
 ```
 
-It fails with the line and the rule when an entry breaks rules 1 to 4. CI runs
-it on every pull request. Rules 5 to 8 need a reader: run the `Run` and
-`Verify` lines on a machine or in a scratch home, and confirm `Verify` fails
-before the step and passes after it.
+It runs `ralph notes check` at the ralph version the `Makefile` pins, through
+`go run`, so it needs Go and `jq` but no ralph install. It prints each problem
+as `<file>: <rule>` when a note breaks rules 1 to 5. CI runs it on every pull
+request. Rules 6 to 9 need a reader: run the `run` and `verify` steps on a
+machine or in a scratch home, and confirm `verify` fails before the step and
+passes after it.
 
-`kit/upgradenotes` holds the data structure the test uses: `Parse` returns the
-entries (`Date`, `Components`, `Title`, `Change`, `Run`, `Verify`, `Since`,
-`Line`), and `Check` returns the problems. Entries dated before the form
-(`FormDate`) keep their shape and are checked only for a dated heading, a
-`Change` with a pull request, and a `Verify`.
+Do not run `make notes-generate` in the pull request. The page is rebuilt at
+release, so a pull request leaves `docs/UPGRADING.md` alone.
 
 ## After a release
 
-When a component is released, replace `unreleased` with the component and its
-version in every entry that names it, in a `docs:` pull request. The same test
-checks the new value.
+Nothing to do by hand. When a component is released, a release job writes the
+version into every note that reads `<component> unreleased`, rebuilds
+`docs/UPGRADING.md`, and lands both in a `docs:` pull request that merges
+itself. If that job fails, do the same from a checkout in a `docs:` pull
+request: `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` for each released
+component, then `make notes-generate`.
 
-## Reviewing an entry someone else wrote
+## How users see a note
 
-Rebuild the input from the entry. Every field in step 1 must be answerable
-from the entry text alone. A field you cannot fill is the review finding:
-"the entry does not say who needs this", "Verify gives no expected output".
+A user who follows main with ralph 0.5.0 or later sees the new notes as hints
+after `ralph up` moves the thismoon source to a new commit. `ralph notes show`
+lists them again. Everyone else reads `docs/UPGRADING.md`.
+
+## Reviewing a note someone else wrote
+
+Rebuild the input from the note. Every field in step 1 must be answerable
+from the note text alone. A field you cannot fill is the review finding:
+"the note does not say who needs this", "verify gives no expected output".

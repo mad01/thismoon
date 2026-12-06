@@ -2,10 +2,10 @@
 
 Components release independently, on merge to main, with no manual tagging.
 [release-please](https://github.com/googleapis/release-please) in manifest
-mode watches each path registered in `release-please-config.json`, maintains
-a release PR per component, and cuts a `name/vX.Y.Z` tag plus a GitHub
-Release when that PR merges. A CI matrix job then builds and signs the
-artifacts.
+mode watches each path registered in `release-please-config.json`. It keeps
+one release PR open for every component with releasable changes. When that PR
+merges, it cuts a `name/vX.Y.Z` tag plus a GitHub Release for each of those
+components. A CI matrix job then builds and signs the artifacts.
 
 ## Version bumps
 
@@ -31,9 +31,10 @@ would get the same bump. Merge commits are turned off.
 ## The release PR
 
 1. A releasable commit merges to main.
-2. release-please opens (or updates) a release PR for the affected component:
-   version bump in the manifest, generated changelog.
-3. Merging that PR creates the component tag (`present/v1.2.3`) and the
+2. release-please opens (or updates) the release PR, `chore: release main`.
+   It holds a version bump in the manifest and a generated changelog for each
+   affected component.
+3. Merging that PR creates each component's tag (`present/v1.2.3`) and
    GitHub Release.
 4. The `artifacts` job fans out over every path released in that run and
    uploads the tarballs.
@@ -49,20 +50,31 @@ On every run release-please walks main backwards from the head, fetching each co
 
 ## Upgrade notes
 
-A change that needs an action on a machine that already runs the tools has an
-entry in [UPGRADING.md](UPGRADING.md), written in the PR that made the change.
-Its `Since:` line reads `unreleased` at that point, because the version does
-not exist yet.
+A change that needs an action on a machine that already runs the tools adds
+an upgrade note, `docs/upgrade-notes/<id>.yaml`, in the PR that made the
+change. Its `since` items read `<component> unreleased` at that point, because
+the version does not exist yet. `make notes-check` checks the form of every
+note, and CI runs it. The PR does not edit [UPGRADING.md](UPGRADING.md): the
+release step builds that page from the notes.
 
-The release PR merges itself, so nothing fills that line in at release time.
-After a component's release, open a `docs:` PR that replaces `unreleased` with
-the component and its new version (`belt 2.12.0`) in every entry that names
-the component. A `docs:` commit triggers no release. Until that PR lands, the
-entry's date tells a reader whether a release carries the change.
+When a release run cuts tags, a job in `release.yml` writes each new version
+into the notes that read `<component> unreleased`, so `belt unreleased`
+becomes `belt 2.12.0`. It then rebuilds `UPGRADING.md` and lands both in a
+`docs:` PR that merges itself. A `docs:` commit triggers no release. Until
+that PR lands, the newest notes are only in `docs/upgrade-notes/`.
+
+To do the same by hand, open a `docs:` PR from a checkout. Run
+`make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` for each released
+component, then `make notes-generate`. Both targets run `ralph notes` at the
+version the `Makefile` pins, so they need no ralph install.
+
+A user who follows main with ralph 0.5.0 or later sees new notes as hints
+after `ralph up` moves the thismoon source. `ralph notes show` lists them
+again.
 
 The GitHub Release notes are the changelog release-please generates from the
-commits, and they do not link to these entries. The README and the `Since:`
-lines carry that link instead.
+commits, and they do not link to the upgrade notes. The README and the
+`Since:` lines carry that link instead.
 
 ## Artifacts
 

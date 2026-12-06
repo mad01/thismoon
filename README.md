@@ -130,7 +130,7 @@ ralph, symlink the skill directory there yourself.
 | [humanizer](skills/humanizer/SKILL.md) | prose is headed for docs, PR descriptions, or commit bodies and should not read as AI-written | the humanizer MCP |
 | [loom](skills/loom/SKILL.md) | several agent sessions work one repo in parallel: each claims its own git worktree and commits there, one weaver session lands the branches in order | nothing — guidance only |
 | [present](skills/present/SKILL.md) | a work summary or research result deserves a scrollable briefing page with graphs and charts | the present service |
-| [upgrade-note](skills/upgrade-note/SKILL.md) | a change to this repo needs an action on machines that already run the tools, and the entry in `docs/UPGRADING.md` has to be written or reviewed | nothing (guidance only) |
+| [upgrade-note](skills/upgrade-note/SKILL.md) | a change to this repo needs an action on machines that already run the tools, and its note file in `docs/upgrade-notes/` has to be written or reviewed | nothing (guidance only) |
 | [worklog](skills/worklog/SKILL.md) | a long task spans sessions and repos and needs to be resumable by ticket or topic | the worklog MCP |
 
 The skill is the workflow; the MCP server or service behind it is its hands.
@@ -314,9 +314,14 @@ also answers on `http://localhost:<port>` with no `.this` setup at all.
 After you update, read [docs/UPGRADING.md](docs/UPGRADING.md). It lists the
 actions a change needs on a machine that already runs the tools: an import to
 run once, a hook to move, a leftover to delete. If you follow main, read every
-entry dated after your last update. If you install releases, read the entries
+entry dated after your last update. With ralph 0.5.0 or later, `ralph up`
+prints the new notes for you, and `ralph notes show` lists them again. If you
+install releases, read the entries
 for your component whose `Since:` version is newer than the one you had.
 `<name> version -o json` prints the tag and build time of the build you run.
+The page is rebuilt at each release from the note files in
+[docs/upgrade-notes/](docs/upgrade-notes/), so notes merged since the last
+release are only there.
 
 ## Releases
 

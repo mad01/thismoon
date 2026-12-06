@@ -11,7 +11,7 @@ Everything is one Go module, `github.com/mad01/thismoon`, under the BSD-3-Clause
 - [How it fits together](https://raw.githubusercontent.com/mad01/thismoon/main/docs/HOW-IT-FITS-TOGETHER.md): what the full setup adds over standalone tools, and the rollout order
 - [Memory stack](https://raw.githubusercontent.com/mad01/thismoon/main/docs/MEMORY-STACK.md): which store holds what an agent should remember, and the hook behind each
 - [Sandboxing](https://raw.githubusercontent.com/mad01/thismoon/main/docs/SANDBOXING.md): how services and MCP servers run under sandbox-runtime, and how to sandbox a new process
-- [Upgrading](https://raw.githubusercontent.com/mad01/thismoon/main/docs/UPGRADING.md): actions a change needs on machines that already run the tools, newest first
+- [Upgrading](https://raw.githubusercontent.com/mad01/thismoon/main/docs/UPGRADING.md): actions a change needs on machines that already run the tools, newest first, generated at release from the note files in docs/upgrade-notes
 - [Releasing](https://raw.githubusercontent.com/mad01/thismoon/main/docs/RELEASING.md): per-component tags, artifacts, and how to verify a download
 
 ## Services
@@ -47,7 +47,7 @@ Everything is one Go module, `github.com/mad01/thismoon`, under the BSD-3-Clause
 - [humanizer](https://raw.githubusercontent.com/mad01/thismoon/main/skills/humanizer/SKILL.md): removes AI-writing tells from prose
 - [loom](https://raw.githubusercontent.com/mad01/thismoon/main/skills/loom/SKILL.md): parallel agent sessions on one repo with git worktrees
 - [present](https://raw.githubusercontent.com/mad01/thismoon/main/skills/present/SKILL.md): builds a briefing page or slide deck
-- [upgrade-note](https://raw.githubusercontent.com/mad01/thismoon/main/skills/upgrade-note/SKILL.md): writes and checks an entry in the upgrade page
+- [upgrade-note](https://raw.githubusercontent.com/mad01/thismoon/main/skills/upgrade-note/SKILL.md): writes and checks an upgrade note file in docs/upgrade-notes
 - [worklog](https://raw.githubusercontent.com/mad01/thismoon/main/skills/worklog/SKILL.md): saves and resumes work state across sessions
 
 ## Optional
