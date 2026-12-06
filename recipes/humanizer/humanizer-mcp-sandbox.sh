@@ -38,9 +38,20 @@ judge_vars="OPENROUTER_API_KEY LITELLM_BASE_URL LITELLM_API_KEY HUMANIZER_MODEL"
 # shellcheck disable=SC2086
 export_provider_env $judge_vars
 
+# humanizer looks vale up on PATH for every detect call, and the lookup stats
+# each PATH entry it passes. Inside the sandbox every entry under a read-denied
+# folder is a denial, so a PATH with many tool folders ahead of vale's raises
+# dozens per call. Resolve vale here, outside the sandbox, and put its folder
+# first: the lookup then stops at the first entry.
+_path=${PATH:-/usr/bin:/bin}
+_vale=$(command -v vale 2>/dev/null) || _vale=
+case $_vale in
+/*) _path="${_vale%/*}:$_path" ;;
+esac
+
 # The env allow-list: HOME, PATH, TMPDIR (srt-run hands it to the child), and
 # the four backend vars when set.
-set -- HOME="$HOME" PATH="${PATH:-/usr/bin:/bin}"
+set -- HOME="$HOME" PATH="$_path"
 [ -n "${TMPDIR:-}" ] && set -- "$@" TMPDIR="$TMPDIR"
 for _v in $judge_vars; do
   eval "_cur=\${$_v:-}"
@@ -62,7 +73,7 @@ elif [ -n "${OPENROUTER_API_KEY:-}" ]; then
   _host=openrouter.ai
 fi
 [ -n "$_host" ] && set -- "$@" SRT_RUN_ALLOW_DOMAINS="$_host"
-unset judge_vars _v _cur _host 2>/dev/null || true
+unset judge_vars _v _cur _host _path _vale 2>/dev/null || true
 
 cd /
 exec /usr/bin/env -i "$@" \
