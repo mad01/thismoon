@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/mad01/thismoon/compare/agent-sync/v0.1.0...agent-sync/v0.1.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **agent-sync:** print the check summary before any warning ([#609](https://github.com/mad01/thismoon/issues/609)) ([8fb6da2](https://github.com/mad01/thismoon/commit/8fb6da2abc4b3dae6a22cd965c8800cf8958bee6))
+
 ## 0.1.0 (2026-10-21)
 
 

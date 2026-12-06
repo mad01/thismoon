@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/mad01/thismoon/compare/suspenders/v0.12.0...suspenders/v0.12.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **suspenders:** fail closed on a guard error and on a broken or invalid config ([#610](https://github.com/mad01/thismoon/issues/610)) ([4bee20a](https://github.com/mad01/thismoon/commit/4bee20a011cab4b681a4963e5ecdde8e9c08cc4e))
+
 ## [0.12.0](https://github.com/mad01/thismoon/compare/suspenders/v0.11.5...suspenders/v0.12.0) (2026-12-06)
 
 
