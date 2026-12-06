@@ -2,7 +2,7 @@
 # d-man front door. The d-man binary + its build recipe ship from the thismoon
 # source (thismoon/d-man); this overlay owns the route set and the block list.
 # Which `.this` names resolve, and which hosts the work profile blocks, is
-# private wiring, so it belongs in the consuming repo (docs/adr/0006 in thismoon).
+# private wiring, so it belongs in the consuming repo (thismoon ADR-0006).
 [recipe]
 name = "d-man"
 description = "d-man routes overlay: machine-personal routes + work-profile block list"
@@ -31,7 +31,7 @@ action = "symlink"
 # from a macOS Focus automation) with `d-man profile work|personal`.
 #
 # depends_on: the command ships in the d-man binary (thismoon/d-man, a
-# platform foundation per docs/adr/0006), so the hook waits for that build.
+# platform foundation per thismoon ADR-0006), so the hook waits for that build.
 #
 # Never idempotent = true here: ralph's idempotent flag hashes the command
 # string, not the files it reads, so the hook would run once per machine and

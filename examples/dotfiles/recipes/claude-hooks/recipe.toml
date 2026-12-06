@@ -9,7 +9,7 @@
 # from ~/.codex/hooks.json, and the PreToolUse and PostToolUse entries work
 # there verbatim (hooks.md, "Other harnesses").
 #
-# This recipe owns the two machine-private halves (docs/adr/0006):
+# This recipe owns the two machine-private halves (thismoon ADR-0006):
 #
 #   1. The belt config. Internal-name workspace dirs, allowlists and
 #      exclude_paths name machine-private things, so the file can never
@@ -18,7 +18,7 @@
 #      workflow (belt reads the config fresh on every tool call, no
 #      restart).
 #
-#   2. The shared names file belt-config.yaml includes (docs/adr/0016). The
+#   2. The shared names file belt-config.yaml includes (thismoon ADR-0016). The
 #      same file is what the suspenders config's guard.include points at, so
 #      the two guards read one list without reading each other's config.
 #

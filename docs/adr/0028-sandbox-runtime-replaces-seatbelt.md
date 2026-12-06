@@ -1,7 +1,7 @@
 # ADR-0028: sandbox-runtime replaces hand-written seatbelt profiles
 
 **Date:** 2026-10-26
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-06
 
 **Scope:** every process the fleet confines: the t-man services whose
 settings ship here, and the MCP servers and install steps a consuming repo
@@ -119,3 +119,17 @@ the repo with their recipes. Neither runs now.
   missing srt or settings file stops the launch; nothing runs unconfined.
 - Reverting means restoring the deleted `.sb` files from git and pointing
   the wrappers back at `sandbox-exec`.
+
+## Amendment (2026-12-06)
+
+Recorded from the wrapper scripts on 2026-12-06; the decision is older.
+The Decision names three things the wrapper does and not why:
+
+- **Secrets resolve outside the sandbox** because the sandbox cannot read
+  the secrets file.
+- **`env -i` with an allow-list** because srt does not filter the
+  environment. Without it every secret exported in the shell reaches the
+  confined process.
+- **`cd /` first** because the MCP client spawns the wrapper from the
+  session's working directory. Inside a folder the sandbox may not read,
+  `getcwd()` fails with EPERM.

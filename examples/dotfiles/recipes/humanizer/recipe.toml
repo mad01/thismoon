@@ -7,7 +7,7 @@
 # sandbox, scrubs the environment and execs `humanizer mcp` through srt-run
 # with ~/.config/srt/humanizer.json. This overlay provides that file. The
 # code roots the server may read are a per-machine choice (thismoon
-# docs/adr/0006), so the manifest lives here and srtspec renders it:
+# thismoon ADR-0006), so the manifest lives here and srtspec renders it:
 #   srtspec render recipes/humanizer/access.yaml -o recipes/humanizer/humanizer.srt.json
 # `srtspec verify .` in CI fails on drift.
 #
