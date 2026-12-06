@@ -45,7 +45,9 @@ into the exit code and prints any error once as `error: <message>`.
 - Modes: `apply.Sync` writes; `apply.Plan` prints what Sync would do and
   writes nothing; `apply.Check` writes nothing, prints a one-line summary
   first (the line `ralph doctor` shows, docs/adr/0044) and returns
-  `apply.Exit(apply.CodeDrift)` on drift.
+  `apply.Exit(apply.CodeDrift)` on drift. ralph reads stdout and stderr
+  together, so `cli/section.go` holds check's warnings until the run
+  ends; an error still prints last.
 - Exit codes: `CodeOK` 0, `CodeDrift` 1, `CodeError` 1 (any plain
   error), `CodeExternal` 2 (`apply.Fail(apply.CodeExternal, err)` when the
   claude CLI fails, as the scripts did).
@@ -133,6 +135,10 @@ Deliberate deviations:
 - Two NaNs are equal. The script compared values under an object key with
   `!=`, so a NaN the template sets was drift on every run (`nan-value`).
 - `plan` never creates the live file's directory.
+- In `check`, the overlay warning prints after the summary line, so
+  `ralph doctor` shows the summary. Each stream's bytes match the script;
+  only the order across stdout and stderr differs, which the cases cannot
+  record, so `cli/check_test.go` covers it (`overlay-broken`).
 - The prune list lives in the config, so its errors name `settings.prune`
   and the config line.
 

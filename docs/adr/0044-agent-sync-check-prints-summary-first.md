@@ -1,7 +1,7 @@
 # ADR-0044: an agent-sync check prints its one-line summary first
 
 **Date:** 2026-10-21
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-06
 
 **Scope:** `tools/agent-sync`: the `check` mode of every section, in
 `internal/apply`, `internal/settings`, `internal/mods` and `internal/mcp`.
@@ -38,3 +38,20 @@ The alternatives were not recorded.
 - Each `check` command's help text and the embedded `operating.md` state
   the rule as well.
 - What would make the decision worth revisiting was not recorded.
+
+## Amendment (2026-12-06)
+
+**Check holds its warnings until the run ends.** The Consequences say a
+warning printed before the summary is the line `ralph doctor` shows. That
+no longer happens. In `check` mode `internal/cli/section.go` collects what
+a section writes to stderr and prints it when the command returns, so the
+summary is the first line of stdout and stderr read together.
+
+Each stream's bytes stay the same as the script's (docs/adr/0043). Only the
+order across the two streams changes, and `internal/cli/check_test.go`
+tests that order, because the parity cases capture the streams apart.
+
+One path is unchanged: when a check ends in an error, its held warnings
+still print before the `error:` line, so a warning is the line
+`ralph doctor` shows there. Reading stdout alone in ralph was not chosen,
+because that would hide the `error:` line of every failed check.

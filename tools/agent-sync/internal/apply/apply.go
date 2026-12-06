@@ -4,7 +4,8 @@
 //   - Three modes. Sync applies the change, Plan prints what Sync would do
 //     and writes nothing, Check writes nothing and exits CodeDrift when Sync
 //     would change anything. In Check the first stdout line is a one-line
-//     summary (docs/adr/0044).
+//     summary, and the cli holds Check's warnings back until the run ends
+//     (docs/adr/0044).
 //   - Exit codes: CodeOK, CodeDrift, CodeError, CodeExternal.
 //   - stderr lines start with "error: " or "warning: " (docs/adr/0043).
 //
