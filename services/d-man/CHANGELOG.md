@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.3](https://github.com/mad01/thismoon/compare/d-man/v0.9.2...d-man/v0.9.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **d-man:** leave the hosts file alone when a reload fails ([#608](https://github.com/mad01/thismoon/issues/608)) ([0fadad9](https://github.com/mad01/thismoon/commit/0fadad9b2fabcf95cd49cb8bf46811181be158b1))
+
 ## [0.9.2](https://github.com/mad01/thismoon/compare/d-man/v0.9.1...d-man/v0.9.2) (2026-11-13)
 
 
