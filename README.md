@@ -199,7 +199,7 @@ text-to-speech engine that needs Metal, keeps a hand-written seatbelt
 profile and says so in its manifest.
 [docs/SANDBOXING.md](docs/SANDBOXING.md) walks through sandboxing a new
 process and explains each piece; the decision is
-[ADR-0028](docs/adr/0028-sandbox-runtime-replaces-seatbelt.md).
+[docs/adr/0028](docs/adr/0028-sandbox-runtime-replaces-seatbelt.md).
 
 ## How it fits together
 
@@ -341,7 +341,7 @@ component, is in [docs/RELEASING.md](docs/RELEASING.md).
 | `mods/` | Claude Code mods: optional status lines and hooks, installed from the `thismoon` plugin marketplace |
 | `examples/dotfiles/` | Worked private config repo: overlays + example CLAUDE.md |
 | `llms.txt` | Index of the docs for agents and LLM crawlers, one line per component and guide |
-| `docs/adr/` | Architecture decision records |
+| `docs/adr/` | Architecture decision records, pointed at from code and docs as `docs/adr/NNNN` and checked by `go test ./kit/adrcheck/` |
 | `docs/GETTING-STARTED.md` | Install guide: one tool vs the fleet |
 | `docs/HOW-IT-FITS-TOGETHER.md` | The fleet pitch, ralph vocabulary, rollout order |
 | `docs/MEMORY-STACK.md` | Which store holds what an agent should remember, and the hooks behind them |

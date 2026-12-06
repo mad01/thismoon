@@ -1,5 +1,5 @@
 'use strict';
-// moondb page: client-side render (ADR-0005). The backend serves a static
+// moondb page: client-side render (docs/adr/0005). The backend serves a static
 // chrome-only shell plus JSON under /api/; this script fetches it and builds
 // the DOM with webkit's shared helpers. Four views, picked by the query
 // string:

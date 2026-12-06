@@ -80,4 +80,4 @@ Or fetch it back into the existing checkout with `git fetch <bundle> <branch>` a
 
 ## Why not git-filter-repo?
 
-git-filter-repo is the battle-tested standard for this job, but it is a Python tool the user has to install, and suspenders is meant to be a single offline binary. The trade-off and its mitigations are recorded in [ADR 0002](adr/0002-native-history-rewrite.md).
+git-filter-repo is the battle-tested standard for this job, but it is a Python tool the user has to install, and suspenders is meant to be a single offline binary. The trade-off and its mitigations are recorded in [tools/suspenders/docs/adr/0002](adr/0002-native-history-rewrite.md).

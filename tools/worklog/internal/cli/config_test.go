@@ -140,7 +140,7 @@ func TestRootHelpNamesItsDirectories(t *testing.T) {
 	}
 }
 
-// TestRootConfigFlagOverridesEnv pins the precedence ADR-0011 fixes: the flag
+// TestRootConfigFlagOverridesEnv pins the precedence docs/adr/0011 fixes: the flag
 // wins over the environment variable, which wins over the default path.
 func TestRootConfigFlagOverridesEnv(t *testing.T) {
 	t.Setenv("WORKLOG_CONFIG", "/tmp/from-env.yaml")

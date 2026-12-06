@@ -9,7 +9,7 @@ Item keys are the dotfiles-era names (`packages.code_search_local`,
 `hooks.builds.csl_web_service`) so ralph state carried over at cutover — do
 not rename them.
 
-What stays in the consuming repo (machine wiring, per ADR-0006):
+What stays in the consuming repo (machine wiring, per docs/adr/0006):
 
 - `~/.config/csl/config.yaml` symlink — which directories a machine indexes
   is per-machine, as is the semantic embedding model override

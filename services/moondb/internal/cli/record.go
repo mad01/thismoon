@@ -60,7 +60,7 @@ func runRecord(cmd *cobra.Command, _ []string) error {
 			fmt.Fprintf(os.Stderr, "moondb record: panic: %v\n", r)
 		}
 	}()
-	// A broken config fails closed (ADR-0011): capture nothing, say so once.
+	// A broken config fails closed (docs/adr/0011): capture nothing, say so once.
 	if cfgErr != nil {
 		fmt.Fprintln(os.Stderr, "moondb record: config:", cfgErr)
 		return nil

@@ -89,7 +89,7 @@ func runWeb(_ *cobra.Command, _ []string) error {
 // webConfig loads the csl config for the web server and says so when there is
 // none. Load already treats a missing file as defaults, which is what keeps a
 // fresh install from crash-looping under a keep_alive service manager; the log
-// line is the "and then must say so" half of that (ADR-0011), since a server
+// line is the "and then must say so" half of that (docs/adr/0011), since a server
 // serving zero repos otherwise looks broken rather than unconfigured. A file
 // that exists but does not parse stays a hard error.
 func webConfig() (*config.Config, error) {

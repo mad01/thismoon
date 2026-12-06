@@ -230,7 +230,7 @@ the CLI (see How it works). `worklog_checkpoint`, `worklog_list`,
 - **`remote.upstreams` is retired.** The profile-keyed upstream map, resolved
   by reading ralph's `config.local.toml`, is gone: a machine's class is
   written once at provisioning time and does not change between runs. So the
-  overlay installs the machine's own `url` (same conclusion as ADR-0010 for
+  overlay installs the machine's own `url` (same conclusion as docs/adr/0010 for
   the guard tools). A config still carrying `upstreams` with no `url` gets a
   stderr warning rather than a store that quietly stopped pushing.
 - **A broken config is fatal everywhere but `worklog config`.** A missing file

@@ -40,7 +40,7 @@ The last scan's counts sit in `$.state` under `humanizer-gate.lastReport` for an
 
 ## pi face
 
-`pi/index.ts` runs the same three checks in the pi coding agent on its split events: `tool_call` scans a `git commit` message or a github.com pull request body (direct `mcp__gh_com__<op>` or the `mcp` proxy with `server: gh_com`) and may hold it for the same Proceed / Cancel; `tool_result` scans a `.md` or `.mdx` file after `write` or `edit` landed. Status goes to `ctx.ui.setStatus`. pi has no per-plugin config, so the face runs on the defaults above. It never hands findings back to the model, since ADR-0023 lets a pi face deny only on the person's Cancel. The same pass-through rules apply: no binary, a failed scan, or no UI to ask all let the call through.
+`pi/index.ts` runs the same three checks in the pi coding agent on its split events: `tool_call` scans a `git commit` message or a github.com pull request body (direct `mcp__gh_com__<op>` or the `mcp` proxy with `server: gh_com`) and may hold it for the same Proceed / Cancel; `tool_result` scans a `.md` or `.mdx` file after `write` or `edit` landed. Status goes to `ctx.ui.setStatus`. pi has no per-plugin config, so the face runs on the defaults above. It never hands findings back to the model, since docs/adr/0023 lets a pi face deny only on the person's Cancel. The same pass-through rules apply: no binary, a failed scan, or no UI to ask all let the call through.
 
 ## Dev loop
 

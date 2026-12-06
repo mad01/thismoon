@@ -25,7 +25,7 @@ import (
 )
 
 // shellHTML is the static page shell (chrome only). The sessions and turns
-// are rendered client-side by appJS from the JSON under /api/ (ADR-0005):
+// are rendered client-side by appJS from the JSON under /api/ (docs/adr/0005):
 // the backend serves data, the frontend renders. appJS is served at
 // GET /app.js.
 //

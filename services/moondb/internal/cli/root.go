@@ -86,7 +86,7 @@ func preRun(cmd *cobra.Command, _ []string) error {
 }
 
 // apiURL is where the clients reach serve: always loopback on the resolved
-// port. --base-url is for display only (ADR-0011).
+// port. --base-url is for display only (docs/adr/0011).
 func apiURL() string {
 	return fmt.Sprintf("http://localhost:%d", flagPort)
 }

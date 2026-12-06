@@ -52,8 +52,8 @@ jobs:
           done
           exit "$fail"
 
-      # Serve-bearing components must ship a doctor subcommand (ADR-0009,
-      # docs/adr/0009-agent-facing-operating-docs.md). The list is explicit,
+      # Serve-bearing components must ship a doctor subcommand
+      # (docs/adr/0009). The list is explicit,
       # not inferred from directories: some tools carry MCP subcommands with
       # no doctor obligation, and belt/suspenders keep best-effort doctors
       # outside the requirement.
@@ -72,7 +72,7 @@ jobs:
           fail=0
           for c in $required; do
             if [ ! -f "${c}/internal/cli/doctor.go" ] && ! grep -rq 'DoctorCommand(' --include='*.go' "$c" 2>/dev/null; then
-              echo "::error::${c} ships no doctor subcommand (expected ${c}/internal/cli/doctor.go or a 'DoctorCommand(' registration) — required for serve-bearing components by ADR-0009"
+              echo "::error::${c} ships no doctor subcommand (expected ${c}/internal/cli/doctor.go or a 'DoctorCommand(' registration) — required for serve-bearing components by docs/adr/0009"
               fail=1
             fi
           done

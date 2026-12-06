@@ -56,7 +56,7 @@ your config repo       machine-private wiring: secrets, hosts, hooks, overlays
 ```
 
 The split between the bottom two layers is a rule, not a habit
-([ADR-0006](adr/0006-recipe-layering-and-platform-deps.md)): thismoon's
+([docs/adr/0006](adr/0006-recipe-layering-and-platform-deps.md)): thismoon's
 recipes carry only what is portable: build, install, service registration.
 Anything that names your machines, your internal checkouts, your MCP set, or
 your agent settings lives in your own private repo as small companion
@@ -87,7 +87,7 @@ detail.
 - **Item key**: the name of one item (`packages.belt`,
   `builds.csl_register`). Keys are global across all loaded sources, so a
   `depends_on` in one source can name an item another source defines.
-  ADR-0006 allows that only onto the platform foundations: your private
+  docs/adr/0006 allows that only onto the platform foundations: your private
   recipe may declare `depends_on = ["packages.t_man"]`, but not
   `depends_on = ["packages.suspenders"]`.
 - **Wave**: coarse ordering. Lower waves complete before higher ones start.
@@ -227,8 +227,8 @@ MCP registration is machine-private wiring (step 6 above).
   hint in depth.
 - [MEMORY-STACK.md](MEMORY-STACK.md): the memory stores, how each reaches a
   session, and which one a new fact belongs in.
-- [ADR-0006](adr/0006-recipe-layering-and-platform-deps.md): why the
-  public/private split is a rule; [ADR-0008](adr/0008-belt-hints-alongside-guards.md):
+- [docs/adr/0006](adr/0006-recipe-layering-and-platform-deps.md): why the
+  public/private split is a rule; [docs/adr/0008](adr/0008-belt-hints-alongside-guards.md):
   why hints advise instead of deny.
 - [RELEASING.md](RELEASING.md): per-component releases, for the
   non-fleet path.

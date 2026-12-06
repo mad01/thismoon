@@ -533,7 +533,7 @@ func Path() (string, error) {
 //
 // A file that exists but cannot be read or parsed is still an error. That is
 // a machine someone configured, and quietly running on defaults there would
-// hide the mistake (ADR-0011).
+// hide the mistake (docs/adr/0011).
 func Load() (*Config, error) {
 	path, err := Path()
 	if err != nil {

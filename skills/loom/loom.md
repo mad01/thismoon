@@ -265,7 +265,7 @@ checkout per repo:
 - Path-matched write guards (belt's `write-internal-names`) match the
   canonical checkout path, so a write that is exempt there can be denied in
   a worktree. That is machine-config territory; a repo file cannot fix a
-  guard (ADR-0012).
+  guard (thismoon ADR-0012).
 - `suspenders history clean` refuses to run while linked worktrees exist.
   Tear the loom down first.
 - suspenders' pre-commit hook is safe: hooks resolve through

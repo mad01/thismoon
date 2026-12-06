@@ -1,7 +1,10 @@
 # ADR-0030: brain notes carry a lifecycle status, and revoking one never deletes its file
 
 **Date:** 2026-11-05
-**Status:** Accepted
+**Status:** Retired
+
+Pull request #571 removed `services/brain`, and nothing in the repo
+implements this decision any more.
 
 **Scope:** `services/brain`: `internal/lifecycle`, `internal/check`, the
 `supersede`, `retract`, `withdraw` and `check` commands, the status filter

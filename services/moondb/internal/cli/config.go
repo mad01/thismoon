@@ -16,7 +16,7 @@ import (
 
 // configFile is the optional per-machine config, read from the moondb
 // config directory (confdir: ~/.config/moondb by default) unless --config
-// or MOONDB_CONFIG relocates it (ADR-0011).
+// or MOONDB_CONFIG relocates it (docs/adr/0011).
 const configFile = "config.toml"
 
 // config is the file's shape. Flags and env override every key here.
@@ -120,7 +120,7 @@ func (p priceConfig) rates() (moondb.Rates, error) {
 
 // The config every command sees, loaded once by the root pre-run. cfgErr is
 // why it could not be loaded; a config that is present but broken fails
-// closed (ADR-0011), and each command decides how loudly.
+// closed (docs/adr/0011), and each command decides how loudly.
 var (
 	cfg    config
 	cfgErr error

@@ -15,7 +15,7 @@ type handlers struct {
 }
 ```
 
-In this codebase the MCP server holds no state of its own; it is a thin HTTP client to the running `serve` process (the single writer, see `store.md`), so `handlers` wraps a `*client.Client`. A file-touching MCP (`present`, `worklog`) wraps a `*store.Store` instead. The `checks` field feeds the `events_doctor` tool; every serve-bearing component registers one (ADR-0009).
+In this codebase the MCP server holds no state of its own; it is a thin HTTP client to the running `serve` process (the single writer, see `store.md`), so `handlers` wraps a `*client.Client`. A file-touching MCP (`present`, `worklog`) wraps a `*store.Store` instead. The `checks` field feeds the `events_doctor` tool; every serve-bearing component registers one (thismoon ADR-0009).
 
 ## Register tools with `mcp.AddTool`
 
