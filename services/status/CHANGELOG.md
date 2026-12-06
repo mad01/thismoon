@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/mad01/thismoon/compare/status/v0.11.1...status/v0.12.0) (2026-12-06)
+
+
+### Features
+
+* **kit:** check decision record pointers and use one pointer form ([#599](https://github.com/mad01/thismoon/issues/599)) ([7296959](https://github.com/mad01/thismoon/commit/7296959c212cea0c5168ab03c1c426d4198d15a0))
+
 ## [0.11.1](https://github.com/mad01/thismoon/compare/status/v0.11.0...status/v0.11.1) (2026-11-25)
 
 
