@@ -25,8 +25,8 @@ service would bury it.
 
 The core is two functions over exec: pbcopy with the text on stdin, pbpaste
 with its stdout captured. No serve process and no store — the pasteboard is
-the state and macOS owns it. Binary paths are absolute because MCP hosts
-and launchd spawn processes with a minimal PATH. macOS-only, matching the
+the state and macOS owns it. Binary paths are absolute, so the exec does
+not depend on the caller's PATH. macOS-only, matching the
 platform's darwin/arm64 target (docs/adr/0007).
 
 ## Non-goals

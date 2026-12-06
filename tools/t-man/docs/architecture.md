@@ -65,9 +65,10 @@ Every `add` runs read-compare-apply (`internal/reconcile/reconciler.go`):
 ### Why hashing instead of field comparison
 
 `Definition.Hash()` marshals the whole struct to JSON and takes the SHA256 of
-the bytes. The hash is written into the plist under `TManMetadata.Hash`. On the
-next `add`, t-man reads that stored hash, computes the hash of the definition
-you just described, and compares the two strings.
+the bytes. On the next `add`, t-man rebuilds a definition from the installed
+plist, hashes it, and compares that with the hash of the definition you just
+described. The plist also holds a hash under `TManMetadata.Hash`, but the
+compare never reads it (docs/adr/0045).
 
 Because the hash covers every field, any real change (a new env var, a
 different working directory, an edited sandbox profile) flips the hash and

@@ -39,7 +39,7 @@ t-man uses SHA256 hashing to detect configuration changes:
 1. When you add a service, t-man calculates a hash of the complete service definition
 2. t-man stores this hash in the launchd plist file as metadata
 3. When you run `add` again, t-man:
-   - Reads the current service definition and hash
+   - Rebuilds the current service definition from the installed plist and hashes it (the stored hash is not read)
    - Calculates hash of the desired configuration
    - Compares hashes
    - Only updates if hashes differ

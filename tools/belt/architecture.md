@@ -115,8 +115,7 @@ a warn event tagged `decode_error`.
 Both paths carry who made the call: the session id on every real call, and
 the agent id and type inside a subagent. They reach custom guards and custom
 hints on stdin and tag every deny and hint event. The session and agent
-fields decode leniently, because the guard path denies a payload it cannot
-decode, and a field no guard reads must not decide a call.
+fields decode leniently (docs/adr/0042).
 
 The record path: `belt record <event>` decodes the lifecycle payload. Its
 lifecycle-only fields sit in a separate struct, out of the guard decode's

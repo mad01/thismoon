@@ -19,8 +19,8 @@ binary that isn't on `PATH`.
 Where the embedded Humanizer vale style pack extracts to, resolved in this
 order:
 
-- `HUMANIZER_CACHE_DIR` (path expanded if it starts with `~`), used
-  directly as the cache root.
+- `HUMANIZER_CACHE_DIR` (path expanded if it starts with `~`), joined as
+  `<value>/vale`.
 - `XDG_CACHE_HOME` (path expanded), joined as `<value>/humanizer/vale`.
 - Default: `~/.cache/humanizer/vale`.
 

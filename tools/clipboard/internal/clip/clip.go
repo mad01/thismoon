@@ -14,9 +14,8 @@ import (
 	"github.com/mad01/thismoon/tools/clipboard"
 )
 
-// The pasteboard binaries are named absolutely: MCP hosts and launchd spawn
-// processes with a minimal PATH, so resolving via PATH is the failure mode,
-// not the default.
+// The pasteboard binaries are named absolutely, so the exec does not depend
+// on the caller's PATH.
 const (
 	copyBin  = "/usr/bin/pbcopy"
 	pasteBin = "/usr/bin/pbpaste"

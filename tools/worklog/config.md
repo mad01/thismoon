@@ -35,11 +35,13 @@ replaces its default outright; it does not extend it.
 The three classification keys have **no built-in values**. They describe one
 person's machine layout — which ticket prefixes and which directories are
 personal — so a compiled-in guess would misfile another machine's sessions
-rather than admit it does not know. With none of them set the firewall has
-nothing to route by. Every session comes back with `context: "unknown"` and
-all of its ticket references surfaced together for human review, which is
-the same handling a genuinely mixed session already gets. Nothing is
-misfiled, and nothing is dropped.
+rather than admit it does not know. With none of them set, no path and no
+key is personal. The host rule of `scan.checkout_roots` still runs: a
+checkout of a host other than github.com under the default root `/code/src/`
+counts as internal (docs/adr/0048). Every other session comes back with
+`context: "unknown"` and all of its ticket references surfaced together for
+human review, which is the same handling a genuinely mixed session already
+gets. Nothing is filed by another machine's guess, and nothing is dropped.
 
 - `scan.linear_prefixes` ([]string, no default): `TEAM-NN` key prefixes
   routed to the personal (Linear) ticket world. Any other prefix is treated
