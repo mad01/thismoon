@@ -106,6 +106,16 @@ One form means one search finds every use, and a renamed slug breaks
 nothing. Do not write `ADR 7`, `ADR-7` or `adr/0007-some-slug.md` in
 code.
 
+Two cases widen the form:
+
+- A component that keeps its own records has its own numbers. Point at
+  one with its path from the repo root:
+  `tools/suspenders/docs/adr/0001`. A bare `docs/adr/0001` means the
+  root folder.
+- A markdown link keeps the file name, because the link has to resolve:
+  `[layering](docs/adr/0006-recipe-layering.md)`. The check then looks
+  for that exact file.
+
 A pointer comment keeps the local rule, and drops the story:
 
 ```go
@@ -138,6 +148,10 @@ test, run with the normal test suite, that fails when:
 
 A record with no code site (a build target, a repo layout) is pointed at
 from `CLAUDE.md` or the docs. That counts.
+
+Test fixtures and generated files (a changelog, eval cases, sample
+trees in tests) can hold text that looks like a pointer. The check skips
+them through one short list of path patterns, kept in the check itself.
 
 The three rules are the contract. Each repo writes the check in its own
 test language: a Go test, a Swift test, a Node test, or a shell script
