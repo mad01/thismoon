@@ -14,8 +14,8 @@ import (
 // a file in place of the destination, or of the file with the source's
 // name in it when the destination is a folder. A copy that keeps the old
 // file (-n, --backup) passes. A folder a cp -r source lands on is merged
-// into, which file-discard leaves alone (docs/adr/0008), so a folder in the
-// destination's place passes.
+// into, which file-discard leaves alone, so a folder in the destination's
+// place passes.
 
 // copyCommands are the commands that put a file in place of another, by the
 // name each runs as: GNU coreutils from Homebrew installs them with a g in

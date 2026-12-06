@@ -16,10 +16,10 @@
 # stays the cwd.
 #
 # srt doesn't filter the environment, so it is rebuilt with env -i from an
-# allow-list, and a secret exported in the agent's own environment never
-# enters the command. SRT_RUN_ALLOW_DOMAINS is on the list: the caller sets
-# it (comma-separated host[:port]) to open egress for one command, and
-# srt-run merges it at launch. Unset, the command has no network.
+# allow-list (thismoon ADR-0028): a secret exported in the agent's own
+# environment never enters the command. SRT_RUN_ALLOW_DOMAINS is on the
+# list: the caller sets it (comma-separated host[:port]) to open egress for
+# one command, and srt-run merges it at launch. Unset, it has no network.
 #
 # git under srt resolves to /usr/bin/git, an xcrun shim that needs a readable
 # developer directory. An Xcode under $HOME is unreadable inside the sandbox,

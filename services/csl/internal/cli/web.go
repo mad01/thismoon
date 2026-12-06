@@ -103,10 +103,10 @@ func webConfig() (*config.Config, error) {
 	return cfg, nil
 }
 
-// listenAddr pins the loopback interface explicitly. A bare ":<port>" would
-// listen on 0.0.0.0 (all interfaces), exposing local source code to anything
-// that can route to this machine. The UI is unauthenticated, so it must stay
-// reachable only from localhost.
+// listenAddr pins the loopback interface explicitly (docs/adr/0011). A bare
+// ":<port>" would listen on 0.0.0.0 (all interfaces), exposing local source
+// code to anything that can route to this machine. The UI is
+// unauthenticated, so it must stay reachable only from localhost.
 func listenAddr(port int) string {
 	return fmt.Sprintf("127.0.0.1:%d", port)
 }

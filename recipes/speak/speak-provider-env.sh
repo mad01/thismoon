@@ -1,15 +1,10 @@
 #!/bin/sh
 # Sourced (not run) by speak-env.sh and speak-serve.sh.
 #
-# speak reads provider keys only from the environment, and neither a launchd
-# agent nor an MCP host carries a login shell's env. Baking the key into a
-# plist or servers.json would leave a secret in a readable file. So ask speak
-# which variables the active provider reads (`speak config env`: names only,
-# nothing for the local engine) and hand those names to the shared helper in
-# ../lib/provider-env.sh, which pulls exactly them from the ralph-managed
-# secrets file (legacy ~/.secrets.sh as a fallback) and exports them. Nothing
-# else in the secrets file reaches speak, and a variable already in the
-# environment wins. Sets SPEAK_BIN for the caller's exec.
+# speak reads provider keys only from the environment. So ask speak which
+# variables the active provider reads (`speak config env`: names only,
+# nothing for the local engine) and pull exactly those from the secrets file;
+# recipes/lib/provider-env.sh says why. Sets SPEAK_BIN for the caller's exec.
 #
 # The provider is resolved from the environment and the config file, so pick
 # it with SPEAK_PROVIDER or the file's provider line, not a --provider flag

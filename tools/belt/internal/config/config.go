@@ -1,23 +1,17 @@
 // Package config loads the config surfaces belt reads. Belt-owned settings
 // live in ~/.config/belt/config.yaml (guard and hint toggles, the
 // internal-name list, guard rules), with a legacy config.toml fallback.
-// The config is standalone (docs/adr/0010): belt reads no other tool's
-// config file and has no machine-profile concept — the provisioning layer
-// renders each machine class's values into belt's own file. The one
-// exception is the Bash deny patterns, which come from the Claude settings
-// (~/.claude/settings.json + settings.local.json) behind the
-// claude_settings gate so the script guard and the permission system share
-// one deny list. The shared names files listed under internal_names.include
-// are belt-named surfaces, not another tool's file: belt reads them because
-// its own config points at them (docs/adr/0016).
+// The config is standalone: belt reads no other tool's config file and has
+// no machine-profile concept (docs/adr/0010). The one exception is the Bash
+// deny patterns from the Claude settings (~/.claude/settings.json +
+// settings.local.json), behind the claude_settings gate. The shared names
+// files listed under internal_names.include are belt-named surfaces, not
+// another tool's file (docs/adr/0016).
 //
 // Absent and invalid are different answers here. A missing config file
-// means the built-in defaults (every guard armed, no rules), because a
-// machine that never wrote one still gets the guardrails. A config file
-// that is present but unparseable or invalid is an error every caller must
-// surface: belt is a guard, and a guard that cannot read its own rules must
-// not decide it has none. A listed include that is missing or broken is the
-// same error: the config named a file it cannot use.
+// means the built-in defaults (every guard armed, no rules). A config file
+// that is present but unparseable or invalid, or a listed include that is
+// missing or broken, is an error every caller must surface (docs/adr/0010).
 package config
 
 import (
@@ -135,22 +129,14 @@ type Config struct {
 	Hints  map[string]Toggle
 	// DirectMainRepos names the repos whose workflow is direct-to-main:
 	// single-writer store clones and config repos that never take PRs.
-	// Read by exactly the two checks whose subject is that workflow —
-	// git-push-main (the push is allowed) and the commit-policy hint (the
-	// branch + PR advice is silenced). Purpose-named on the reversibility
-	// criterion (docs/adr/0013): a generic "exclude" list gets edited to
-	// quiet an advisory and silently disarms a guard; a list that states a
-	// workflow fact cannot reach checks the fact is irrelevant to.
+	// Read by git-push-main (the push is allowed) and the commit-policy
+	// hint (the branch + PR advice is silenced) only (docs/adr/0013).
 	DirectMainRepos []string
 	// PublicRepos names the repos whose content is public or headed
-	// there: the only places internal names must stay out of. Read by
-	// exactly the two internal-name guards (write-internal-names,
-	// publish-internal-names), whose subject is that fact. Patterns are
-	// canonical host/owner/repo or a trailing /* org wildcard. nil means
-	// the list is absent from the config, and the guards fall back to the
-	// rule they started with: every github.com repo is public-bound. That
-	// fallback keeps a config/binary rollout skew strict instead of
-	// silently disarming both guards (docs/adr/0015).
+	// there. Read by the two internal-name guards (write-internal-names,
+	// publish-internal-names) only. Patterns are canonical host/owner/repo
+	// or a trailing /* org wildcard. nil means the key is absent, and every
+	// github.com repo is public-bound (docs/adr/0015).
 	PublicRepos    []string
 	Names          InternalNames
 	ClaudeSettings ClaudeSettings         // gate on reading the Claude settings files
@@ -336,10 +322,8 @@ type Toggle struct {
 	AllowRepos    []string `toml:"allow_repos"    yaml:"allow_repos,omitempty"`
 	// ExcludeRepos opts repos out of a hint (same canonical host/owner/repo
 	// patterns as AllowRepos). The two fields are kind-scoped: guards exempt
-	// repos with allow_repos ("the guarded action is allowed there"), hints
-	// opt them out with exclude_repos, and validate() rejects each on the
-	// wrong kind — the panel review found exclude-on-a-deny-guard reads
-	// inverted, so the split stays (docs/adr/0013).
+	// repos with allow_repos, hints opt them out with exclude_repos, and
+	// validate() rejects each on the wrong kind (docs/adr/0013).
 	ExcludeRepos []string `toml:"exclude_repos"  yaml:"exclude_repos,omitempty"`
 	// ExcludeTools names tool calls a hint ignores, by exact tool name. Only
 	// humanizer-check reads it: a consuming repo lists the publishing tools
@@ -448,10 +432,10 @@ func (t Toggle) ExcludesPath(path string) bool {
 // InternalNames is the name-derivation config for the write-internal-names
 // guard: where to discover internal repos, extra always-blocked words, safe
 // references to drop, and sanctioned compound phrases that may carry a
-// blocked name. Deliberately shape-compatible with the guard: section of the
-// suspenders config — the tools stay standalone and neither reads the
-// other's file (docs/adr/0010). What they can share is a names file each
-// lists under its own include key (docs/adr/0016).
+// blocked name. It stays shape-compatible with the guard: section of the
+// suspenders config, and neither tool reads the other's file
+// (docs/adr/0010). What they can share is a names file each lists under its
+// own include key (docs/adr/0016).
 type InternalNames struct {
 	// Include lists shared names files (kit/internalnames) whose
 	// blocked_words, allowlist, and allow_phrases are appended to the lists
@@ -584,12 +568,10 @@ func (c Config) RepoAllowed(guardID, repo string) bool {
 
 // HintRepoExcluded reports whether the canonical repo is opted out of a
 // hint by that hint's own exclude_repos list. Same patterns as RepoAllowed;
-// an empty repo is never excluded. The shared direct_main_repos list is
-// deliberately not consulted here — only commit-policy reads it, via
-// DirectMain, because the workflow fact it states is about commits and
-// pushes, not about the other hints. A custom hint reads the list on its
-// own entry as well as the hints: toggle of the same name; both opt out, so
-// their union is the opted-out set.
+// an empty repo is never excluded. direct_main_repos is not consulted here:
+// only commit-policy reads it, via DirectMain (docs/adr/0013). A custom
+// hint reads the list on its own entry as well as the hints: toggle of the
+// same name; both opt out, so their union is the opted-out set.
 func (c Config) HintRepoExcluded(hintID, repo string) bool {
 	patterns := slices.Concat(c.CustomHints[hintID].ExcludeRepos, c.Hints[hintID].ExcludeRepos)
 	return RepoMatches(patterns, repo)
@@ -986,9 +968,7 @@ type Source struct {
 }
 
 // Broken reports whether the config file exists but cannot be used. It is
-// the state every guard entrypoint has to fail closed on: belt cannot tell
-// an empty rule set from an unreadable one, and guessing "no rules" would
-// turn a typo into a silently disarmed guard.
+// the state every guard entrypoint has to fail closed on (docs/adr/0010).
 func (s Source) Broken() bool { return s.Err != nil && !os.IsNotExist(s.Err) }
 
 // ReadFile reads the belt config file, preferring the YAML config and

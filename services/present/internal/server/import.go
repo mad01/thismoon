@@ -35,14 +35,13 @@ type importResponse struct {
 const maxImportBodyBytes = present.MaxPageBytes
 
 // handleImport converts a markdown file into a page: the index's Import
-// button and file drop. Local serve is loopback-only and authenticates
-// nothing, so the request has to look like one present's own index made: a
-// JSON content type, which no form can send cross-origin without a
-// preflight, and when the browser names an Origin, this server's own or a
-// loopback one. The page gets the same fields present_create gives one, the
-// graph included when the file's first mermaid flowchart became one, and
-// the size cap a shared instance enforces applies here already, so a page
-// that imports can also be shared later instead of failing with 413 then.
+// button and file drop. The request has to look like one present's own index
+// made: a JSON content type, and when the browser names an Origin, this
+// server's own or a loopback one (docs/adr/0011). The page gets the same
+// fields present_create gives one, the graph included when the file's first
+// mermaid flowchart became one, and the size cap a shared instance enforces
+// applies here already, so a page that imports can also be shared later
+// instead of failing with 413 then.
 func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	if !isJSONRequest(r) {
 		writeJSONError(w, http.StatusUnsupportedMediaType,
@@ -142,9 +141,7 @@ const thisSuffix = ".this"
 // one on a POST), and so does an http or https Origin on localhost, a
 // loopback address, or a .this host, the same set speak's CORS check
 // accepts. Anything else is refused, as is any request the browser marks
-// cross-site. The request's own Host is deliberately not consulted: a DNS
-// name an attacker controls can resolve to 127.0.0.1, and Origin and Host
-// would then agree with each other.
+// cross-site. The request's own Host is never consulted (docs/adr/0011).
 func originAllowed(r *http.Request) bool {
 	if strings.EqualFold(r.Header.Get("Sec-Fetch-Site"), "cross-site") {
 		return false

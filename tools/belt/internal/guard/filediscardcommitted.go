@@ -11,14 +11,9 @@ import (
 	"github.com/mad01/thismoon/tools/belt/internal/cslindex"
 )
 
-// This file holds file-discard's trust in committed code (a user decision
-// of 2026-11-22). Code read from a file git holds committed, a script file
-// or a build target's Makefile, package.json or justfile, is trusted: a
-// delete in it whose path belt cannot read passes, and a literal path in it
-// still takes the ladder. A build target's body is trusted only when every
-// file its build run reads is committed too: an include, an import, a
-// .env. A file the same command writes or edits before it runs it is not
-// trusted, and neither is one outside any work tree.
+// This file holds file-discard's trust in committed code: in code read
+// from a file git holds committed, a delete whose path belt cannot read
+// passes, and a literal path still takes the ladder (docs/adr/0034).
 
 // unknown returns loss, a delete whose path belt cannot read, unless the
 // code being judged comes from a committed file (committedCode), and so
@@ -34,7 +29,11 @@ func (j *discardJudge) unknown(loss *fileLoss) *fileLoss {
 	}
 	for _, f := range j.codeFrom {
 		if !j.committedCode(f) {
-			loss.why += trust + ", and `" + filepath.Base(j.codeFile) + "` reads `" + filepath.Base(f) +
+			loss.why += trust + ", and `" + filepath.Base(
+				j.codeFile,
+			) + "` reads `" + filepath.Base(
+				f,
+			) +
 				"`, which is not"
 			return loss
 		}
@@ -234,7 +233,10 @@ func (j *discardJudge) newBody(p string) (string, bodyState) {
 // there when a later step looks for it, whether it was on disk or not.
 func (j *discardJudge) writes(p string) bool {
 	clean := path.Clean(p)
-	return slices.ContainsFunc(j.touches, func(t touch) bool { return t.body != nil && t.path == clean })
+	return slices.ContainsFunc(
+		j.touches,
+		func(t touch) bool { return t.body != nil && t.path == clean },
+	)
 }
 
 // fileText returns what the file at p holds when a step reads it: what the
@@ -256,7 +258,10 @@ func (j *discardJudge) fileText(p string) (string, bool) {
 func (j *discardJudge) noteWrites(s walkStep) {
 	for _, w := range s.writes {
 		if p := resolveDir(s.cwd, w); p != "" {
-			j.touches = append(j.touches, touch{path: p, text: strings.Join(s.tokens, " "), body: writtenBody(s, p)})
+			j.touches = append(
+				j.touches,
+				touch{path: p, text: strings.Join(s.tokens, " "), body: writtenBody(s, p)},
+			)
 		}
 	}
 }
@@ -323,7 +328,10 @@ func (j *discardJudge) noteTee(s walkStep, at int) {
 		switch p := resolveDir(s.cwd, w); {
 		case strings.HasPrefix(w, "-"):
 		case p != "":
-			j.touches = append(j.touches, touch{path: p, text: strings.Join(s.tokens, " "), body: writtenBody(s, p)})
+			j.touches = append(
+				j.touches,
+				touch{path: p, text: strings.Join(s.tokens, " "), body: writtenBody(s, p)},
+			)
 		default:
 			j.touches = append(j.touches, touch{text: w})
 		}
@@ -363,16 +371,22 @@ func (j *discardJudge) copyTouch(s walkStep, at int) (touch, bool) {
 	}
 	text, ok := j.fileText(src)
 	body := script{text: text, ok: ok}
-	return touch{path: dst, text: strings.Join(s.tokens[at:], " "), body: func() script { return body }}, true
+	return touch{
+		path: dst,
+		text: strings.Join(s.tokens[at:], " "),
+		body: func() script { return body },
+	}, true
 }
 
 // copiers write only their last operand, the file or folder they copy to.
 var copiers = wordSet("cp gcp install ginstall ln gln")
 
 // plainReaders are commands that read the files they name and change none.
-var plainReaders = wordSet("cat head tail less more bat grep egrep fgrep rg ag ack wc ls stat file " +
-	"diff cmp md5 md5sum shasum sha1sum sha256sum test [ [[ echo printf jq yq which type " +
-	"realpath readlink basename dirname du tree true false")
+var plainReaders = wordSet(
+	"cat head tail less more bat grep egrep fgrep rg ag ack wc ls stat file " +
+		"diff cmp md5 md5sum shasum sha1sum sha256sum test [ [[ echo printf jq yq which type " +
+		"realpath readlink basename dirname du tree true false",
+)
 
 // onlyReads reports whether a command only reads the files it names: one
 // of plainReaders, or a sed without -i.
@@ -380,7 +394,8 @@ func onlyReads(name string, args []string) bool {
 	if name == "sed" || name == "gsed" {
 		for _, a := range args {
 			if strings.HasPrefix(a, "-i") || strings.HasPrefix(a, "--in-place") ||
-				strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "i") {
+				strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") &&
+					strings.Contains(a, "i") {
 				return false
 			}
 		}

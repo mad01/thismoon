@@ -1,7 +1,7 @@
 # ADR-0011: one configuration surface across components
 
 **Date:** 2026-08-29
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-06
 
 **Scope:** every component under `services/` and `tools/`, plus the shared
 `kit/confdir`, `kit/envdefault`, and `kit/notify` packages. Decided after an
@@ -118,3 +118,65 @@ reason above.
   here for historical reasons and neither is worth a migration; a new
   config file should match its neighbours rather than start a third
   convention.
+
+## Amendment (2026-12-06)
+
+Recorded from the code on 2026-12-06; the rule is older.
+
+**Cross-site requests.** Binding loopback keeps other machines out. It does
+not keep out a page open in the user's browser, which can send requests to
+loopback, and these services authenticate no request. So a local HTTP
+service refuses a request that a page not on this machine could have made.
+The rule, as present, speak and d-man follow it:
+
+- When the browser sends an `Origin`, present's local writes and every
+  speak route accept it only if it is http or https on `localhost`, a
+  loopback address, or a `.this` host. present's terminal socket checks the
+  `Origin` as ADR-0025 records. d-man takes a PATCH to its settings
+  document only with an `Origin` equal to the request's own scheme and
+  host.
+- A browser sends no `Origin` on media, image and frame loads or on links.
+  There `Sec-Fetch-Site: cross-site` gives the page away: speak refuses
+  such a request unless it is a top-level navigation to its own page, and
+  present's local writes refuse every request so marked.
+- A request with neither header (curl, a CLI, a doctor check) passes. The
+  PATCH to d-man's settings document is the exception: it needs an
+  `Origin`.
+- Leaving out CORS headers is not enough. A browser still sends a simple
+  request (a form post, a text/plain fetch, an `<audio src>`) and only
+  hides the answer. The route may act before it answers: speak spends
+  synthesis, present writes a page. present's local writes also require a
+  JSON content type, which no form can send cross-origin without a
+  preflight.
+- The `Host` is never trusted on its own. A DNS name an attacker controls
+  can resolve to 127.0.0.1 (DNS rebinding), and an `Origin` on that name
+  then matches the `Host`. So present and speak never consult the `Host`,
+  and present's terminal socket runs its own check before the WebSocket
+  library's, which trusts an `Origin` equal to the `Host`. d-man compares
+  the two for its settings PATCH only after the `Host` has matched a
+  configured route: a rebound name gets a 502 before any path d-man
+  answers itself.
+
+The alternatives were not recorded.
+
+**The CORS deviations are gone.** The Consequences say speak's TTS proxy
+and d-man's proxy send `Access-Control-Allow-Origin: *`. Neither does now:
+both moved to an allowlist on 2026-08-29, the day this record was written.
+speak reflects an allowed `Origin` back with `Vary: Origin` and sends no
+CORS header to any other origin. d-man does the same on its site list only,
+and its settings document sends no `Access-Control-*` header at all. `*` let
+any page the user was browsing read from them: speak's speech endpoint, and
+d-man's list of this machine's local services.
+
+**Legacy state directories.** The Directory kinds rule prefers a legacy
+directory while its probe is present. The code adds one rule to it: the
+binary keeps using that directory and moves nothing out of it. speak keeps
+`~/.local/share/speak` while it holds `audio/`, so an upgrade does not
+strand its playback lock and audio cache. present keeps `~/.config/present`
+while it holds `pages/`. Pages are not migrated, so a machine that has them
+must not be pointed somewhere else. Each of these tools therefore has two
+possible state locations. Their docs name both, and doctor checks the one
+the binary resolved.
+
+When the legacy path may be dropped was not recorded. The alternatives were
+not recorded.

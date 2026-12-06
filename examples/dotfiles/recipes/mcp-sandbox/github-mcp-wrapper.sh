@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Wrapper for github-mcp-server: token resolution plus srt confinement.
+# Wrapper for github-mcp-server: token resolution plus srt confinement
+# (thismoon ADR-0028).
 #
 # Resolves the token for the given host from `gh auth token` at startup, so
 # tokens live in the macOS keychain and rotate with `gh auth refresh` without
@@ -19,8 +20,7 @@
 #   host: github.com, or a GitHub Enterprise host. The host and its
 #   subdomains (plus *.githubusercontent.com for github.com) reach the egress
 #   allow-list through SRT_RUN_ALLOW_DOMAINS, which srt-run merges in at
-#   launch. One settings file serves every machine, and no hostname lands
-#   in it.
+#   launch, so one settings file serves every machine.
 set -euo pipefail
 host="${1:-github.com}"
 token="$(gh auth token --hostname "$host")"

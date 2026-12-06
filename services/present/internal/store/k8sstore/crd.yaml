@@ -1,8 +1,6 @@
-# The Page custom resource a shared present instance keeps its pages in.
-# One object per page; the serving replicas read and write it through the
-# API server and never run a controller. Source of truth: this file is
-# embedded in the present binary and copied to deploy/base/crd.yaml; a test
-# fails when the two drift.
+# The Page custom resource a shared present instance keeps its pages in
+# (docs/adr/0018). Source of truth: this file is embedded in the present
+# binary and copied to deploy/base/crd.yaml; a test fails when the two drift.
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:

@@ -2,21 +2,20 @@
 # Spawn the present MCP server inside its sandbox (anthropics/sandbox-runtime,
 # launched through srt-run).
 #
-# Exists because servers.json can't express the whole launch. agent-sync
-# expands a leading ~ in `command` and in each arg, so the settings path alone
-# would fit there. The working directory wouldn't: the MCP client spawns
-# from the session cwd, which may sit inside a read-denied subtree.
-# getcwd() there is an EPERM, so the wrapper does cd / first.
+# A wrapper, because servers.json can't express the whole launch
+# (docs/adr/0028). agent-sync expands a leading ~ in `command` and in each
+# arg, so the settings path alone would fit there; the working directory
+# would not. cd / first: the MCP client spawns from the session cwd, and
+# getcwd() in a read-denied one is an EPERM.
 #
-# The sandbox can't filter env, so the environment is scrubbed with an env -i
-# allow-list and shell secrets never enter the confined process. present
-# needs HOME plus its own PRESENT_* config (supplied by the `env` block in
-# servers.json; defaulted here so the wrapper also works standalone), and
-# for present_share the shared URL and author key, which
-# present-shared-env.sh reads from the ralph-managed secrets file. Those two
-# pass through only when set, as do TMPDIR (so the sandboxed process keeps
-# the per-user temp dir; srt-run falls back to /private/tmp without it) and
-# SRT_DEBUG for srt's own debug output.
+# srt doesn't filter the environment, so env -i rebuilds it from an
+# allow-list and shell secrets stay out. present needs HOME plus its own
+# PRESENT_* config (supplied by the `env` block in servers.json; defaulted
+# here so the wrapper also works standalone), and for present_share the
+# shared URL and author key, which present-shared-env.sh reads from the
+# ralph-managed secrets file. Those two pass through only when set, as do
+# TMPDIR (so the sandboxed process keeps the per-user temp dir; srt-run falls
+# back to /private/tmp without it) and SRT_DEBUG for srt's own debug output.
 #
 # The sandbox settings are ~/.config/srt/present.json. This repo does not ship
 # them: the consuming repo provides the file as part of its machine-private overlay
@@ -27,11 +26,10 @@
 # worked settings example; present needs allowLocalBinding for the events
 # POST to 127.0.0.1:7430 and writes to its page store and temp dir.
 #
-# The static file keeps network.allowedDomains empty. The shared instance's
-# host is machine-specific and comes from PRESENT_SHARED_URL:
-# present-shared-env.sh derives host[:port] from it as SRT_RUN_ALLOW_DOMAINS,
-# and this wrapper passes that through to srt-run, which merges it into the
-# allow-list at launch. No shared URL, no egress beyond localhost.
+# The static file keeps network.allowedDomains empty: the shared instance's
+# host reaches srt-run as SRT_RUN_ALLOW_DOMAINS, which present-shared-env.sh
+# derives from PRESENT_SHARED_URL and this wrapper passes through. No shared
+# URL, no egress beyond localhost.
 set -eu
 
 # shellcheck source=present-shared-env.sh

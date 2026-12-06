@@ -14,8 +14,8 @@ import (
 
 // This file finds the repo `git -C <dir>` would read, without running git:
 // asking git would run code the repo's config names. It follows git's own
-// discovery (setup.c) and gives no answer for any layout where git might
-// read a git directory or a config the allow cannot vouch for.
+// discovery (setup.c) and gives no answer where git might read a git
+// directory or a config the allow cannot vouch for (docs/adr/0032).
 
 // gitRepo is the repo git discovers from a directory: the top of its work
 // tree and every git directory git reads for it.

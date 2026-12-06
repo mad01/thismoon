@@ -18,11 +18,9 @@ var (
 )
 
 // latinFonts returns the latin faces of the cached font stylesheet with each
-// woff2 file inlined as a data URI. The families are not on the npm CDN in
-// the bytes Google Fonts serves, so the export carries them itself, latin
-// only to keep the file small; other scripts fall back to system fonts. A
-// cache without the stylesheet yields no faces and a note, and the page
-// reads in system fonts.
+// woff2 file inlined as a data URI (docs/adr/0029). Latin only, to keep the
+// file small; other scripts fall back to system fonts. A cache without the
+// stylesheet yields no faces and a note, and the page reads in system fonts.
 func latinFonts(assets string) (string, string, error) {
 	css, err := os.ReadFile(filepath.Join(assets, "css", "fonts.css"))
 	if errors.Is(err, fs.ErrNotExist) {

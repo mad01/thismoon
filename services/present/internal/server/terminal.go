@@ -179,11 +179,10 @@ func (s *Server) handleTerminalKill(w http.ResponseWriter, r *http.Request) {
 }
 
 // terminalOriginAllowed passes a request with no Origin (the CLI, curl) and
-// one whose Origin is loopback or matches an allowed pattern.
-// websocket.Accept checks the Origin again, but it always trusts an Origin
-// equal to the request's Host, and a DNS name an attacker controls can
-// resolve to 127.0.0.1 and make the two agree (DNS rebinding). This check
-// never consults the Host. A malformed pattern matches nothing here, and
+// one whose Origin is loopback or matches an allowed pattern. It never
+// consults the Host (docs/adr/0025). websocket.Accept checks the Origin
+// again, but it always trusts an Origin equal to the request's Host, which a
+// rebound DNS name makes true. A malformed pattern matches nothing here, and
 // Accept logs it.
 func (s *Server) terminalOriginAllowed(r *http.Request) bool {
 	origin := r.Header.Get("Origin")

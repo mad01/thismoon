@@ -1,9 +1,6 @@
 // Package doctor runs a component's executable self-checks: the shared
-// diagnostics behind `<bin> doctor` for serve-bearing components
-// (docs/adr/0009). Checks beat prose because they rot visibly; the ones here
-// cover the near-identical trio every backing service needs — service
-// reachable, store readable, and the version-skew probe that catches "new
-// binary on disk, old process serving".
+// diagnostics behind `<bin> doctor` for serve-bearing components, covering
+// service reachable, store readable, and version skew (docs/adr/0009).
 package doctor
 
 import (

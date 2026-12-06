@@ -1,7 +1,7 @@
 // Package internalnames reads the shared internal-names files that belt and
-// suspenders each include from their own config (docs/adr/0016). A names
-// file carries up to three lists and nothing else: a misspelled key would
-// otherwise parse cleanly and guard nothing, so unknown keys are an error.
+// suspenders each include from their own config. A names file carries up
+// to three lists and nothing else; an unknown key is an error
+// (docs/adr/0016).
 //
 // Read returns the lists as written. Each consumer applies its own
 // derivation rules (case folding, minimum length, deduplication) on top,

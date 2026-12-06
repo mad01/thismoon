@@ -1,9 +1,10 @@
 // Package catalogspec reads the catalog descriptor a repo may carry at its
-// root: a Backstage catalog-info.yaml, or the service-info.yaml the catalog
-// service in this repo scans. Both use the Backstage entity shape
-// (apiVersion, kind, metadata, spec), and csl needs only the identity fields
-// of a Component from it (metadata.name, spec.owner, spec.system) so a repo
-// can be found by who owns it and which system it belongs to.
+// root: a Backstage catalog-info.yaml, or a service-info.yaml, the file the
+// catalog service scanned before it left this repo. Both use the Backstage
+// entity shape (apiVersion, kind, metadata, spec), and csl needs only the
+// identity fields of a Component from it (metadata.name, spec.owner,
+// spec.system) so a repo can be found by who owns it and which system it
+// belongs to.
 //
 // A repo whose root has neither, a monorepo whose descriptors sit one level
 // down, say, can carry a .csl-catalog.yaml that points at the descriptor to

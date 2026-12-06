@@ -3,22 +3,21 @@
 # missing. Full reference: tools/belt/config.md in the thismoon repo, or
 # `belt config --help`. Verify the resolved result with `belt doctor`.
 
-# There is no machine-profile concept in this file (thismoon
-# docs/adr/0010): render one config per machine class instead (a
-# profile-gated recipe per class, or a template), so a guard or rule that
-# should exist only on some machines is simply absent from the others'
-# files. This example is a work-machine rendering; a personal machine's
-# file would drop the work-hours rule and list its own direct_main_repos.
+# There is no machine-profile concept in this file: render one config per
+# machine class (a profile-gated recipe per class, or a template) instead
+# (thismoon ADR-0010). This example is a work-machine rendering; a
+# personal machine's file would drop the work-hours rule and list its own
+# direct_main_repos.
 
 # Name sources for the write-internal-names and publish-internal-names
 # guards. Every git repo found under workspace_dirs contributes its org,
 # repo, and directory names as blocked words in public-bound repos; the
 # list is derived, never enumerated. The hand-written lists (blocked_words,
 # allowlist, allow_phrases) live in the shared names file that `include`
-# points at, so the suspenders pre-commit guard reads the same lists from
-# its own `guard.include` and the two never drift (docs/adr/0016). Neither
-# tool reads the other's config. A listed file that is missing or broken is
-# a config error: every belt hook denies until it is fixed.
+# points at, which the suspenders pre-commit guard reads from its own
+# `guard.include`, so the two never drift (thismoon ADR-0016). A listed
+# file that is missing or broken is a config error: every belt hook denies
+# until it is fixed (thismoon ADR-0010).
 internal_names:
   workspace_dirs:
     - ~/work-checkouts
@@ -70,10 +69,9 @@ guards:
   publish-internal-names:
     enabled: true
 
-# The one shared repo list, named for the workflow fact it states: these
-# repos' workflow is direct-to-main. Read by exactly git-push-main (push
-# allowed) and the commit-policy hint (advice silenced) — nothing else, so
-# editing it cannot disarm an unrelated guard (thismoon docs/adr/0013).
+# Repos whose workflow is direct-to-main. Read by git-push-main (push
+# allowed) and the commit-policy hint (advice silenced) only, so editing it
+# cannot disarm an unrelated guard (thismoon ADR-0013).
 direct_main_repos:
   - github.com/you/dotfiles
 
@@ -83,7 +81,7 @@ direct_main_repos:
 # included, they are allowed. Exact host/owner/repo or a trailing /* org
 # wildcard; a repo missing here is not guarded, so list every public or
 # public-bound repo agents work in. Leaving the key out keeps the older
-# rule, every github.com repo is public-bound (thismoon docs/adr/0015).
+# rule, every github.com repo is public-bound (thismoon ADR-0015).
 public_repos:
   - github.com/you/your-open-source-tool
   - github.com/you/your-public-site

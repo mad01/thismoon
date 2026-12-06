@@ -29,7 +29,8 @@ type patchRequest struct {
 // It never sends an Access-Control-* header. A page reaches the document
 // same-origin through d-man, and a PATCH must carry an Origin equal to the
 // request's own scheme and host, so no other site, .this host or localhost
-// port included, can read or change it. Errors are written to errLog.
+// port included, can read or change it (docs/adr/0011). Errors are written
+// to errLog.
 func Handler(store *Store, errLog *log.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

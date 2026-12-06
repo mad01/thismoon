@@ -16,12 +16,9 @@ version_check = true
 build = ["make build"]
 install = ["make install"]
 install_paths = ["~/code/bin/d-man"]
-# Deliberately NO [packages.d_man.service] restart stanza. d-man runs as a ROOT
-# launchd daemon (it binds :80 and writes /etc/hosts), and `t-man --daemon
-# restart` would prompt for sudo on every `ralph up` that rebuilt the binary.
-# Instead `d-man serve` watches its own installed binary and exits(0) when
-# `make install` overwrites it; launchd KeepAlive relaunches the new build. So a
-# rebuild self-applies with no sudo and no restart command here.
+# No [packages.d_man.service] restart stanza, on purpose: d-man exits when
+# `make install` replaces its binary and launchd starts the new build, so a
+# rebuild needs no sudo (docs/adr/0035).
 
 # The routes file (~/.config/d-man/routes.toml) is machine-personal and is NOT
 # shipped here: the consuming repo's overlay recipe symlinks it into place, or

@@ -6,13 +6,11 @@ import (
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
-// An allow is belt's fourth concept (docs/adr/0032). It sits at PreToolUse
-// beside the guards and may answer allow for one narrow call shape, so the
-// call runs without a permission prompt. It has no denial path: a call it
-// stays silent on goes on to Claude Code's own permission check. The hook
-// runs the allows only after RunClean reported a clean pass (no guard
-// denied, failed open, or warned in soft mode), and an unreadable payload
-// or config denies before either runs, so a deny always wins.
+// An allow is belt's fourth concept: a PreToolUse check that may answer
+// allow for one narrow call shape, or stay silent and leave the call to
+// Claude Code's own permission check. It has no denial path, and the hook
+// runs it only after RunClean reported a clean pass, so a deny always wins
+// (docs/adr/0032).
 
 // Approval is a tool call an allow answers allow for: which allow and why.
 type Approval struct {
