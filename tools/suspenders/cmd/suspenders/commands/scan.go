@@ -83,7 +83,10 @@ func runScan(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	s := buildScanner(root, cfg)
+	s, err := buildScanner(root, cfg)
+	if err != nil {
+		return err
+	}
 
 	skips := &skipCollector{}
 	s.OnSkip = skips.scannerSkip
@@ -141,7 +144,11 @@ func checkBlockedNames(
 	if !repofind.InsideWorkTree(root) {
 		return nil, nil
 	}
-	g := guard.New(guardConfigFor(root, cfg))
+	gcfg, err := guardConfigFor(root, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("guard check failed: %w (fix the cause and run again)", err)
+	}
+	g := guard.New(gcfg)
 	if skips != nil {
 		g.OnSkip = skips.guardSkip
 	}
@@ -171,14 +178,15 @@ func printBlockedNames(findings []guard.Finding) {
 // rules, exclude-rules filter, and allowlist in cfg, and wires the per-repo
 // .suspenders.yaml ignore file under root when present. Both `scan` and the
 // pre-commit hook build through here so the two paths detect identically.
-func buildScanner(root string, cfg *config.Config) *secretscan.Scanner {
+// A watch rule or allowlist entry that does not compile is an error naming
+// the config file, never a skip (tools/suspenders/docs/adr/0001).
+func buildScanner(root string, cfg *config.Config) (*secretscan.Scanner, error) {
 	rules := append([]secretscan.Rule{}, secretscan.DefaultRules...)
 	if cfg != nil {
 		for _, w := range cfg.Watch {
 			r, err := secretscan.NewWatchRule(w.ID, w.Description, w.Pattern, w.Severity)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "warning: skipping watch rule %q: %v\n", w.ID, err)
-				continue
+				return nil, globalConfigError(err)
 			}
 			rules = append(rules, r)
 		}
@@ -188,15 +196,25 @@ func buildScanner(root string, cfg *config.Config) *secretscan.Scanner {
 	s := secretscan.New(rules)
 
 	if cfg != nil {
-		for _, a := range cfg.Allowlist {
+		for i, a := range cfg.Allowlist {
 			if err := s.AddAllowance(a.Match, a.Description, a.Paths); err != nil {
-				fmt.Fprintf(os.Stderr, "warning: skipping allowlist entry %q: %v\n", a.Match, err)
+				return nil, globalConfigError(fmt.Errorf("allowlist entry %d: %w", i+1, err))
 			}
 		}
 	}
 
 	s.IgnoreFile = repoConfigPath(root)
-	return s
+	return s, nil
+}
+
+// globalConfigError prefixes err with the global config file's path, so an
+// invalid entry names the file to fix the way a per-repo one does.
+func globalConfigError(err error) error {
+	path, perr := configFilePath()
+	if perr != nil {
+		path = "global config"
+	}
+	return fmt.Errorf("%s: %w", path, err)
 }
 
 // repoConfigPath returns the per-repo .suspenders.yaml (or .yml) for root:
@@ -222,21 +240,22 @@ func repoConfigPath(root string) string {
 
 // guardConfigFor layers the per-repo guard overrides from .suspenders.yaml
 // over the global guard config: repo-local allowlist and blocked_words
-// entries are appended to the global ones.
-func guardConfigFor(root string, cfg *config.Config) config.GuardConfig {
+// entries are appended to the global ones. A per-repo file that exists but
+// cannot be read or parsed is an error, not a fallback to the global lists,
+// which would drop the names that repo guards (tools/suspenders/docs/adr/0001).
+func guardConfigFor(root string, cfg *config.Config) (config.GuardConfig, error) {
 	gcfg := cfg.Guard
 	p := repoConfigPath(root)
 	if p == "" {
-		return gcfg
+		return gcfg, nil
 	}
 	ic, err := secretscan.LoadIgnoreConfig(p)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
-		return gcfg
+		return config.GuardConfig{}, fmt.Errorf("per-repo config: %w", err)
 	}
 	gcfg.Allowlist = appendCopy(gcfg.Allowlist, ic.Guard.Allowlist)
 	gcfg.BlockedWords = appendCopy(gcfg.BlockedWords, ic.Guard.BlockedWords)
-	return gcfg
+	return gcfg, nil
 }
 
 // appendCopy returns base with extra appended, copying when extra is

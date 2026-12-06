@@ -17,7 +17,8 @@ commit: external hooks from config, then the guard, then the scan; any failing
 step blocks the commit. Staged content is read from the git index (one `git
 cat-file --batch` for every staged blob), so the scan sees exactly what would
 be committed. A staged file it cannot read fails the scan instead of being
-skipped.
+skipped, and a guard check that errors blocks the commit instead of being
+skipped with a warning. The history commands fail the same way.
 
 `{{.Bin}} scan --staged` runs the same checks outside git; `{{.Bin}} scan
 [path]` checks every tracked file in a working tree. A blocked commit exits 1;
@@ -64,10 +65,15 @@ every clone. `{{.Bin}} hook status` reports installed, outdated,
 not-installed, foreign, or error; `{{.Bin}} hook update` refreshes an
 outdated script.
 
-Config broken or missing: a config file that fails to parse, or a names file
-listed under `guard.include` that is missing or broken, fails every command
-that reads it. That includes the hook run: a commit is blocked rather than
-checked against nothing. No config file at all is fine; the defaults apply.
+Config broken or missing: a config file that fails to parse, a names file
+listed under `guard.include` that is missing or broken, or a repo's
+`.suspenders.yaml` that fails to parse, fails every command that reads it.
+A `watch` pattern or an `allowlist` or `paths` glob that does not compile,
+in either file, fails the hook run, `scan`, `history scan`, and a
+`history clean` that finds its replacements by scanning, with the file and
+the entry named; it is never skipped. A commit is blocked rather than
+checked against nothing. `{{.Bin}} doctor` marks a broken `.suspenders.yaml` BROKEN. No
+config file at all is fine; the defaults apply.
 `--all` reporting `config sets no dirs` means the file lists `dirs: []`, so
 there is nothing to walk.
 

@@ -1972,6 +1972,54 @@ func TestScanFile_WithIgnoreFile(t *testing.T) {
 	})
 }
 
+// TestIgnoreFile_invalidEntryFails: a per-repo entry that does not compile
+// fails the scan like a file that does not parse, naming the file and the
+// entry. A skipped watch rule would weaken the scan; a skipped allowance or
+// ignore glob would do nothing without anyone being told.
+func TestIgnoreFile_invalidEntryFails(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		want    []string
+	}{
+		{
+			"watch pattern",
+			"watch:\n  - id: bad-watch\n    pattern: \"[unclosed\"\n",
+			[]string{"bad-watch", "[unclosed"},
+		},
+		{
+			"allowlist path glob",
+			"allowlist:\n  - match: ok-value\n  - match: known-safe\n    paths: [\"[unclosed\"]\n",
+			[]string{"allowlist entry 2", "[unclosed"},
+		},
+		{
+			"ignore path glob",
+			"paths:\n  - \"[unclosed\"\n",
+			[]string{"[unclosed"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ignorePath := filepath.Join(t.TempDir(), ".suspenders.yaml")
+			if err := os.WriteFile(ignorePath, []byte(tt.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			sc := New(DefaultRules)
+			sc.IgnoreFile = ignorePath
+
+			_, err := sc.ScanLine("f.go", 1, "nothing to see")
+			if err == nil {
+				t.Fatal("ScanLine with an invalid per-repo entry returned nil, want an error")
+			}
+			for _, want := range append([]string{ignorePath}, tt.want...) {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not contain %q", err, want)
+				}
+			}
+		})
+	}
+}
+
 // TestScanDirNonGit pins the fallback path: scanning a directory that is not
 // a git working tree walks the filesystem instead of failing on git plumbing.
 func TestScanDirNonGit(t *testing.T) {

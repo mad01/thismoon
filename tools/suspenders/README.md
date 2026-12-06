@@ -558,6 +558,8 @@ hooks:
         printf '%s\n' "$(git rev-parse --show-toplevel)" >> "${HOME}/.config/csl/reindex.queue"
 ```
 
+A `watch` pattern that is not a valid regular expression, or an `allowlist` path glob that does not compile, is an error, not a skipped entry: the pre-commit hook blocks the commit, and `scan`, `history scan`, and a `history clean` that finds its replacements by scanning stop. The error names the file and the entry.
+
 ### Built-in scan
 
 The secret scanner runs by default on every pre-commit. To disable it (while keeping the guard and external hooks), set `scan.enabled` to `false`. When the field is omitted, scanning is enabled.
@@ -658,7 +660,7 @@ If a repo already has csl's post-merge hook installed, migrate it to suspenders 
 
 ### Per-repo ignore file
 
-Place a `.suspenders.yaml` (or `.suspenders.yml`) at the root of any repository to layer local settings over the global config. Both `scan` and the pre-commit hook honor it, and `scan <path>` on a subdirectory resolves it from the enclosing repo's root:
+Place a `.suspenders.yaml` (or `.suspenders.yml`) at the root of any repository to layer local settings over the global config. `scan`, the pre-commit hook, `history scan`, and `history clean` honor it, and `scan <path>` on a subdirectory resolves it from the enclosing repo's root:
 
 ```yaml
 rules:
@@ -681,6 +683,10 @@ guard:
 ```
 
 Guard allowlist entries match case-insensitively, like the guard itself: `monitoring` also covers `Monitoring`.
+
+A `.suspenders.yaml` that does not parse is an error, not a fallback to the global config: the pre-commit hook blocks the commit, `scan` and the history commands stop, and `suspenders doctor` marks the file BROKEN. Each error names the file and the parse error. Fix the YAML and run again; `git commit --no-verify` skips the hook for one commit.
+
+A `watch` pattern, `allowlist` path glob, or `paths` glob in the file that does not compile blocks the hook, `scan`, `history scan`, and a `history clean` that finds its replacements by scanning the same way, with an error naming the file and the entry. `suspenders doctor` does not check these entries; `suspenders scan --staged` shows the error outside git.
 
 ### Inline ignore
 

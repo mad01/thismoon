@@ -1,9 +1,11 @@
 package commands
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mad01/thismoon/kit/secretscan"
@@ -16,6 +18,17 @@ func initTestRepo(t *testing.T, path string) {
 	if err := exec.Command("git", "init", path).Run(); err != nil {
 		t.Fatalf("git init: %v", err)
 	}
+}
+
+// writeBrokenRepoConfig writes a .suspenders.yaml under dir that does not
+// parse (blocked_words must be a list) and returns its path.
+func writeBrokenRepoConfig(t *testing.T, dir string) string {
+	t.Helper()
+	p := filepath.Join(dir, ".suspenders.yaml")
+	if err := os.WriteFile(p, []byte("guard:\n  blocked_words: not-a-list\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 func TestRepoConfigPath(t *testing.T) {
@@ -84,7 +97,10 @@ func TestGuardConfigFor(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		got := guardConfigFor(root, cfg)
+		got, err := guardConfigFor(root, cfg)
+		if err != nil {
+			t.Fatalf("guardConfigFor: %v", err)
+		}
 		wantAllow := []string{"global-safe", "monitoring"}
 		wantBlocked := []string{"acmecorp", "repo-secret-name"}
 		if len(got.Allowlist) != 2 || got.Allowlist[0] != wantAllow[0] ||
@@ -101,11 +117,45 @@ func TestGuardConfigFor(t *testing.T) {
 	})
 
 	t.Run("no per-repo config returns global unchanged", func(t *testing.T) {
-		got := guardConfigFor(t.TempDir(), cfg)
+		got, err := guardConfigFor(t.TempDir(), cfg)
+		if err != nil {
+			t.Fatalf("guardConfigFor: %v", err)
+		}
 		if len(got.Allowlist) != 1 || got.Allowlist[0] != "global-safe" {
 			t.Errorf("got %v, want [global-safe]", got.Allowlist)
 		}
 	})
+
+	t.Run("broken per-repo config is an error naming the file", func(t *testing.T) {
+		p := writeBrokenRepoConfig(t, t.TempDir())
+		_, err := guardConfigFor(filepath.Dir(p), cfg)
+		if err == nil || !strings.Contains(err.Error(), p) {
+			t.Errorf("err = %v, want one naming %s", err, p)
+		}
+	})
+}
+
+// TestCheckBlockedNames_brokenRepoConfigFails: scan's guard pass must stop on
+// a .suspenders.yaml that does not parse, not run with the global lists only
+// and drop the names the repo guards.
+func TestCheckBlockedNames_brokenRepoConfigFails(t *testing.T) {
+	xdgConfig(t, "")
+	root := t.TempDir()
+	initTestRepo(t, root)
+	p := writeBrokenRepoConfig(t, root)
+	cfg := &config.Config{
+		Guard: config.GuardConfig{Enabled: true, BlockedWords: []string{"acmecorp"}},
+	}
+
+	_, err := checkBlockedNames(root, cfg, nil)
+	if err == nil {
+		t.Fatal("checkBlockedNames with a broken per-repo config returned nil, want an error")
+	}
+	for _, want := range []string{"guard check failed", p, "run again"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
 }
 
 // TestApplyExcludeRules covers the rule-filter shared by `scan` and the
@@ -199,5 +249,77 @@ func TestApplyExcludeRules(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestInvalidConfigEntry_stopsEveryCheck: a watch rule, allowlist entry or
+// ignore glob that does not compile stops the hook, scan and history scan
+// with an error naming the file and the entry, in the global config and in a
+// repo's .suspenders.yaml alike. None of them warns or skips and goes on.
+func TestInvalidConfigEntry_stopsEveryCheck(t *testing.T) {
+	const (
+		badWatch = "watch:\n  - id: bad-watch\n    pattern: \"[unclosed\"\n"
+		badAllow = "allowlist:\n  - match: known-safe\n    paths: [\"[unclosed\"]\n"
+	)
+	sources := []struct {
+		name   string
+		global string // global config.yaml content
+		repo   string // .suspenders.yaml content
+		want   string // how the error names the entry
+	}{
+		{"global watch", badWatch, "", "bad-watch"},
+		{"global allowlist", badAllow, "", "allowlist entry 1"},
+		{"per-repo watch", "", badWatch, "bad-watch"},
+		{"per-repo allowlist", "", badAllow, "allowlist entry 1"},
+		{"per-repo ignore path", "", "paths:\n  - \"[unclosed\"\n", "[unclosed"},
+	}
+	checks := []struct {
+		name string
+		run  func(root string, cfg *config.Config) error
+	}{
+		{"hook", runPreCommit},
+		{"scan", func(root string, _ *config.Config) error { return runScan(nil, []string{root}) }},
+		{"history scan", func(root string, cfg *config.Config) error {
+			_, err := scanHistory(root, cfg, "HEAD")
+			return err
+		}},
+	}
+	for _, src := range sources {
+		for _, check := range checks {
+			t.Run(src.name+"/"+check.name, func(t *testing.T) {
+				xdgConfig(t, src.global)
+				root := t.TempDir()
+				initTestRepo(t, root)
+				if err := os.WriteFile(filepath.Join(root, "notes.txt"),
+					[]byte("nothing to see\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				gitCommitAll(t, root, "add notes")
+				file := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "suspenders", "config.yaml")
+				if src.repo != "" {
+					file = filepath.Join(root, ".suspenders.yaml")
+					if err := os.WriteFile(file, []byte(src.repo), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				cfg, err := loadConfig()
+				if err != nil {
+					t.Fatalf("loadConfig: %v", err)
+				}
+
+				err = check.run(root, cfg)
+				if err == nil {
+					t.Fatal("got nil, want an error for the invalid entry")
+				}
+				if errors.Is(err, secretscan.ErrFindingsFound) {
+					t.Errorf("err = %v, want a check failure (exit 2), not a findings block", err)
+				}
+				for _, want := range []string{file, src.want} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("error %q does not contain %q", err, want)
+					}
+				}
+			})
+		}
 	}
 }
