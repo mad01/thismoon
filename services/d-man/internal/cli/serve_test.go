@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"crypto/tls"
 	"os"
 	"path/filepath"
@@ -75,6 +76,67 @@ port = 7424
 	if _, err := os.Stat(flagHostsFile + ".d-man.bak"); err == nil {
 		t.Error("a reload rewrote the scratch hosts file; the priming in writeRoutes is off")
 	}
+}
+
+// TestFailedReloadChangesNothing pins reloadOnce's contract for a routes file
+// that parses but cannot be served: the reload fails and leaves the hosts file
+// byte for byte, the running handler and the CA as the last good load left them.
+func TestFailedReloadChangesNothing(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("EVENTS_BASE_URL", "http://127.0.0.1:1")
+	setFlag(t, &flagConfig, filepath.Join(dir, "routes.toml"))
+	setFlag(t, &flagHostsFile, filepath.Join(dir, "hosts"))
+	setFlag(t, &flagSettingsFile, filepath.Join(dir, "ui-settings.json"))
+	ca, err := tlsca.EnsureCA(filepath.Join(dir, "ca"))
+	if err != nil {
+		t.Fatalf("EnsureCA: %v", err)
+	}
+
+	writeRoutes(t, `[[route]]
+name = "csl"
+port = 7424
+`)
+	rh, err := newReloadableHandler(ca)
+	if err != nil {
+		t.Fatalf("first load: %v", err)
+	}
+	before, err := os.ReadFile(flagHostsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldHandler := rh.h
+
+	// The new file adds a host, so a sync would rewrite the hosts file, and its
+	// games_dir cannot be expanded with no home directory, so the reload fails.
+	next := `games_dir = "~/games"
+
+[[route]]
+name = "csl"
+port = 7424
+
+[[route]]
+name = "added"
+port = 7425
+`
+	if err := os.WriteFile(flagConfig, []byte(next), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", "")
+	if err := reloadOnce(rh); err == nil {
+		t.Fatal("reload with an unexpandable games_dir succeeded")
+	}
+
+	after, err := os.ReadFile(flagHostsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, before) {
+		t.Errorf("failed reload rewrote the hosts file:\n%s\nwant\n%s", after, before)
+	}
+	if rh.h != oldHandler {
+		t.Error("failed reload replaced the running handler")
+	}
+	assertCerts(t, ca, map[string]bool{"csl.this": true, "added.this": false})
 }
 
 // writeRoutes writes body as the routes file and primes the scratch hosts file
