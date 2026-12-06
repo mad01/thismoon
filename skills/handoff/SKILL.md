@@ -64,4 +64,4 @@ If the user passed arguments, treat them as a description of what the next sessi
 - **Redact sensitive data.** Strip API keys, passwords, tokens, and PII before writing.
 - **Reference, don't repeat.** Link to PRDs, plans, ADRs, issues, commits, and diffs by path or URL. The handoff should be a map, not a copy.
 - **Stores are for durable facts, the handoff is for session state.** A user preference goes in shared memory and a decision's rationale in the repo's docs. A list of "files left to edit" goes in the handoff doc.
-- **Tell the user what was saved.** After writing, report the handoff file path (so they can pass it to the next session) and one line per entry written or updated, naming its store.
+- **Tell the user what was saved, with the handoff path last.** After writing, list one line per entry written or updated, naming its store. Then end the reply with the handoff file path on its own line, so the user can pass it to the next session without scrolling up. Nothing comes after the path: no summary, no closing line, and no path at the top of the reply.
