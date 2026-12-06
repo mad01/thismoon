@@ -156,8 +156,9 @@ input: nothing in this section is meant to be hand-authored.
   only the fields that were set.
 - `StartInterval` (integer, omitted when zero): the seconds from `--every`.
 - `StandardOutPath` / `StandardErrorPath` (string): the resolved log paths.
-- `TManMetadata.Hash` (string): SHA256 of the JSON-marshalled Definition;
-  the idempotency check compares this against a freshly computed hash.
+- `TManMetadata.Hash` (string): SHA256 of the JSON-marshalled Definition,
+  for a reader of the plist. The idempotency check does not read it: it
+  hashes the definition rebuilt from the plist (docs/adr/0045).
 - `TManMetadata.ManagedBy` (string): always `t-man`; how `list` and `status`
   recognize a plist as theirs.
 - `TManMetadata.Version` (string): the t-man build that last wrote the

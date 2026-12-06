@@ -221,8 +221,8 @@ The wiring rules that are easy to get wrong:
   a field the guards read arrives with another JSON type, `belt hook`
   returns a `belt[payload]:` deny naming the field. It also leaves a `warn`
   event tagged `decode_error`. A guard that cannot see the call would
-  otherwise allow it. A mistyped session or agent field never denies.
-  `belt hint` stays silent on such a payload and leaves the same event.
+  otherwise allow it. A mistyped session or agent field never denies
+  (`docs/adr/0042`). `belt hint` stays silent on such a payload and leaves the same event.
   The full rule, with every field it covers, is in the operating doc's
   failure modes (`belt docs`).
 - **The `external-text` matcher is yours to choose.** belt cannot know which

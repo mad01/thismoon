@@ -57,7 +57,7 @@ type Allowance struct {
 
 // SkippedFile records a tracked or staged file that was not content-scanned,
 // with the reason it was skipped (too large, unreadable). A skip is surfaced,
-// never silent: a green scan must not hide files the scanner never read.
+// never silent (tools/suspenders/docs/adr/0001).
 type SkippedFile struct {
 	Path   string
 	Reason string
@@ -73,8 +73,7 @@ type Scanner struct {
 	// OnSkip, when set, is called for each file ScanDir/ScanStaged skips
 	// instead of content-scanning it. Set it once before scanning; if the
 	// Scanner is shared across goroutines the callback must be safe for
-	// concurrent use. When nil, skips are logged to stderr so they are never
-	// silent.
+	// concurrent use. When nil, skips are logged to stderr.
 	OnSkip func(SkippedFile)
 
 	ignoreOnce sync.Once
@@ -83,7 +82,7 @@ type Scanner struct {
 }
 
 // reportSkip surfaces a file the scanner did not read. It routes to OnSkip
-// when set, otherwise to stderr, so a skip is never dropped silently.
+// when set, otherwise to stderr.
 func (s *Scanner) reportSkip(path, reason string) {
 	sk := SkippedFile{Path: path, Reason: reason}
 	if s.OnSkip != nil {

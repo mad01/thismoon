@@ -23,7 +23,7 @@ The CLI and the MCP server (`clipboard mcp`) are two thin frontends over
 `internal/clip`; both call the same `Board.Copy` and `Board.Paste`, so
 behavior never diverges between an agent call and a manual invocation. The
 Board execs /usr/bin/pbcopy (text on stdin) and /usr/bin/pbpaste (stdout
-captured) — absolute paths, since MCP hosts spawn processes with a minimal
+captured) by absolute path, so the exec does not depend on the caller's
 PATH. Text is copied and pasted verbatim: no trimming, no newline appended.
 
 ## Build / install / test

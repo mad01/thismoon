@@ -18,8 +18,7 @@ import (
 	"github.com/mad01/thismoon/tools/opener"
 )
 
-// openBin is absolute: MCP hosts and launchd spawn processes with a minimal
-// PATH, so resolving via PATH is the failure mode, not the default.
+// openBin is absolute, so the exec does not depend on the caller's PATH.
 const openBin = "/usr/bin/open"
 
 // Opener execs the open command. Construct with New.

@@ -20,8 +20,10 @@ scan:                        # ticket-firewall strings for 'worklog scan',
                              # internal and keeps the two worlds' ticket ids
                              # from co-mingling. The three classification
                              # lists have no built-in values: with none of
-                             # them set every session comes back as "unknown"
-                             # and all of its ticket refs are surfaced.
+                             # them set only the checkout_roots host rule
+                             # below applies, and every other session comes
+                             # back as "unknown" with all its ticket refs
+                             # surfaced.
   linear_prefixes:           # TEAM-NN key prefixes routed to the personal
     - MAD                    # (Linear) world. Any other key is read as
                              # internal (Jira).

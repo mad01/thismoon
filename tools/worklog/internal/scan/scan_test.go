@@ -778,9 +778,10 @@ func TestConfigOverrides(t *testing.T) {
 }
 
 // TestUnconfiguredClassificationIsInert pins the shipped defaults: with no
-// config file worklog classifies nothing, so a session comes back "unknown"
-// with every ticket reference surfaced rather than filed into somebody else's
-// idea of personal and internal.
+// config file no marker or prefix is set, so a session on a github.com
+// checkout comes back "unknown" with every ticket reference surfaced rather
+// than filed into somebody else's idea of personal and internal. Only the
+// checkout_roots host rule still marks a path internal (docs/adr/0048).
 func TestUnconfiguredClassificationIsInert(t *testing.T) {
 	cfg := Config{}.WithDefaults()
 

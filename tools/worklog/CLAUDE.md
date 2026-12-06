@@ -115,8 +115,9 @@ scan:
 
 The three classification keys ship with **no built-in values** — they
 describe one person's machine layout, so a compiled-in guess would misfile
-another machine's sessions. Unconfigured, the firewall routes nothing: every
-session is `context: "unknown"` with all its ticket refs surfaced for review.
+another machine's sessions. Unconfigured, only the host rule below routes: a
+session it does not mark internal is `context: "unknown"` with all its ticket
+refs surfaced for review.
 Only the two path-shape keys (`checkout_roots`, `repo_path_markers`) have
 defaults. GOPATH-style checkouts of non-github.com hosts count as internal
 (host derived from the path segment after a checkout root). That split is

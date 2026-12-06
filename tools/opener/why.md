@@ -25,8 +25,8 @@ core; the open bridge is exactly such a concern.
 
 The core is one exec of /usr/bin/open with the right flags per verb. No
 serve process and no store — Launch Services owns everything after the
-exec returns. The binary path is absolute because MCP hosts spawn processes
-with a minimal PATH. macOS-only, matching the platform's darwin/arm64
+exec returns. The binary path is absolute, so the exec does not depend on
+the caller's PATH. macOS-only, matching the platform's darwin/arm64
 target (docs/adr/0007).
 
 The component and binary are named **opener**, not open. An installed
