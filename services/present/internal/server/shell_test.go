@@ -153,7 +153,7 @@ func namesAudioKeyOrDefault(page string) bool {
 // longer declares --terracotta, but pages stored before that change still
 // carry var(--terracotta), and a shared instance never rerenders them. Every
 // page shell declares the alias as primary so those accent bars keep
-// resolving (MAD-371).
+// resolving.
 func TestShellsDeclareTerracottaAlias(t *testing.T) {
 	const rule = `:root { --terracotta: var(--primary); }`
 	for name, shell := range map[string][]byte{

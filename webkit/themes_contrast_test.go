@@ -20,14 +20,14 @@ var (
 )
 
 // minTextContrast is the WCAG 2.x floor for large text and interface parts,
-// the bar a semantic colour used as text clears on each surface (MAD-372).
+// the bar a semantic colour used as text clears on each surface.
 const minTextContrast = 3.0
 
 // minInkContrast is the WCAG 2.x floor for body text, the bar the on-<role>
 // ink clears on its fill: the danger button and the toasts set on-<role> on
 // the matching semantic colour. The build picks white or the mode's deepest
 // ink, text-1 in light and the page background in dark, whichever reads
-// better on the fill (MAD-376, MAD-378).
+// better on the fill.
 const minInkContrast = 4.5
 
 // darkInkFloorExceptions names the dark fills whose ink cannot reach 4.5 once
@@ -52,7 +52,7 @@ var darkInkFloorExceptions = map[string]float64{
 // a family's text ink needs one at or above 4.5 * (ink + 0.05) - 0.05: 0.54
 // for Latte's text (0.081), 0.37 for One's mono-1 (0.043), 0.83 for
 // solarized's base01 (0.145), and 0.76 for Day's blue ink (0.129). Every fill
-// below sits between the two bands. MAD-378 moved eighteen other light fills
+// below sits between the two bands. Eighteen other light fills moved
 // into one band or the other, hue held, by one to nine points of lightness
 // (a Lab distance under 10). For these eight the nearest fill in either band
 // is six to thirteen points away, a different colour at a Lab distance of
@@ -96,7 +96,7 @@ func TestDarkInkReadsOnFill(t *testing.T) {
 }
 
 // Every light variant's on-<role> ink reads as body text on its fill too,
-// with lightInkFloorExceptions as the only carve-out (MAD-378).
+// with lightInkFloorExceptions as the only carve-out.
 func TestLightInkReadsOnFill(t *testing.T) {
 	inkReadsOnFill(t, "light", lightInkFloorExceptions)
 }

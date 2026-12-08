@@ -4,7 +4,7 @@
 **Status:** Accepted
 
 **Scope:** `skills/loom` (replaces `skills/commit-pipeline`). Decided in
-MAD-343.
+PR #51.
 
 ## Context
 

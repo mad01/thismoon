@@ -179,12 +179,9 @@ func TestGitIdentityFirstRuleWins(t *testing.T) {
 	}
 }
 
-// TestGitIdentityDirResolution pins which directory the resolvers see: the
-// session cwd for a bare commit, the directory a `cd`/`pushd` before it
-// landed in (MAD-366), the `git -C` target otherwise, with ~ and $HOME
-// expanded the way the shell would (MAD-370). A target only a shell can
-// resolve leaves the directory unknown, and the guard fails open without
-// asking the resolvers about a guessed location.
+// TestGitIdentityDirResolution pins which directory the repo and email
+// resolvers see for each commit, and that a directory only a shell can
+// resolve makes the guard fail open without asking them (docs/adr/0058).
 func TestGitIdentityDirResolution(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
 	cfg := config.Config{GitIdentity: []config.GitIdentity{{Email: "x@example.com", Mode: "hard"}}}

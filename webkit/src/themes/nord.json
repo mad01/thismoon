@@ -5,7 +5,7 @@
   "license": "MIT",
   "light": {
     "variant": "Snow Storm",
-    "notes": "Nord publishes no light variant; this one is built from its Snow Storm and Polar Night groups. bg nord5, paper nord6, chip nord4; border-hover derived (nord4 toward nord3); text-3 is nord3 brightened; aurora colours as published, pale on light, except four moved for the ink rule (MAD-378). red (nord11) and blue (nord10) are darkened three points of lightness so white ink reads 4.5 on them. amber (nord12) and purple (nord15) are lightened one point so nord0 ink does. The roles derived from the four stay pinned to the published values",
+    "notes": "Nord publishes no light variant; this one is built from its Snow Storm and Polar Night groups. bg nord5, paper nord6, chip nord4; border-hover derived (nord4 toward nord3); text-3 is nord3 brightened; aurora colours as published, pale on light, except four moved for the ink rule. red (nord11) and blue (nord10) are darkened three points of lightness so white ink reads 4.5 on them. amber (nord12) and purple (nord15) are lightened one point so nord0 ink does. The roles derived from the four stay pinned to the published values",
     "bg": "#e5e9f0",
     "paper": "#eceff4",
     "chip": "#d8dee9",
@@ -48,7 +48,7 @@
   },
   "dark": {
     "variant": "Polar Night",
-    "notes": "bg nord0, paper nord1, chip nord2, border-hover nord3; primary nord8 is Nord's primary accent; blue nord9. red is nord11 lifted from 56% to 67% lightness so red text meets 3:1 on nord2 (MAD-372). amber (nord12) and purple (nord15) are lifted from 63% to 65% so nord0 ink reads 4.5 on them, where white sat at 2.8 (MAD-376). The roles derived from the three stay pinned to the published values, and the ink rule picks nord0 for on-red, on-amber, and on-purple. Series two is nord12 as published: nord9 sat 12.6 from nord8 in CIEDE2000, and no other frost colour clears both 20 from nord8 and 3:1 on nord1 (MAD-582)",
+    "notes": "bg nord0, paper nord1, chip nord2, border-hover nord3; primary nord8 is Nord's primary accent; blue nord9. red is nord11 lifted from 56% to 67% lightness so red text meets 3:1 on nord2. amber (nord12) and purple (nord15) are lifted from 63% to 65% so nord0 ink reads 4.5 on them, where white sat at 2.8. The roles derived from the three stay pinned to the published values, and the ink rule picks nord0 for on-red, on-amber, and on-purple. Series two is nord12 as published: nord9 sat 12.6 from nord8 in CIEDE2000, and no other frost colour clears both 20 from nord8 and 3:1 on nord1",
     "bg": "#2e3440",
     "paper": "#3b4252",
     "chip": "#434c5e",

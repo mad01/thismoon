@@ -721,7 +721,7 @@ wk-section-heading::after {
   background: var(--primary);
   border-radius: 1px;
 }
-/* wk-section-id is retired (MAD-377) and nothing in the repo emits it. A page
+/* wk-section-id is retired and nothing in the repo emits it. A page
    stored on a shared present instance may still carry the element until it is
    shared again, so this rule hides it. */
 wk-section-id { display: none; }

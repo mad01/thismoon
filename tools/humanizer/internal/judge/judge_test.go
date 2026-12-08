@@ -26,7 +26,7 @@ func (s *scriptedBackend) Name() string  { return "scripted" }
 func (s *scriptedBackend) Model() string { return "test-model" }
 
 // goodReply carries confidence on the 0-100 integer scale the rubric asks
-// for (MAD-348); Run publishes it as the 0-1 fraction callers consume.
+// for; Run publishes it as the 0-1 fraction callers consume.
 const goodReply = `{"verdict":"likely_ai","confidence":88,` +
 	`"signals":[{"pattern":"buzzword stacking","severity":"warning","excerpt":"robust seamless synergy"}],` +
 	`"summary":"reads machine-written"}`
@@ -166,7 +166,7 @@ func TestNormalizeConfidence(t *testing.T) {
 	}
 }
 
-// The derived-confidence rubric is what spreads the values (MAD-348): the
+// The derived-confidence rubric is what spreads the values: the
 // integer scale, the arithmetic the model shows its work in, and the worked
 // examples. Dropping any of them silently returns the judge to a constant,
 // which no other test would catch.

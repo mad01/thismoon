@@ -167,7 +167,7 @@ test('formatDuration: a value that is not a finite number returns the fallback',
   }
 });
 
-// ── dates and clock times (MAD-604) ──
+// ── dates and clock times ──
 // The expected strings are what moondb fmtTime, fmtClock, clock, fmtDay and
 // dayName, status fmtBuildTime, fmtGenerated and clock, events dayLabel (bar
 // its locale) and deps scannedText (computed, never shown) printed for the

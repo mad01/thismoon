@@ -5,7 +5,7 @@
   "license": "BSD-3-Clause",
   "light": {
     "variant": "Cream",
-    "notes": "webkit's original warm-gray palette. Every override pins a role to the literal the hand-written stylesheet and present's graph and chart code carried before themes existed. The default therefore renders byte for byte as it did, apart from the ink work of MAD-378. Red is darkened two points of lightness and purple one, so white ink reads 4.5 on the danger button and the toasts where it read 4.25 and 4.35. The roles derived from both keep the old literals. The ink rule takes text-1 on green, amber, yellow, and blue, where white read between 2.7 and 3.4.",
+    "notes": "webkit's original warm-gray palette. Every override pins a role to the literal the hand-written stylesheet and present's graph and chart code carried before themes existed. The default therefore renders byte for byte as it did, apart from the ink rule changes. Red is darkened two points of lightness and purple one, so white ink reads 4.5 on the danger button and the toasts where it read 4.25 and 4.35. The roles derived from both keep the old literals. The ink rule takes text-1 on green, amber, yellow, and blue, where white read between 2.7 and 3.4.",
     "bg": "#FAF9F7",
     "paper": "#FFFFFF",
     "chip": "#EEECE8",
@@ -54,7 +54,7 @@
   },
   "dark": {
     "variant": "Warm gray",
-    "notes": "The semantic colours keep their light values, as the old dark block never overrode them, with two exceptions. Purple is brightened so purple text meets 3:1 on the chip surface (graph-module-4 keeps the old purple). Red is lifted from 53% to 57% lightness so the page ink reads 4.5 on the danger button and the error toast. White ink reached 4.25 on the old red, and no darker red clears 3:1 as text on the chip, so the ink goes dark and the fill goes up. The tone roles keep the old literals (MAD-376). The graph, chart, tag, and code roles pin the brighter literals app.js and the dark code block used. on-primary is the page background, which reads 7.48 on the accent fill where the white the old rules put there read 2.35. chip-active-text derives from it and so keeps the old dark literal with no override. The focus ring keeps the light-mode value the old stylesheet never overrode in dark.",
+    "notes": "The semantic colours keep their light values, as the old dark block never overrode them, with two exceptions. Purple is brightened so purple text meets 3:1 on the chip surface (graph-module-4 keeps the old purple). Red is lifted from 53% to 57% lightness so the page ink reads 4.5 on the danger button and the error toast. White ink reached 4.25 on the old red, and no darker red clears 3:1 as text on the chip, so the ink goes dark and the fill goes up. The tone roles keep the old literals. The graph, chart, tag, and code roles pin the brighter literals app.js and the dark code block used. on-primary is the page background, which reads 7.48 on the accent fill where the white the old rules put there read 2.35. chip-active-text derives from it and so keeps the old dark literal with no override. The focus ring keeps the light-mode value the old stylesheet never overrode in dark.",
     "bg": "#1A1916",
     "paper": "#252320",
     "chip": "#35322C",

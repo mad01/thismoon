@@ -22,8 +22,8 @@ const (
 // stale chunks forever (chunks are produced at index time; unchanged files
 // are otherwise skipped by content hash and would never re-embed).
 //
-// History: 1 = top-level go/typescript/python; 2 = per-member java (MAD-139)
-// + hcl/bash/dockerfile/markdown/protobuf/sql/yaml (MAD-229); 3 = qwen3-sized
+// History: 1 = top-level go/typescript/python; 2 = per-member java
+// + hcl/bash/dockerfile/markdown/protobuf/sql/yaml; 3 = qwen3-sized
 // budgets (maxChunkBodyChars 900 → 6000, windows 40/10 → 120/20).
 const chunkerVersion = 3
 

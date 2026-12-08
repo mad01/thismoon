@@ -16,7 +16,7 @@ import (
 // It parses the fragment into a node tree, rewrites nodes by their class, and
 // re-serializes. It is idempotent: a fragment already in wk-* form (or one with
 // none of the legacy classes) passes through unchanged. The one exception is a
-// section id badge, dropped in either form (MAD-377). Blocks present-specific
+// section id badge, dropped in either form. Blocks present-specific
 // chrome keeps untouched: .brief-title/.brief-meta/.brief-summary/.chip-row,
 // the Cytoscape .cy-* containers, and the .refs-list/.refs-item/.refs-url
 // references list.
@@ -65,7 +65,7 @@ func upgradeNode(n *html.Node) {
 	}
 	classes := classSet(n)
 
-	// The section id badge was a feature until MAD-377 removed it. Drop it in
+	// The section id badge was a feature until it was removed. Drop it in
 	// its legacy and its wk-* form, so a page without a Doc source loses the
 	// badge on rerender the way a re-rendered Doc does.
 	if n.Parent != nil && (n.Data == "wk-section-id" || classes["section-id"]) {

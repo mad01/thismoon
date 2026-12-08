@@ -175,7 +175,7 @@ Models that work well here, all served by Ollama:
 
 | Model | Dim | Context | Character |
 |---|---|---|---|
-| `qwen3-embedding:0.6b` | 1024 | 32k | Strongest code retrieval; too heavy for bulk indexing (MAD-235) |
+| `qwen3-embedding:0.6b` | 1024 | 32k | Strongest code retrieval; too heavy for bulk indexing |
 | `unclemusclez/jina-embeddings-v2-base-code:f16` | 768 | 8k | Default. Code-trained, ~4x faster to index than qwen3 |
 | `nomic-embed-text` | 768 | 8k | General-purpose; fine on prose, weaker on code |
 

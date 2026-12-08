@@ -57,7 +57,7 @@ type DayActivity struct {
 }
 
 var (
-	// Tracker keys shaped TEAM-NN: Jira (ABC-1234) and Linear (MAD-123) both
+	// Tracker keys shaped TEAM-NN: Jira (ABC-1234) and Linear (XYZ-123) both
 	// fit this. Prefix decides the world: see Config.isLinearPrefix.
 	keyRe = regexp.MustCompile(`\b[A-Z][A-Z0-9]+-\d+\b`)
 	// GitHub issue/PR URLs: .../issues/52 or .../pull/52.

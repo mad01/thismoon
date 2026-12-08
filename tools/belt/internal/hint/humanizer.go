@@ -121,7 +121,7 @@ func publishedText(input map[string]any) string {
 // humanizerAdvice names the exact text to check, quoting its head so the
 // instruction cannot be read as generic advice for later. The earlier
 // generic "run humanizer_detect over the wording" form was skipped in half
-// the sessions it fired in (MAD-300 audit).
+// the sessions it fired in (a session audit).
 func humanizerAdvice(toolName, published string) string {
 	var b strings.Builder
 	b.WriteString("that call")

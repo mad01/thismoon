@@ -5,7 +5,7 @@
 
 **Scope:** every process the fleet confines: the t-man services whose
 settings ship here, and the MCP servers and install steps a consuming repo
-registers. Decided 2026-10-25 (MAD-461, MAD-464). The record lived in a
+registers. Decided 2026-10-25. The record lived in a
 consuming repo until now and moves here because the decision is the
 fleet's. ADR-0027 builds on it, and the 2026-10-25 amendments to ADR-0006
 say where each settings file lives.

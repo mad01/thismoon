@@ -283,12 +283,9 @@ func TestInBlockedWindowAcrossMidnight(t *testing.T) {
 	}
 }
 
-// TestCommitGuardDirResolution pins which directory the repo resolver sees:
-// the session cwd for a bare commit, the directory a `cd`/`pushd` before it
-// landed in (MAD-366), the `git -C` target otherwise, with ~ and $HOME
-// expanded the way the shell would (MAD-370). A target only a shell can
-// resolve leaves the directory unknown, and the guard fails open without
-// asking the resolver about a guessed location.
+// TestCommitGuardDirResolution pins which directory the repo resolver sees
+// for each commit, and that a directory only a shell can resolve makes the
+// guard fail open without asking the resolver (docs/adr/0058).
 func TestCommitGuardDirResolution(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
 	rule := config.CommitGuard{

@@ -268,7 +268,8 @@ func (g *PublishInternalNames) bashPublications(in Input) []publication {
 
 // gitPublications dispatches one git invocation by subcommand, in the
 // directory the parser placed it. An unknown directory scans nothing: g.git
-// answers "" for an empty dir rather than running in belt's own process cwd.
+// answers "" for an empty dir rather than running in belt's own process cwd
+// (docs/adr/0058).
 func (g *PublishInternalNames) gitPublications(command string, c gitInvocation) []publication {
 	dir := c.dir
 	switch c.sub {

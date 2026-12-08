@@ -11,7 +11,7 @@ import (
 // keep in every variant. A two-series line or bar chart draws exactly these
 // two, and closer than 20 they read as one colour at chart size. Seven
 // variants sat between 12.6 and 18.9 until each moved its series-2 to another
-// published colour of its family (MAD-582).
+// published colour of its family.
 const minSeriesDistance = 20.0
 
 // Every variant's first two chart series stay far enough apart to tell two

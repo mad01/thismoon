@@ -93,9 +93,9 @@ func TestGitPushUsesCwdForBarePush(t *testing.T) {
 }
 
 // TestGitPushDashCDir pins that a `git -C` target reaches the resolvers as
-// the same absolute path in every spelling the shell would expand (MAD-370):
-// a push to a direct_main_repos entry must not be denied just because the
-// path was written with ~ or $HOME.
+// the same absolute path in every spelling the shell would expand: a push to
+// a direct_main_repos entry must not be denied just because the path was
+// written with ~ or $HOME (docs/adr/0058).
 func TestGitPushDashCDir(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
 	const worklog = "/Users/tester/code/worklog"
@@ -130,14 +130,11 @@ func TestGitPushDashCDir(t *testing.T) {
 // push directory apart from a plain default-branch denial.
 const unknownDirHint = "cannot tell which repo this push runs in"
 
-// TestGitPushMainCdTracking pins that the guard follows `cd`/`pushd` across a
-// compound command instead of trusting the session cwd: a bare or explicit
-// default-branch push is evaluated against the directory the shell has cd'd
-// into, so a `cd <non-exempt> && git push origin main` cannot ride an exempt
-// session cwd. A leading ~ or $HOME expands like the shell would, in a cd and
-// in a `git -C` target alike, and a target only a shell can resolve (a
-// variable, `cd -`) fails closed without the resolvers ever being asked about
-// an empty directory.
+// TestGitPushMainCdTracking pins that a bare or explicit default-branch push
+// is judged in the directory the shell has cd'd into, so a `cd <non-exempt>
+// && git push origin main` cannot ride an exempt session cwd, and that a
+// target only a shell can resolve (a variable, `cd -`) fails closed without
+// the resolvers ever being asked about an empty directory (docs/adr/0058).
 func TestGitPushMainCdTracking(t *testing.T) {
 	const dotfiles = "github.com/mad01/dotfiles" // exempt
 	const other = "github.com/mad01/other-repo"  // not exempt
@@ -421,7 +418,7 @@ func TestGitPushMainCdTracking(t *testing.T) {
 	}
 }
 
-// TestGitPushMainLiteralVar pins MAD-554: a push whose directory comes from a
+// TestGitPushMainLiteralVar pins that a push whose directory comes from a
 // variable the command sets to a literal path, with nothing that could change
 // it, is judged in that path like any other push, while a variable only a
 // shell can evaluate still fails closed without the resolvers ever being
@@ -493,11 +490,12 @@ func TestGitPushMainLiteralVar(t *testing.T) {
 	}
 }
 
-// TestGitPushMainUnvouchedVarFailsClosed pins the guard side of the MAD-554
-// review. The session cwd is on main and every other directory on a feature
-// branch, so a push the shell sends from the cwd (its variable left empty)
-// must not be judged in the path the variable seemed to name. Each push in
-// unvouchedVarCommands is denied as one from an unknown directory.
+// TestGitPushMainUnvouchedVarFailsClosed pins the guard side of the
+// unvouched variables. The session cwd is on main and every other directory
+// on a feature branch, so a push the shell sends from the cwd (its variable
+// left empty) must not be judged in the path the variable seemed to name.
+// Each push in unvouchedVarCommands is denied as one from an unknown
+// directory.
 func TestGitPushMainUnvouchedVarFailsClosed(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
 	g := NewGitPushMain(config.Config{})
@@ -518,10 +516,10 @@ func TestGitPushMainUnvouchedVarFailsClosed(t *testing.T) {
 	}
 }
 
-// TestGitPushMainShellDirGaps pins the guard side of MAD-569. The decoy, the
-// directory the walk once placed each push in, is on a feature branch and
-// every other directory on main, so a push judged in the decoy is the only
-// way through.
+// TestGitPushMainShellDirGaps pins the guard side of shellDirGaps. The
+// decoy, the directory the walk once placed each push in, is on a feature
+// branch and every other directory on main, so a push judged in the decoy is
+// the only way through.
 func TestGitPushMainShellDirGaps(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
 	for _, tt := range shellDirGaps {
@@ -692,8 +690,8 @@ func TestGitPushMainRealResolver(t *testing.T) {
 			true,
 			unknownDirHint,
 		},
-		// MAD-569: a cd to a directory that does not exist fails and leaves the
-		// shell where it was, or finds the target through cdpath. git reads no
+		// A cd to a directory that does not exist fails and leaves the shell
+		// where it was, or finds the target through cdpath. git reads no
 		// branch in the path the text names, so the push is unknown.
 		{"failed cd then ; bare push", "cd ~/missing; git push", other, true, unknownDirHint},
 		{

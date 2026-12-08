@@ -88,11 +88,9 @@ func invocationDirs(cmds []gitInvocation) []string {
 }
 
 // TestGitCommandsAt pins where the parser places an invocation: the tracked
-// shell directory for a bare one (cwd, or where a `cd`/`pushd` before it
-// landed, MAD-366), the -C target for the rest, expanded the way the shell
-// would (resolveDir) so ~, $HOME, and the absolute path all name one
-// directory (MAD-370). A target only a shell can expand is unknown ("")
-// rather than a path git would never see.
+// shell directory for a bare one, the -C target for the rest, expanded the
+// way the shell would (resolveDir), and "" for a target only a shell can
+// expand (docs/adr/0058).
 func TestGitCommandsAt(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
 	const home = "/Users/tester"
@@ -428,10 +426,10 @@ func TestGitCommandsAt(t *testing.T) {
 	}
 }
 
-// TestGitCommandsAtLiteralVars pins the variable resolution of MAD-554: a
-// variable the command sets once, to a plain literal, in a segment of its own
-// before the use is substituted the way the shell would, in a cd and a `git
-// -C` target alike. Anything a shell must evaluate (a substitution, another
+// TestGitCommandsAtLiteralVars pins the variable resolution: a variable the
+// command sets once, to a plain literal, in a segment of its own before the
+// use is substituted the way the shell would, in a cd and a `git -C` target
+// alike. Anything a shell must evaluate (a substitution, another
 // variable, a second assignment, a pipeline) leaves the directory unknown.
 func TestGitCommandsAtLiteralVars(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
@@ -492,8 +490,8 @@ func TestGitCommandsAtLiteralVars(t *testing.T) {
 // unvouchedVarCommands each end in a push from a directory that a variable
 // names, where the shell may leave the variable empty or set it to something
 // else before the push runs. An empty one sends `git -C ""` and `cd ""` to
-// the cwd. The first group is from the MAD-554 review; the rest are further
-// ways around reading the assignment as text. Every guard that walks
+// the cwd. The first group came up in review of the variable resolution; the
+// rest are further ways around reading the assignment as text. Every guard that walks
 // segments must treat the directory as unknown.
 var unvouchedVarCommands = []struct{ name, command string }{
 	// The assignment may never run in this shell.
@@ -539,8 +537,8 @@ var unvouchedVarCommands = []struct{ name, command string }{
 	{"tilde before the reference", "S=/feat; git -C ~$S push"},
 }
 
-// TestGitCommandsAtUnvouchedVars pins the resolver side of the MAD-554
-// review: no variable in unvouchedVarCommands resolves, so the push
+// TestGitCommandsAtUnvouchedVars pins the resolver side of the unvouched
+// variables: no variable in unvouchedVarCommands resolves, so the push
 // directory is unknown.
 func TestGitCommandsAtUnvouchedVars(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
@@ -554,9 +552,8 @@ func TestGitCommandsAtUnvouchedVars(t *testing.T) {
 	}
 }
 
-// TestUnvouchedVarsReachEveryWalker pins finding 4 of the MAD-554 review:
-// the resolution sits in walkSegments, so every guard that walks segments
-// gets the same answer. git-discard, with only the session cwd dirty, denies
+// TestUnvouchedVarsReachEveryWalker pins that the variable resolution sits
+// in walkSegments, so every guard that walks segments gets the same answer. git-discard, with only the session cwd dirty, denies
 // each unvouched command with its push swapped for a reset, and still allows
 // a reset in a clean directory a plain variable names. The gh walk that
 // publish-internal-names shares (GhCalls) places a call after `cd "$S"`
@@ -587,7 +584,7 @@ func TestUnvouchedVarsReachEveryWalker(t *testing.T) {
 	}
 }
 
-// shellDirGaps (MAD-569) each end in a push from /session that the walk once
+// shellDirGaps each end in a push from /session that the walk once
 // placed in decoy, a directory zsh or bash does not run it in. decoy is ""
 // where the push was not seen at all. want is where the walk places it now:
 // the directory the shell really uses, or "" for unknown. The shell
@@ -653,14 +650,14 @@ var shellDirGaps = []struct{ name, command, decoy, want string }{
 	{"cd after ||", "true || cd /x; git push", "/x", ""},
 	{"zsh two-argument cd", "cd /x/only && cd only repo && git push", "/x/only/only", ""},
 	{"cd in a heredoc body", "cat > /tmp/n <<'EOF'\ncd /x\nEOF\ngit push", "/x", ""},
-	// The quote-aware reader (MAD-570) reads the string as one echo word, so
-	// the push is placed where the shell runs it.
+	// The quote-aware reader reads the string as one echo word, so the push
+	// is placed where the shell runs it.
 	{"cd in a quoted string", "echo \"a\ncd /x\nb\"; git push", "/x", "/session"},
 	{"cd in a comment", "# a; cd /x\ngit push", "/x", ""},
 }
 
-// TestGitCommandsAtShellDirGaps pins the walk side of MAD-569: each push in
-// shellDirGaps is placed where the shell runs it, or nowhere.
+// TestGitCommandsAtShellDirGaps pins the walk side of shellDirGaps: each
+// push in it is placed where the shell runs it, or nowhere.
 func TestGitCommandsAtShellDirGaps(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
 	for _, tt := range shellDirGaps {

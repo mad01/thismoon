@@ -506,7 +506,7 @@ func TestWorkDirsFollowCD(t *testing.T) {
 	}
 }
 
-// TestCheckNamesTheSearchedRepo is the MAD-518 regression: the advice names
+// TestCheckNamesTheSearchedRepo is a regression test: the advice names
 // the repo the command searched, not the session's working directory.
 func TestCheckNamesTheSearchedRepo(t *testing.T) {
 	root := t.TempDir()

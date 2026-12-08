@@ -27,8 +27,7 @@ var defaultLight = map[string]string{
 	"tag-c": "#D4DEE8", "tag-c-text": "#2B4A6B", "ra-highlight": "#F3DDD2",
 	// Red and purple are darkened two points and one point of lightness so
 	// white ink reads 4.5 on the danger button and the toasts; the tone,
-	// graph, and series roles derived from them keep the old literals
-	// (MAD-378).
+	// graph, and series roles derived from them keep the old literals.
 	"amber": "#D97706", "green": "#4A9E6B", "yellow": "#C4960B", "red": "#C15443",
 	"blue": "#5B8EC4", "purple": "#8868AE",
 	"primary-soft": "#d4855f", "text-body": "#4A453D",
@@ -70,7 +69,7 @@ var defaultDark = map[string]string{
 	// old dark block never overrode them (decision 7 of the design). Purple
 	// is brightened so purple text meets 3:1 on the chip surface
 	// (graph-module-4 keeps the old purple), and red is lifted so the page
-	// ink reads 4.5 on the danger button and the error toast (MAD-376).
+	// ink reads 4.5 on the danger button and the error toast.
 	"amber": "#D97706", "green": "#4A9E6B", "yellow": "#C4960B", "red": "#C9695A",
 	"blue": "#5B8EC4", "purple": "#B294D8",
 	"focus-ring": "rgba(196,112,75,0.15)",
@@ -261,7 +260,7 @@ func TestStylesheetCarriesEveryFamily(t *testing.T) {
 	// another family. So are the aliases: --green-light once csl, its last
 	// reader, moved to roles, and --terracotta once present rendered the
 	// panel accent stored under that name as the primary role and took the
-	// stored-HTML compatibility rule into its own shell (MAD-371).
+	// stored-HTML compatibility rule into its own shell.
 	for _, gone := range []string{
 		"var(--wg", "var(--cream)", "var(--off-white)", "var(--terracotta-light)",
 		"--green-light:", "--terracotta:",

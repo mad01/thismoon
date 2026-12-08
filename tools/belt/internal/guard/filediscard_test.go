@@ -381,7 +381,7 @@ func TestFileDiscardUnreadCode(t *testing.T) {
 		{"bash of an unquoted heredoc", "~", "bash <<EOF\nset -e\n$(sed 's/^/rm /' list)\nEOF", []string{"names a delete"}, nil},
 		{"bash of a here-string without a delete", "~", `bash <<< "$(mise activate bash)"`, nil, nil},
 		{"source of a process substitution", "~", "source <(sed 's/^/unlink /' list)", printed, nil},
-		// MAD-672: a backtick body runs with one level of escapes taken off,
+		// A backtick body runs with one level of escapes taken off,
 		// \" too inside double quotes, so the eval reads the text that
 		// command prints and the nested sed is a substitution of its own.
 		{"eval of a backtick echo", "~", "eval \"`echo \\\"true; rm x/f\\\"`\"", outside, nil},

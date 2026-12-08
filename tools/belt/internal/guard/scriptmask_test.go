@@ -285,7 +285,7 @@ func TestScriptDenyMaskDelimiterPrefix(t *testing.T) {
 	}
 }
 
-// earlyClose is the bash 3.2 shape (MAD-671): bash 3.2, macOS's /bin/bash,
+// earlyClose is the bash 3.2 shape: bash 3.2, macOS's /bin/bash,
 // ends a $( ) at the first ) its scans cannot match and knows no heredoc
 // there, so it runs the command after `)"`, while bash 5 and zsh
 // read the whole body as message text. The first %s is the command head,

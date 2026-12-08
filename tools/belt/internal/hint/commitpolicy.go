@@ -85,9 +85,8 @@ func (h *CommitPolicy) Check(in Input) *Advice {
 			// The commit ran in a directory only a shell can name: a cd or
 			// git -C with a variable, `cd -`, or a substitution. A hint
 			// that cannot tell stays quiet, where the push guard fails
-			// closed. Falling back to the session cwd would be the wrong
-			// guess: in a loom session that is the canonical checkout on
-			// main while the commit ran on a worktree branch.
+			// closed, and never falls back to the session cwd
+			// (docs/adr/0058).
 			continue
 		}
 		overlay, err := loadRepoOverlay(h.resolveRoot(dir))

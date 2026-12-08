@@ -4,7 +4,7 @@
 **Status:** Accepted
 
 **Scope:** `tools/belt`, the write-internal-names and publish-internal-names
-guards (MAD-349).
+guards.
 
 ## Context
 

@@ -5,7 +5,7 @@
 
 **Scope:** `services/present`: the `terminal` Doc block, `internal/terminal`,
 the terminal routes in `internal/server`, the `present terminal` command,
-and the page shell's xterm.js client. Decided in MAD-414.
+and the page shell's xterm.js client. Decided in PR #237.
 
 ## Context
 

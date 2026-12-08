@@ -124,7 +124,7 @@ padding). `--wk-measure` (`76ch`, on `:root`) caps prose straight in a
 section end at the same right edge (their caps scale the `ch` measure by the
 paragraph's font over their own). `--wk-measure: none` opts a subtree out.
 
-Tokens (MAD-567), on the same `:root` block: radius by role
+Tokens, on the same `:root` block: radius by role
 `--wk-radius-mark|control|field|surface|overlay|pill` (4, 6, 8, 10, 14,
 999px), spacing `--wk-space-N` (N × 0.25rem, N in `0-5 1 1-5 2 2-5 3 4 5 6 8
 10`), `--wk-control-h` (1.75rem: every `.btn`/`wk-button` min-height, each
@@ -149,7 +149,7 @@ Full spec with markup examples: `COMPONENTS.md`.
 ## Format helpers
 
 `src/format.ts` holds the time, duration and date text the consumers used to
-write by hand (MAD-595, MAD-604), on the global beside `el`, `poll` and
+write by hand, on the global beside `el`, `poll` and
 `escapeHtml`. All are pure: no DOM, and the clock is read only when the caller
 leaves `now` out.
 
@@ -164,7 +164,7 @@ leaves `now` out.
 - `Webkit.formatDuration(ms, opts?)`: `style` is `precise` (default; `850ms`,
   `4.2s`, `3m12s`, `1h02m`) or `coarse` (`<1m`, `12m`, `1h 05m`, `2d 3h`). A
   negative span counts as zero.
-- `Webkit.formatDate(value, opts?)` (MAD-604): a moment in the local zone.
+- `Webkit.formatDate(value, opts?)`: a moment in the local zone.
   `style` is `stamp` (default; moondb: `Wed Oct 28 15:04`, Go's
   `Mon Jan 2 15:04`), `day` (moondb's and events' day headings:
   `Wed Oct 28`, plus `, 2025` when the year is not `opts.now`'s), `ymd-hm`
@@ -189,7 +189,7 @@ text.
 ## URL state
 
 `src/url-state.ts` is `Webkit.urlState`, the query string as a page's view
-state (MAD-548), folded from the readURL/syncURL pairs in deps, events,
+state, folded from the readURL/syncURL pairs in deps, events,
 moondb and csl:
 
 - `read()` parses `location.search` into an object: the first value per
@@ -242,8 +242,7 @@ to win and which would have to become a different colour for white to reach
 the bar. Those are catppuccin's green, peach, and yellow, One's red, green,
 and yellow, and solarized's green and yellow. Where a fill sat just under
 the bar, the family moved it a few points of lightness with the hue held. It pinned the roles derived from that
-fill to the published values, so only the fill and its ink changed (MAD-372,
-MAD-376, MAD-378).
+fill to the published values, so only the fill and its ink changed.
 
 The same file holds each `status-<s>-text` to 4.5:1 on its `status-<s>-bg`
 (the semantic badges and callout tints read them). The fill is paper 14%
@@ -253,7 +252,7 @@ as much hue as it can (the default family takes 45%), and
 `TestStatusInkShareIsTheFirstThatReads` holds that pick. Solarized light and
 dark and Tokyo Night Day clear at no share: their own `text-1` only just
 clears 4.5 on paper. They take 65% and sit in `statusFloorExceptions` with
-their measured floors (MAD-566). The accent badge mixes at run time, so the
+their measured floors. The accent badge mixes at run time, so the
 build makes the same pick for it on `primary` and emits it as the
 `accent-ink-share` percentage, held by `TestAccentBadgeInkReadsOnItsFill`. The
 status roles are not in `Roles()`; no page names them as a reference.

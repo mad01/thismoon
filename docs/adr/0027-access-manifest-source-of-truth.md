@@ -103,8 +103,8 @@ the renders honest.
 
 ## Amendment (2026-10-29)
 
-`catalog validate` left with the catalog service (MAD-508), so `srtspec
-verify` now decides who must declare a manifest (MAD-509). It looks for a
+`catalog validate` left with the catalog service, so `srtspec
+verify` now decides who must declare a manifest. It looks for a
 t-man registration only: `t-man add`, with root flags such as `--daemon`
 allowed before `add`. It reads every place in the recipe directory that
 holds shell. That covers the values recipe.toml hands ralph as shell,

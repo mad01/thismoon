@@ -844,8 +844,8 @@ func TestGhPublicByNature(t *testing.T) {
 }
 
 // TestPublishInternalNamesExpandsDashC pins that a `git -C` target written
-// with ~ or $HOME resolves to the same repo as the absolute path (MAD-370):
-// the repo the commit lands in decides, not a path git would never see.
+// with ~ or $HOME resolves to the same repo as the absolute path: the repo
+// the commit lands in decides, not a path git would never see (docs/adr/0058).
 func TestPublishInternalNamesExpandsDashC(t *testing.T) {
 	t.Setenv("HOME", "/home/me")
 	git := map[string]string{
