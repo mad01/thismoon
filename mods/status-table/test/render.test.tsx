@@ -85,3 +85,33 @@ test('a named link in a cell draws as a Link with its label', async $ => {
   expect(link?.props.href).toBe('https://github.com/o/r/pull/5')
   await ui.unmount()
 })
+
+test('an open question edges the table purple and adds a count line', async $ => {
+  const source = 'state | id | item\nchanged | 1 | config\nquestion | Q1 | which color\nparked | P1 | auto-number\n'
+  const ui = await $.ui.mount({ ...BLOCK, props: { language: 'status', source, isClosed: true } })
+
+  const box = await ui.find({ type: 'Box' })
+  expect(box?.props.borderColor).toBe('#a56eff')
+  const texts = await ui.findAll({ type: 'Text' })
+  const tally = texts.filter(t => t.props.color !== undefined).slice(-2)
+  expect(tally.map(t => t.props.color)).toEqual(['#a56eff', '#8d8d8d'])
+  expect(await dimLines(ui)).toBe(2)
+  await ui.unmount()
+})
+
+test('a broken row keeps the edge red beside an open question', async $ => {
+  const source = 'question | Q1\nbroken | deploy\n'
+  const ui = await $.ui.mount({ ...BLOCK, props: { language: 'status', source, isClosed: true } })
+
+  const box = await ui.find({ type: 'Box' })
+  expect(box?.props.borderColor).toBe('error')
+  await ui.unmount()
+})
+
+test('a table of parked rows only is edged gray', async $ => {
+  const ui = await $.ui.mount({ ...BLOCK, props: { language: 'status', source: 'parked | P1\n', isClosed: true } })
+
+  const box = await ui.find({ type: 'Box' })
+  expect(box?.props.borderColor).toBe('#8d8d8d')
+  await ui.unmount()
+})

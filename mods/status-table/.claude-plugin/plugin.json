@@ -1,7 +1,7 @@
 {
   "name": "status-table",
-  "version": "0.1.1",
-  "description": "Draws a reply's status fenced block as a table with a check, bang or cross and green, orange or red per row, edged in the worst row's color.",
+  "version": "0.2.0",
+  "description": "Draws a reply's status fenced block as a table with a mark and a color per row, edged in the worst row's color, and counts open questions and parked rows.",
   "author": {
     "name": "mad01"
   }

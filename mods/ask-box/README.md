@@ -26,7 +26,7 @@ Which store should hold the notes: the vault or the repo?
 ```
 ````
 
-The mark and the word stay, so a go-ahead reads the same without color. Purple is a fixed color, `#a56eff`, far from the green, orange, red and blue that the status-table mod uses, so an ask never reads as a state.
+The mark and the word stay, so a go-ahead reads the same without color. Purple is a fixed color, `#a56eff`, far from the green, orange, red and blue that the status-table mod uses, so an ask never reads as progress. The status-table mod draws a `question` row in the same purple, because that row also needs an answer.
 
 ## Where it draws
 
