@@ -385,7 +385,6 @@ func TestSources(t *testing.T) {
 	}
 }
 
-// itoa is a tiny strconv.Itoa to keep the test imports lean.
 func itoa(n int) string {
 	if n == 0 {
 		return "0"

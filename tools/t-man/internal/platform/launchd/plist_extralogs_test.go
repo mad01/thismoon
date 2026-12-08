@@ -40,8 +40,8 @@ func TestPlistRoundTrip_ExtraLogs(t *testing.T) {
 		}
 	}
 
-	// The round-tripped definition must hash identically to the desired one,
-	// or reconcile would see a phantom diff on every run
+	// The round-tripped definition hashes the same as the desired one
+	// (docs/adr/0045).
 	wantHash, err := def.Hash()
 	if err != nil {
 		t.Fatalf("Hash() error: %v", err)

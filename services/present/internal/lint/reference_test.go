@@ -151,9 +151,9 @@ func pairBlock(t *testing.T, id limits.ID) string {
 }
 
 // TestPairBlocksRewriteInPlace runs the pair writer over a scratch file the
-// way it will run over the skill's reference files once they exist: the
-// body between the markers is replaced, the rest is kept, a second run
-// changes nothing, and a missing marker is an error.
+// way it runs over the skill's reference files: the body between the
+// markers is replaced, the rest is kept, a second run changes nothing, and
+// a missing marker is an error.
 func TestPairBlocksRewriteInPlace(t *testing.T) {
 	doc := "# Decks\n\nbefore\n<!-- pair:slide.words -->\nold body\n<!-- pair:end -->\nafter\n"
 	body := pairBlock(t, limits.SlideWords)

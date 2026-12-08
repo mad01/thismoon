@@ -8,7 +8,7 @@ import (
 )
 
 // savedStore builds a one-file store for repoName at repoPath and writes it to
-// indexDir as <safeName>.gob, returning the chunks used.
+// indexDir as <safeName>.gob.
 func savedStore(t *testing.T, emb Embedder, indexDir, repoName, repoPath string, chunks []Chunk) {
 	t.Helper()
 	s := NewStore(emb.Dim())

@@ -181,7 +181,7 @@ func TestScriptDenyListTextHeredocs(t *testing.T) {
 
 // The text corpus for the differential test: heredoc lines, bodies and the
 // command after the terminator, crossed with the delimiter forms. Every body
-// has a line origin/main denies when it reads the body as shell lines.
+// has a line the guard denies when it reads the body as shell lines.
 // textSinkLines are read as text when the tail is in textSafeTails;
 // codeSinkLines never are. %s is the delimiter as written after <<.
 var (
@@ -256,9 +256,9 @@ var (
 	}
 )
 
-// textTightened are the hand-reviewed inputs origin/main allowed and the
-// guard now denies: a written file made executable, and a heredoc or
-// here-string passed through cat or tee into an interpreter.
+// textTightened are the hand-reviewed inputs the guard allowed before the
+// text heredoc rule and denies now: a written file made executable, and a
+// heredoc or here-string passed through cat or tee into an interpreter.
 var textTightened = []string{
 	"cat > x.sh <<'EOF'\nrm -rf /tmp/x\nEOF\nchmod +x x.sh",
 	"echo 'rm -rf /tmp/x' > gen.sh && chmod +x gen.sh",
@@ -310,8 +310,8 @@ func renderTextHeredoc(line, delim, body, tail string) string {
 	return fmt.Sprintf(line, delim) + "\n" + body + "\n" + term + tail
 }
 
-// textRunLine is a heredoc body line origin/main denies: read as a command,
-// xargs runs rm -rf.
+// textRunLine is a heredoc body line the guard denies when it reads it as a
+// command: xargs runs rm -rf.
 const textRunLine = "xargs rm -rf < /tmp/list"
 
 // textReviewFixture builds a hermetic home and repo for the review inputs.
@@ -348,10 +348,10 @@ func textReviewFixture(t *testing.T) (cwd, home string) {
 	return cwd, home
 }
 
-// textReviewCases are the inputs a review found fail open, origin/main
-// denied them and the shell runs their body, plus the ones found while
-// fixing them. Each must be denied, except the chmod modes that add no
-// execute bit, which must be allowed.
+// textReviewCases are the inputs a review found fail open, which the guard
+// denied before the text heredoc rule and whose body the shell runs, plus
+// the ones found while fixing them. Each must be denied, except the chmod
+// modes that add no execute bit, which must be allowed.
 func textReviewCases() []scriptDenyCase {
 	write := func(open, tail string) string { return open + "\n" + textRunLine + "\nEOF" + tail }
 	notes := func(tail string) string { return write("cat > notes.md <<'EOF'", tail) }

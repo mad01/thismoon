@@ -170,7 +170,11 @@ func TestNextCalendarRun(t *testing.T) {
 				t.Errorf("NextCalendarRun() = %v, want %v", got, tt.want)
 			}
 			if got.Location() != tt.now.Location() {
-				t.Errorf("NextCalendarRun() location = %v, want %v", got.Location(), tt.now.Location())
+				t.Errorf(
+					"NextCalendarRun() location = %v, want %v",
+					got.Location(),
+					tt.now.Location(),
+				)
 			}
 		})
 	}
@@ -228,7 +232,7 @@ func TestNextCalendarRun_DST(t *testing.T) {
 		want  time.Time // a UTC instant
 	}{
 		{
-			// 2026-11-01: CDT ends at 06:00 UTC (02:00 CDT becomes 01:00 CST).
+			// 2026-11-01: CDT ends at 07:00 UTC (02:00 CDT becomes 01:00 CST).
 			// 07:10 UTC is 01:10 CST, the second pass through 01:xx; the next
 			// 01:30 on the wall is 01:30 CST, not the 01:30 CDT already gone.
 			name:  "chicago fall back, second pass stays after now",

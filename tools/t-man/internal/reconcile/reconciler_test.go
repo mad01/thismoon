@@ -93,7 +93,6 @@ func TestReconciler_Idempotency(t *testing.T) {
 		RunAtLoad: true,
 	}
 
-	// First reconciliation - should create the service
 	result1, err := r.Reconcile(ctx, desired)
 	if err != nil {
 		t.Fatalf("First Reconcile() error = %v", err)
@@ -111,7 +110,6 @@ func TestReconciler_Idempotency(t *testing.T) {
 		)
 	}
 
-	// Second reconciliation with same input - should detect no changes (idempotency)
 	result2, err := r.Reconcile(ctx, desired)
 	if err != nil {
 		t.Fatalf("Second Reconcile() error = %v", err)
@@ -129,7 +127,6 @@ func TestReconciler_Idempotency(t *testing.T) {
 		)
 	}
 
-	// Third reconciliation - verify idempotency still holds
 	result3, err := r.Reconcile(ctx, desired)
 	if err != nil {
 		t.Fatalf("Third Reconcile() error = %v", err)
@@ -155,14 +152,12 @@ func TestReconciler_ChangeDetection(t *testing.T) {
 	r := NewReconciler(mgr)
 	ctx := context.Background()
 
-	// Initial service
 	initial := &service.Definition{
 		Name:      "test-service",
 		Command:   execPath,
 		RunAtLoad: true,
 	}
 
-	// Create initial service
 	result1, err := r.Reconcile(ctx, initial)
 	if err != nil {
 		t.Fatalf("Initial Reconcile() error = %v", err)
@@ -176,7 +171,6 @@ func TestReconciler_ChangeDetection(t *testing.T) {
 		)
 	}
 
-	// Modified service (different args)
 	modified := &service.Definition{
 		Name:      "test-service",
 		Command:   execPath,
@@ -184,7 +178,6 @@ func TestReconciler_ChangeDetection(t *testing.T) {
 		RunAtLoad: true,
 	}
 
-	// Reconcile with modified service - should detect change
 	result2, err := r.Reconcile(ctx, modified)
 	if err != nil {
 		t.Fatalf("Modified Reconcile() error = %v", err)
@@ -202,7 +195,6 @@ func TestReconciler_ChangeDetection(t *testing.T) {
 		)
 	}
 
-	// Reconcile again with same modified service - should be idempotent
 	result3, err := r.Reconcile(ctx, modified)
 	if err != nil {
 		t.Fatalf("Second modified Reconcile() error = %v", err)
@@ -256,7 +248,6 @@ func TestReconciler_NewServiceCreation(t *testing.T) {
 		t.Errorf("Reconcile() service name = %v, want %v", result.ServiceName, "new-service")
 	}
 
-	// Verify service was created in manager
 	svc, err := mgr.Get(ctx, "new-service")
 	if err != nil {
 		t.Fatalf("Service not created in manager: %v", err)
@@ -278,7 +269,6 @@ func TestReconciler_ServiceUpdate(t *testing.T) {
 	r := NewReconciler(mgr)
 	ctx := context.Background()
 
-	// Create initial service
 	initial := &service.Definition{
 		Name:      "update-service",
 		Command:   execPath,
@@ -287,11 +277,10 @@ func TestReconciler_ServiceUpdate(t *testing.T) {
 
 	mgr.services["update-service"] = initial
 
-	// Update with different configuration
 	updated := &service.Definition{
 		Name:      "update-service",
 		Command:   execPath,
-		RunAtLoad: true, // Changed from false to true
+		RunAtLoad: true,
 	}
 
 	result, err := r.Reconcile(ctx, updated)
@@ -307,7 +296,6 @@ func TestReconciler_ServiceUpdate(t *testing.T) {
 		t.Errorf("Reconcile() change type = %v, want %v", result.Change.Type, ChangeTypeUpdate)
 	}
 
-	// Verify service was updated
 	svc, err := mgr.Get(ctx, "update-service")
 	if err != nil {
 		t.Fatalf("Updated service not found: %v", err)
@@ -323,7 +311,6 @@ func TestReconciler_ValidationError(t *testing.T) {
 	r := NewReconciler(mgr)
 	ctx := context.Background()
 
-	// Service with invalid command (empty)
 	invalid := &service.Definition{
 		Name:    "invalid-service",
 		Command: "", // Invalid - command required
@@ -385,7 +372,6 @@ func TestReconciler_ReconcileMany(t *testing.T) {
 		t.Errorf("ReconcileMany() returned %d results, want 3", len(results))
 	}
 
-	// All should be creates
 	for i, result := range results {
 		if result.Change.Type != ChangeTypeCreate {
 			t.Errorf(
@@ -400,7 +386,6 @@ func TestReconciler_ReconcileMany(t *testing.T) {
 		}
 	}
 
-	// Second reconciliation - should be idempotent
 	results2, err := r.ReconcileMany(ctx, desired)
 	if err != nil {
 		t.Fatalf("Second ReconcileMany() error = %v", err)
@@ -432,7 +417,6 @@ func TestReconciler_CreateDoesNotDeleteOtherServices(t *testing.T) {
 	r := NewReconciler(mgr)
 	ctx := context.Background()
 
-	// Create service A
 	serviceA := &service.Definition{
 		Name:      "service-a",
 		Command:   execPath,
@@ -446,12 +430,10 @@ func TestReconciler_CreateDoesNotDeleteOtherServices(t *testing.T) {
 		t.Fatalf("Expected service-a to be created, got %v", resultA.Change.Type)
 	}
 
-	// Verify service A exists
 	if _, err := mgr.Get(ctx, "service-a"); err != nil {
 		t.Fatalf("service-a should exist after creation: %v", err)
 	}
 
-	// Create service B — this must NOT delete service A
 	serviceB := &service.Definition{
 		Name:      "service-b",
 		Command:   execPath,
@@ -465,7 +447,6 @@ func TestReconciler_CreateDoesNotDeleteOtherServices(t *testing.T) {
 		t.Fatalf("Expected service-b to be created, got %v", resultB.Change.Type)
 	}
 
-	// Verify BOTH services still exist
 	if _, err := mgr.Get(ctx, "service-a"); err != nil {
 		t.Errorf("service-a was deleted when service-b was created — this is the critical bug")
 	}
@@ -473,7 +454,6 @@ func TestReconciler_CreateDoesNotDeleteOtherServices(t *testing.T) {
 		t.Errorf("service-b should exist after creation: %v", err)
 	}
 
-	// Verify no Delete calls were made
 	for _, call := range mgr.calls {
 		if call == "Delete(service-a)" {
 			t.Errorf(
@@ -565,7 +545,6 @@ func TestReconciler_UpdateDoesNotAffectOtherServices(t *testing.T) {
 	r := NewReconciler(mgr)
 	ctx := context.Background()
 
-	// Create two services
 	serviceA := &service.Definition{Name: "service-a", Command: execPath, RunAtLoad: true}
 	serviceB := &service.Definition{Name: "service-b", Command: execPath, RunAtLoad: false}
 
@@ -576,7 +555,6 @@ func TestReconciler_UpdateDoesNotAffectOtherServices(t *testing.T) {
 		t.Fatalf("Reconcile(service-b) error = %v", err)
 	}
 
-	// Update service B
 	serviceBUpdated := &service.Definition{Name: "service-b", Command: execPath, RunAtLoad: true}
 	result, err := r.Reconcile(ctx, serviceBUpdated)
 	if err != nil {
@@ -586,7 +564,6 @@ func TestReconciler_UpdateDoesNotAffectOtherServices(t *testing.T) {
 		t.Errorf("Expected update, got %v", result.Change.Type)
 	}
 
-	// Verify service A is untouched
 	svcA, err := mgr.Get(ctx, "service-a")
 	if err != nil {
 		t.Fatalf("service-a was lost after updating service-b: %v", err)
@@ -595,7 +572,6 @@ func TestReconciler_UpdateDoesNotAffectOtherServices(t *testing.T) {
 		t.Error("service-a was modified when updating service-b")
 	}
 
-	// Verify no Delete calls for service-a
 	for _, call := range mgr.calls {
 		if call == "Delete(service-a)" {
 			t.Error("Delete(service-a) was called when updating service-b")
@@ -655,7 +631,6 @@ func TestReconciler_IdempotentCreate(t *testing.T) {
 
 	desired := &service.Definition{Name: "idempotent-svc", Command: execPath, RunAtLoad: true}
 
-	// First create
 	result1, err := r.Reconcile(ctx, desired)
 	if err != nil {
 		t.Fatalf("First Reconcile() error = %v", err)
@@ -664,7 +639,6 @@ func TestReconciler_IdempotentCreate(t *testing.T) {
 		t.Errorf("First reconcile should create, got %v", result1.Change.Type)
 	}
 
-	// Second reconcile with same definition = no-op
 	result2, err := r.Reconcile(ctx, desired)
 	if err != nil {
 		t.Fatalf("Second Reconcile() error = %v", err)
@@ -676,7 +650,6 @@ func TestReconciler_IdempotentCreate(t *testing.T) {
 		t.Error("Second reconcile should not apply anything")
 	}
 
-	// Count Create calls -- should be exactly 1
 	createCount := 0
 	for _, call := range mgr.calls {
 		if call == "Create(idempotent-svc)" {
@@ -757,7 +730,6 @@ func TestReconciler_ManagerUpdateError(t *testing.T) {
 		t.Fatalf("Initial Reconcile() error = %v", err)
 	}
 
-	// Now set update to fail
 	mgr.updateErr = fmt.Errorf("update failed")
 
 	updated := &service.Definition{Name: "test-svc", Command: execPath, RunAtLoad: true}
@@ -791,7 +763,6 @@ func TestReconciler_ReconcileManyPartialFailure(t *testing.T) {
 	ctx := context.Background()
 
 	results, err := r.ReconcileMany(ctx, desired)
-	// ReconcileMany should not return a top-level error
 	if err != nil {
 		t.Fatalf("ReconcileMany() should not return top-level error, got %v", err)
 	}
@@ -800,7 +771,6 @@ func TestReconciler_ReconcileManyPartialFailure(t *testing.T) {
 		t.Fatalf("Expected 3 results, got %d", len(results))
 	}
 
-	// First should succeed
 	if results[0].Error != nil {
 		t.Errorf("results[0] should succeed, got error: %v", results[0].Error)
 	}
@@ -808,7 +778,6 @@ func TestReconciler_ReconcileManyPartialFailure(t *testing.T) {
 		t.Errorf("results[0] change type = %v, want create", results[0].Change.Type)
 	}
 
-	// Second should fail validation
 	if results[1].Error == nil {
 		t.Error("results[1] should fail validation for empty command")
 	}

@@ -48,7 +48,6 @@ func TestBrokenFixturesTripTheirRule(t *testing.T) {
 	}
 }
 
-// TestFixedFixturesAreClean: each fixed fixture raises nothing.
 func TestFixedFixturesAreClean(t *testing.T) {
 	for _, l := range limits.Warnings() {
 		t.Run(string(l.ID), func(t *testing.T) {

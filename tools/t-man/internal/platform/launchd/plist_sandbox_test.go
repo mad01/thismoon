@@ -86,9 +86,8 @@ func TestGeneratePlist_NoSandboxNoWrapping(t *testing.T) {
 	}
 }
 
-// TestGeneratePlist_SandboxRoundTrip pins the idempotency invariant: a
-// definition generated into a plist and parsed back must hash identically,
-// otherwise every reconcile sees a phantom diff and bounces the service.
+// TestGeneratePlist_SandboxRoundTrip checks that a sandboxed definition
+// generated into a plist and parsed back hashes the same (docs/adr/0045).
 func TestGeneratePlist_SandboxRoundTrip(t *testing.T) {
 	profile := writeProfile(t, `(version 1)(allow default)(deny network*)`)
 

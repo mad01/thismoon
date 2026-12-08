@@ -27,9 +27,8 @@ func roundTrip(t *testing.T, def *service.Definition) ([]byte, *LaunchdPlist, *s
 	return data, parsed, m.plistToDefinition(parsed)
 }
 
-// assertSameHash pins the idempotency invariant: the round-tripped
-// definition must hash identically, or every reconcile would see a phantom
-// diff and bounce the job.
+// assertSameHash fails when the round-tripped definition hashes
+// differently from the desired one (docs/adr/0045).
 func assertSameHash(t *testing.T, want, got *service.Definition) {
 	t.Helper()
 	wantHash, err := want.Hash()

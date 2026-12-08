@@ -219,7 +219,7 @@ func TestDefaultRulesDetection(t *testing.T) {
 			wantMatch: false,
 		},
 
-		// Generic secret assignment — pattern matches keyword[\s]*[=:]["']value["'] (no space between = and quote)
+		// Generic secret assignment
 		{
 			name:      "generic-secret-assignment password matches",
 			ruleID:    "generic-secret-assignment",
@@ -1275,7 +1275,6 @@ func TestDefaultRulesDetection(t *testing.T) {
 		},
 	}
 
-	// Build a lookup map from rule ID to Rule.
 	ruleMap := make(map[string]Rule, len(DefaultRules))
 	for _, r := range DefaultRules {
 		ruleMap[r.ID] = r

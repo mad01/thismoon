@@ -119,7 +119,6 @@ func TestClientPing_NotRunning(t *testing.T) {
 func TestClientShutdown(t *testing.T) {
 	_, sockPath := startServer(t, 5*time.Minute)
 
-	// Verify the server is up.
 	if err := Ping(sockPath); err != nil {
 		t.Fatalf("pre-shutdown Ping: %v", err)
 	}

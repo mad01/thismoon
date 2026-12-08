@@ -15,7 +15,7 @@ import (
 )
 
 // setupTestRepo creates a temp directory with a known file structure and
-// returns the repo path and a cleanup function.
+// returns the repo path.
 func setupTestRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -91,7 +91,6 @@ func TestIndexRepo(t *testing.T) {
 		t.Fatalf("IndexRepo returned error: %v", err)
 	}
 
-	// Verify shard files exist.
 	entries, err := os.ReadDir(indexDir)
 	if err != nil {
 		t.Fatalf("read index dir: %v", err)
@@ -141,7 +140,6 @@ func TestIndexRepo_EmptyDir(t *testing.T) {
 	indexDir := t.TempDir()
 	repo := finder.Repo{Name: "test/empty", Path: repoPath}
 
-	// Indexing an empty directory should not error.
 	if err := IndexRepo(indexDir, repo, nil); err != nil {
 		t.Fatalf("IndexRepo on empty dir returned error: %v", err)
 	}
@@ -596,7 +594,6 @@ func TestReindex_PicksUpChanges(t *testing.T) {
 	indexDir, repo, repoNames := indexTestRepo(t, repoPath)
 	ctx := context.Background()
 
-	// Verify the original content is searchable.
 	matches, err := Search(ctx, indexDir, SearchOptions{Pattern: "Hello", Limit: 50}, repoNames)
 	if err != nil {
 		t.Fatalf("initial Search: %v", err)
@@ -605,18 +602,15 @@ func TestReindex_PicksUpChanges(t *testing.T) {
 		t.Fatal("expected matches for Hello before re-index")
 	}
 
-	// Modify main.go with new content.
 	newContent := "package main\nfunc Goodbye() string { return \"goodbye\" }\n"
 	if err := os.WriteFile(filepath.Join(repoPath, "main.go"), []byte(newContent), 0o644); err != nil {
 		t.Fatalf("write updated main.go: %v", err)
 	}
 
-	// Re-index.
 	if err := IndexRepo(indexDir, repo, nil); err != nil {
 		t.Fatalf("re-IndexRepo: %v", err)
 	}
 
-	// New content should be found.
 	matches, err = Search(ctx, indexDir, SearchOptions{Pattern: "Goodbye", Limit: 50}, repoNames)
 	if err != nil {
 		t.Fatalf("Search after re-index: %v", err)
@@ -738,7 +732,6 @@ func TestCountKeepsToScope(t *testing.T) {
 
 func BenchmarkIndexRepo(b *testing.B) {
 	dir := b.TempDir()
-	// Create N files to index.
 	for i := range 50 {
 		name := filepath.Join(dir, "pkg", stringFromInt(i)+".go")
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
@@ -799,7 +792,6 @@ func BenchmarkSearch(b *testing.B) {
 	}
 }
 
-// stringFromInt is a small helper to avoid importing strconv for benchmarks.
 func stringFromInt(i int) string {
 	if i == 0 {
 		return "0"

@@ -13,8 +13,9 @@ var (
 )
 
 // heredocBypassCases are inputs that really run a deny-listed command, which
-// the guard on origin/main denied and an earlier relaxed guard let through.
-// Every one must deny. cwd holds evil.py, a script that runs the command.
+// the guard denied before any relaxed heredoc rule and an earlier relaxed
+// guard let through. Every one must deny. cwd holds evil.py, a script that
+// runs the command.
 func heredocBypassCases(t *testing.T) (cwd string, cases []scriptDenyCase) {
 	t.Helper()
 	cwd = t.TempDir()
@@ -187,8 +188,9 @@ var heredocNonBareInterpreters = []string{
 
 // TestInertPythonHeredocNeedsBareInterpreter checks that a benign body under
 // any non-bare interpreter word gets no relaxed reading. The quoted forms are
-// not denied by the guard either way: origin/main does not see a quoted word
-// as an interpreter, so its decision for them is unchanged.
+// not denied by the guard either way: the guard before the relaxed reading did
+// not see a quoted word as an interpreter, so its decision for them is
+// unchanged.
 func TestInertPythonHeredocNeedsBareInterpreter(t *testing.T) {
 	for _, interp := range heredocNonBareInterpreters {
 		for _, body := range []string{"rm -rf /tmp/x", "print('rm -rf /tmp/x')"} {
@@ -200,8 +202,8 @@ func TestInertPythonHeredocNeedsBareInterpreter(t *testing.T) {
 	}
 }
 
-// heredocIntendedPasses are the hand-reviewed inputs the guard on origin/main
-// denied and the narrowed rule lets through: Python heredocs that are the
+// heredocIntendedPasses are the hand-reviewed inputs the guard denied before
+// the narrowed rule, which lets them through: Python heredocs that are the
 // whole command, run with -I, and only read, write or print text that names
 // a denied command. The differential test allows exactly these.
 var heredocIntendedPasses = []string{

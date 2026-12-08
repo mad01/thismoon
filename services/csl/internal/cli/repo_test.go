@@ -50,7 +50,6 @@ func setupTestConfig(t *testing.T, cfgContent string) (home string) {
 }
 
 func TestRepoListFlag(t *testing.T) {
-	// Create temp dir with a git repo
 	tmp := t.TempDir()
 	repoDir := filepath.Join(tmp, "org", "myrepo")
 	if err := os.MkdirAll(repoDir, 0o755); err != nil {
@@ -59,10 +58,8 @@ func TestRepoListFlag(t *testing.T) {
 	gitInit(t, repoDir)
 	gitSetRemote(t, repoDir, "git@github.com:testorg/myrepo.git")
 
-	// Set up config under fake HOME
 	setupTestConfig(t, "dirs:\n  - "+tmp+"\n")
 
-	// Capture output
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
@@ -178,7 +175,6 @@ func TestRepoListFlagEmptyDirs(t *testing.T) {
 func TestRepoListMultipleRepos(t *testing.T) {
 	tmp := t.TempDir()
 
-	// Create multiple repos
 	for _, name := range []string{"repo-a", "repo-b", "repo-c"} {
 		repoDir := filepath.Join(tmp, name)
 		if err := os.MkdirAll(repoDir, 0o755); err != nil {

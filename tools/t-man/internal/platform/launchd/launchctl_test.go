@@ -9,16 +9,13 @@ import (
 	"testing"
 )
 
-// mockExecCommand creates a mock exec.Command function for testing
 func mockExecCommand(
 	output string,
 	err error,
 ) func(ctx context.Context, name string, args ...string) *exec.Cmd {
 	return func(ctx context.Context, name string, args ...string) *exec.Cmd {
-		// Create a command that will return our mock output
 		cmd := exec.Command("echo", output)
 		if err != nil {
-			// If we want to simulate an error, use a command that will fail
 			cmd = exec.Command("sh", "-c", "exit 1")
 		}
 		return cmd
@@ -455,7 +452,6 @@ func TestParseListOutput_OnlyWhitespace(t *testing.T) {
 		t.Fatalf("parseListOutput() error = %v", err)
 	}
 	// First line is treated as header, remaining lines may be empty/whitespace
-	// Should not produce any services
 	if len(services) != 0 {
 		t.Errorf("Expected 0 services for whitespace output, got %d", len(services))
 	}

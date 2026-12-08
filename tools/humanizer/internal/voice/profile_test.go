@@ -38,7 +38,6 @@ func TestComputeHumanSample(t *testing.T) {
 	if p.SentenceCount < 5 {
 		t.Errorf("expected at least 5 sentences, got %d", p.SentenceCount)
 	}
-	// Contractions should be present in this sample.
 	if p.ContractionRate <= 0 {
 		t.Errorf("expected some contractions, got rate %v", p.ContractionRate)
 	}

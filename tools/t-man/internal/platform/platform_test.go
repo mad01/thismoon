@@ -24,12 +24,10 @@ func TestDetect(t *testing.T) {
 		t.Error("Detect() returned Unknown type")
 	}
 
-	// Verify OS matches runtime
 	if p.OS != runtime.GOOS {
 		t.Errorf("Detect() OS = %s, want %s", p.OS, runtime.GOOS)
 	}
 
-	// Verify Arch matches runtime
 	if p.Arch != runtime.GOARCH {
 		t.Errorf("Detect() Arch = %s, want %s", p.Arch, runtime.GOARCH)
 	}
@@ -48,9 +46,6 @@ func TestPlatformType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// This test validates the type mapping logic
-			// Since we can't change runtime.GOOS in tests easily,
-			// we just verify the constants are defined correctly
 			if tt.wantType == "" {
 				t.Errorf("Type constant for %s is empty", tt.name)
 			}

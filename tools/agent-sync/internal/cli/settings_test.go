@@ -114,8 +114,9 @@ const liveTarget = "live-target.json"
 // setupHome lays a case out the way the reference's tests did: the template
 // beside .claude/, the live file and overlay inside it, the live file as a
 // relative symlink or a hard link when the case asks for one, or as a
-// dangling symlink to a target that does not exist. testdata/oracle.py
-// lays cases out the same way; change both together.
+// dangling symlink to a target that does not exist.
+// ../settings/testdata/oracle.py lays cases out the same way; change both
+// together.
 func setupHome(t *testing.T, dir, liveLink string) string {
 	t.Helper()
 	home, err := filepath.EvalSymlinks(t.TempDir())

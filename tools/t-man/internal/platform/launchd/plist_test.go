@@ -10,7 +10,6 @@ import (
 )
 
 func TestGeneratePlist(t *testing.T) {
-	// Create a temporary executable for testing
 	tmpDir := t.TempDir()
 	execPath := filepath.Join(tmpDir, "testexec")
 	if err := os.WriteFile(execPath, []byte("#!/bin/sh\necho test"), 0o755); err != nil {
@@ -121,7 +120,6 @@ func TestGeneratePlistXMLFormat(t *testing.T) {
 
 	content := string(data)
 
-	// Verify XML format
 	if !strings.HasPrefix(strings.TrimSpace(content), "<?xml") {
 		t.Error("Generated plist does not start with XML declaration")
 	}
@@ -130,7 +128,6 @@ func TestGeneratePlistXMLFormat(t *testing.T) {
 		t.Error("Generated plist missing DOCTYPE declaration")
 	}
 
-	// Verify required fields are present
 	requiredFields := []string{
 		"<key>Label</key>",
 		"<key>ProgramArguments</key>",
@@ -146,7 +143,6 @@ func TestGeneratePlistXMLFormat(t *testing.T) {
 		}
 	}
 
-	// Verify marker comment
 	if !strings.Contains(content, MarkerComment) {
 		t.Error("Generated plist missing marker comment")
 	}
@@ -170,13 +166,11 @@ func TestGeneratePlistMetadata(t *testing.T) {
 		t.Fatalf("GeneratePlist() error: %v", err)
 	}
 
-	// Parse the generated plist
 	parsed, err := ParsePlist(data)
 	if err != nil {
 		t.Fatalf("ParsePlist() error: %v", err)
 	}
 
-	// Verify metadata
 	if parsed.TManMetadata.ManagedBy != ManagedByValue {
 		t.Errorf(
 			"TManMetadata.ManagedBy = %q, want %q",
@@ -193,7 +187,6 @@ func TestGeneratePlistMetadata(t *testing.T) {
 		t.Error("TManMetadata.Hash is empty")
 	}
 
-	// Verify hash is consistent
 	hash, err := def.Hash()
 	if err != nil {
 		t.Fatalf("Definition.Hash() error: %v", err)
@@ -230,7 +223,6 @@ func TestParsePlist(t *testing.T) {
 		t.Fatalf("ParsePlist() error: %v", err)
 	}
 
-	// Verify all fields are correctly parsed
 	if parsed.Label != def.Name {
 		t.Errorf("Label = %q, want %q", parsed.Label, def.Name)
 	}
@@ -400,7 +392,6 @@ func TestGeneratePlistConsistency(t *testing.T) {
 		Command: execPath,
 	}
 
-	// Generate plist twice with the same definition
 	data1, err := GeneratePlist(def, "1.0.0")
 	if err != nil {
 		t.Fatalf("GeneratePlist() first call error: %v", err)
@@ -411,7 +402,6 @@ func TestGeneratePlistConsistency(t *testing.T) {
 		t.Fatalf("GeneratePlist() second call error: %v", err)
 	}
 
-	// Parse both
 	parsed1, err := ParsePlist(data1)
 	if err != nil {
 		t.Fatalf("ParsePlist() first error: %v", err)
@@ -422,7 +412,6 @@ func TestGeneratePlistConsistency(t *testing.T) {
 		t.Fatalf("ParsePlist() second error: %v", err)
 	}
 
-	// Verify hashes are identical
 	if parsed1.TManMetadata.Hash != parsed2.TManMetadata.Hash {
 		t.Errorf("Hash mismatch: %q vs %q", parsed1.TManMetadata.Hash, parsed2.TManMetadata.Hash)
 	}
@@ -447,19 +436,16 @@ func TestGeneratePlist_RoundTrip_AllFieldsPreserved(t *testing.T) {
 		StandardErrPath: filepath.Join(tmpDir, "stderr.log"),
 	}
 
-	// Generate plist
 	data, err := GeneratePlist(original, "2.0.0")
 	if err != nil {
 		t.Fatalf("GeneratePlist() error: %v", err)
 	}
 
-	// Parse it back
 	parsed, err := ParsePlist(data)
 	if err != nil {
 		t.Fatalf("ParsePlist() error: %v", err)
 	}
 
-	// Verify every field
 	if parsed.Label != original.Name {
 		t.Errorf("Label = %q, want %q", parsed.Label, original.Name)
 	}
@@ -502,7 +488,6 @@ func TestGeneratePlist_RoundTrip_AllFieldsPreserved(t *testing.T) {
 		)
 	}
 
-	// Verify environment variables
 	for k, v := range original.Environment {
 		got, ok := parsed.EnvironmentVariables[k]
 		if !ok {
@@ -512,7 +497,6 @@ func TestGeneratePlist_RoundTrip_AllFieldsPreserved(t *testing.T) {
 		}
 	}
 
-	// Verify metadata
 	if parsed.TManMetadata.Version != "2.0.0" {
 		t.Errorf("Version = %q, want %q", parsed.TManMetadata.Version, "2.0.0")
 	}
@@ -520,7 +504,6 @@ func TestGeneratePlist_RoundTrip_AllFieldsPreserved(t *testing.T) {
 		t.Errorf("ManagedBy = %q, want %q", parsed.TManMetadata.ManagedBy, ManagedByValue)
 	}
 
-	// Verify hash matches definition hash
 	originalHash, err := original.Hash()
 	if err != nil {
 		t.Fatalf("Hash() error: %v", err)

@@ -1,7 +1,7 @@
 # ADR-0045: t-man reconcile hashes the definition read back from the plist, so every field must survive the trip
 
 **Date:** 2026-07-05
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-08
 
 **Scope:** `tools/t-man`: plist writing and reading in
 `internal/platform/launchd`, the Definition and its hash in
@@ -66,3 +66,17 @@ hash was not recorded, and neither were the alternatives.
 - `TManMetadata.Hash` is there for a reader of the plist. A wrong value
   in it changes nothing.
 - What would make the decision worth revisiting was not recorded.
+
+## Amendment (2026-12-08)
+
+A new field must also leave the hash of a definition that does not set
+it as it was. Every installed service was hashed without the field, so a
+field that adds to the JSON when unset makes every `add` update every
+service.
+
+- A new field is tagged `omitempty`, so it adds nothing to the JSON when
+  unset. Every field from `SandboxProfile` to `IntervalSeconds` is, and a
+  nil and an empty slice or map then hash the same.
+- `definition_hashpin_test.go` in `internal/service` pins the literal
+  hash of an unscheduled definition. It fails when a new field changes
+  that hash.
