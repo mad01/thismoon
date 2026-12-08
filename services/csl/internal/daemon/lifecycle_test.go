@@ -148,7 +148,6 @@ func TestRemoveStale_AliveProcess(t *testing.T) {
 	sockFile := filepath.Join(dir, "test.sock")
 	pidFile := filepath.Join(dir, "test.pid")
 
-	// Create files with the current (alive) PID.
 	_ = os.WriteFile(sockFile, []byte("socket"), 0o644)
 	_ = os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o644)
 
@@ -156,7 +155,6 @@ func TestRemoveStale_AliveProcess(t *testing.T) {
 		t.Fatalf("RemoveStale: %v", err)
 	}
 
-	// Files should NOT be removed.
 	if _, err := os.Stat(sockFile); err != nil {
 		t.Fatal("expected socket file to still exist")
 	}

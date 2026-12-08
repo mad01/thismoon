@@ -38,7 +38,7 @@ func newCommitGuardFixture(
 // is a Monday.
 func localTime(t *testing.T, weekday time.Weekday, hour, minute int) time.Time {
 	t.Helper()
-	base := time.Date(2026, 8, 24, hour, minute, 0, 0, time.Local) // Monday
+	base := time.Date(2026, 8, 24, hour, minute, 0, 0, time.Local)
 	offset := (int(weekday) - int(time.Monday) + 7) % 7
 	return base.AddDate(0, 0, offset)
 }

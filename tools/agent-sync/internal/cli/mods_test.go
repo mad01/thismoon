@@ -61,9 +61,9 @@ func TestModsMatchesReference(t *testing.T) {
 	}
 }
 
-// modsFakeClaude installs testdata/fake-claude.sh once for the whole run and
-// launches it once, untimed: macOS can take seconds to start a freshly
-// written executable the first time. Each case links to this copy.
+// modsFakeClaude installs ../mods/testdata/fake-claude.sh once for the
+// whole run and launches it once, untimed: macOS can take seconds to start
+// a freshly written executable the first time. Each case links to this copy.
 func modsFakeClaude(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

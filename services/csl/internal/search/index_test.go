@@ -12,7 +12,7 @@ import (
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 )
 
-// gitAvailable reports whether git is on PATH.
+// gitAvailable skips the test when git is not on PATH.
 func gitAvailable(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -269,7 +269,7 @@ func TestSave_NoLeftoverTempFiles(t *testing.T) {
 	}
 }
 
-// ---------- ReloadBeforeSave pattern (fix 4: prevents stale overwrites) ----------
+// ---------- ReloadBeforeSave pattern (prevents stale overwrites) ----------
 
 func TestReloadBeforeSave_PreservesOtherWriters(t *testing.T) {
 	dir := t.TempDir()
@@ -292,7 +292,6 @@ func TestReloadBeforeSave_PreservesOtherWriters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Verify both repos are preserved.
 	final, err := LoadState(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -308,7 +307,7 @@ func TestReloadBeforeSave_PreservesOtherWriters(t *testing.T) {
 func TestStaleWriteOverwritesOtserviceata(t *testing.T) {
 	dir := t.TempDir()
 
-	// This test demonstrates the BUG that fix 4 prevents:
+	// This test demonstrates the BUG that reloading before a save prevents:
 	// if a writer uses a stale in-memory state (loaded before another writer
 	// saves), it will clobber the other writer's data.
 	state1 := &IndexState{Repos: make(map[string]RepoState)}
@@ -375,7 +374,6 @@ func TestSetGetRepo_Concurrent(t *testing.T) {
 
 	wg.Wait()
 
-	// Verify final state is consistent.
 	if _, ok := state.GetRepo("/tmp/repo"); !ok {
 		t.Fatal("expected repo to exist after concurrent writes")
 	}
@@ -520,7 +518,6 @@ func TestFingerprint(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Add an untracked file.
 		if err := os.WriteFile(filepath.Join(dir, "untracked.txt"), []byte("x\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -594,7 +591,6 @@ func TestCheckStaleness(t *testing.T) {
 		state := &IndexState{Repos: make(map[string]RepoState)}
 		state.SetRepo(dir, fp)
 
-		// Modify the repo.
 		if err := os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("changed\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -804,11 +800,9 @@ func TestDirtyInfo(t *testing.T) {
 		dir := t.TempDir()
 		initGitRepo(t, dir)
 
-		// Modify tracked file.
 		if err := os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("changed\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		// Add untracked files.
 		for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte("x\n"), 0o644); err != nil {
 				t.Fatal(err)
@@ -924,9 +918,6 @@ func TestIndexDirSize(t *testing.T) {
 	t.Run("non-existent directory returns zero", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "nope")
 		size, err := IndexDirSize(dir)
-		// filepath.Walk may or may not error for non-existent root;
-		// the function is best-effort, so just verify it doesn't panic
-		// and returns zero size.
 		_ = err
 		if size != 0 {
 			t.Errorf("expected 0 bytes for non-existent dir, got %d", size)

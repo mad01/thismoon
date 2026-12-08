@@ -63,8 +63,8 @@ func mustPort(t *testing.T, u *url.URL) int {
 	return port
 }
 
-// TestCycleRecordsAndRecolors walks the full chain: check result -> history
-// bucket -> snapshot -> rendered bar color, through an up/down/up sequence.
+// TestCycleRecordsAndRecolors walks the chain the bar color derives from:
+// check result -> history bucket -> snapshot, through an up/down sequence.
 func TestCycleRecordsAndRecolors(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -73,7 +73,7 @@ func TestCycleRecordsAndRecolors(t *testing.T) {
 	m := newTestMonitor(t, ts)
 	ctx := context.Background()
 
-	// Cycle 1: service up -> 1 ok, green day, "all operational" page.
+	// Cycle 1: service up -> 1 ok.
 	m.cycle(ctx)
 	snap := m.Snapshot()
 	if len(snap.Services) != 1 || snap.Down != 0 {
@@ -122,9 +122,9 @@ func TestTodayRecoversTowardGreen(t *testing.T) {
 		t.Fatalf("after 1 fail: %+v, want recorded data below 95%%", d)
 	}
 
-	// Bring it back on the same port and accumulate ok checks. 1 fail needs
-	// 19 oks to cross 95% (amber) and 199 to cross 99.5% (green); drive the
-	// store directly past both thresholds and re-render via a cycle each time.
+	// Bring it back and accumulate ok checks. 1 fail needs 19 oks to cross
+	// 95% (amber) and 199 to cross 99.5% (green); drive the store directly
+	// past both thresholds and re-render via a cycle each time.
 	ts2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -136,7 +136,7 @@ func TestTodayRecoversTowardGreen(t *testing.T) {
 	for range 19 {
 		m2.store.Record("fake-web", now, true)
 	}
-	m2.cycle(ctx) // adds one more ok: 21 ok / 1 fail = 95.45%
+	m2.cycle(ctx) // adds one more ok: 20 ok / 1 fail = 95.24%
 	day = m2.Snapshot().Services[0].Days
 	if d := day[len(day)-1]; d.Pct < 95 || d.Pct >= 99.5 {
 		t.Fatalf("past 95%%: %+v, want 95%% <= pct < 99.5%% (amber)", d)

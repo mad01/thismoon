@@ -18,9 +18,7 @@ func echo(context.Context, *mcp.CallToolRequest, noInput) (*mcp.CallToolResult, 
 }
 
 // TestVerifyToolAnnotations pins the helper's happy path: a read-only tool
-// and an additive write, both with an explicit open-world hint, pass. The
-// failure paths call t.Errorf and cannot be exercised without faking
-// testing.TB, which its unexported method forbids.
+// and an additive write, both with an explicit open-world hint, pass.
 func TestVerifyToolAnnotations(t *testing.T) {
 	s := mcp.NewServer(&mcp.Implementation{Name: "stub", Version: "test"}, nil)
 	mcp.AddTool(s, &mcp.Tool{

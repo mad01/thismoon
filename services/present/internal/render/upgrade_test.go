@@ -6,8 +6,7 @@ import (
 )
 
 // TestUpgradeLegacyHTML drives the deterministic legacy-class → wk-* tag rewrite.
-// Each case mirrors one block type from the migration recorded in the
-// internal/render/doc.go + render.go diff (the authoritative mapping).
+// Each case covers one legacy block type.
 func TestUpgradeLegacyHTML(t *testing.T) {
 	tests := []struct {
 		name string

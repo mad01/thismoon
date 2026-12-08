@@ -90,7 +90,7 @@ func TestCompareStates_Update(t *testing.T) {
 	desired := &service.Definition{
 		Name:      "test-service",
 		Command:   execPath,
-		RunAtLoad: true, // Changed
+		RunAtLoad: true,
 	}
 
 	change, err := CompareStates(current, desired)
@@ -173,7 +173,7 @@ func TestCompareStates_DifferentArgs(t *testing.T) {
 	desired := &service.Definition{
 		Name:    "test-service",
 		Command: execPath,
-		Args:    []string{"arg1", "arg3"}, // Different arg
+		Args:    []string{"arg1", "arg3"},
 	}
 
 	change, err := CompareStates(current, desired)
@@ -202,7 +202,7 @@ func TestCompareStates_DifferentEnvironment(t *testing.T) {
 	desired := &service.Definition{
 		Name:        "test-service",
 		Command:     execPath,
-		Environment: map[string]string{"KEY": "value2"}, // Different value
+		Environment: map[string]string{"KEY": "value2"},
 	}
 
 	change, err := CompareStates(current, desired)
@@ -292,7 +292,6 @@ func TestCompareStates_HashConsistency(t *testing.T) {
 		RunAtLoad:   true,
 	}
 
-	// First comparison
 	change1, err := CompareStates(def1, def2)
 	if err != nil {
 		t.Fatalf("First CompareStates() error = %v", err)
@@ -302,7 +301,6 @@ func TestCompareStates_HashConsistency(t *testing.T) {
 		t.Errorf("First CompareStates() change type = %v, want %v", change1.Type, ChangeTypeNone)
 	}
 
-	// Second comparison (should be consistent)
 	change2, err := CompareStates(def1, def2)
 	if err != nil {
 		t.Fatalf("Second CompareStates() error = %v", err)

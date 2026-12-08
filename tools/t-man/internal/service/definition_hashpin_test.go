@@ -19,9 +19,8 @@ func pinnedDefinition() Definition {
 }
 
 // TestDefinitionHash_UnscheduledIsPinned pins the literal hash of an
-// unscheduled definition. A new Definition field must serialize to nothing
-// when unset, or every service already on a machine reconciles (and
-// bounces) on its next add; this test fails the moment that happens.
+// unscheduled definition. It fails when a new field changes the hash of a
+// definition that leaves it unset (docs/adr/0045).
 func TestDefinitionHash_UnscheduledIsPinned(t *testing.T) {
 	const want = "94894e4d1e9fb768fc5b5546f176f449297b861c3dffe2200bd3b3eac71be166"
 	def := pinnedDefinition()
@@ -30,6 +29,10 @@ func TestDefinitionHash_UnscheduledIsPinned(t *testing.T) {
 		t.Fatalf("Hash() error: %v", err)
 	}
 	if got != want {
-		t.Errorf("unscheduled definition hash = %s, want %s (a new field changed the JSON of existing services)", got, want)
+		t.Errorf(
+			"unscheduled definition hash = %s, want %s (a new field changed the JSON of existing services)",
+			got,
+			want,
+		)
 	}
 }

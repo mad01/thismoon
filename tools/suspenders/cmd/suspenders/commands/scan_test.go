@@ -158,9 +158,6 @@ func TestCheckBlockedNames_brokenRepoConfigFails(t *testing.T) {
 	}
 }
 
-// TestApplyExcludeRules covers the rule-filter shared by `scan` and the
-// pre-commit hook: excluded IDs are dropped, others kept in order, and an
-// empty exclude list is a no-op. IDs are arbitrary labels, not secrets.
 func TestGuardExempt(t *testing.T) {
 	// A repo with no origin remote resolves its name as parentdir/repodir,
 	// so a repo at <tmp>/myorg/dotfiles is named "myorg/dotfiles".
@@ -213,6 +210,9 @@ func TestGuardExempt(t *testing.T) {
 	}
 }
 
+// TestApplyExcludeRules covers the rule-filter shared by `scan` and the
+// pre-commit hook: excluded IDs are dropped, others kept in order, and an
+// empty exclude list is a no-op. IDs are arbitrary labels, not secrets.
 func TestApplyExcludeRules(t *testing.T) {
 	rules := []secretscan.Rule{
 		{ID: "alpha"},

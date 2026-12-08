@@ -16,8 +16,7 @@ func TestDefinitionHash_Schedule(t *testing.T) {
 		t.Fatalf("Hash() error: %v", err)
 	}
 
-	// nil and empty calendar must hash identically, or every service that
-	// predates schedules would reconcile on its next add
+	// nil and empty calendar hash the same (docs/adr/0045).
 	withEmpty := base
 	withEmpty.Calendar = []CalendarEntry{}
 	emptyHash, _ := withEmpty.Hash()

@@ -11,7 +11,6 @@ import (
 func TestWalk(t *testing.T) {
 	tmp := t.TempDir()
 
-	// Create repo1 with git init and a remote
 	repo1 := filepath.Join(tmp, "org1", "repo1")
 	if err := os.MkdirAll(repo1, 0o755); err != nil {
 		t.Fatal(err)
@@ -19,7 +18,6 @@ func TestWalk(t *testing.T) {
 	gitInit(t, repo1)
 	gitSetRemote(t, repo1, "git@github.com:testorg/repo1.git")
 
-	// Create repo2
 	repo2 := filepath.Join(tmp, "org2", "repo2")
 	if err := os.MkdirAll(repo2, 0o755); err != nil {
 		t.Fatal(err)

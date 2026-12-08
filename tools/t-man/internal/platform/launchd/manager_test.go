@@ -346,7 +346,6 @@ func TestCreateService_PlistAlreadyExists(t *testing.T) {
 		t.Fatalf("Failed to write existing plist: %v", err)
 	}
 
-	// Try to create the same file with O_EXCL -- should fail
 	f, err := os.OpenFile(plistPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err == nil {
 		_ = f.Close()
@@ -369,7 +368,6 @@ func TestCreateService_SymlinkAtTarget(t *testing.T) {
 	symlinkPath := filepath.Join(plistDir, "evil-service.plist")
 	targetPath := filepath.Join(tmpDir, "evil-target.plist")
 
-	// Create the symlink target first
 	if err := os.WriteFile(targetPath, []byte("target content"), 0o644); err != nil {
 		t.Fatalf("Failed to create target: %v", err)
 	}
@@ -388,7 +386,6 @@ func TestCreateService_SymlinkAtTarget(t *testing.T) {
 func TestUpdateService_SymlinkRejection(t *testing.T) {
 	tmpDir := t.TempDir()
 
-	// Create a file and a symlink to it
 	realPath := filepath.Join(tmpDir, "real.plist")
 	if err := os.WriteFile(realPath, []byte("real content"), 0o644); err != nil {
 		t.Fatalf("Failed to create real file: %v", err)
@@ -399,7 +396,6 @@ func TestUpdateService_SymlinkRejection(t *testing.T) {
 		t.Fatalf("Failed to create symlink: %v", err)
 	}
 
-	// Verify that Lstat detects symlinks correctly
 	fi, err := os.Lstat(symlinkPath)
 	if err != nil {
 		t.Fatalf("Lstat() error: %v", err)
@@ -408,7 +404,6 @@ func TestUpdateService_SymlinkRejection(t *testing.T) {
 		t.Error("Lstat should detect symlink mode bit")
 	}
 
-	// Verify regular file does NOT have symlink bit
 	fi2, err := os.Lstat(realPath)
 	if err != nil {
 		t.Fatalf("Lstat() error on real file: %v", err)
@@ -422,7 +417,6 @@ func TestDeleteService_NonexistentPlist(t *testing.T) {
 	mgr := newTestManager(t)
 	ctx := context.Background()
 
-	// Try to delete a service that doesn't exist
 	err := mgr.Delete(ctx, "nonexistent-service-xyz-12345")
 	if err == nil {
 		t.Error("Delete() should return error for nonexistent plist")
@@ -501,7 +495,6 @@ func TestDeleteService_RemovesOnlyNamedService(t *testing.T) {
 func TestDeleteService_SymlinkHandling(t *testing.T) {
 	tmpDir := t.TempDir()
 
-	// Create a real file and a symlink to it
 	realPath := filepath.Join(tmpDir, "real.plist")
 	if err := os.WriteFile(realPath, []byte("content"), 0o644); err != nil {
 		t.Fatalf("Failed to create real file: %v", err)
@@ -517,12 +510,10 @@ func TestDeleteService_SymlinkHandling(t *testing.T) {
 		t.Fatalf("os.Remove(symlink) error: %v", err)
 	}
 
-	// Symlink should be gone
 	if _, err := os.Lstat(symlinkPath); !os.IsNotExist(err) {
 		t.Error("Symlink should be removed")
 	}
 
-	// Real file should still exist
 	if _, err := os.Stat(realPath); err != nil {
 		t.Error("Real file should still exist after removing symlink")
 	}
@@ -535,7 +526,6 @@ func TestListWithCorruptedPlist(t *testing.T) {
 		t.Fatalf("Failed to create plist dir: %v", err)
 	}
 
-	// Write a corrupted plist file
 	corruptedPath := filepath.Join(plistDir, "corrupted.plist")
 	if err := os.WriteFile(corruptedPath, []byte("this is not valid plist xml"), 0o644); err != nil {
 		t.Fatalf("Failed to write corrupted plist: %v", err)
@@ -561,7 +551,6 @@ func TestListEmptyDirectory(t *testing.T) {
 		t.Fatalf("Failed to create plist dir: %v", err)
 	}
 
-	// Read the empty directory -- should produce no entries
 	entries, err := os.ReadDir(plistDir)
 	if err != nil {
 		t.Fatalf("ReadDir() error: %v", err)

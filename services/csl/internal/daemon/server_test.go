@@ -49,7 +49,8 @@ func indexTestRepo(t *testing.T, repoPath string) string {
 }
 
 // startServer indexes a test repo, starts the gRPC daemon on a temp socket,
-// and returns a connected client plus a cleanup function.
+// and returns a connected client and the socket path. The test's cleanup
+// stops the daemon.
 func startServer(t *testing.T, idleTimeout time.Duration) (pb.SearchDaemonClient, string) {
 	t.Helper()
 
@@ -63,7 +64,6 @@ func startServer(t *testing.T, idleTimeout time.Duration) (pb.SearchDaemonClient
 		errCh <- Serve(indexDir, socketPath, idleTimeout, false)
 	}()
 
-	// Wait for the socket to appear.
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, err := os.Stat(socketPath); err == nil {
@@ -101,7 +101,6 @@ func startServer(t *testing.T, idleTimeout time.Duration) (pb.SearchDaemonClient
 
 	client := pb.NewSearchDaemonClient(conn)
 
-	// Verify the server is responsive before returning.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if _, err := client.Ping(ctx, &pb.PingRequest{}); err != nil {
@@ -208,7 +207,6 @@ func TestShutdown(t *testing.T) {
 		t.Fatalf("Shutdown RPC: %v", err)
 	}
 
-	// Wait for the socket to be cleaned up.
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, err := os.Stat(socketPath); os.IsNotExist(err) {

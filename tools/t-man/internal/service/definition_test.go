@@ -123,7 +123,6 @@ func TestDefinitionHash(t *testing.T) {
 				t.Errorf("Hash() expected different hash, got same: %s", hash1)
 			}
 
-			// Verify hash is deterministic by computing again
 			hash1Again, err := tt.def1.Hash()
 			if err != nil {
 				t.Fatalf("Hash() error on second call for def1: %v", err)
@@ -136,7 +135,6 @@ func TestDefinitionHash(t *testing.T) {
 }
 
 func TestDefinitionValidate(t *testing.T) {
-	// Create a temporary executable for testing
 	tmpDir := t.TempDir()
 	execPath := filepath.Join(tmpDir, "testexec")
 	if err := os.WriteFile(execPath, []byte("#!/bin/sh\necho test"), 0o755); err != nil {
@@ -300,7 +298,6 @@ func TestDefinitionValidate(t *testing.T) {
 					return
 				}
 				if tt.errMsg != "" && err.Error() != tt.errMsg {
-					// Check if error message contains the expected substring
 					if len(tt.errMsg) > 0 {
 						found := false
 						errStr := err.Error()
@@ -326,7 +323,6 @@ func TestDefinitionValidate(t *testing.T) {
 	}
 }
 
-// Helper function to create a non-executable file for testing
 func createNonExecFile(t *testing.T, dir string) string {
 	t.Helper()
 	path := filepath.Join(dir, "nonexec")
@@ -416,8 +412,6 @@ func TestDefinitionValidate_MissingNameWithCommand(t *testing.T) {
 }
 
 func TestDefinitionHash_EmptyOptionalFields(t *testing.T) {
-	// Verify that definitions with nil vs empty optional fields hash differently
-	// This ensures the hash is sensitive to these differences
 	def1 := &Definition{
 		Name:    "test",
 		Command: "/usr/bin/echo",
@@ -438,8 +432,6 @@ func TestDefinitionHash_EmptyOptionalFields(t *testing.T) {
 		t.Fatalf("Hash() error for def2: %v", err)
 	}
 
-	// nil vs empty slice may or may not produce the same hash depending on JSON marshaling.
-	// The key behavior: the hash function should not error.
 	_ = hash1
 	_ = hash2
 }
@@ -465,7 +457,6 @@ func TestDefinitionHash_NilVsEmptyEnvironment(t *testing.T) {
 		t.Fatalf("Hash() error for def2: %v", err)
 	}
 
-	// Both should hash successfully -- the exact equality depends on JSON encoding
 	_ = hash1
 	_ = hash2
 }
@@ -480,7 +471,6 @@ func TestDefinitionHash_Deterministic(t *testing.T) {
 		KeepAlive:   true,
 	}
 
-	// Hash 100 times to verify determinism
 	first, err := def.Hash()
 	if err != nil {
 		t.Fatalf("Hash() error: %v", err)

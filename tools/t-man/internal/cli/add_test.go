@@ -49,7 +49,6 @@ func TestResolveCommand(t *testing.T) {
 }
 
 func TestAddCommandParsing(t *testing.T) {
-	// Create a temporary executable for testing
 	tmpDir := t.TempDir()
 	execPath := filepath.Join(tmpDir, "testexec")
 	if err := os.WriteFile(execPath, []byte("#!/bin/sh\necho test"), 0o755); err != nil {
@@ -96,7 +95,6 @@ func TestAddCommandParsing(t *testing.T) {
 			commandPath := tt.args[0]
 			commandArgs := tt.args[1:]
 
-			// Verify the command path
 			if tt.expectAbsPath && !filepath.IsAbs(commandPath) {
 				t.Errorf("Expected absolute path, got %s", commandPath)
 			}
@@ -105,7 +103,6 @@ func TestAddCommandParsing(t *testing.T) {
 				t.Errorf("commandPath = %s, want %s", commandPath, tt.expectedCmd)
 			}
 
-			// Verify arguments
 			if len(commandArgs) != len(tt.expectedArgs) {
 				t.Errorf("len(commandArgs) = %d, want %d", len(commandArgs), len(tt.expectedArgs))
 				return
@@ -194,7 +191,6 @@ func TestEnvironmentParsing(t *testing.T) {
 	}
 }
 
-// Helper function for testing
 func splitEnvVar(env string) []string {
 	// Split only on first = to handle values with =
 	parts := make([]string, 0, 2)
