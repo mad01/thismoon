@@ -13,6 +13,7 @@ import (
 var (
 	profileJSON        bool
 	profileDiffAgainst string
+	profileMarkdown    bool
 )
 
 var profileCmd = &cobra.Command{
@@ -23,7 +24,12 @@ punctuation density, contraction rate, hyphenated-pair rate, type-token ratio,
 Flesch reading ease, and top bigrams/trigrams.
 
 With --diff=<sample-file>, also prints a metric-by-metric delta between
-the input and the sample: useful for matching a user's voice.`,
+the input and the sample: useful for matching a user's voice.
+
+With --markdown, the input and the --diff sample are read as markdown.
+Frontmatter, code blocks, headings, lists, tables, images and quotes are
+left out of the prose, and a layout line counts the headings, list lines
+and table rows, so a draft's layout can be compared to a reference text.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: runProfile,
 }
@@ -32,7 +38,17 @@ func init() {
 	profileCmd.Flags().BoolVar(&profileJSON, "json", false, "emit the profile as JSON")
 	profileCmd.Flags().
 		StringVar(&profileDiffAgainst, "diff", "", "path to a sample file; also print the delta")
+	profileCmd.Flags().BoolVar(&profileMarkdown, "markdown", false,
+		"read the input and the --diff sample as markdown and count their layout")
 	rootCmd.AddCommand(profileCmd)
+}
+
+// computeProfile profiles text as markdown when --markdown is set.
+func computeProfile(text string) voice.Profile {
+	if profileMarkdown {
+		return voice.ComputeMarkdown(text)
+	}
+	return voice.Compute(text)
 }
 
 func runProfile(cmd *cobra.Command, args []string) error {
@@ -40,7 +56,7 @@ func runProfile(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	p := voice.Compute(text)
+	p := computeProfile(text)
 
 	if profileDiffAgainst == "" {
 		if profileJSON {
@@ -56,7 +72,7 @@ func runProfile(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	sample := voice.Compute(sampleText)
+	sample := computeProfile(sampleText)
 	diff := voice.DiffProfiles(p, sample)
 
 	payload := struct {
@@ -101,6 +117,9 @@ func printProfile(w io.Writer, label string, p voice.Profile) {
 		p.ContractionRate,
 	)
 	fmt.Fprintf(w, "  flesch=%.1f\n", p.FleschReadingEase)
+	if p.Layout != nil {
+		printLayout(w, *p.Layout)
+	}
 	if len(p.TopBigrams) > 0 {
 		fmt.Fprintf(w, "  top-bigrams:")
 		for _, g := range p.TopBigrams {
@@ -115,4 +134,17 @@ func printProfile(w io.Writer, label string, p voice.Profile) {
 		}
 		fmt.Fprintln(w)
 	}
+}
+
+func printLayout(w io.Writer, l voice.Layout) {
+	fmt.Fprintf(
+		w,
+		"  layout  headings=%d (%.2f/1000w) question-headings=%d list-lines=%d (%.2f/1000w) table-rows=%d\n",
+		l.HeadingCount,
+		l.HeadingsPer1000Words,
+		l.QuestionHeadingCount,
+		l.ListLineCount,
+		l.ListLinesPer1000Words,
+		l.TableRowCount,
+	)
 }

@@ -15,7 +15,8 @@ type MetricDelta struct {
 
 // Diff compares draft and sample profiles across every scalar metric.
 // Results are ordered by absolute delta descending so the biggest
-// divergences surface first.
+// divergences surface first. The layout metrics join only when both
+// profiles have a Layout.
 type Diff struct {
 	Metrics []MetricDelta `json:"metrics"`
 }
@@ -49,6 +50,9 @@ func DiffProfiles(draft, sample Profile) Diff {
 		delta("type_token_ratio", draft.TypeTokenRatio, sample.TypeTokenRatio),
 		delta("flesch_reading_ease", draft.FleschReadingEase, sample.FleschReadingEase),
 	}
+	if draft.Layout != nil && sample.Layout != nil {
+		metrics = append(metrics, layoutDeltas(*draft.Layout, *sample.Layout)...)
+	}
 	for i := 0; i < len(metrics); i++ {
 		for j := i + 1; j < len(metrics); j++ {
 			if math.Abs(metrics[j].Delta) > math.Abs(metrics[i].Delta) {
@@ -57,6 +61,26 @@ func DiffProfiles(draft, sample Profile) Diff {
 		}
 	}
 	return Diff{Metrics: metrics}
+}
+
+// layoutDeltas compares two markdown layouts, one delta per Layout field
+// under its JSON name.
+func layoutDeltas(draft, sample Layout) []MetricDelta {
+	count := func(name string, d, s int) MetricDelta {
+		return delta(name, float64(d), float64(s))
+	}
+	return []MetricDelta{
+		count("heading_count", draft.HeadingCount, sample.HeadingCount),
+		delta("headings_per_1000_words", draft.HeadingsPer1000Words, sample.HeadingsPer1000Words),
+		count("question_heading_count", draft.QuestionHeadingCount, sample.QuestionHeadingCount),
+		count("list_line_count", draft.ListLineCount, sample.ListLineCount),
+		delta(
+			"list_lines_per_1000_words",
+			draft.ListLinesPer1000Words,
+			sample.ListLinesPer1000Words,
+		),
+		count("table_row_count", draft.TableRowCount, sample.TableRowCount),
+	}
 }
 
 func delta(name string, draft, sample float64) MetricDelta {

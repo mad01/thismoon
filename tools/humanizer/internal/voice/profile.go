@@ -38,6 +38,10 @@ type Profile struct {
 
 	TopBigrams  []NGramCount `json:"top_bigrams"`
 	TopTrigrams []NGramCount `json:"top_trigrams"`
+
+	// Layout is set by ComputeMarkdown only, so a plain profile's JSON has
+	// no layout key.
+	Layout *Layout `json:"layout,omitempty"`
 }
 
 // NGramCount is a single n-gram with its frequency.

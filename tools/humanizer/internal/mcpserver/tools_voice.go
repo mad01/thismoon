@@ -11,12 +11,14 @@ import (
 )
 
 type voiceProfileInput struct {
-	Text string `json:"text" jsonschema:"text sample to profile; 500+ words gives the most reliable metrics"`
+	Text     string `json:"text"               jsonschema:"text sample to profile; 500+ words gives the most reliable metrics"`
+	Markdown bool   `json:"markdown,omitempty" jsonschema:"read the text as markdown: leave frontmatter, code blocks, headings, lists, tables, images and quotes out of the prose, and return their counts in layout"`
 }
 
 type voiceDiffInput struct {
-	Draft  string `json:"draft"  jsonschema:"the AI-generated or AI-edited draft"`
-	Sample string `json:"sample" jsonschema:"a reference sample of the target voice (e.g. the user's own prior writing)"`
+	Draft    string `json:"draft"              jsonschema:"the AI-generated or AI-edited draft"`
+	Sample   string `json:"sample"             jsonschema:"a reference sample of the target voice (e.g. the user's own prior writing)"`
+	Markdown bool   `json:"markdown,omitempty" jsonschema:"read the draft and the sample as markdown and add their layout counts to the diff"`
 }
 
 type voiceDiffOutput struct {
@@ -29,7 +31,8 @@ func registerVoiceTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "humanizer_voice_profile",
 		Description: "Compute a quantitative voice profile: sentence-length distribution (mean/stddev/p50/p90), punctuation density (em-dash, semicolon, colon, paren, comma per 100 words), contraction rate, hyphenated-pair density, bold density, type-token ratio, Flesch reading ease, and top bigrams/trigrams. " +
-			"Use on a user's writing sample to capture their voice, or on an AI draft to diagnose tells like low contraction rate or uniform sentence length.",
+			"Use on a user's writing sample to capture their voice, or on an AI draft to diagnose tells like low contraction rate or uniform sentence length. " +
+			"With markdown set, the metrics cover the prose only, and layout counts headings (level 2 and deeper), question headings, list lines and table rows, with rates per 1000 prose words.",
 		Annotations: &mcp.ToolAnnotations{
 			OpenWorldHint: new(false),
 			ReadOnlyHint:  true,
@@ -39,7 +42,8 @@ func registerVoiceTools(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "humanizer_voice_diff",
 		Description: "Profile a draft and a sample, then return a metric-by-metric delta sorted by magnitude. " +
-			"Use when the user provides their own writing as a voice reference: the diff shows which metrics to match during rewrite (e.g. \"sample is shorter, sample uses contractions 3x more, draft has too many em-dashes\").",
+			"Use when the user provides their own writing as a voice reference: the diff shows which metrics to match during rewrite (e.g. \"sample is shorter, sample uses contractions 3x more, draft has too many em-dashes\"). " +
+			"With markdown set, both texts are read as markdown and the layout counts join the diff, so a draft's layout can be compared to a reference text.",
 		Annotations: &mcp.ToolAnnotations{
 			OpenWorldHint: new(false),
 			ReadOnlyHint:  true,
@@ -55,7 +59,15 @@ func handleVoiceProfile(
 	if strings.TrimSpace(in.Text) == "" {
 		return nil, voice.Profile{}, fmt.Errorf("humanizer_voice_profile: text is required")
 	}
-	return nil, voice.Compute(in.Text), nil
+	return nil, computeProfile(in.Text, in.Markdown), nil
+}
+
+// computeProfile profiles text as markdown when the caller asked for it.
+func computeProfile(text string, markdown bool) voice.Profile {
+	if markdown {
+		return voice.ComputeMarkdown(text)
+	}
+	return voice.Compute(text)
 }
 
 func handleVoiceDiff(
@@ -69,8 +81,8 @@ func handleVoiceDiff(
 	if strings.TrimSpace(in.Sample) == "" {
 		return nil, voiceDiffOutput{}, fmt.Errorf("humanizer_voice_diff: sample is required")
 	}
-	draft := voice.Compute(in.Draft)
-	sample := voice.Compute(in.Sample)
+	draft := computeProfile(in.Draft, in.Markdown)
+	sample := computeProfile(in.Sample, in.Markdown)
 	return nil, voiceDiffOutput{
 		DraftProfile:  draft,
 		SampleProfile: sample,
