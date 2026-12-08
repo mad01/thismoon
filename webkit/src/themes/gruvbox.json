@@ -5,7 +5,7 @@
   "license": "MIT/X11 (README, no licence file)",
   "light": {
     "variant": "Light medium",
-    "notes": "bg light0, paper light0_hard, chip light1, border-hover light2; ink dark1, dark2, dark4; faded accents for contrast on light. yellow is faded yellow darkened four points of lightness so white ink reads 4.5 on it, where it read 3.8 (MAD-378)",
+    "notes": "bg light0, paper light0_hard, chip light1, border-hover light2; ink dark1, dark2, dark4; faded accents for contrast on light. yellow is faded yellow darkened four points of lightness so white ink reads 4.5 on it, where it read 3.8",
     "bg": "#fbf1c7",
     "paper": "#f9f5d7",
     "chip": "#ebdbb2",
@@ -26,7 +26,7 @@
   },
   "dark": {
     "variant": "Dark medium",
-    "notes": "bg dark0, paper dark1, chip dark2, border-hover dark3; ink light1, light2, light4; bright accents. red is bright red lifted from 59% to 68% lightness so red text meets 3:1 on dark2. Its tone roles stay pinned to the published red, and the ink rule picks dark0 for on-red since white ink falls to 2.7 on the lifted fill (MAD-372)",
+    "notes": "bg dark0, paper dark1, chip dark2, border-hover dark3; ink light1, light2, light4; bright accents. red is bright red lifted from 59% to 68% lightness so red text meets 3:1 on dark2. Its tone roles stay pinned to the published red, and the ink rule picks dark0 for on-red since white ink falls to 2.7 on the lifted fill",
     "bg": "#282828",
     "paper": "#3c3836",
     "chip": "#504945",

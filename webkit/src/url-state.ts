@@ -1,6 +1,6 @@
 // url-state.ts — the query string as a page's view state, shared by the CSR
 // consumers. Folded from the hand-written readURL/syncURL pairs in deps,
-// events, moondb and csl (MAD-548), none of which brought the view back on the
+// events, moondb and csl, none of which brought the view back on the
 // back button. Re-exported from webkit.ts as the Webkit.urlState object.
 //
 // parse, serialize, splitList and nextHref are pure, so node tests cover them

@@ -230,7 +230,7 @@ Verify: `brew tap` no longer lists `mad01/tap`. `<name> version` prints a releas
 
 ## 2026-10-29 moondb: the last parent message before a subagent's edit needs a forced import for past agents
 
-Change: thismoon #347 (MAD-524). moondb now keeps each message a subagent's parent sent it after its spawn brief, such as a lead's follow-up to a teammate or a SendMessage to a running subagent, with the time it arrived and its sender. `why` shows the last one that arrived before the edit under the spawn brief: in the CLI as a `last message:` line, in the `moondb_why` tool as `last_message`, and on the session page. `moondb_turn` and a turn's page show each subagent's last message there. The SubagentStop hook entry stays as it is: the messages come from the transcript the hook already reads. The `agent-briefs` doctor check now also counts agents that have a brief but lack the later messages their count names, and `GET /api/doctor` reports that count as `agents_to_fill`. For this release it also repeats it under the old key `agents_without_brief`, so a CLI and a serve from different builds agree.
+Change: thismoon #347. moondb now keeps each message a subagent's parent sent it after its spawn brief, such as a lead's follow-up to a teammate or a SendMessage to a running subagent, with the time it arrived and its sender. `why` shows the last one that arrived before the edit under the spawn brief: in the CLI as a `last message:` line, in the `moondb_why` tool as `last_message`, and on the session page. `moondb_turn` and a turn's page show each subagent's last message there. The SubagentStop hook entry stays as it is: the messages come from the transcript the hook already reads. The `agent-briefs` doctor check now also counts agents that have a brief but lack the later messages their count names, and `GET /api/doctor` reports that count as `agents_to_fill`. For this release it also repeats it under the old key `agents_without_brief`, so a CLI and a serve from different builds agree.
 
 Run: `ralph up`, then check that `curl http://127.0.0.1:7433/version` reports the merged commit. Agents recorded before this build kept no later messages, and `moondb doctor` notes `agent-briefs` with `N agents without a spawn brief or later messages; run moondb import --since 30d --force`. To fill them, run `moondb import --since 30d --force` while no other session is working, and let serve drain the spool. The import keeps each stored agent and adds only what it lacks. An agent whose transcript file is gone keeps only its count.
 
@@ -238,7 +238,7 @@ Verify: `moondb doctor` shows `agent-briefs` with no count. Pick a line a teamma
 
 ## 2026-10-29 csl: `csl search --json` prints an object, not an array
 
-Change: thismoon #342 (MAD-515). `csl search --json` now prints one JSON object instead of a bare array of matches. The matches sit under `matches`. After an empty first search the object also carries `relaxed_query` and `dropped_terms`, or `zero_result_hint`. Text and `--toon` output keep their shape.
+Change: thismoon #342. `csl search --json` now prints one JSON object instead of a bare array of matches. The matches sit under `matches`. After an empty first search the object also carries `relaxed_query` and `dropped_terms`, or `zero_result_hint`. Text and `--toon` output keep their shape.
 
 Run: `ralph up` to rebuild the binary. A script that decodes the old array reads `.matches[]` now, for example `csl search <q> --json | jq '.matches[]'` in place of `jq '.[]'`.
 
@@ -246,7 +246,7 @@ Verify: `csl search <q> --json | jq '.matches | length'` prints a number. On the
 
 ## 2026-10-29 moondb: subagent spawn briefs need a forced import for past agents
 
-Change: thismoon #343 (MAD-496). moondb now keeps each subagent's spawn brief, the prompt it was spawned with, read from the first user line of its own transcript. It also counts the messages its parent sent it after that brief. `why` and a turn show both beside the turn's prompt, in the CLI, in the `moondb_why` and `moondb_turn` tools and on the session page. The SubagentStop hook entry stays as it is: the brief comes from the transcript the hook already reads. `moondb doctor` gains an `agent-briefs` check that counts the agents still without a brief.
+Change: thismoon #343. moondb now keeps each subagent's spawn brief, the prompt it was spawned with, read from the first user line of its own transcript. It also counts the messages its parent sent it after that brief. `why` and a turn show both beside the turn's prompt, in the CLI, in the `moondb_why` and `moondb_turn` tools and on the session page. The SubagentStop hook entry stays as it is: the brief comes from the transcript the hook already reads. `moondb doctor` gains an `agent-briefs` check that counts the agents still without a brief.
 
 Run: `ralph up`, then check that `curl http://127.0.0.1:7433/version` reports the merged commit. Agents recorded before this build have no brief and show it as unknown, and `moondb doctor` prints `ok agent-briefs (N agents without a brief; run moondb import --since 30d --force)`. To fill them, run `moondb import --since 30d --force` while no other session is working, and let serve drain the spool. The import keeps each stored agent and adds only the missing brief and its message count. An agent whose transcript file is gone keeps an unknown brief.
 
@@ -254,7 +254,7 @@ Verify: `moondb doctor` prints `ok agent-briefs` with no count. `moondb why <pat
 
 ## 2026-10-29 belt: the search and prompt hint events are gone
 
-Change: thismoon #344 (MAD-517). belt drops its `search` and `prompt` hint events. No hint has run on either since keeper-of-facts left, so their hook entries spawned a process on every csl search and every prompt for no output. The pi package stops calling them in the same change. belt now rejects both as unknown events, so an entry that still calls one errors on each call.
+Change: thismoon #344. belt drops its `search` and `prompt` hint events. No hint has run on either since keeper-of-facts left, so their hook entries spawned a process on every csl search and every prompt for no output. The pi package stops calling them in the same change. belt now rejects both as unknown events, so an entry that still calls one errors on each call.
 
 Run, in order:
 
@@ -267,9 +267,9 @@ Verify: `belt hint search </dev/null` exits 1 with `unknown hint event "search"`
 
 ## 2026-10-29 csl and belt: one csl rules file, the CLI for fleet search
 
-Change: thismoon #338 (MAD-514, MAD-518). The agent-facing csl rules now live in one file, `services/csl/claude-md.md`. It sends fleet-wide searches and anything that would page to the `csl` CLI, and keeps the MCP tools for answers that fit one call. The csl recipe links the file to `~/.claude/CLAUDE.csl.md`. `examples/dotfiles/CLAUDE.csl.md` is gone, and the eval harness's default `-steer-file` is the new file. belt's `prefer-csl` hint now leads with the `csl search` command. It names the repo the command searched, after a `cd`, a `git -C` or an absolute path, instead of the session's. It stays quiet on a grep of one or two named files.
+Change: thismoon #338. The agent-facing csl rules now live in one file, `services/csl/claude-md.md`. It sends fleet-wide searches and anything that would page to the `csl` CLI, and keeps the MCP tools for answers that fit one call. The csl recipe links the file to `~/.claude/CLAUDE.csl.md`. `examples/dotfiles/CLAUDE.csl.md` is gone, and the eval harness's default `-steer-file` is the new file. belt's `prefer-csl` hint now leads with the `csl search` command. It names the repo the command searched, after a `cd`, a `git -C` or an absolute path, instead of the session's. It stays quiet on a grep of one or two named files.
 
-Run: `ralph up`. It links `~/.claude/CLAUDE.csl.md` and rebuilds belt. If a regular file already sits at that path, ralph moves it to `~/.claude/CLAUDE.csl.md.bak.<timestamp>` and links in its place. The global CLAUDE.md line that imports the file, `@~/.claude/CLAUDE.csl.md`, lands separately in the consuming repo (MAD-519). Until it does, the link exists but no session reads it.
+Run: `ralph up`. It links `~/.claude/CLAUDE.csl.md` and rebuilds belt. If a regular file already sits at that path, ralph moves it to `~/.claude/CLAUDE.csl.md.bak.<timestamp>` and links in its place. The global CLAUDE.md line that imports the file, `@~/.claude/CLAUDE.csl.md`, lands separately in the consuming repo. Until it does, the link exists but no session reads it.
 
 Verify: `ls -l ~/.claude/CLAUDE.csl.md` shows a symlink ending in `services/csl/claude-md.md` inside the thismoon sources cache. In a session whose cwd is one indexed repo, `cd <another indexed repo> && grep -rn foo .` gets a `belt[prefer-csl]` hint that starts with `csl search` and names the other repo.
 
@@ -299,7 +299,7 @@ Verify: on `http://moondb.this/`, an older eval session such as "Where is the Go
 
 ## 2026-10-26 belt: kof-consult runs on the prompt, not at session start
 
-Change: thismoon #309 (MAD-492). belt's `kof-consult` hint now runs on UserPromptSubmit and shows the repo's assertions that the prompt is about, in place of the whole repo's list at session start. The kof hints' events now carry `assertions` and `pins` tags.
+Change: thismoon #309. belt's `kof-consult` hint now runs on UserPromptSubmit and shows the repo's assertions that the prompt is about, in place of the whole repo's list at session start. The kof hints' events now carry `assertions` and `pins` tags.
 
 Run: nothing in the settings template. Its UserPromptSubmit entry already runs `belt hint prompt`, so `ralph up` is enough. Global instruction files that call `belt[kof-consult]` a session-start injection are now out of date. Reword them when convenient, for example to "each prompt surfaces the cwd repo's assertions that it is about".
 
@@ -307,7 +307,7 @@ Verify: `belt doctor` lists `kof-consult` on the `prompt` event. In a new sessio
 
 ## 2026-10-26 belt and moondb: in-flight files at session start need moondb first
 
-Change: thismoon #311 (MAD-493). A new belt session-start hint, `moondb-inflight`, asks moondb's new `GET /api/inflight` route which files of the checkout other sessions edited and no commit has taken yet.
+Change: thismoon #311. A new belt session-start hint, `moondb-inflight`, asks moondb's new `GET /api/inflight` route which files of the checkout other sessions edited and no commit has taken yet.
 
 Run: nothing in the settings template, since `belt hint session-start` is already wired. Install moondb before belt: `ralph up`, then check that `curl http://127.0.0.1:7433/version` reports the merged commit. A belt on an older moondb gets a 404 from the route, and the hint stays silent until moondb catches up.
 
@@ -315,7 +315,7 @@ Verify: `belt doctor` reports moondb serve as `reachable`, not as older than thi
 
 ## 2026-10-26 belt: read-size hint needs a Read hook entry
 
-Change: thismoon, belt `read-size` hint (#308, MAD-494). The hint fires when a Read with no offset or limit pulls in 300 lines or more from a csl-indexed repo, for a file type `csl_outline` has symbols for. It points at `csl_outline` or a ranged read, once per file per agent per session.
+Change: thismoon, belt `read-size` hint (#308). The hint fires when a Read with no offset or limit pulls in 300 lines or more from a csl-indexed repo, for a file type `csl_outline` has symbols for. It points at `csl_outline` or a ranged read, once per file per agent per session.
 
 Run: merge this change and `ralph up` first, so the installed belt knows the `read` event. Then, in the consuming repo's Claude settings template, add a PostToolUse group with matcher `Read` running `~/code/bin/belt hint read`. Order matters: an older belt fails `belt hint read` at argument parsing, and Claude Code reports that hook error on every Read. The hint is on by default; `hints.read-size.enabled: false` in the belt config switches it off.
 

@@ -203,11 +203,9 @@ func TestLintPolicyOncePerSession(t *testing.T) {
 	})
 }
 
-// TestLintPolicyDirResolution pins which directory the resolvers see: the
-// session cwd for a bare commit, the directory a `cd` before it landed in
-// (MAD-366), the `git -C` target otherwise, with ~ and $HOME expanded the way
-// the shell would (MAD-370). A target only a shell can resolve leaves the
-// directory unknown, and the hint stays quiet without a lookup.
+// TestLintPolicyDirResolution pins which directory the resolvers see for
+// each commit, and that a directory only a shell can resolve keeps the hint
+// quiet without a lookup (docs/adr/0058).
 func TestLintPolicyDirResolution(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

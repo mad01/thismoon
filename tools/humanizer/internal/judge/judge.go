@@ -1,5 +1,5 @@
 // Package judge runs the holistic whole-passage AI-writing judgment: one LLM
-// call over the full text (MAD-342). It complements the deterministic layers,
+// call over the full text. It complements the deterministic layers,
 // which only see matched spans and whole-sample metrics; the judge reads the
 // passage the way a human reader does and reports the gestalt verdict.
 // Verdicts are advisory: a second opinion, never a replacement for the
@@ -22,8 +22,8 @@ import (
 // kit/llm's auto-detection, where a LiteLLM base URL wins over an
 // OpenRouter key. model overrides the default model id; empty falls back
 // to HUMANIZER_MODEL. The claude CLI stays out of the auto order here: the
-// rubric and its confidence calibration were tuned on direct API calls
-// (MAD-391), the CLI wraps the prompt with context of its own, and the
+// rubric and its confidence calibration were tuned on direct API calls,
+// the CLI wraps the prompt with context of its own, and the
 // MCP server could not spawn it from inside its sandbox. Forcing it is an
 // opt-in for a shell that has the CLI; moving the default needs the judge
 // eval first.
@@ -42,7 +42,7 @@ func Select(name, model string) (llm.Backend, error) {
 // framing is deliberate: asked about single words, models defend every
 // common word as fine; asked about a passage, they judge well.
 //
-// The tells come in two families since MAD-392. The surface family is the
+// The tells come in two families since a rubric rework. The surface family is the
 // Wikipedia-style list (promotional stacks, participial tails, rule of
 // three); current models rarely produce those in technical prose, and a
 // rubric that only knew them called nine of ten freshly generated passages
@@ -53,7 +53,7 @@ func Select(name, model string) (llm.Backend, error) {
 // asides as human evidence: they are exactly what a model writes when asked
 // to sound human.
 //
-// The confidence half of the rubric is calibration, not decoration (MAD-348):
+// The confidence half of the rubric is calibration, not decoration:
 // a free-floating "0.0 to 1.0" ask made the model answer 0.92 for every
 // input, AI slop and terse human changelogs alike. Three things spread it.
 // An integer 0-100 scale, which models divide more finely than a fraction.
@@ -157,14 +157,14 @@ type modelReply struct {
 	Verdict string `json:"verdict"`
 	// Confidence is a pointer so a reply that omits it, or writes null after
 	// putting the arithmetic somewhere else, is a contract break rather
-	// than a silent zero (the MAD-392 eval caught the judge publishing 0).
+	// than a silent zero (an eval caught the judge publishing 0).
 	Confidence *float64 `json:"confidence"`
 	Signals    []Signal `json:"signals"`
 	Summary    string   `json:"summary"`
 }
 
 // Run judges text with one completion against b, retrying once when the
-// model breaks the JSON contract (the MAD-342 fallback ladder; after the
+// model breaks the JSON contract (the fallback ladder; after the
 // second failure the caller falls back to deterministic-only results).
 func Run(ctx context.Context, b llm.Backend, text string) (*Verdict, error) {
 	if strings.TrimSpace(text) == "" {

@@ -41,14 +41,14 @@ func TestHandlerServesCSS(t *testing.T) {
 		"wk-badge[variant=\"filter\"]", "wk-badge[active]", "wk-search:has(", "wk-seg",
 		// content blocks
 		"wk-kv", "wk-section", "wk-callout", "wk-progress", "wk-toc",
-		// the retired section id badge (MAD-377) stays hidden on stored pages
+		// the retired section id badge stays hidden on stored pages
 		"wk-section-id { display: none; }",
-		// layout blocks (MAD-365): columns, stat tile, quote and disclosure
+		// layout blocks: columns, stat tile, quote and disclosure
 		// in a section, the ok callout
 		"wk-columns", "wk-columns[cols=\"3\"]", "wk-col", "wk-stat", "wk-stat-value",
 		"wk-stat-label", "wk-stat-sub", "wk-section blockquote", "wk-section blockquote cite",
 		"wk-section details", "wk-section details > summary", "wk-callout[variant=\"ok\"]",
-		// figure (MAD-375): an image with a caption under it
+		// figure: an image with a caption under it
 		"wk-figure", "wk-figure img", "wk-figcaption",
 		// the header's audio toggle: the off state hides the read-aloud controls,
 		// the icon swaps, the speed selector dims
@@ -73,21 +73,21 @@ func TestHandlerServesCSS(t *testing.T) {
 		".wk-ra-bar", ".wk-ra-bar-actions", "wk-badge.wk-ra-state", ".wk-ra-btn.wk-ra-text",
 		// a11y
 		"prefers-reduced-motion", ":focus-visible",
-		// narrow header (MAD-560): labels that drop to icons, the help modal's
+		// narrow header: labels that drop to icons, the help modal's
 		// links, a variantless button in the ghost look, the warn toast
 		".ctrl-label", ":where(.btn, wk-button)", "wk-toast[variant=\"warn\"]",
-		// keyboard path (MAD-561): the skip link, the chip row and its counts
+		// keyboard path: the skip link, the chip row and its counts
 		".wk-skip-link", ".wk-skip-target:focus", "wk-chips",
 		"wk-badge[variant=\"filter\"] > small",
-		// visual polish (MAD-565): the one focus ring, native controls per
+		// visual polish: the one focus ring, native controls per
 		// mode, plain links in content blocks (the help modal's among them),
 		// the lift only on cards you can act on, the stat tile filling its column
 		"wk-badge[variant=\"filter\"]):focus-visible", "color-scheme: dark", "accent-color:",
 		".wk-help-desc) :where(a:not([class]))", "wk-card[interactive]", ".wk-card wk-title",
 		"wk-col > wk-stat:only-child",
-		// status contrast (MAD-566): badges and callout tints read the status roles
+		// status contrast: badges and callout tints read the status roles
 		"var(--status-info-text)", "var(--status-error-bg)",
-		// layout (MAD-562, MAD-563): the reading measure, the prose it caps,
+		// layout: the reading measure, the prose it caps,
 		// and the empty state with its error variant and title
 		"--wk-measure: 76ch", "max-width: var(--wk-measure)",
 		".wk-prose > :is(p, ul, ol, blockquote)", "wk-empty", "wk-empty[variant=\"error\"]",
@@ -99,7 +99,7 @@ func TestHandlerServesCSS(t *testing.T) {
 	}
 }
 
-// TestCSSDeclaresDesignTokens holds the design tokens (MAD-567) to their
+// TestCSSDeclaresDesignTokens holds the design tokens to their
 // names and values, since service CSS reads them by name, and checks that the
 // kit's own rules read each one.
 func TestCSSDeclaresDesignTokens(t *testing.T) {
@@ -162,10 +162,10 @@ func TestHandlerServesJS(t *testing.T) {
 		"Webkit", "init", "wk-header",
 		"wk-seg", "wk-kv", "wk-section", "wk-callout",
 		"wk-progress", "wk-toc", "wk-modal", "wk-form", "wk-toast",
-		// layout blocks (MAD-365): the no-op registrations, the read-aloud
+		// layout blocks: the no-op registrations, the read-aloud
 		// and fixation tag lists, the open-on-play rule for details
 		"wk-columns", "wk-col", "wk-stat-value", "WK-STAT-VALUE", "WK-COL", `closest("details")`,
-		// figure (MAD-375): the no-op registrations, the read-aloud tag list,
+		// figure: the no-op registrations, the read-aloud tag list,
 		// and the alt text read in an image's place
 		"wk-figure", "wk-figcaption", "WK-FIGCAPTION", `getAttribute("alt")`, `closest("wk-figure")`,
 		// the audio toggle: control id, storage key, html attributes, event
@@ -192,27 +192,27 @@ func TestHandlerServesJS(t *testing.T) {
 		// theme API: mode + palette keys, storage and system sync, the help link
 		"webkit-palette-", "prefers-color-scheme", `addEventListener("storage"`, "/webkit/themes",
 		"setPalette", "setThemeMode", "resetTheme", "data-palette",
-		// narrow header (MAD-560): the labels that hide at narrow widths
+		// narrow header: the labels that hide at narrow widths
 		"ctrl-label",
-		// keyboard path (MAD-561): the skip link and its opt-out, the page
+		// keyboard path: the skip link and its opt-out, the page
 		// heading, the keyboard-operable filter badge, the chip row
 		"wk-skip-link", "skip-link", "Skip to content", "aria-level", "observedAttributes", "wk-chips",
-		// empty state (MAD-563): the no-op registrations
+		// empty state: the no-op registrations
 		"wk-empty", "wk-empty-title",
-		// format helpers (MAD-595): both exports, the long and medium
+		// format helpers: both exports, the long and medium
 		// wording, the medium unit and the coarse floor
 		"timeAgo", "formatDuration", "just now", `" min"`, `"<1m"`,
-		// date helpers (MAD-604): the exports, the day name and the fixed
+		// date helpers: the exports, the day name and the fixed
 		// English weekday and month names
 		"formatDate", "formatClock", "dayName", "Yesterday", `"Wed"`, `"Oct"`,
-		// URL state (MAD-548): the global object and its popstate listener
+		// URL state: the global object and its popstate listener
 		"urlState", "subscribe", "popstate", "pushState", "replaceState",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("webkit.js missing expected token %q", want)
 		}
 	}
-	// The section id badge is retired (MAD-377): nothing registers or skips
+	// The section id badge is retired: nothing registers or skips
 	// the element any more; webkit.css only hides what stored pages carry.
 	for _, gone := range []string{"wk-section-id", "WK-SECTION-ID"} {
 		if strings.Contains(body, gone) {

@@ -61,7 +61,7 @@ Prose that names a file, function, PR, ticket, or commit links to it. The label 
 
 Rules:
 
-1. **Label with the short form.** `graph.go:47`, `RenderGraph`, `PR #164`, `MAD-357`. The reader sees where, the link says exactly where.
+1. **Label with the short form.** `graph.go:47`, `RenderGraph`, `PR #164`, `ABC-123`. The reader sees where, the link says exactly where.
 2. **Permalink at a commit, not a branch.** Build GitHub links from `git remote get-url origin` and `git rev-parse HEAD`: `https://github.com/<org>/<repo>/blob/<sha>/<path>#L<start>-L<end>`. A branch link points at the wrong lines as soon as the file changes.
 3. **Local pages can link into csl.** `csl_show_file(repo, file, start_line, end_line)` returns a `csl.this` link that opens those lines in the local code viewer. Use it for a page that stays on this machine; use GitHub links for a page that will be shared.
 

@@ -12,7 +12,7 @@ import (
 // tests has (GitPushMain.resolveHasBranch); gone is a name it lacks.
 var switchTestBranches = wordSet("main master feature fix/x fix/y")
 
-// branchSwitches (MAD-579) pin how a git checkout or switch earlier in the
+// branchSwitches pin how a git checkout or switch earlier in the
 // command changes the current branch a later push reads. A switch to a
 // default branch counts as that branch, and one the guard cannot read counts
 // as unknown. The branch git reads before the command still counts, unless

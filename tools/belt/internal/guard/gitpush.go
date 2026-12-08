@@ -95,7 +95,8 @@ func (g *GitPushMain) Check(in Input) *Denial {
 
 // checkPush judges one push against the directory it runs in. An empty
 // push.dir means that directory could not be determined, and the push is
-// handed to unknownDirDenial rather than resolved against a guessed location.
+// handed to unknownDirDenial rather than resolved against a guessed location
+// (docs/adr/0058).
 // So is a push that needs the current branch where git cannot read one: the
 // shell may not be in that directory at all, after a cd that failed before a
 // `;` or one that found its target through CDPATH, and a push from a

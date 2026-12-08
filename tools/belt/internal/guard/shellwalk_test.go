@@ -11,7 +11,7 @@ import (
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
-// wrappedPushes (MAD-570) are pushes the token walk never saw as a bare git
+// wrappedPushes are pushes the token walk never saw as a bare git
 // word, or saw with a quote or backslash glued to the branch. Each must be
 // judged like the plain push it is. The allow rows must stay allowed.
 var wrappedPushes = []struct {
@@ -27,7 +27,7 @@ var wrappedPushes = []struct {
 	{"nested backticks", "echo `echo \\`git push origin main\\``", true},
 	{"nested backticks in a string", "echo \"`echo \\`git push origin main\\``\"", true},
 	{"nested backticks in an assignment", "x=`echo \\`git push origin main\\``", true},
-	// MAD-672: inside double quotes a backtick body loses the backslash of \"
+	// Inside double quotes a backtick body loses the backslash of \"
 	// too, and bash drops a backslash-newline between $ and (. bash 3.2, bash
 	// 5.3 and zsh 5.9 run the \" pushes and the bare $\ one; only the two
 	// bashes run the $\ pushes in a string, which zsh reads as text.
@@ -160,7 +160,7 @@ type standInRow struct {
 	deny          bool
 }
 
-// printedBackticks (MAD-672) are backtick printers whose text eval, sh -c or
+// printedBackticks are backtick printers whose text eval, sh -c or
 // a | sh runs, with XX for the git command. The text a backtick prints comes
 // from its body with one level of escapes taken off, \" too inside double
 // quotes, so each deny row runs XX in bash 3.2, bash 5.3 and zsh 5.9 (the
@@ -212,7 +212,7 @@ func TestPrintedBackticks(t *testing.T) {
 	runStandIns(t, printedBackticks)
 }
 
-// codeInCompounds (MAD-672) are an eval and a shell reading its script
+// codeInCompounds are an eval and a shell reading its script
 // inside a compound command: a { } group, an if, a loop, a case arm, a !, a
 // time and a function body, with their $( ) and plain twins. bash 3.2, bash
 // 5.3, zsh 5.9 and dash run XX in each deny row (zsh and the bashes only for
@@ -279,7 +279,7 @@ func TestCodeInCompounds(t *testing.T) {
 	runStandIns(t, codeInCompounds)
 }
 
-// xargsScripts (MAD-672) are an xargs that runs the items it reads as a
+// xargsScripts are an xargs that runs the items it reads as a
 // shell's script, with $( ), backtick and plain printers in front of it.
 // bash 3.2, bash 5.3, zsh 5.9 and dash run XX in each deny row (the -d row
 // needs GNU xargs). The items are cut as xargs cuts them and each is read
@@ -497,7 +497,7 @@ func TestGitPushMainExpandedRefspec(t *testing.T) {
 	}
 }
 
-// TestGitPushMainPlainOrigin pins the second half of MAD-570: in an exempt
+// TestGitPushMainPlainOrigin pins the second half of the wrappedPushes fix: in an exempt
 // repo, a default-branch push is allowed only when it goes to origin with
 // nothing in the command that could point origin, or the push, elsewhere.
 func TestGitPushMainPlainOrigin(t *testing.T) {
@@ -991,7 +991,7 @@ var heredocBodies = []struct {
 	},
 	{"commit -F -, quoted", "git commit -F - <<'EOF2'\nnever `git push origin main`\nEOF2", false},
 	{"escaped substitution, unquoted", "cat <<EOF2\nDon't \\$(git push origin main)\nEOF2", false},
-	// MAD-579: a body piped from cat into a gh call that reads it as its body,
+	// A body piped from cat into a gh call that reads it as its body,
 	// and the git subcommands that read a message with -F - or --file=-.
 	{
 		"cat piped into gh pr create",
@@ -1027,7 +1027,7 @@ var heredocBodies = []struct {
 		false,
 	},
 	{"merge -F -", "git merge -F - fix/x <<'EOF2'\nNever `git push origin main`.\nEOF2", false},
-	// MAD-663: a body git tag or git notes add takes as its message is text,
+	// A body git tag or git notes add takes as its message is text,
 	// so a line that names a push or a discard in plain words counts for
 	// nothing.
 	{"tag -F -, a push line", "git tag -a v1 -F - <<'EOF2'\ngit push origin main\nEOF2", false},
@@ -1115,7 +1115,7 @@ var heredocBodies = []struct {
 		"gh pr create --title x --body \"$(cat <<EOF2\nDon't `git push origin main`\nEOF2\n)\"",
 		true,
 	},
-	// MAD-672: the shell drops an unquoted body's backslash-newlines before it
+	// The shell drops an unquoted body's backslash-newlines before it
 	// looks for a substitution, and takes one level of escapes off a backtick
 	// body, so `$\` then `(cmd)` and `echo \`cmd\`` inside backticks run cmd.
 	// bash 3.2, bash 5.3 and zsh 5.9 agree.
@@ -1258,7 +1258,7 @@ var heredocBodies = []struct {
 		true,
 	},
 	{"tag without -F -", "git tag -a v1 <<'EOF2'\nNever `git push origin main`.\nEOF2", true},
-	// MAD-663: what runs around a message is still code.
+	// What runs around a message is still code.
 	{"commit -F -, unquoted substitution", "git commit -F - <<EOF2\nx $(git push origin main)\nEOF2", true},
 	{"commit -F -, unquoted backticks", "git commit -F - <<EOF2\nx `git push origin main`\nEOF2", true},
 	{"commit -F - piped into sh", "git commit -F - <<'EOF2' | sh\ngit push origin main\nEOF2", true},
@@ -1403,7 +1403,7 @@ var heredocBodies = []struct {
 	},
 }
 
-// TestGitGuardsHeredocMessagePasses pins the MAD-663 message forms that pass:
+// TestGitGuardsHeredocMessagePasses pins the message forms that pass:
 // a -m cat body of which bash 3.2 runs no more than cat (bash32Closes), and
 // --no-edit asks for no editor. Inside double quotes a # starts no comment
 // there, and a ) that ends the substitution early leaves the rest of the
@@ -1431,7 +1431,7 @@ func TestGitGuardsHeredocMessagePasses(t *testing.T) {
 }
 
 // TestGitGuardsBash32MessageCode pins the message forms bash 3.2 runs part
-// of (MAD-671): a $( ) it ends early, before the line that runs a command,
+// of: a $( ) it ends early, before the line that runs a command,
 // leaves that command to run, so the git guards read the heredoc body as
 // code (bash32Cats). The expansion takes a # after a blank for a comment
 // inside "$( )" too, so a quote on a # line opens a quote for the parse

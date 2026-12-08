@@ -5,7 +5,7 @@
   "license": "MIT",
   "light": {
     "variant": "Dawn",
-    "notes": "bg base, paper surface, chip overlay, border highlight med, border-hover highlight high; text from the neovim palette file (older ports carry #575279); primary rose, red love, green pine, amber and yellow gold, blue foam, purple iris. red, blue, and purple are darkened two, seven, and five points of lightness so white ink reads 4.5 on them. gold (amber and yellow) is lightened four so the text ink does. The roles derived from the four stay pinned to the published values (MAD-378)",
+    "notes": "bg base, paper surface, chip overlay, border highlight med, border-hover highlight high; text from the neovim palette file (older ports carry #575279); primary rose, red love, green pine, amber and yellow gold, blue foam, purple iris. red, blue, and purple are darkened two, seven, and five points of lightness so white ink reads 4.5 on them. gold (amber and yellow) is lightened four so the text ink does. The roles derived from the four stay pinned to the published values",
     "bg": "#faf4ed",
     "paper": "#fffaf3",
     "chip": "#f2e9e1",
@@ -48,7 +48,7 @@
   },
   "dark": {
     "variant": "Main",
-    "notes": "bg base, paper surface, chip overlay, border-hover highlight med; same role mapping as Dawn. green is Moon's pine: Main's pine falls short of 3:1 as text on overlay. The roles derived from green stay pinned to Main's pine, and the ink rule picks base for on-green since white ink falls to 3.7 on Moon's pine (MAD-372)",
+    "notes": "bg base, paper surface, chip overlay, border-hover highlight med; same role mapping as Dawn. green is Moon's pine: Main's pine falls short of 3:1 as text on overlay. The roles derived from green stay pinned to Main's pine, and the ink rule picks base for on-green since white ink falls to 3.7 on Moon's pine",
     "bg": "#191724",
     "paper": "#1f1d2e",
     "chip": "#26233a",

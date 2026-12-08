@@ -1,7 +1,7 @@
 # ADR-0005: webkit consumers render client-side from JSON APIs
 
 > Imported from dotfiles `ADR-0017` with the present service
-> migration (MAD-191). Written pre-monorepo: module paths and `make
+> migration. Written pre-monorepo: module paths and `make
 > update-webkit` references describe the old layout; webkit is now the
 > in-module `github.com/mad01/thismoon/webkit` package (see ADR-0002).
 
@@ -10,8 +10,8 @@
 
 **Scope:** the local `*.this` web tools that mount `github.com/mad01/webkit`:
 `present`, `status`, `pr`, `reminder`, `deps`, `speak` (server-rendered today),
-plus `csl`, `catalog`, `events` (already client-side). Tracked in Linear
-MAD-142; `present` is the pilot (MAD-143).
+plus `csl`, `catalog`, `events` (already client-side). `present` is the
+pilot.
 
 ## Context
 

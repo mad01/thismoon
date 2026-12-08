@@ -196,12 +196,9 @@ func TestCommitPolicyDirectMainRepos(t *testing.T) {
 	}
 }
 
-// TestCommitPolicyDirResolution pins which directory the resolvers see: the
-// session cwd for a bare commit, the directory a `cd`/`pushd` before it
-// landed in (MAD-366), the `git -C` target otherwise, with ~ and $HOME
-// expanded the way the shell would (MAD-370). A target only a shell can
-// resolve leaves the directory unknown, and the hint stays quiet rather than
-// judging the session cwd.
+// TestCommitPolicyDirResolution pins which directory the resolvers see for
+// each commit, and that a directory only a shell can resolve keeps the hint
+// quiet rather than judging the session cwd (docs/adr/0058).
 func TestCommitPolicyDirResolution(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
 	const worklog = "/Users/tester/code/worklog"
@@ -277,9 +274,9 @@ func initRepoOnMain(t *testing.T, dir, origin string) {
 }
 
 // TestCommitPolicyWorktreeCommit runs the hint with its real git-backed
-// resolvers against the loom layout (MAD-366): the session cwd is the
-// canonical checkout on main, and the commit runs inside a linked worktree on
-// a feature branch via `cd <worktree> && git commit`. The branch has to be
+// resolvers against the loom layout: the session cwd is the canonical
+// checkout on main, and the commit runs inside a linked worktree on a
+// feature branch via `cd <worktree> && git commit`. The branch has to be
 // read where the commit ran, so the worktree commit stays quiet while a bare
 // commit in the session cwd still draws the advice.
 func TestCommitPolicyWorktreeCommit(t *testing.T) {

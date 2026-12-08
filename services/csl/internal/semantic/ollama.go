@@ -17,7 +17,7 @@ const (
 	defaultOllamaEndpoint = "http://localhost:11434"
 	// defaultOllamaModel is the embedding model requested from Ollama:
 	// jina-code-v2, code-trained, 8k ctx, light enough to bulk-index quickly
-	// (MAD-235 benchmarked qwen3-embedding:0.6b at less than half its speed).
+	// (a benchmark put qwen3-embedding:0.6b at less than half its speed).
 	defaultOllamaModel = "unclemusclez/jina-embeddings-v2-base-code:f16"
 	// defaultOllamaDim is the embedding dimensionality of the default model.
 	defaultOllamaDim = 768

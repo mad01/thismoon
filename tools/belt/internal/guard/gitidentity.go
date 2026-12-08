@@ -53,7 +53,8 @@ func (g *GitIdentity) Check(in Input) *Denial {
 		if c.dir == "" {
 			// A commit whose directory only a shell can name has neither a
 			// repo nor an email to check. It fails open like an unresolved
-			// repo, rather than being judged in a guessed directory.
+			// repo, rather than being judged in a guessed directory
+			// (docs/adr/0058).
 			continue
 		}
 		repo := g.resolveRepo(c.dir)

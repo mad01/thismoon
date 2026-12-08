@@ -35,7 +35,7 @@ reply, including the `confidence_basis` the parser drops. Git ignores
 under a dated name so the next run has something to compare against.
 
 All arms go through OpenRouter. `run.go` defines them: Haiku 4.5 pinned to
-temperature 0 (the production shape before MAD-391), Haiku 4.5 at the
+temperature 0 (the production shape before the judge stopped sending temperature), Haiku 4.5 at the
 provider default, Haiku 5.5 at the provider default, and Haiku 5.5 with
 `reasoning_effort` low. Add an arm there when a new model or knob needs a
 number.

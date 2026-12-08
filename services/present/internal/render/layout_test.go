@@ -896,7 +896,7 @@ func TestRenderDocBlockValidation(t *testing.T) {
 }
 
 // The page's one graph may sit in a column, beside a paragraph say, and
-// renders there in the one container the page view mounts it in (MAD-374).
+// renders there in the one container the page view mounts it in.
 func TestRenderDocGraphInColumns(t *testing.T) {
 	out := renderBlocks(t, Block{T: "columns", Columns: [][]Block{
 		{{T: "graph"}},
@@ -1485,13 +1485,13 @@ func TestSampleDeckRenders(t *testing.T) {
 		t.Errorf("sample deck has %d sections, want 19", n)
 	}
 	// The four reveal sections: two lists, the mixed slide, and the stepped
-	// chart that walks its steps after its paragraph (MAD-385).
+	// chart that walks its steps after its paragraph.
 	if n := strings.Count(c.HTML, `data-reveal="true"`); n != 4 {
 		t.Errorf("reveal sections = %d, want 4", n)
 	}
 	// The four columns blocks: the row of figures, the chart beside its
-	// caption, the graph beside a paragraph (MAD-374), and the image beside
-	// its paragraph (MAD-375).
+	// caption, the graph beside a paragraph, and the image beside
+	// its paragraph.
 	if n := strings.Count(c.HTML, "<wk-columns "); n != 4 {
 		t.Errorf("columns blocks = %d, want 4", n)
 	}

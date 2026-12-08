@@ -74,7 +74,7 @@ the names files it lists, each named in its config, each reported by
   warning rather than a deny. Merging the binary first and running the
   provisioning tool before the config change removes the window.
 - Minimum length and wildcard expansion still differ between the two
-  derivations (the MAD-328 follow-up); the shared file removes the drift in
+  derivations (left for a follow-up); the shared file removes the drift in
   inputs, not in matching semantics.
 - A names file is a third place a guard's behavior comes from. Both doctors
   show it, both `config` commands show it, and a missing file is loud.

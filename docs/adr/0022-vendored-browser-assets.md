@@ -24,7 +24,7 @@ file. That suits a single small library, not eight. `/assets/` is served
 with a one-year immutable cache header, so a file must never change under
 its name, and the version lives in the filename.
 
-Nothing recorded this choice. MAD-385 adds d3 as the eighth library, and
+Nothing recorded this choice. PR #200 adds d3 as the eighth library, and
 reading the script for it found two gaps. The script ran curl without
 `-f`, so a 404 wrote the error body under the versioned name and exited
 0. The skip check only asks that every file is non-empty, so it then
@@ -67,7 +67,7 @@ follows.
 - An unpinned file is trusted on TLS to jsDelivr alone. A pin closes that
   gap one file at a time.
 - d3 adds about 280 KB to the first page load until its first consumer
-  lands (MAD-386, MAD-382). The immutable cache keeps it a one-time cost.
+  lands. The immutable cache keeps it a one-time cost.
 - A workdir cached before this change is fetched again in full on the
   next apply, because the skip check now wants the d3 file too. A failed
   refetch leaves the files already cached in place.

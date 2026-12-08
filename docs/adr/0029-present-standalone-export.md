@@ -6,7 +6,7 @@
 **Scope:** `services/present`: `internal/export`, `present export`, the
 `present_export` tool, the standalone branch in `internal/server/app.js`
 with its one rule for server-backed controls, and `THIRD-PARTY.md`. Builds on
-[ADR-0022](0022-vendored-browser-assets.md). Decided in MAD-520.
+[ADR-0022](0022-vendored-browser-assets.md). Decided in PR #340.
 
 ## Context
 

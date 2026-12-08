@@ -9,7 +9,7 @@ import (
 const storedPNG = "/img/3a7f3a7f3a7f3a7f3a7f3a7f3a7f3a7f3a7f3a7f3a7f3a7f3a7f3a7f3a7f3a7f.png"
 
 // An image renders as a webkit figure: the img with its alt and lazy
-// loading, and the caption under it as fixated prose (MAD-375).
+// loading, and the caption under it as fixated prose.
 func TestRenderDocImageBlock(t *testing.T) {
 	out := renderBlocks(t, Block{
 		T: "image", Src: "https://example.com/a.png", Alt: `Error rate "peaking" <at> 14:15`,

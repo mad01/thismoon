@@ -7,7 +7,7 @@
 and their recipes, plus the factory-worker role in loom-pane's members line.
 Amends ADR-0024: the ledger's consumers are loom-pane's members line and the
 weaver's survey, not a factory orchestrator.
-Decided in MAD-394 after the pilot in MAD-412.
+Decided in PR #271 after the factory pilot.
 
 ## Context
 
@@ -94,7 +94,7 @@ proposal of this kind should name a task where the units are large enough for
 parallel workers to beat one agent, and run that pilot first.
 
 The permission-rule findings from the factory work stay in factory-eval's
-docs at the parent commit and in the Linear tickets under MAD-394. In short:
+docs at the parent commit. In short:
 Bash rules are whole-command globs, and a cd outside the session cwd fails
 the whole compound in dontAsk mode. Sandbox exclusion lists merge across
 settings scopes, and a deny list is never a boundary.

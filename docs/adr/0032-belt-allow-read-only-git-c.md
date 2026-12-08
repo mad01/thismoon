@@ -3,7 +3,7 @@
 **Date:** 2026-11-12
 **Status:** Accepted
 
-**Scope:** `tools/belt`. Amends ADR-0008. Decided in MAD-557.
+**Scope:** `tools/belt`. Amends ADR-0008. Decided in PR #429.
 
 ## Context
 

@@ -1,7 +1,7 @@
 // format.ts — pure text formatters for times and durations, shared by the CSR
 // consumers. Folded from the hand-written copies in csl, events, deps and
-// moondb (MAD-595), and the date and clock text of moondb, status,
-// events and present (MAD-604). Re-exported from webkit.ts, so they land on
+// moondb, and the date and clock text of moondb, status,
+// events and present. Re-exported from webkit.ts, so they land on
 // the global as Webkit.timeAgo / formatDuration / formatDate / formatClock /
 // dayName. No DOM access; the clock is read only when the caller leaves `now`
 // out, so tests pass it and stay deterministic. Dates and clock times read in

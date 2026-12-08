@@ -3,7 +3,7 @@
 **Date:** 2026-10-16
 **Status:** Accepted, amended 2026-12-06
 
-**Scope:** `tools/belt`. Amends ADR-0008. Decided in MAD-395, the hook
+**Scope:** `tools/belt`. Amends ADR-0008. Decided in PR #216, the hook
 layer for running one orchestrator session with worker subagents and
 background sessions in git worktrees.
 

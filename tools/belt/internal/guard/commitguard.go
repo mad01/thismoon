@@ -72,7 +72,7 @@ func (g *CommitGuard) Check(in Input) *Denial {
 			// A commit whose directory only a shell can name has no repo
 			// to match a rule against. It fails open like every other
 			// unresolved repo, rather than being judged in a guessed
-			// directory.
+			// directory (docs/adr/0058).
 			continue
 		}
 		repo := g.resolveRepo(c.dir)

@@ -4,7 +4,7 @@
 **Status:** Accepted
 
 **Scope:** `tools/belt`. Decided after a four-reviewer critical panel on the
-repo-scoping config design (MAD-333 follow-up work).
+repo-scoping config design (follow-up work to the commit-policy hint).
 
 ## Context
 

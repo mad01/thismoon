@@ -4,7 +4,7 @@
 **Status:** Accepted
 
 **Scope:** `tools/belt`. Decided while building the commit-policy hint
-(MAD-333, follow-up to PR #46).
+(follow-up to PR #46).
 
 ## Context
 

@@ -61,7 +61,9 @@ func (h *LintPolicy) Check(in Input) *Advice {
 	}
 	for _, dir := range guard.GitCommitDirs(in.Command, in.Cwd) {
 		if dir == "" {
-			continue // a directory only a shell can name: stay quiet, as commit-policy does
+			// A directory only a shell can name: stay quiet, as
+			// commit-policy does (docs/adr/0058).
+			continue
 		}
 		overlay, err := loadRepoOverlay(h.resolveRoot(dir))
 		if err != nil {

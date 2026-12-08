@@ -42,7 +42,7 @@
    color body derived from the unchanged variable. */
 #root { --text-1: var(--text-body); color: var(--text-1); }
 
-/* Compatibility for stored pages (MAD-371). A panel accent named terracotta
+/* Compatibility for stored pages. A panel accent named terracotta
    now renders as var(--primary), the role it always stood for, and webkit no
    longer declares --terracotta. Pages rendered before that change still
    carry var(--terracotta) in their stored HTML. A local serve rewrites them
@@ -91,7 +91,7 @@ wk-kv-value code, code { font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', m
 .brief a:not(.topbar-link):not(wk-toc a):hover { text-decoration-color: var(--primary); }
 
 .cy-container { width: 100%; height: 520px; border-radius: 8px; overflow: hidden; }
-/* The graph in a column (MAD-374): shorter than the full-width one, so the
+/* The graph in a column: shorter than the full-width one, so the
    paragraph beside it sits level with the drawing; the presenting rule
    below still wins on a slide. */
 wk-col .cy-container { height: 400px; }
@@ -165,7 +165,7 @@ wk-panel, wk-section details, .present-chart[data-frame="true"], .cy-wrapper.cy-
 .present-chart.is-sparkline .present-chart-canvas { height: 56px; }
 .present-chart .chart-spec { display: none; }
 .present-chart-note { font-size: 0.8125rem; color: var(--text-3); margin: 0.5rem 0 0; }
-/* Ribbon chart (d3, MAD-386): an svg straight on the page like every chart
+/* Ribbon chart (d3): an svg straight on the page like every chart
    now. Fills are palette variables set inline
    by app.js; stepping, the entry, and hover only toggle classes, and the
    opacity transition here does the motion (app.js reads --ribbon-fade for
@@ -199,7 +199,7 @@ wk-panel, wk-section details, .present-chart[data-frame="true"], .cy-wrapper.cy-
   display: inline-block; width: calc(12em / 11); height: calc(12em / 11); border-radius: 2px;
   margin-right: 0.375rem; vertical-align: -1px;
 }
-/* Diagrams (elk + d3, MAD-382): an svg straight on the page or slide, no
+/* Diagrams (elk + d3): an svg straight on the page or slide, no
    card ever, laid out once in the browser. Every colour is a role through
    a variable, so a theme change redraws nothing: a toned group or node
    sets the --dtone-* trio its parts read, an untoned one falls back to the
@@ -223,7 +223,7 @@ wk-panel, wk-section details, .present-chart[data-frame="true"], .cy-wrapper.cy-
    the deck's --wk-measure: none lifts it. */
 .present-diagram-caption, .present-steps { max-width: calc(var(--wk-measure) * 0.9375 / 0.875); }
 .deck .present-diagram-caption, .deck .present-diagram .present-steps { text-align: center; }
-/* A diagram's key (MAD-580): a centred row under the canvas, one swatch
+/* A diagram's key: a centred row under the canvas, one swatch
    and label per tone, wrapping on a narrow screen. A swatch is a box of
    its tone in small, its fill and border the same --dtone-* pair a box
    reads, so the key follows every theme the boxes do. The text is the
@@ -275,7 +275,7 @@ wk-panel, wk-section details, .present-chart[data-frame="true"], .cy-wrapper.cy-
 @media (prefers-reduced-motion: reduce) {
   .present-diagram-svg .dgroup, .present-diagram-svg .dnode, .present-diagram-svg .dedge { transition: none; }
 }
-/* Live terminals (xterm.js, MAD-414): the code block's frame, which
+/* Live terminals (xterm.js): the code block's frame, which
    wk-code-block gives (border, radius, the header bar with its dots and
    badge), with the terminal under the bar. app.js sets the canvas height
    from the block's rows; a slide whose only block is the terminal sets
@@ -709,7 +709,7 @@ html.has-deck-strip.presenting .deck .slide-body { padding-bottom: max(calc(5.5 
    slide's heading rule and accent bar in the deck and bands the section in
    the brief, and on a statement slide it is the same centred bar. A slide
    never paints a filled box: the slide is already the container, so a stat
-   sits plain on it too, alone or in a row (MAD-389). Every colour here
+   sits plain on it too, alone or in a row. Every colour here
    mixes a role, never a literal. */
 .deck .slide[data-layout="center"] .slide-body { text-align: center; }
 .deck .slide[data-layout="center"] :is(wk-section-heading, wk-section p) { margin-left: auto; margin-right: auto; }
@@ -778,13 +778,13 @@ html.has-deck-strip.presenting .deck .slide-body { padding-bottom: max(calc(5.5 
 .deck .slide .present-diagram-canvas { max-height: calc(33 * var(--u)); font-size: calc(2.2 * var(--u)); }
 .deck .slide .present-diagram:is([data-steps], :has(.present-diagram-caption)) .present-diagram-canvas { max-height: calc(29 * var(--u)); }
 .deck .slide .cy-container { height: calc(34 * var(--u)); }
-/* An image on a slide (MAD-375) stays inside it, scaled with its aspect
+/* An image on a slide stays inside it, scaled with its aspect
    kept and centred when it stands alone. In a column it fills the
    column's width up to its own size. */
 .deck .slide wk-figure { margin: 0; }
 .deck .slide wk-figure img { max-height: calc(33 * var(--u)); width: auto; max-width: 100%; object-fit: contain; margin: 0 auto; }
 .deck .slide wk-col wk-figure img { margin: 0; }
-/* Split (MAD-581): the claim and a few words on the left, the one visual
+/* Split: the claim and a few words on the left, the one visual
    on the right. decorateSlide in app.js moves the heading and the text
    blocks into .split-text and the visual into .split-visual, side by side
    in one .split row, so read-aloud's buttons sit above it. The columns
@@ -822,7 +822,7 @@ html.has-deck-strip.presenting .deck .slide-body { padding-bottom: max(calc(5.5 
 .deck .fragment.shown { visibility: visible; animation: fragmentIn 0.2s ease-out; }
 @keyframes fragmentIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 html[data-transition="none"] .deck .fragment.shown { animation: none; }
-/* Stepped charts (MAD-385): the brief lists every caption under the chart;
+/* Stepped charts: the brief lists every caption under the chart;
    the deck stacks them in one cell and shows the current step's, hidden by
    visibility like a fragment so read-aloud and fixation see them all. */
 .present-steps { margin: 0.75rem 0 0; padding-left: 1.25rem; font-size: 0.875rem; color: var(--text-2); }

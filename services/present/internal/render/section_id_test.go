@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// A section's id is accepted and ignored since MAD-377 removed the badge:
+// A section's id is accepted and ignored since the badge was removed:
 // a stored doc.json or deck.json, and an MCP caller, may still carry one,
 // and neither rendition shows it. The heading and the TOC entry are the
 // bare heading text in the brief and in the deck alike.

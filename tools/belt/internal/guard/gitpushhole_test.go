@@ -79,7 +79,7 @@ func TestGitPushMainOpaqueShellTextByDir(t *testing.T) {
 		{`echo "$X" | sh`, "GU"},
 		{`echo "$X" | sh; git -c alias.p="$B" p`, "GENU"},
 		// An xargs that runs its items as a shell's script reads them as
-		// | sh does (MAD-672), and so does a function that runs its argument.
+		// | sh does, and so does a function that runs its argument.
 		{"curl x | xargs -0 sh -c", "GU"},
 		{"cat x.sh | xargs -I{} sh -c {}", "GU"},
 		{`echo "$X" | xargs -0 bash -c`, "GU"},
@@ -411,8 +411,8 @@ func runHoleCases(t *testing.T, cases []holeCase) {
 	}
 }
 
-// TestGitPushMainTicketHoles pins every command MAD-579 lists for the push
-// guard as denied: a push through a git alias, through text printed into a
+// TestGitPushMainTicketHoles pins every command the push guard bug report
+// lists as denied: a push through a git alias, through text printed into a
 // shell, after a branch switch in the same command, and the holes the final
 // review of #444 found.
 func TestGitPushMainTicketHoles(t *testing.T) {
@@ -497,7 +497,7 @@ func TestGitPushMainTicketHoles(t *testing.T) {
 // TestGitPushMainFeedsKeepPlainCommands pins what the alias and printed-text
 // reading leaves alone: plain pushes from a feature branch, an alias or
 // printed text that runs no push to a default branch, a script whose text
-// belt never sees, the two false refusals MAD-579 lists, and a plain origin
+// belt never sees, the two false refusals the push guard bug report lists, and a plain origin
 // push printed into a shell in an exempt repo.
 func TestGitPushMainFeedsKeepPlainCommands(t *testing.T) {
 	runHoleCases(t, []holeCase{

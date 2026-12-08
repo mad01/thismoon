@@ -2,7 +2,7 @@ package server
 
 import "testing"
 
-// Stage 2 of MAD-365 is wired across the renderer's attributes, the view code
+// Stage 2 of the layout work is wired across the renderer's attributes, the view code
 // that reads them, and the shell's CSS. Pin the names together so one cannot
 // drift from the others.
 func TestDeckLayoutWiring(t *testing.T) {
@@ -14,10 +14,10 @@ func TestDeckLayoutWiring(t *testing.T) {
 		"'layoutstop'", "classList.add('ready')", "buildChart(b, { duration: transition === 'none' ? 0 : 400 })", "builtOnly",
 		"var pending = null;", "function at() { return pending ? pending.i : current; }", "pending.steps = n",
 		"vt.ready.catch(function () {});",
-		// In-block steps (MAD-385): the plan, the step attribute, the hook.
+		// In-block steps: the plan, the step attribute, the hook.
 		"PresentViz.stepPlan(items)", "data-steps", "data-step-at", "block._presentStep = function (n)",
 		"PresentViz.chartStepVisibility", "PresentViz.blockStepsAt", "PresentViz.seriesMax", "setDatasetVisibility", "legend.onClick = function () {}",
-		// Diagram blocks (MAD-382): a visual, a solo slide, built on the
+		// Diagram blocks: a visual, a solo slide, built on the
 		// slide's first showing and refitted after, never laid out twice.
 		"'#cy-graph, .present-chart, wk-figure, .present-diagram'",
 		"buildDiagram(b, { duration: transition === 'none' ? 0 : 400 })", "b._diagramFit()",
@@ -46,7 +46,7 @@ func TestDeckLayoutWiring(t *testing.T) {
 		".deck .slide .present-diagram-canvas { max-height: calc(33 * var(--u));",
 		".present-diagram-svg .dedge-label rect { fill: var(--surface); }",
 		"@media (prefers-reduced-motion: reduce) {\n  .present-diagram-svg .dgroup, .present-diagram-svg .dnode, .present-diagram-svg .dedge { transition: none; }",
-		// Frameless slides (MAD-389): a stat sits plain, a section divider
+		// Frameless slides: a stat sits plain, a section divider
 		// and a toned statement carry a centred accent bar, no band.
 		".slide wk-stat { border: 0; background: none;",
 		`.deck .slide[data-layout="section"] .slide-body { text-align: center; }`,
@@ -72,7 +72,7 @@ func TestDeckLayoutWiring(t *testing.T) {
 	}
 }
 
-// The deck canvas (MAD-559): every size on a slide is written in one unit
+// The deck canvas: every size on a slide is written in one unit
 // the slide body declares from the slide, a size container, and the fit
 // step scales it. Pin the unit, the floor, the centring that keeps an
 // overflowing slide's top, the 16:9 stage, and the solo terminal's height
@@ -97,7 +97,7 @@ func TestDeckSlideUnit(t *testing.T) {
 		// The claim's rule spans the body at every fit; only its text is capped.
 		`.deck .slide:not([data-layout="statement"], [data-layout="section"]) wk-section-heading { padding-right: max(0px, calc(100% - 86 * var(--u0))); }`,
 		".slide.solo-terminal .present-terminal-canvas { --terminal-fill: 1; height: calc(33 * var(--u) - 2.125rem - 2px); }",
-		// Split (MAD-581): 2:3 columns with a 6u gap, stacked on a narrow
+		// Split: 2:3 columns with a 6u gap, stacked on a narrow
 		// window, and the diagram's height caps in the unit; the lint's
 		// splitWidthU and splitCapU (internal/lint/rules.go) read the same
 		// numbers.

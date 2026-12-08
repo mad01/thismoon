@@ -32,7 +32,7 @@ ralph merges the recipe with the identity `thismoon/events`. The package
 
 ## What stays in dotfiles (private overlay)
 
-Machine-specific wiring is deliberately not here (MAD-199 tracks the pattern):
+Machine-specific wiring is deliberately not here:
 
 - the `[[recipe_sources]]` stanza itself (each machine picks its pin)
 - MCP registration: the consuming repo's agent-sync `servers.json` (entry `events`, command

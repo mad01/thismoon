@@ -133,7 +133,7 @@
      "shadow-md": "0 4px 16px rgba(37,35,32,0.09), 0 2px 4px rgba(37,35,32,0.05)",
      "shadow-lg": "0 12px 40px rgba(37,35,32,0.14), 0 4px 8px rgba(37,35,32,0.06)"
     },
-    "notes": "webkit's original warm-gray palette. Every override pins a role to the literal the hand-written stylesheet and present's graph and chart code carried before themes existed. The default therefore renders byte for byte as it did, apart from the ink work of MAD-378. Red is darkened two points of lightness and purple one, so white ink reads 4.5 on the danger button and the toasts where it read 4.25 and 4.35. The roles derived from both keep the old literals. The ink rule takes text-1 on green, amber, yellow, and blue, where white read between 2.7 and 3.4."
+    "notes": "webkit's original warm-gray palette. Every override pins a role to the literal the hand-written stylesheet and present's graph and chart code carried before themes existed. The default therefore renders byte for byte as it did, apart from the ink rule changes. Red is darkened two points of lightness and purple one, so white ink reads 4.5 on the danger button and the toasts where it read 4.25 and 4.35. The roles derived from both keep the old literals. The ink rule takes text-1 on green, amber, yellow, and blue, where white read between 2.7 and 3.4."
    },
    "dark": {
     "variant": "Warm gray",
@@ -241,7 +241,7 @@
      "shadow-md": "0 4px 16px rgba(0,0,0,0.3), 0 2px 4px rgba(0,0,0,0.18)",
      "shadow-lg": "0 12px 40px rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.25)"
     },
-    "notes": "The semantic colours keep their light values, as the old dark block never overrode them, with two exceptions. Purple is brightened so purple text meets 3:1 on the chip surface (graph-module-4 keeps the old purple). Red is lifted from 53% to 57% lightness so the page ink reads 4.5 on the danger button and the error toast. White ink reached 4.25 on the old red, and no darker red clears 3:1 as text on the chip, so the ink goes dark and the fill goes up. The tone roles keep the old literals (MAD-376). The graph, chart, tag, and code roles pin the brighter literals app.js and the dark code block used. on-primary is the page background, which reads 7.48 on the accent fill where the white the old rules put there read 2.35. chip-active-text derives from it and so keeps the old dark literal with no override. The focus ring keeps the light-mode value the old stylesheet never overrode in dark."
+    "notes": "The semantic colours keep their light values, as the old dark block never overrode them, with two exceptions. Purple is brightened so purple text meets 3:1 on the chip surface (graph-module-4 keeps the old purple). Red is lifted from 53% to 57% lightness so the page ink reads 4.5 on the danger button and the error toast. White ink reached 4.25 on the old red, and no darker red clears 3:1 as text on the chip, so the ink goes dark and the fill goes up. The tone roles keep the old literals. The graph, chart, tag, and code roles pin the brighter literals app.js and the dark code block used. on-primary is the page background, which reads 7.48 on the accent fill where the white the old rules put there read 2.35. chip-active-text derives from it and so keeps the old dark literal with no override. The focus ring keeps the light-mode value the old stylesheet never overrode in dark."
    }
   },
   {
@@ -355,7 +355,7 @@
      "shadow-md": "0 4px 16px rgba(37,35,32,0.09), 0 2px 4px rgba(37,35,32,0.05)",
      "shadow-lg": "0 12px 40px rgba(37,35,32,0.14), 0 4px 8px rgba(37,35,32,0.06)"
     },
-    "notes": "bg mantle, paper base, chip crust, border surface0 and surface1, text subtext0 and overlay1, primary mauve, amber is peach. Latte's text ink is a mid grey, so no ink reaches 4.5 on green, peach, or yellow. A fill dark enough for white ink would be a different colour from the published one, a Lab distance of 13.8 or more, so the three stay as published: white reads 3.34 on green and 2.98 on peach, and the text ink 3.05 on yellow (MAD-378). Series two is teal: blue sat 16.7 from mauve in CIEDE2000, and sapphire reads under 3:1 on mantle (MAD-582)"
+    "notes": "bg mantle, paper base, chip crust, border surface0 and surface1, text subtext0 and overlay1, primary mauve, amber is peach. Latte's text ink is a mid grey, so no ink reaches 4.5 on green, peach, or yellow. A fill dark enough for white ink would be a different colour from the published one, a Lab distance of 13.8 or more, so the three stay as published: white reads 3.34 on green and 2.98 on peach, and the text ink 3.05 on yellow. Series two is teal: blue sat 16.7 from mauve in CIEDE2000, and sapphire reads under 3:1 on mantle"
    },
    "dark": {
     "variant": "Mocha",
@@ -463,7 +463,7 @@
      "shadow-md": "0 4px 16px rgba(0,0,0,0.3), 0 2px 4px rgba(0,0,0,0.18)",
      "shadow-lg": "0 12px 40px rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.25)"
     },
-    "notes": "same ladder as Latte: bg mantle, paper base, chip surface0, border-hover surface1. Series two is sapphire: blue sat 18.9 from mauve in CIEDE2000, and teal sits 15.6 from green (MAD-582)"
+    "notes": "same ladder as Latte: bg mantle, paper base, chip surface0, border-hover surface1. Series two is sapphire: blue sat 18.9 from mauve in CIEDE2000, and teal sits 15.6 from green"
    }
   },
   {
@@ -577,7 +577,7 @@
      "shadow-md": "0 4px 16px rgba(37,35,32,0.09), 0 2px 4px rgba(37,35,32,0.05)",
      "shadow-lg": "0 12px 40px rgba(37,35,32,0.14), 0 4px 8px rgba(37,35,32,0.06)"
     },
-    "notes": "bg light0, paper light0_hard, chip light1, border-hover light2; ink dark1, dark2, dark4; faded accents for contrast on light. yellow is faded yellow darkened four points of lightness so white ink reads 4.5 on it, where it read 3.8 (MAD-378)"
+    "notes": "bg light0, paper light0_hard, chip light1, border-hover light2; ink dark1, dark2, dark4; faded accents for contrast on light. yellow is faded yellow darkened four points of lightness so white ink reads 4.5 on it, where it read 3.8"
    },
    "dark": {
     "variant": "Dark medium",
@@ -685,7 +685,7 @@
      "shadow-md": "0 4px 16px rgba(0,0,0,0.3), 0 2px 4px rgba(0,0,0,0.18)",
      "shadow-lg": "0 12px 40px rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.25)"
     },
-    "notes": "bg dark0, paper dark1, chip dark2, border-hover dark3; ink light1, light2, light4; bright accents. red is bright red lifted from 59% to 68% lightness so red text meets 3:1 on dark2. Its tone roles stay pinned to the published red, and the ink rule picks dark0 for on-red since white ink falls to 2.7 on the lifted fill (MAD-372)"
+    "notes": "bg dark0, paper dark1, chip dark2, border-hover dark3; ink light1, light2, light4; bright accents. red is bright red lifted from 59% to 68% lightness so red text meets 3:1 on dark2. Its tone roles stay pinned to the published red, and the ink rule picks dark0 for on-red since white ink falls to 2.7 on the lifted fill"
    }
   },
   {
@@ -799,7 +799,7 @@
      "shadow-md": "0 4px 16px rgba(37,35,32,0.09), 0 2px 4px rgba(37,35,32,0.05)",
      "shadow-lg": "0 12px 40px rgba(37,35,32,0.14), 0 4px 8px rgba(37,35,32,0.06)"
     },
-    "notes": "Nord publishes no light variant; this one is built from its Snow Storm and Polar Night groups. bg nord5, paper nord6, chip nord4; border-hover derived (nord4 toward nord3); text-3 is nord3 brightened; aurora colours as published, pale on light, except four moved for the ink rule (MAD-378). red (nord11) and blue (nord10) are darkened three points of lightness so white ink reads 4.5 on them. amber (nord12) and purple (nord15) are lightened one point so nord0 ink does. The roles derived from the four stay pinned to the published values"
+    "notes": "Nord publishes no light variant; this one is built from its Snow Storm and Polar Night groups. bg nord5, paper nord6, chip nord4; border-hover derived (nord4 toward nord3); text-3 is nord3 brightened; aurora colours as published, pale on light, except four moved for the ink rule. red (nord11) and blue (nord10) are darkened three points of lightness so white ink reads 4.5 on them. amber (nord12) and purple (nord15) are lightened one point so nord0 ink does. The roles derived from the four stay pinned to the published values"
    },
    "dark": {
     "variant": "Polar Night",
@@ -907,7 +907,7 @@
      "shadow-md": "0 4px 16px rgba(0,0,0,0.3), 0 2px 4px rgba(0,0,0,0.18)",
      "shadow-lg": "0 12px 40px rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.25)"
     },
-    "notes": "bg nord0, paper nord1, chip nord2, border-hover nord3; primary nord8 is Nord's primary accent; blue nord9. red is nord11 lifted from 56% to 67% lightness so red text meets 3:1 on nord2 (MAD-372). amber (nord12) and purple (nord15) are lifted from 63% to 65% so nord0 ink reads 4.5 on them, where white sat at 2.8 (MAD-376). The roles derived from the three stay pinned to the published values, and the ink rule picks nord0 for on-red, on-amber, and on-purple. Series two is nord12 as published: nord9 sat 12.6 from nord8 in CIEDE2000, and no other frost colour clears both 20 from nord8 and 3:1 on nord1 (MAD-582)"
+    "notes": "bg nord0, paper nord1, chip nord2, border-hover nord3; primary nord8 is Nord's primary accent; blue nord9. red is nord11 lifted from 56% to 67% lightness so red text meets 3:1 on nord2. amber (nord12) and purple (nord15) are lifted from 63% to 65% so nord0 ink reads 4.5 on them, where white sat at 2.8. The roles derived from the three stay pinned to the published values, and the ink rule picks nord0 for on-red, on-amber, and on-purple. Series two is nord12 as published: nord9 sat 12.6 from nord8 in CIEDE2000, and no other frost colour clears both 20 from nord8 and 3:1 on nord1"
    }
   },
   {
@@ -1021,7 +1021,7 @@
      "shadow-md": "0 4px 16px rgba(37,35,32,0.09), 0 2px 4px rgba(37,35,32,0.05)",
      "shadow-lg": "0 12px 40px rgba(37,35,32,0.14), 0 4px 8px rgba(37,35,32,0.06)"
     },
-    "notes": "paper is the syntax background hsl(230,1%,98%); bg, chip, and border are derived steps below it (the syntax palette publishes one surface); ink mono-1, mono-2, mono-3; amber and yellow are the two orange hues; series two is amber, as cyan sat 12.6 from blue in CIEDE2000 (MAD-582). blue is darkened three points of lightness so white ink reads 4.5 on it, and the roles derived from it stay pinned to the published value (MAD-378). The rule takes white on red and mono-1 on green and yellow, at 3.7, 3.5, and 3.6. A fill that reaches 4.5 with either ink is a different colour, a Lab distance of 11.6 or more. Green alone has a near option, nine points lighter at 8.9, but that drops green as text on paper from 3.1 to 2.4. So the three stay as published"
+    "notes": "paper is the syntax background hsl(230,1%,98%); bg, chip, and border are derived steps below it (the syntax palette publishes one surface); ink mono-1, mono-2, mono-3; amber and yellow are the two orange hues; series two is amber, as cyan sat 12.6 from blue in CIEDE2000. blue is darkened three points of lightness so white ink reads 4.5 on it, and the roles derived from it stay pinned to the published value. The rule takes white on red and mono-1 on green and yellow, at 3.7, 3.5, and 3.6. A fill that reaches 4.5 with either ink is a different colour, a Lab distance of 11.6 or more. Green alone has a near option, nine points lighter at 8.9, but that drops green as text on paper from 3.1 to 2.4. So the three stay as published"
    },
    "dark": {
     "variant": "One Dark",
@@ -1129,7 +1129,7 @@
      "shadow-md": "0 4px 16px rgba(0,0,0,0.3), 0 2px 4px rgba(0,0,0,0.18)",
      "shadow-lg": "0 12px 40px rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.25)"
     },
-    "notes": "paper is the syntax background hsl(220,13%,18%); bg and chip are the One Dark UI panel steps; border the selection colour, border-hover the gutter; ink mono-1, mono-2, mono-3; series two is amber, as cyan sat 16.6 from blue in CIEDE2000 (MAD-582)"
+    "notes": "paper is the syntax background hsl(220,13%,18%); bg and chip are the One Dark UI panel steps; border the selection colour, border-hover the gutter; ink mono-1, mono-2, mono-3; series two is amber, as cyan sat 16.6 from blue in CIEDE2000"
    }
   },
   {
@@ -1243,7 +1243,7 @@
      "shadow-md": "0 4px 16px rgba(37,35,32,0.09), 0 2px 4px rgba(37,35,32,0.05)",
      "shadow-lg": "0 12px 40px rgba(37,35,32,0.14), 0 4px 8px rgba(37,35,32,0.06)"
     },
-    "notes": "bg base, paper surface, chip overlay, border highlight med, border-hover highlight high; text from the neovim palette file (older ports carry #575279); primary rose, red love, green pine, amber and yellow gold, blue foam, purple iris. red, blue, and purple are darkened two, seven, and five points of lightness so white ink reads 4.5 on them. gold (amber and yellow) is lightened four so the text ink does. The roles derived from the four stay pinned to the published values (MAD-378)"
+    "notes": "bg base, paper surface, chip overlay, border highlight med, border-hover highlight high; text from the neovim palette file (older ports carry #575279); primary rose, red love, green pine, amber and yellow gold, blue foam, purple iris. red, blue, and purple are darkened two, seven, and five points of lightness so white ink reads 4.5 on them. gold (amber and yellow) is lightened four so the text ink does. The roles derived from the four stay pinned to the published values"
    },
    "dark": {
     "variant": "Main",
@@ -1351,7 +1351,7 @@
      "shadow-md": "0 4px 16px rgba(0,0,0,0.3), 0 2px 4px rgba(0,0,0,0.18)",
      "shadow-lg": "0 12px 40px rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.25)"
     },
-    "notes": "bg base, paper surface, chip overlay, border-hover highlight med; same role mapping as Dawn. green is Moon's pine: Main's pine falls short of 3:1 as text on overlay. The roles derived from green stay pinned to Main's pine, and the ink rule picks base for on-green since white ink falls to 3.7 on Moon's pine (MAD-372)"
+    "notes": "bg base, paper surface, chip overlay, border-hover highlight med; same role mapping as Dawn. green is Moon's pine: Main's pine falls short of 3:1 as text on overlay. The roles derived from green stay pinned to Main's pine, and the ink rule picks base for on-green since white ink falls to 3.7 on Moon's pine"
    }
   },
   {
@@ -1465,7 +1465,7 @@
      "shadow-md": "0 4px 16px rgba(37,35,32,0.09), 0 2px 4px rgba(37,35,32,0.05)",
      "shadow-lg": "0 12px 40px rgba(37,35,32,0.14), 0 4px 8px rgba(37,35,32,0.06)"
     },
-    "notes": "bg base2, paper base3, chip base2 (the palette has two light tones); border derived (base2 toward base1); text-1 base01 emphasised, text-2 base00 body, text-3 base1; amber is orange, purple is violet, series two is cyan and four is magenta. blue and violet are darkened six points and one point of lightness so white ink reads 4.5 on them. The roles derived from both stay pinned to the published values. base01 ink reads under 1.7 on every accent, and a green or yellow dark enough for white ink is a different colour from the published pair, a Lab distance of 15.3 and 14.8, so both keep white at 3.2 (MAD-378)"
+    "notes": "bg base2, paper base3, chip base2 (the palette has two light tones); border derived (base2 toward base1); text-1 base01 emphasised, text-2 base00 body, text-3 base1; amber is orange, purple is violet, series two is cyan and four is magenta. blue and violet are darkened six points and one point of lightness so white ink reads 4.5 on them. The roles derived from both stay pinned to the published values. base01 ink reads under 1.7 on every accent, and a green or yellow dark enough for white ink is a different colour from the published pair, a Lab distance of 15.3 and 14.8, so both keep white at 3.2"
    },
    "dark": {
     "variant": "Dark",
@@ -1573,7 +1573,7 @@
      "shadow-md": "0 4px 16px rgba(0,0,0,0.3), 0 2px 4px rgba(0,0,0,0.18)",
      "shadow-lg": "0 12px 40px rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.25)"
     },
-    "notes": "bg base03, paper base02, chip base02; border derived (base02 toward base01); text-1 base1, text-2 base0, text-3 base01. The palette has one value per accent. red, orange, and violet are lifted a few points of lightness (52% to 58%, 44% to 48%, 60% to 63%) to meet 3:1 as text on base02 (MAD-372). blue is lifted from 49% to 53% so base03 ink reads 4.5 on it (MAD-376). The roles derived from the four stay pinned to the published values. A fill light enough to read on base02 is too light for white ink at 4.5. base03 ink needs a fill at luminance 0.265, which red, orange, and violet reach only by leaving the published hues. So those three keep white ink under 4.5: 4.0 on red and orange, where base03 reads 3.8, and 3.8 on violet. On violet base03 reads 3.9 by the Web Content Accessibility Guidelines (WCAG) ratio but far worse by the Advanced Perceptual Contrast Algorithm (APCA), so on-purple is pinned white to match its siblings"
+    "notes": "bg base03, paper base02, chip base02; border derived (base02 toward base01); text-1 base1, text-2 base0, text-3 base01. The palette has one value per accent. red, orange, and violet are lifted a few points of lightness (52% to 58%, 44% to 48%, 60% to 63%) to meet 3:1 as text on base02. blue is lifted from 49% to 53% so base03 ink reads 4.5 on it. The roles derived from the four stay pinned to the published values. A fill light enough to read on base02 is too light for white ink at 4.5. base03 ink needs a fill at luminance 0.265, which red, orange, and violet reach only by leaving the published hues. So those three keep white ink under 4.5: 4.0 on red and orange, where base03 reads 3.8, and 3.8 on violet. On violet base03 reads 3.9 by the Web Content Accessibility Guidelines (WCAG) ratio but far worse by the Advanced Perceptual Contrast Algorithm (APCA), so on-purple is pinned white to match its siblings"
    }
   },
   {
@@ -1687,7 +1687,7 @@
      "shadow-md": "0 4px 16px rgba(37,35,32,0.09), 0 2px 4px rgba(37,35,32,0.05)",
      "shadow-lg": "0 12px 40px rgba(37,35,32,0.14), 0 4px 8px rgba(37,35,32,0.06)"
     },
-    "notes": "bg bg_dark, paper bg, chip bg_highlight, border-hover the port's border; Day's body ink is a blue (#3760bf), faithful to the palette; amber is orange, purple is magenta, series two is orange, as cyan sat 14.5 from blue in CIEDE2000 (MAD-582). Day's ink never beats white, so red, blue, and magenta are darkened nine, four, and one points of lightness for white ink to read 4.5 on them, where it read 3.9, 4.0, and 4.3. Red is the largest move in the collection, a Lab distance of 9.9. The roles derived from the three stay pinned to the published values (MAD-378)"
+    "notes": "bg bg_dark, paper bg, chip bg_highlight, border-hover the port's border; Day's body ink is a blue (#3760bf), faithful to the palette; amber is orange, purple is magenta, series two is orange, as cyan sat 14.5 from blue in CIEDE2000. Day's ink never beats white, so red, blue, and magenta are darkened nine, four, and one points of lightness for white ink to read 4.5 on them, where it read 3.9, 4.0, and 4.3. Red is the largest move in the collection, a Lab distance of 9.9. The roles derived from the three stay pinned to the published values"
    },
    "dark": {
     "variant": "Night",
@@ -1795,7 +1795,7 @@
      "shadow-md": "0 4px 16px rgba(0,0,0,0.3), 0 2px 4px rgba(0,0,0,0.18)",
      "shadow-lg": "0 12px 40px rgba(0,0,0,0.4), 0 4px 8px rgba(0,0,0,0.25)"
     },
-    "notes": "bg bg_dark, paper bg, chip bg_highlight, border-hover terminal_black; text-3 comment; series two is orange, as cyan sat 14.8 from blue in CIEDE2000 (MAD-582)"
+    "notes": "bg bg_dark, paper bg, chip bg_highlight, border-hover terminal_black; text-3 comment; series two is orange, as cyan sat 14.8 from blue in CIEDE2000"
    }
   }
  ]

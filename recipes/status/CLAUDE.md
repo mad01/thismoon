@@ -36,7 +36,7 @@ ralph merges the recipe with the identity `thismoon/status`. The package
 
 ## What stays in dotfiles (private overlay)
 
-Machine-specific wiring is deliberately not here (MAD-199 tracks the pattern):
+Machine-specific wiring is deliberately not here:
 
 - the `[[recipe_sources]]` stanza itself (each machine picks its pin)
 - the `status.this` route: `recipes/d-man/routes.toml` (`status` → 7426)

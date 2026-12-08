@@ -130,8 +130,8 @@ type Chip struct {
 // Section is a content section with a heading and blocks.
 type Section struct {
 	Heading string `json:"h"`
-	// Deprecated: accepted and ignored since MAD-377, which removed the section
-	// id badge. The field stays so stored doc.json and deck.json and the MCP
+	// Deprecated: accepted and ignored since the section id badge was removed.
+	// The field stays so stored doc.json and deck.json and the MCP
 	// callers that still send it keep parsing.
 	ID     string  `json:"id,omitempty"`
 	Blocks []Block `json:"blocks"`
@@ -1225,7 +1225,7 @@ func spokenTone(tone string) string {
 // input and rendered as the role, so a page's HTML carries only names webkit
 // declares for every family. Pages rendered before the mapping store
 // var(--terracotta) in their HTML; shell.html declares that name as
-// --primary so they keep resolving until a rerender rewrites them (MAD-371).
+// --primary so they keep resolving until a rerender rewrites them.
 var accentAliases = map[string]string{"terracotta": "primary"}
 
 // validAccent reports whether name may follow a panel's accent field: a
@@ -2111,7 +2111,7 @@ func validateSection(s Section) error {
 }
 
 // splitLayout puts a slide's heading and text blocks in a left column and
-// its one visual in a right column (MAD-581).
+// its one visual in a right column.
 const splitLayout = "split"
 
 // splitVisuals is how many visuals a split slide holds: the one its right

@@ -530,8 +530,8 @@ func TestToolPathsAndDays(t *testing.T) {
 	}
 }
 
-// TestCwdNamesItsCheckout pins how a line's cwd is named and classified
-// (MAD-367). A cwd inside a checkout counts as that checkout, like a
+// TestCwdNamesItsCheckout pins how a line's cwd is named and classified.
+// A cwd inside a checkout counts as that checkout, like a
 // tool-call path, so a session run from a subdirectory lists the repo and
 // not the subdirectory, and the firewall reads the checkout rather than the
 // cwd's own segments. Where the tool-call sizing misses, the nearest .git

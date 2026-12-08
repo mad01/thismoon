@@ -47,7 +47,7 @@ moondb and events; override the transcript root with
 `-1h`, which older builds accepted, are now an error.
 
 `scan` extracts ticket ids from prompt text: uppercase project keys
-(`[A-Z]{2,}-\d+`, covering both Linear `MAD-123` and Jira `ABC-1234`), github
+(`[A-Z]{2,}-\d+`, covering both Linear `ENG-123` and Jira `ABC-1234`), github
 issue/PR URLs (`github.com/<o>/<r>/issues|pull/<n>` → `#n`), and bare `#NN`
 (addresses issue #55). It also tags each session's `context` (`personal`,
 `internal`, `mixed`, `unknown`) from the paths it touched and **filters
