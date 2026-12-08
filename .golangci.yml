@@ -1,5 +1,11 @@
 version: "2"
 linters:
+  enable:
+    # A marker comment is a promise nobody tracks. Fix the code, or file an
+    # issue and state the limit as a plain sentence.
+    - godox
+    # A //nolint names its linter and says why the finding is wrong here.
+    - nolintlint
   settings:
     errcheck:
       exclude-functions:
@@ -7,3 +13,11 @@ linters:
         - fmt.Fprintf
         - fmt.Fprintln
         - (*os.File).Close
+    godox:
+      keywords:
+        - TODO
+        - FIXME
+        - HACK
+    nolintlint:
+      require-explanation: true
+      require-specific: true

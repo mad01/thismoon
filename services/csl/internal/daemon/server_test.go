@@ -85,14 +85,14 @@ func startServer(t *testing.T, idleTimeout time.Duration) (pb.SearchDaemonClient
 		// PID file and log open until the test binary exits.
 		defer func() { _ = conn.Close() }()
 		select {
-		case <-errCh: //nolint:errcheck
+		case <-errCh: //nolint:errcheck // cleanup only waits for the stop
 		default:
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			cl := pb.NewSearchDaemonClient(conn)
 			_, _ = cl.Shutdown(ctx, &pb.ShutdownRequest{})
 			select {
-			case <-errCh: //nolint:errcheck
+			case <-errCh: //nolint:errcheck // cleanup only waits for the stop
 			case <-time.After(5 * time.Second):
 				t.Error("daemon did not stop within 5s of the shutdown request")
 			}

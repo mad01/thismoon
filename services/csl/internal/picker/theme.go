@@ -65,7 +65,7 @@ func terminalBackground() (tcell.Color, bool) {
 	}
 	// Best effort: tcell puts the tty in raw mode again a moment later and
 	// restores it on exit, so a failed restore here has nothing to leak.
-	defer term.Restore(fd, state) //nolint:errcheck
+	defer term.Restore(fd, state) //nolint:errcheck // tcell resets the tty next
 	if _, err := unix.Write(fd, []byte("\x1b]11;?\x1b\\")); err != nil {
 		return 0, false
 	}

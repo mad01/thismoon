@@ -61,7 +61,7 @@ func TestScanDigestsAndFilters(t *testing.T) {
 		t.Errorf("title = %q", s.Title)
 	}
 	// cwds are all under github.com/mad01 → personal context. The firewall keeps
-	// only personal-world refs: the Linear key MAD-123 plus legacy mad01/issues
+	// only personal-world refs: the Linear key plus legacy mad01/issues
 	// refs (#52 from the URL, #51 from prose). The stray Jira key ABC-1234 is
 	// dropped because a personal task never references Jira.
 	if s.Context != "personal" {

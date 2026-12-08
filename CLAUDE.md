@@ -179,6 +179,18 @@ and then `ADR-NNNN`.
 - `go test ./kit/adrcheck/` fails on a pointer with no record and on a record
   with no pointer. Run it with the tests.
 
+## Comments
+
+Three checks keep comments honest, so there is no rule here to remember:
+
+- `go test ./kit/ticketcheck/` fails on a private tracker ID in a Go comment
+  or a markdown file. Say what the ID stood for, or name the public pull
+  request.
+- Lint fails on a `TODO`, `FIXME` or `HACK` comment. Fix the code, or file
+  an issue and state the limit as a plain sentence.
+- Lint fails on a `//nolint` that names no linter or gives no reason:
+  `//nolint:errcheck // why the finding is wrong here`.
+
 Tried and turned down, so do not propose it again without new evidence:
 
 - A software factory, where one orchestrator session drives worker
