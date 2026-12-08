@@ -14,7 +14,8 @@ const skipOnFailure = <E, R>($: Logger, e: E, next: Failed<E, R>): R => {
 }
 
 // Purple for "this needs you": far from the green, orange, red and blue a
-// status table uses, so an ask never reads as a state. Carbon's purple 50.
+// status table uses for progress, so an ask never reads as a state. The
+// status table's `question` rows share it. Carbon's purple 50.
 const ASK_PURPLE = '#a56eff'
 
 const ASK = 'ask'

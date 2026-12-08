@@ -1,6 +1,6 @@
 import type { Register } from 'claude-code'
 
-import { COLUMN_SEPARATOR, layoutStatus, parseStatus, splitLinks } from '../lib/status'
+import { COLUMN_SEPARATOR, TALLY_SEPARATOR, layoutStatus, parseStatus, splitLinks, tallyOf } from '../lib/status'
 import type { Level } from '../lib/status'
 
 type Logger = { ui: { log: (text: string, options: { to: 'debug' }) => void } }
@@ -22,10 +22,19 @@ const WATCH_ORANGE = '#ff832b'
 // red and orange. Carbon's blue 50.
 const TODO_BLUE = '#4589ff'
 
+// Purple for an open question: the ask-box purple, so purple always means
+// "this needs your answer". Carbon's purple 50.
+const QUESTION_PURPLE = '#a56eff'
+
+// Gray for work set aside on purpose: present but quiet. Carbon's gray 50.
+const PARKED_GRAY = '#8d8d8d'
+
 const COLORS: Record<Level, string | undefined> = {
+  parked: PARKED_GRAY,
   todo: TODO_BLUE,
   ok: 'success',
   watch: WATCH_ORANGE,
+  question: QUESTION_PURPLE,
   bad: 'error',
   none: undefined,
 }
@@ -41,7 +50,8 @@ export const register: Register = on => {
   // wide as its rows, whose edge takes the worst row's color. A
   // ```status-lines fence also draws a dim line between rows (the engine
   // passes only the info string's first word, so it is a second name). A
-  // fence with no rows draws as a normal code block.
+  // fence with no rows draws as a normal code block. A table with open
+  // questions or parked rows ends with a line that counts them.
   on('ui.render', { component: 'CodeBlock', props: { language: [STATUS, STATUS_LINES] } }, async ($, e, next) => {
     const { Box, Link, Text } = $.ui.resolve(e)
     if (!e.props.isClosed) return <Box />
@@ -77,10 +87,27 @@ export const register: Register = on => {
     ))
     const lined = e.props.language === STATUS_LINES
     const body = lined ? rows.flatMap((row, i) => (i === 0 ? [row] : [rule, row])) : rows
+    const tally = tallyOf(table.rows)
+    const footer =
+      tally.length === 0
+        ? []
+        : [
+            rule,
+            <Box flexDirection="row">
+              {tally.flatMap((part, i) => {
+                const text = (
+                  <Text color={COLORS[part.level]} bold>
+                    {part.text}
+                  </Text>
+                )
+                return i === 0 ? [text] : [<Text>{TALLY_SEPARATOR}</Text>, text]
+              })}
+            </Box>,
+          ]
 
     return (
       <Box flexDirection="column" alignSelf="flex-start" borderStyle="bold" borderColor={BORDER_COLORS[table.worst]} paddingX={1}>
-        {[...header, ...body]}
+        {[...header, ...body, ...footer]}
       </Box>
     )
   }).catch(skipOnFailure)

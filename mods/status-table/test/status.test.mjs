@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import { layoutStatus, levelOf, parseStatus, splitLinks } from '../lib/status.ts'
+import { layoutStatus, levelOf, parseStatus, splitLinks, tallyOf } from '../lib/status.ts'
 
 describe('levelOf', () => {
   test('maps state words to a level, any case', () => {
@@ -14,6 +14,11 @@ describe('levelOf', () => {
     assert.equal(levelOf('todo'), 'todo')
     assert.equal(levelOf('Planned'), 'todo')
     assert.equal(levelOf('later'), 'todo')
+    assert.equal(levelOf('Question'), 'question')
+    assert.equal(levelOf('ask'), 'question')
+    assert.equal(levelOf('parked'), 'parked')
+    assert.equal(levelOf('hold'), 'parked')
+    assert.equal(levelOf('deferred'), 'parked')
   })
 
   test('an unknown word has no level', () => {
@@ -57,6 +62,14 @@ describe('parseStatus', () => {
     assert.equal(parseStatus('todo | a\nok | b').worst, 'ok')
     assert.equal(parseStatus('todo | a\nmaybe | b').worst, 'todo')
     assert.equal(parseStatus('todo | a\nchanged | b').worst, 'watch')
+  })
+
+  test('parked ranks lowest, a question beats watch, broken beats a question', () => {
+    assert.equal(parseStatus('parked | a').worst, 'parked')
+    assert.equal(parseStatus('parked | a\ntodo | b').worst, 'todo')
+    assert.equal(parseStatus('parked | a\nok | b').worst, 'ok')
+    assert.equal(parseStatus('changed | a\nquestion | b').worst, 'question')
+    assert.equal(parseStatus('question | a\nbroken | b').worst, 'bad')
   })
 
   test('blank source has no rows', () => {
@@ -104,9 +117,43 @@ describe('layoutStatus', () => {
     assert.deepEqual(laid.rows[0].cells, ['○ todo', 'a'])
   })
 
+  test('question and parked rows get their own marks', () => {
+    const laid = layoutStatus(parseStatus('question | Q1\nparked | P1'))
+    assert.deepEqual(
+      laid.rows.map(r => r.cells[0]),
+      ['? question', '‖ parked  '],
+    )
+  })
+
   test('short rows are filled to the column count', () => {
     const laid = layoutStatus(parseStatus('ok | a | note\nmaybe'))
     assert.deepEqual(laid.rows[1].cells, ['· maybe', ' ', ''])
+  })
+})
+
+describe('tallyOf', () => {
+  test('counts open questions and parked rows, questions first', () => {
+    const table = parseStatus('parked | P1\nquestion | Q1\nok | done\nquestion | Q2')
+    assert.deepEqual(tallyOf(table.rows), [
+      { level: 'question', text: '? 2 open questions' },
+      { level: 'parked', text: '‖ 1 parked' },
+    ])
+  })
+
+  test('one question reads singular', () => {
+    assert.deepEqual(tallyOf(parseStatus('ask | Q1').rows), [{ level: 'question', text: '? 1 open question' }])
+  })
+
+  test('a cell prefix counts, and a row counts once', () => {
+    const table = parseStatus('ok | build | parked: docs\nquestion | Q1 | question: which color')
+    assert.deepEqual(tallyOf(table.rows), [
+      { level: 'question', text: '? 1 open question' },
+      { level: 'parked', text: '‖ 1 parked' },
+    ])
+  })
+
+  test('a table with neither has no tally', () => {
+    assert.deepEqual(tallyOf(parseStatus('ok | a\ntodo | b\nbroken | c').rows), [])
   })
 })
 
