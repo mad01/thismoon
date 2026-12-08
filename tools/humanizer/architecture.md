@@ -28,8 +28,9 @@ internal/rules/      vale integration: embed.go (pack embedding + cache
 internal/narrative/  StoryScope narrative rubric: 30 discourse-level fiction
                      features plus a rendered LLM judge prompt — static data,
                      no detection engine
-internal/voice/      profile.go (Compute), statistical.go
-                     (DetectStatistical), diff.go (DiffProfiles)
+internal/voice/      profile.go (Compute), markdown.go (ComputeMarkdown,
+                     Layout), statistical.go (DetectStatistical), diff.go
+                     (DiffProfiles)
 internal/scrub/      Layer A watermark scrub: carrier tables, Inspect (lint),
                      Clean (fix) — deterministic, offline
 internal/rewrite/    Layer B watermark rewrite: prompt.go (BuildPrompt),
@@ -82,6 +83,10 @@ Profiling: `voice.Compute` tokenizes the text and produces the metric set
 (counts, sentence-length distribution, punctuation densities, contraction
 rate, Flesch reading ease, top n-grams); `voice.DiffProfiles` computes the
 metric-by-metric delta for `profile --diff` and `humanizer_voice_diff`.
+`voice.ComputeMarkdown` (`--markdown`, the tools' `markdown` input) leaves
+frontmatter, fenced code and layout lines out of the prose and fills
+`Profile.Layout` with heading, list-line and table-row counts. The counts
+are for comparing a draft's layout to a reference text; nothing scores them.
 
 Rule metadata: `metadata.go` parses the `# humanizer-*` comment headers of
 every embedded YAML once and serves them to `rules list` / `rules explain`
@@ -105,7 +110,7 @@ else it reads (input files, temp files for vale) is transient.
 CLI: `detect [file]` (flags `--min-severity`, `--rule`, `--statistical`,
 `--json`), `scan [path]` (`--go`, `--detect`, `--holistic`, `--kind`; it
 takes a path rather than stdin, defaulting to the current directory),
-`profile [file]` (`--diff`, `--json`), `rules list`
+`profile [file]` (`--diff`, `--markdown`, `--json`), `rules list`
 (`--category`, `--json`), `rules explain <rule_id>`, and `narrative`
 (`--prompt`, `--json`). The CLI also has `lint`, `fix`, `rewrite`, `docs`,
 `mcp`, and `version [-o json]` (the bare version token, or the four-key

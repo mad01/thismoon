@@ -1,6 +1,6 @@
 # humanizer
 
-`humanizer` shells out to [vale](https://vale.sh) against a bundled Humanizer style pack to flag AI-writing patterns in text. It also computes quantitative voice profiles (sentence length distribution, punctuation densities, contraction rate, Flesch reading ease) and can diff two samples metric by metric. Both the CLI and the MCP server are in this binary.
+`humanizer` shells out to [vale](https://vale.sh) against a bundled Humanizer style pack to flag AI-writing patterns in text. It also computes quantitative voice profiles (sentence length distribution, punctuation densities, contraction rate, Flesch reading ease) and can diff two samples metric by metric. In markdown mode the profile also counts a post's layout (headings, list lines, table rows), so a draft's layout can be compared to a reference text of your choosing. Both the CLI and the MCP server are in this binary.
 
 It also lints and fixes the invisible watermark carriers that get embedded in text: zero-width and format Unicode, bidi overrides, tag characters, variation selectors, and exotic space homoglyphs. `lint` reports them, `fix` scrubs them, and `rewrite` builds a prompt for the statistical (token-sampling) marks a scrub can't reach. This half is ported from [watermarks-remover](https://github.com/guillaumemeyer/watermarks-remover) (MIT, ported at `28eca2d`).
 
@@ -170,6 +170,7 @@ Compute a quantitative voice profile of a text sample.
 ```sh
 humanizer profile draft.md
 humanizer profile draft.md --diff reference.md
+humanizer profile --markdown draft.md --diff reference.md
 cat draft.md | humanizer profile --json
 ```
 
@@ -179,6 +180,9 @@ Metrics: word/sentence/paragraph counts, type-token ratio (TTR), sentence length
 |---|---|
 | `--diff` | Path to a sample file; also print the metric-by-metric delta |
 | `--json` | Emit the profile (and diff, if requested) as JSON |
+| `--markdown` | Read the input and the `--diff` sample as markdown (see below) |
+
+With `--markdown`, frontmatter, fenced code, headings, list lines, table rows, images and blockquotes are left out of the prose before the metrics run. The profile gains a `layout` object: `heading_count` and `headings_per_1000_words` (level 2 and deeper; a level 1 heading is the title), `question_heading_count`, `list_line_count` and `list_lines_per_1000_words`, and `table_row_count`. Rates are per 1000 prose words. With `--diff`, the layout counts join the delta when both sides have one. The counts only measure: use them to compare a draft's layout to a reference text you pick. They aren't a detector and carry no thresholds.
 
 ### rules
 
@@ -328,8 +332,8 @@ The server uses the [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk)
 | `humanizer_rules_explain` | Full metadata and examples for one rule |
 | `humanizer_narrative_rubric` | StoryScope narrative rubric and judge prompt for LLM-judged fiction detection |
 | `humanizer_judge` | Whole-passage LLM verdict via the configured backend (needs a key and network egress) |
-| `humanizer_voice_profile` | Quantitative voice profile of a text sample |
-| `humanizer_voice_diff` | Metric-by-metric delta between two samples |
+| `humanizer_voice_profile` | Quantitative voice profile of a text sample; `markdown` adds the layout counts |
+| `humanizer_voice_diff` | Metric-by-metric delta between two samples; `markdown` adds the layout counts to both and to the diff |
 | `humanizer_lint` | Report invisible-Unicode / space-homoglyph watermark carriers (offline) |
 | `humanizer_fix` | Scrub those carriers; returns cleaned text + stats (offline) |
 | `humanizer_rewrite` | Build a rewrite prompt for statistical watermarks (offline; network backends are CLI-only) |
