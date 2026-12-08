@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/mad01/thismoon/compare/humanizer/v0.20.0...humanizer/v0.21.0) (2026-12-08)
+
+
+### Features
+
+* **humanizer:** add layout counts to the voice profile ([#614](https://github.com/mad01/thismoon/issues/614)) ([5784235](https://github.com/mad01/thismoon/commit/5784235cacbcba1ebcb725b47e86457b1106ce9c))
+
 ## [0.20.0](https://github.com/mad01/thismoon/compare/humanizer/v0.19.1...humanizer/v0.20.0) (2026-11-01)
 
 
