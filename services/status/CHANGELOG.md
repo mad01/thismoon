@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/mad01/thismoon/compare/status/v0.12.0...status/v0.12.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* finish in-flight work on shutdown in moondb, d-man and five services ([#633](https://github.com/mad01/thismoon/issues/633)) ([c426f2a](https://github.com/mad01/thismoon/commit/c426f2ab0103751332977edb7d8c201065db0e66))
+
 ## [0.12.0](https://github.com/mad01/thismoon/compare/status/v0.11.1...status/v0.12.0) (2026-12-06)
 
 

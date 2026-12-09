@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.2](https://github.com/mad01/thismoon/compare/csl/v0.46.1...csl/v0.46.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* finish in-flight work on shutdown in moondb, d-man and five services ([#633](https://github.com/mad01/thismoon/issues/633)) ([c426f2a](https://github.com/mad01/thismoon/commit/c426f2ab0103751332977edb7d8c201065db0e66))
+
 ## [0.46.1](https://github.com/mad01/thismoon/compare/csl/v0.46.0...csl/v0.46.1) (2026-12-09)
 
 
