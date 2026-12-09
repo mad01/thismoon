@@ -359,7 +359,12 @@ hints:
     exclude_tools:
       - mcp__gh_com__create_pull_request
   em-dash:
-    enabled: true`
+    enabled: true
+  subagent-silent:
+    enabled: true
+    # SubagentStop: keeps a subagent running one more turn when it ends
+    # its turn with a background command it started still running, once
+    # per command and never when a stop hook already kept it running.`
 
 func configDocCmd(paths pathsFunc) *cobra.Command {
 	return &cobra.Command{

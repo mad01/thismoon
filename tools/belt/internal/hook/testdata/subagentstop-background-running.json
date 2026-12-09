@@ -1,0 +1,12 @@
+{
+  "session_id": "5e0c2a4d-7b1f-4c3e-9a2d-0f6b8e1c4d21",
+  "transcript_path": "/Users/user/.claude/projects/-Users-user-home/5e0c2a4d-7b1f-4c3e-9a2d-0f6b8e1c4d21.jsonl",
+  "cwd": "/Users/user/home",
+  "permission_mode": "auto",
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_id": "aworker-559f22bf71ca14e3",
+  "agent_type": "worker",
+  "agent_transcript_path": "/Users/user/.claude/projects/-Users-user-home/5e0c2a4d-7b1f-4c3e-9a2d-0f6b8e1c4d21/subagents/agent-aworker-559f22bf71ca14e3.jsonl",
+  "last_assistant_message": "Gates are still running in the background; I'll report once they finish."
+}

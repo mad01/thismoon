@@ -103,6 +103,71 @@ func TestDoctorChecksTheReadMatcher(t *testing.T) {
 	}
 }
 
+// TestDoctorChecksTheStopWiring pins the SubagentStop wiring line: a
+// settings file whose SubagentStop entry runs belt hint subagent-stop lists
+// it, one with only the ledger entry warns, and the check is skipped with
+// the hint off. None of it reaches the warnings list.
+func TestDoctorChecksTheStopWiring(t *testing.T) {
+	const deny = `"permissions": {"deny": ["Bash(kubectl delete:*)"]}`
+	const header = "\nhook wiring, the SubagentStop entries in the Claude settings" +
+		" that run belt hint subagent-stop:\n"
+	tests := []struct {
+		name, settings, config string
+		want                   string
+		wantWarning            bool
+	}{
+		{
+			name: "wired",
+			settings: `{` + deny + `, "hooks": {"SubagentStop": [{"matcher": "", "hooks": [
+  {"type": "command", "command": "~/code/bin/belt hint subagent-stop"},
+  {"type": "command", "command": "~/code/bin/belt record subagent-stop"}]}]}}`,
+			want: "  ~/code/bin/belt hint subagent-stop  (",
+		},
+		{
+			name: "only the ledger entry",
+			settings: `{` + deny + `, "hooks": {"SubagentStop": [{"matcher": "", "hooks": [
+  {"type": "command", "command": "~/code/bin/belt record subagent-stop"}]}]}}`,
+			want:        "  WARNING: no SubagentStop entry runs belt hint subagent-stop",
+			wantWarning: true,
+		},
+		{
+			name:     "hint switched off",
+			settings: `{` + deny + `}`,
+			config:   "hints:\n  subagent-silent:\n    enabled: false\n",
+			want:     "  not checked (subagent-silent is off)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			p := armedConfig(t, dir)
+			writeFile(t, dir, "settings.json", tt.settings)
+			if tt.config != "" {
+				writeFile(t, dir, "config.yaml", tt.config+
+					"internal_names:\n  blocked_words:\n    - acmecorp\n")
+			}
+
+			out, warns := runDoctorReport(t, p)
+
+			if !strings.Contains(out, header) {
+				t.Errorf("stop wiring section missing:\n%s", out)
+			}
+			if !strings.Contains(out, tt.want) {
+				t.Errorf("report does not contain %q:\n%s", tt.want, out)
+			}
+			if got := strings.Contains(out, "WARNING: no SubagentStop"); got != tt.wantWarning {
+				t.Errorf("WARNING line present = %v, want %v:\n%s", got, tt.wantWarning, out)
+			}
+			if len(warns) != 0 {
+				t.Errorf(
+					"warnings = %v, want none: the stop wiring never sets the exit status",
+					warns,
+				)
+			}
+		})
+	}
+}
+
 func TestMatcherSeesCSLRead(t *testing.T) {
 	tests := []struct {
 		matcher string

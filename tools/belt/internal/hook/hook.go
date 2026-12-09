@@ -44,6 +44,13 @@ type payload struct {
 	TranscriptPath lenientString `json:"transcript_path"`
 	AgentID        lenientString `json:"agent_id"`
 	AgentType      lenientString `json:"agent_type"`
+	// AgentTranscriptPath and StopHookActive ride SubagentStop: the
+	// subagent's own transcript, and whether a stop hook already kept it
+	// running. The subagent-stop hint and the ledger read both, so they sit
+	// here rather than in recordPayload, and decode leniently
+	// (docs/adr/0042).
+	AgentTranscriptPath lenientString `json:"agent_transcript_path"`
+	StopHookActive      lenientBool   `json:"stop_hook_active"`
 }
 
 // lenientString is a payload field that keeps a JSON string and ignores any
@@ -62,10 +69,25 @@ func (s *lenientString) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// lenientBool is lenientString for a JSON bool: it keeps true or false and
+// reads any other value as false.
+type lenientBool bool
+
+// UnmarshalJSON keeps a bool value and drops anything else. It never
+// returns an error, for the same reason lenientString's does not.
+func (b *lenientBool) UnmarshalJSON(raw []byte) error {
+	var v bool
+	if json.Unmarshal(raw, &v) == nil {
+		*b = lenientBool(v)
+	}
+	return nil
+}
+
 // recordPayload is what the ledger reads from a lifecycle event: the shared
 // fields plus the ones only lifecycle events carry. They live here rather
 // than in payload, out of the guard decode's reach (docs/adr/0042). Each
-// is set only by the events that carry it: SubagentStop the first three,
+// is set only by the events that carry it: SubagentStop the last assistant
+// message (its transcript and stop_hook_active ride payload),
 // TaskCompleted the task fields, TaskCompleted and
 // TeammateIdle the teammate name, PermissionDenied the tool use id and a
 // reason (beside the shared tool_name), Notification the message, title
@@ -73,9 +95,7 @@ func (s *lenientString) UnmarshalJSON(raw []byte) error {
 // StopFailure the error type and details beside last_assistant_message.
 type recordPayload struct {
 	payload
-	AgentTranscriptPath  string `json:"agent_transcript_path"`
 	LastAssistantMessage string `json:"last_assistant_message"`
-	StopHookActive       bool   `json:"stop_hook_active"`
 	TaskID               string `json:"task_id"`
 	TaskSubject          string `json:"task_subject"`
 	TeammateName         string `json:"teammate_name"`
@@ -323,6 +343,10 @@ func RunHint(event, agent string, load Load, r io.Reader, w io.Writer) {
 }
 
 func (rn runner) hints(event string, r io.Reader, w io.Writer) {
+	holdsStop := hintAdviceFor(event).holdsStop
+	if holdsStop {
+		defer rn.recoverHint(event)
+	}
 	p, err := decodePayload(r, hintInputFields[event])
 	if err != nil {
 		rn.emit(
@@ -336,6 +360,14 @@ func (rn runner) hints(event string, r io.Reader, w io.Writer) {
 	}
 	cfg, err := rn.load()
 	if err != nil {
+		if holdsStop {
+			// Advice here keeps the agent running, so the config notice
+			// would hold every subagent at every stop. The guards already
+			// deny every tool call with the reason; this event stays quiet.
+			rn.emit("belt", "warn", "skipped the hints (unreadable config)", err.Error(),
+				withSession(map[string]string{"event": event}, p))
+			return
+		}
 		// A hint has no denial path, so a broken config travels as advice:
 		// the guards are already blocking every tool call, and this says why
 		// on the events (a read or a session start) they never see.
@@ -362,6 +394,20 @@ func (rn runner) hints(event string, r io.Reader, w io.Writer) {
 		)
 	}
 	writeAdvice(w, event, text)
+}
+
+// recoverHint swallows a panic on an event whose exit code steers the
+// agent: an escaped panic exits 2 with a stack trace on stderr, which
+// SubagentStop reads as "keep running" and hands to the model. The hints
+// fail open instead and leave an error event. It is deferred directly, so
+// its recover sees the panic; a second panic from the emit is dropped too.
+func (rn runner) recoverHint(event string) {
+	v := recover()
+	if v == nil {
+		return
+	}
+	defer func() { _ = recover() }()
+	rn.emit("belt", "error", "belt hint failed", fmt.Sprint(v), map[string]string{"event": event})
 }
 
 // RunRecord reads a lifecycle hook payload from r and records the event to
@@ -472,9 +518,9 @@ func toLedgerInput(p recordPayload) ledger.Input {
 		TranscriptPath:       string(p.TranscriptPath),
 		AgentID:              string(p.AgentID),
 		AgentType:            string(p.AgentType),
-		AgentTranscriptPath:  p.AgentTranscriptPath,
+		AgentTranscriptPath:  string(p.AgentTranscriptPath),
 		LastAssistantMessage: p.LastAssistantMessage,
-		StopHookActive:       p.StopHookActive,
+		StopHookActive:       bool(p.StopHookActive),
 		TaskID:               p.TaskID,
 		TaskSubject:          p.TaskSubject,
 		TeammateName:         p.TeammateName,
@@ -502,15 +548,19 @@ func writeAdvice(w io.Writer, event, text string) {
 
 // hintAdvice is how one hint event's advice must travel: the Claude Code
 // hook the event is registered under, whose name the JSON envelope has to
-// carry or Claude Code drops the output.
+// carry or Claude Code drops the output. holdsStop marks a hook where any
+// output keeps the agent running and exit 2 does the same: only a hint's
+// own advice may be written there, and a panic must not escape.
 type hintAdvice struct {
 	hookEvent string
+	holdsStop bool
 }
 
 // hintAdviceByEvent lists the hint events that do not ride PostToolUse.
 var hintAdviceByEvent = map[string]hintAdvice{
 	hint.EventSessionStart:  {hookEvent: "SessionStart"},
 	hint.EventSubagentStart: {hookEvent: "SubagentStart"},
+	hint.EventSubagentStop:  {hookEvent: "SubagentStop", holdsStop: true},
 }
 
 // hintAdviceFor maps a hint event to how its advice travels; every event
@@ -526,15 +576,18 @@ func hintAdviceFor(event string) hintAdvice {
 // command carries only what it ran; a read (Read or csl_read) carries the
 // file, whether it asked for a range, and the file's line count from the
 // response; an external-text call is identified by the tool that made it.
-// A start event carries only the session fields every event has.
+// A start event carries only the session fields every event has, and
+// subagent-stop adds the subagent's transcript and stop_hook_active.
 func toHintInput(event string, p payload) hint.Input {
 	in := hint.Input{
-		Event:          event,
-		Cwd:            p.Cwd,
-		SessionID:      string(p.SessionID),
-		TranscriptPath: string(p.TranscriptPath),
-		AgentID:        string(p.AgentID),
-		AgentType:      string(p.AgentType),
+		Event:               event,
+		Cwd:                 p.Cwd,
+		SessionID:           string(p.SessionID),
+		TranscriptPath:      string(p.TranscriptPath),
+		AgentID:             string(p.AgentID),
+		AgentType:           string(p.AgentType),
+		AgentTranscriptPath: string(p.AgentTranscriptPath),
+		StopHookActive:      bool(p.StopHookActive),
 	}
 	switch event {
 	case hint.EventBash:

@@ -22,7 +22,9 @@ shape has consequences worth knowing before reading about any single hook:
   denial path in its interface; the worst a broken hint can do is add a few
   lines of ignored text. A guard in hint mode (main-checkout) lets the call
   through and writes its reason as PreToolUse `additionalContext` instead,
-  with no permission decision.
+  with no permission decision. One hint steers on purpose: subagent-silent
+  runs on SubagentStop, where its advice keeps the subagent running for one
+  more turn (see subagent-silent below).
 - **Allows answer allow, and only after the guards.** An enabled allow runs
   in the same PreToolUse hook once every guard passed cleanly, with no
   denial and no warning, and may return `permissionDecision: allow`. It has
@@ -117,7 +119,12 @@ complete hooks block looks like this:
       }
     ],
     "SubagentStop": [
-      { "hooks": [{ "type": "command", "command": "~/code/bin/belt record subagent-stop" }] }
+      {
+        "hooks": [
+          { "type": "command", "command": "~/code/bin/belt hint subagent-stop" },
+          { "type": "command", "command": "~/code/bin/belt record subagent-stop" }
+        ]
+      }
     ],
     "TaskCompleted": [
       { "hooks": [{ "type": "command", "command": "~/code/bin/belt record task-completed" }] }
@@ -168,6 +175,7 @@ The event-to-subcommand mapping is fixed:
 | `belt hint external-text` | PostToolUse | your publishing MCP tools (see below) |
 | `belt hint session-start` (`--agent claude-code` in Claude Code) | SessionStart | none (fires on every session) |
 | `belt hint subagent-start` | SubagentStart | none, or an agent type to brief only some subagents |
+| `belt hint subagent-stop` | SubagentStop | none |
 | `belt record subagent-start` | SubagentStart | none |
 | `belt record subagent-stop` | SubagentStop | none |
 | `belt record task-completed` | TaskCompleted | none |
@@ -188,8 +196,12 @@ The wiring rules that are easy to get wrong:
 
 - **The event must match the subcommand.** belt stamps its JSON output with
   the hook event it was built for (`PreToolUse`, `PostToolUse`,
-  `SessionStart`, `SubagentStart`); register `belt hint read` under the
-  wrong event and Claude Code silently drops the output.
+  `SessionStart`, `SubagentStart`, `SubagentStop`); register `belt hint
+  read` under the wrong event and Claude Code silently drops the output.
+- **`belt hint subagent-stop` needs a belt that knows the event.** An older
+  belt fails it at argument parsing (exit 1 and an error on stderr), which
+  Claude Code shows as a hook error on every subagent stop without holding
+  the subagent. Install the new belt before adding the entry.
 - **The read matcher names both tools.** With `Read` alone, read-size never
   sees a `csl_read`. The matcher is `Read|mcp__csl__csl_read`, with the
   server segment your csl MCP registration uses. `belt doctor` checks it:
@@ -243,8 +255,11 @@ The wiring rules that are easy to get wrong:
   github.com tools only.
 
 `belt doctor` verifies the binary and the config. Of the wiring, it checks
-the matcher of the `belt hint read` entry, and whether the SessionStart
-entry passes `--agent claude-code` when a memory store needs it. It doesn't
+the matcher of the `belt hint read` entry, whether the SessionStart
+entry passes `--agent claude-code` when a memory store needs it, and
+whether a SubagentStop entry runs `belt hint subagent-stop` while
+subagent-silent is on (a `WARNING` line in its section, exit status
+unchanged). It doesn't
 check whether the rest of `~/.claude/settings.json` points at belt. A correctly
 configured belt that is simply not wired up looks identical to a healthy one.
 Run one `git push origin main` dry-run through `belt check bash` and one real
@@ -2935,10 +2950,10 @@ lists each allow with its state and roots.
 
 ## Hints
 
-Hints add advisory context next to a tool result or at session boundaries.
-Each exists because an instruction in a CLAUDE.md file proved unreliable at
-the moment it mattered; a hook fires deterministically where prose gets
-skimmed.
+Hints add advisory context next to a tool result, at session boundaries, or
+when a subagent ends its turn. Each exists because an instruction in a
+CLAUDE.md file proved unreliable at the moment it mattered; a hook fires
+deterministically where prose gets skimmed.
 
 Configuration-wise almost every hint is one switch: `hints.<id>.enabled` in
 the belt config, default on. The repo-aware hints (commit-policy,
@@ -3342,6 +3357,49 @@ After a publishing call, flags em dashes in the text that just went out.
   separate text still open to editing. `hints.em-dash.enabled` switches
   both events.
 
+### subagent-silent (subagent-stop)
+
+When a subagent ends its turn while a background command it started is
+still running, keeps it running for one more turn to wait for the command
+and report.
+
+- **Fires when** SubagentStop fires and the subagent's own transcript
+  (`agent_transcript_path`) shows a background command it started with no
+  end recorded. A start is a tool result whose `toolUseResult` carries a
+  `backgroundTaskId`: a Bash call with `run_in_background`, or one Claude
+  Code moved to the background at its timeout. An end is a
+  `<task-notification>` naming the task id, in a user message, a
+  `queued_command` attachment or a queue operation, or a TaskStop call on
+  the id whose result is not an error. The model's own text never counts,
+  and the final message's wording is not read at all.
+- **The advice** names each running command by its task id and its Bash
+  description (three at most, the rest counted), says that nothing wakes a
+  subagent when the command ends after its turn, and asks for a foreground
+  wait (or a foreground rerun) and the report as the last message.
+- **It steers, on purpose.** On SubagentStop any `additionalContext` keeps
+  the subagent running (Claude Code hooks reference, SubagentStop decision
+  control), so this advice is the refusal. It is the only hint with that
+  effect, and two limits keep it from looping: it is silent when the
+  payload's `stop_hook_active` says a stop hook already kept the subagent
+  running, and it names each command once per agent per session (a
+  `subagent-silent:<agent>:<task>` line in the seen file). Claude Code also
+  ends a turn after eight stop-hook continuations in a row.
+- **Fails open.** A missing, unreadable or oversized transcript (64 MiB)
+  is silence, and so is a line that does not decode. On this event a
+  broken config writes nothing and leaves a `warn` event, instead of the
+  config advice other hint events carry, which would hold every subagent at
+  every stop. A panic is recovered and leaves an `error` event titled `belt
+  hint failed`, because exit 2 on SubagentStop also keeps the subagent
+  running.
+- **Why**: a subagent that runs its gates in the background and ends with
+  "I'll report once they finish" never reports. Its turn is over, so the
+  command's completion notice wakes nobody, and the parent waits on a
+  report that never comes while a failed test run goes unseen.
+- **Wiring**: `belt hint subagent-stop` on SubagentStop with no matcher,
+  next to `belt record subagent-stop`. For a teammate in an agent team,
+  Claude Code fires SubagentStop before TeammateIdle, so the same entry
+  covers both.
+
 ### Custom hints (session-start, subagent-start)
 
 A `custom_hints.<name>` config entry registers a hint implemented as any
@@ -3591,6 +3649,8 @@ missing key:
 | in-flight files asked of moondb | 200 | moondb-inflight |
 | in-flight paths per fire | 10 | moondb-inflight |
 | published-text excerpt | 200 bytes | humanizer-check |
+| transcript read cap | 64 MiB (a larger transcript is silence) | subagent-silent |
+| commands named per fire | 3 (the rest counted) | subagent-silent |
 | session dedupe store | `~/.cache/belt/seen-<session>` | all once-per-session hints |
 | agent-memory store paths | `~/.config/agent-memory[-work]/MEMORY.md` | agent-memory |
 | csl shard listing | `~/.config/csl/search-index/` | prefer-csl, read-size, large-read |
@@ -3630,6 +3690,8 @@ In symptom order:
    hint renders both failures as silence.
 5. **A hint fired once and never again.** That is the once-per-session
    contract (humanizer-check, lint-policy). A new session resets it.
+   subagent-silent names each background command once per subagent, and
+   stays silent once a stop hook has kept the subagent running.
 6. **A custom hint is silent.** `belt doctor` says whether its command
    resolves to something executable. Every silent outcome (a failed run,
    one past its budget, or empty stdout) leaves a `warn` event on the

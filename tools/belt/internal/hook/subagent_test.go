@@ -149,6 +149,7 @@ func TestHintAdviceFor(t *testing.T) {
 	}{
 		{"session-start", hintAdvice{hookEvent: "SessionStart"}},
 		{"subagent-start", hintAdvice{hookEvent: "SubagentStart"}},
+		{"subagent-stop", hintAdvice{hookEvent: "SubagentStop", holdsStop: true}},
 		{"read", hintAdvice{hookEvent: "PostToolUse"}},
 		{"bash", hintAdvice{hookEvent: "PostToolUse"}},
 		{"external-text", hintAdvice{hookEvent: "PostToolUse"}},
