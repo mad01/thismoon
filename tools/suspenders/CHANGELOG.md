@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.6](https://github.com/mad01/thismoon/compare/suspenders/v0.12.5...suspenders/v0.12.6) (2026-12-09)
+
+
+### Bug Fixes
+
+* **suspenders:** close guard gaps for binary-marked files, paths, typechanges and submodules ([#645](https://github.com/mad01/thismoon/issues/645)) ([bcca886](https://github.com/mad01/thismoon/commit/bcca8865ffd6af668c30089bf461e41decbe16b6))
+
 ## [0.12.5](https://github.com/mad01/thismoon/compare/suspenders/v0.12.4...suspenders/v0.12.5) (2026-12-09)
 
 
