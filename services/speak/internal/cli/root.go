@@ -2,7 +2,10 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -48,8 +51,10 @@ var serveCmd = &cobra.Command{
 	Use:   "serve",
 	Short: "Run the local HTTP server",
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		p := activeProvider(cmd.Context())
-		return web.Serve(flagPort, web.Config{
+		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		p := activeProvider(ctx)
+		return web.Serve(ctx, flagPort, web.Config{
 			Speaker:  p,
 			Health:   p.NewHealth(),
 			Info:     buildinfo.Get(),

@@ -57,9 +57,10 @@ It answers GET and PATCH /__this/settings.json on every configured host itself:
 the webkit UI settings (theme, palette, font, size, fixation) that follow the
 user between .this hosts, saved to ui-settings.json beside the routes file.
 
-It also watches its own binary and exits cleanly when the file changes, so a
-ralph rebuild is picked up by launchd's KeepAlive relaunch: no manual restart
-or sudo required.`,
+It also watches its own binary and, when the file changes, stops the way a
+stop signal does (in-flight requests finish) and exits 0, so a ralph rebuild
+is picked up by launchd's KeepAlive relaunch: no manual restart or sudo
+required.`,
 	RunE: runServe,
 }
 
@@ -104,8 +105,12 @@ func runServe(_ *cobra.Command, _ []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// A binary change ends ctx the way a stop signal does, so in-flight
+	// requests finish before serve returns and the process exits 0.
+	ctx, restart := context.WithCancel(ctx)
+	defer restart()
 
-	go watchLoop(ctx, rh)
+	go watchLoop(ctx, rh, selfPath(), restart)
 	go func() {
 		<-ctx.Done()
 		log.Printf("d-man: shutting down")
@@ -231,10 +236,11 @@ func resolveSettingsFile() (string, error) {
 	return filepath.Join(filepath.Dir(flagConfig), dman.SettingsFile), nil
 }
 
-// watchLoop reloads on routes.toml changes and SIGHUP, and exits(0) when the
-// running binary is replaced so launchd relaunches the new build
+// watchLoop reloads on routes.toml changes and SIGHUP. When the binary at
+// bin is replaced it calls restart, which stops serve through the same
+// shutdown as a stop signal; launchd then relaunches the new build
 // (docs/adr/0035).
-func watchLoop(ctx context.Context, rh *reloadableHandler) {
+func watchLoop(ctx context.Context, rh *reloadableHandler, bin string, restart func()) {
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 
@@ -253,9 +259,8 @@ func watchLoop(ctx context.Context, rh *reloadableHandler) {
 	defer func() { _ = w.Close() }()
 
 	cfgReal := resolvePath(flagConfig)
-	binReal := selfPath()
 	watchDirOf(w, cfgReal)
-	watchDirOf(w, binReal)
+	watchDirOf(w, bin)
 
 	const debounce = 300 * time.Millisecond
 	timer := time.NewTimer(time.Hour)
@@ -274,7 +279,7 @@ func watchLoop(ctx context.Context, rh *reloadableHandler) {
 				return
 			}
 			switch {
-			case binReal != "" && samePath(ev.Name, binReal):
+			case bin != "" && samePath(ev.Name, bin):
 				pendBin = true
 				timer.Reset(debounce)
 			case cfgReal != "" && samePath(ev.Name, cfgReal):
@@ -288,8 +293,9 @@ func watchLoop(ctx context.Context, rh *reloadableHandler) {
 			log.Printf("d-man: watch error: %v", err)
 		case <-timer.C:
 			if pendBin {
-				log.Printf("d-man: binary changed — exiting for launchd to relaunch the new build")
-				os.Exit(0)
+				log.Printf("d-man: binary changed, stopping for launchd to relaunch the new build")
+				restart()
+				return
 			}
 			if pendCfg {
 				pendCfg = false

@@ -20,12 +20,17 @@ The alternatives were not recorded.
 
 - The d-man recipe has no `[packages.d_man.service]` restart stanza.
 - `d-man serve` watches its own installed binary. When `make install`
-  overwrites it, the process exits with code 0.
+  overwrites it, serve stops through the same shutdown as a stop signal:
+  the listeners close and in-flight requests get the shutdown timeout to
+  finish. The process then exits with code 0.
 - launchd KeepAlive starts the new build.
 
 ## Consequences
 
 - A rebuild applies itself with no sudo and no restart command.
+- A request running when the binary changes finishes instead of being
+  cut. One still running at the shutdown timeout makes serve exit
+  non-zero, which KeepAlive restarts the same way.
 - Adding a restart stanza to the d-man recipe brings the sudo prompt
   back.
 - The restart depends on launchd KeepAlive. A d-man started by hand

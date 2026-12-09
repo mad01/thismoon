@@ -5,10 +5,15 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/httpserve"
 	"github.com/mad01/thismoon/services/csl"
 	"github.com/mad01/thismoon/services/csl/internal/refresh"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
@@ -16,6 +21,10 @@ import (
 )
 
 var webPortFlag int
+
+// webShutdownTimeout is how long in-flight requests, such as a search, get
+// to finish once csl web is told to stop.
+const webShutdownTimeout = 5 * time.Second
 
 var webCmd = &cobra.Command{
 	Use:   "web",
@@ -80,10 +89,17 @@ func runWeb(_ *cobra.Command, _ []string) error {
 		log.Printf("csl web: background refresh disabled (refresh.enabled: false)")
 	}
 
-	handler := web.New(svc, buildinfo.Get(), ref).Handler()
-	addr := listenAddr(webPortFlag)
+	srv := &http.Server{
+		Addr:    listenAddr(webPortFlag),
+		Handler: web.New(svc, buildinfo.Get(), ref).Handler(),
+	}
+	// Only the server waits out a stop. The refresher is not waited for: its
+	// index phase takes no context, so it ends with the process, as before,
+	// and the sync lock is a flock the kernel drops on exit.
+	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	log.Printf("csl web: serving on http://localhost:%d", webPortFlag)
-	return http.ListenAndServe(addr, handler)
+	return httpserve.UntilDone(sigCtx, srv, webShutdownTimeout, srv.ListenAndServe)
 }
 
 // webConfig loads the csl config for the web server and says so when there is

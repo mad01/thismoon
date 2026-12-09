@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"github.com/mad01/thismoon/webkit"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/httpserve"
 	"github.com/mad01/thismoon/services/speak/internal/audiocache"
 	"github.com/mad01/thismoon/services/speak/internal/tts"
 )
@@ -37,6 +39,11 @@ const maxCacheBytes = 2 << 30
 // reapInterval is how often serve removes clips unused for cacheTTL or past
 // maxCacheBytes.
 const reapInterval = 24 * time.Hour
+
+// shutdownTimeout is how long in-flight requests, such as a synthesis being
+// answered, get to finish once serve is told to stop. Clips in the cache are
+// written by rename, so a preparation the exit cuts leaves no partial clip.
+const shutdownTimeout = 5 * time.Second
 
 // Config is what speak serve serves from.
 type Config struct {
@@ -107,9 +114,11 @@ func NewMux(cfg Config) *http.ServeMux {
 }
 
 // Serve runs the HTTP server on 127.0.0.1:<port> (see handler for what
-// wraps the routes). Clips unused for cacheTTL, then the least recently
-// used past maxCacheBytes, are removed at start and every reapInterval.
-func Serve(port int, cfg Config) error {
+// wraps the routes) until ctx ends, then gives in-flight requests
+// shutdownTimeout to finish. Clips unused for cacheTTL, then the least
+// recently used past maxCacheBytes, are removed at start and every
+// reapInterval.
+func Serve(ctx context.Context, port int, cfg Config) error {
 	if cfg.CacheDir == "" {
 		return errors.New("speak: serve needs an audio cache directory")
 	}
@@ -126,7 +135,8 @@ func Serve(port int, cfg Config) error {
 		state.Model,
 		cfg.CacheDir,
 	)
-	return http.ListenAndServe(addr, handler(cfg))
+	srv := &http.Server{Addr: addr, Handler: handler(cfg)}
+	return httpserve.UntilDone(ctx, srv, shutdownTimeout, srv.ListenAndServe)
 }
 
 // handler is NewMux behind what every request passes first: the CORS

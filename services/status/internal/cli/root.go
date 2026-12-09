@@ -2,6 +2,9 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -40,8 +43,10 @@ http://localhost:%d (status.this with d-man).`, status.DefaultPort),
 var serveCmd = &cobra.Command{
 	Use:   "serve",
 	Short: "Run the status HTTP server and check poller",
-	RunE: func(_ *cobra.Command, _ []string) error {
-		return agentdoc.Hint(server.Serve(server.Options{
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return agentdoc.Hint(server.Serve(ctx, server.Options{
 			Port:             flagPort,
 			Interval:         flagInterval,
 			Workdir:          flagWorkdir,
