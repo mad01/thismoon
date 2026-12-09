@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.3](https://github.com/mad01/thismoon/compare/suspenders/v0.12.2...suspenders/v0.12.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **suspenders:** stop skipping hooks and guard checks on patterns and file names ([#635](https://github.com/mad01/thismoon/issues/635)) ([a654d4e](https://github.com/mad01/thismoon/commit/a654d4e6b6a87628093cbb622d83f01f9e8187f3))
+
 ## [0.12.2](https://github.com/mad01/thismoon/compare/suspenders/v0.12.1...suspenders/v0.12.2) (2026-12-09)
 
 
