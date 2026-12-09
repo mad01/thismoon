@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/mad01/thismoon/compare/t-man/v0.7.1...t-man/v0.7.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **t-man:** report a failed reload after a failed plist rename ([#634](https://github.com/mad01/thismoon/issues/634)) ([12f84e3](https://github.com/mad01/thismoon/commit/12f84e392e0dc65c89b08905072d00dde0324875))
+
 ## [0.7.1](https://github.com/mad01/thismoon/compare/t-man/v0.7.0...t-man/v0.7.1) (2026-12-09)
 
 
