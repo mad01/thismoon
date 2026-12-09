@@ -27,7 +27,6 @@ docker run --rm --entrypoint /bin/sh \
         git commit --no-verify -m 'remove config'
     "
 
-# Exercise: rewrite history, replacing the secret.
 OUTPUT=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -66,6 +65,5 @@ if echo "${OUTPUT}" | grep -qF 'SECRET_STILL_PRESENT'; then
     exit 1
 fi
 
-# Cleanup
 docker volume rm ${VOLUME_NAME} > /dev/null
 echo "=== TEST PASSED: test_history_clean ==="

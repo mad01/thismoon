@@ -2,20 +2,19 @@
 # Spawn the present MCP server inside its sandbox (anthropics/sandbox-runtime,
 # launched through srt-run).
 #
-# A wrapper, because servers.json can't express the whole launch
-# (docs/adr/0028). agent-sync expands a leading ~ in `command` and in each
-# arg, so the settings path alone would fit there; the working directory
-# would not. cd / first: the MCP client spawns from the session cwd, and
-# getcwd() in a read-denied one is an EPERM.
+# A wrapper, because servers.json can't express the whole launch.
+# agent-sync expands a leading ~ in `command` and in each arg, so the
+# settings path alone would fit there; the working directory would not.
+# cd / runs first and env -i rebuilds the environment from an allow-list
+# (docs/adr/0028 says why).
 #
-# srt doesn't filter the environment, so env -i rebuilds it from an
-# allow-list and shell secrets stay out. present needs HOME plus its own
-# PRESENT_* config (supplied by the `env` block in servers.json; defaulted
-# here so the wrapper also works standalone), and for present_share the
-# shared URL and author key, which present-shared-env.sh reads from the
-# ralph-managed secrets file. Those two pass through only when set, as do
-# TMPDIR (so the sandboxed process keeps the per-user temp dir; srt-run falls
-# back to /private/tmp without it) and SRT_DEBUG for srt's own debug output.
+# The allow-list: present needs HOME plus its own PRESENT_* config (supplied
+# by the `env` block in servers.json; defaulted here so the wrapper also
+# works standalone), and for present_share the shared URL and author key,
+# which present-shared-env.sh reads from the ralph-managed secrets file.
+# Those two pass through only when set, as do TMPDIR (so the sandboxed
+# process keeps the per-user temp dir; srt-run falls back to /private/tmp
+# without it) and SRT_DEBUG for srt's own debug output.
 #
 # The sandbox settings are ~/.config/srt/present.json. This repo does not ship
 # them: the consuming repo provides the file as part of its machine-private overlay

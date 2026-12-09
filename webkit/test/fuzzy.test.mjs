@@ -35,7 +35,7 @@ test('fuzzyMatch: empty query matches anything with score 0', () => {
 
 test('fuzzyMatch: a prefix scores higher than a scattered match', () => {
   const prefix = fuzzyMatch('sta', 'status');   // s-t-a contiguous from start
-  const scattered = fuzzyMatch('sta', 'speak');  // no 't' after 's'+'a'? -> null
+  const scattered = fuzzyMatch('sta', 'speak');  // no 't' in speak -> null
   assert.ok(prefix);
   assert.equal(scattered, null);
 });

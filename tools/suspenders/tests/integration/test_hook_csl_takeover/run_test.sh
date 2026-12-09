@@ -46,7 +46,6 @@ hooks:
         printf '%s\n' \"\$(git rev-parse --show-toplevel)\" >> \"\${HOME}/.config/csl/reindex.queue\"
 EOF
 
-        # Take over the hooks.
         suspenders hook install /home/testuser/testrepo
     "
 
@@ -123,6 +122,5 @@ if echo "${REINSTALL_CHECK}" | grep -qF 'BACKUP_PRESENT'; then
     exit 1
 fi
 
-# Cleanup
 docker volume rm ${VOLUME_NAME} > /dev/null
 echo "=== TEST PASSED: test_hook_csl_takeover ==="

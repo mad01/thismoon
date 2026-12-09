@@ -35,7 +35,6 @@ docker run --rm --entrypoint /bin/sh \
             > /home/testuser/.config/suspenders/config.yaml
     "
 
-# Exercise: install hooks in all discovered repos
 INSTALL_OUTPUT=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -43,7 +42,6 @@ INSTALL_OUTPUT=$(docker run --rm \
         suspenders hook install --all
     " 2>&1)
 
-# Assert: repo-a and repo-b have hooks installed
 HOOK_STATUS=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -74,7 +72,6 @@ if ! echo "${HOOK_STATUS}" | grep -qF 'REPO_C_NO_HOOK'; then
     exit 1
 fi
 
-# Assert: the installed hooks are managed by suspenders
 HOOK_CONTENT_A=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -88,6 +85,5 @@ if ! echo "${HOOK_CONTENT_A}" | grep -qF 'managed by suspenders'; then
     exit 1
 fi
 
-# Cleanup
 docker volume rm ${VOLUME_NAME} > /dev/null
 echo "=== TEST PASSED: test_hook_install_all ==="

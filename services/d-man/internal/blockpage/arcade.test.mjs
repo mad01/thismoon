@@ -121,7 +121,6 @@ test('stepsFor: a frame with no time passed runs nothing', () => {
 test('stepsFor: jittered 60 Hz frames run one step each', () => {
   for (let seed = 1; seed <= 50; seed++) {
     const next = rng(seed)
-    // frame intervals of 16.6 ms ± 1 ms
     const steps = stepsPerFrame(Array.from({ length: 600 }, () => 16.6 + (next() * 2 - 1)))
     assert.equal(sum(steps), 600, `seed ${seed}: total steps`)
     assert.equal(steps.filter(s => s !== 1).length, 0, `seed ${seed}: frames without exactly one step`)

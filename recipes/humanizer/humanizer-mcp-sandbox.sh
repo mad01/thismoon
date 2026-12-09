@@ -2,13 +2,11 @@
 # Spawn the humanizer MCP server inside its sandbox (anthropics/sandbox-runtime,
 # launched through srt-run).
 #
-# A wrapper, because servers.json can't express the whole launch
-# (docs/adr/0028). Secrets resolve here: the sandbox can't read the secrets
-# file. srt doesn't filter the environment, so env -i rebuilds it from an
-# allow-list and shell secrets stay out. cd / first: the MCP client spawns
-# from the session cwd, and getcwd() in a read-denied one is an EPERM. The
-# judge host depends on which secrets this machine has, so it reaches srt-run
-# as SRT_RUN_ALLOW_DOMAINS and the settings file names no host.
+# A wrapper, because servers.json can't express the whole launch. Secrets
+# resolve here, env -i rebuilds the environment from an allow-list, and cd /
+# runs first (docs/adr/0028 says why). The judge host depends on which
+# secrets this machine has, so it reaches srt-run as SRT_RUN_ALLOW_DOMAINS
+# and the settings file names no host.
 #
 # The sandbox settings are ~/.config/srt/humanizer.json. This repo does not
 # ship them: the consuming repo provides the file as part of its machine-private

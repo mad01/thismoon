@@ -835,8 +835,6 @@
     if (lastData) render(lastData);
   });
 
-  // Webkit.poll fetches immediately and then every 60s, replacing the old
-  // server-rendered page with no auto-reload.
   Webkit.poll('/api/deps', render, 60000, function (err) {
     app.innerHTML = '';
     app.appendChild(Webkit.el('wk-empty', { variant: 'error' }, [

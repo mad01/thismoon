@@ -13,7 +13,6 @@ echo "=== TEST: hook update rewrites an outdated hook ==="
 VOLUME_NAME="suspenders-test-hook-update-$(date +%s)"
 docker volume create ${VOLUME_NAME} > /dev/null
 
-# Setup: create a git repo and install the hook
 docker run --rm --entrypoint /bin/sh \
     -v "${VOLUME_NAME}:/home/testuser" \
     ${IMAGE_NAME} -c "
@@ -29,7 +28,6 @@ docker run --rm --entrypoint /bin/sh \
         sed -i 's/# version: .*/# version: outdated/' \"\${HOOK}\"
     "
 
-# Assert: status reports outdated before update
 STATUS_BEFORE=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -44,7 +42,6 @@ if ! echo "${STATUS_BEFORE}" | grep -qF 'outdated'; then
     exit 1
 fi
 
-# Exercise: run hook update
 docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -52,7 +49,6 @@ docker run --rm \
         suspenders hook update /home/testuser/testrepo
     "
 
-# Assert: status reports installed after update
 STATUS_AFTER=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \

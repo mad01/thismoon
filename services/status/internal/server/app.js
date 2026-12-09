@@ -61,8 +61,8 @@
   var STATE_ORDER = { down: 0, warn: 1, ok: 2, none: 3 };
   function byState(a, b) { return STATE_ORDER[statusState(a).cls] - STATE_ORDER[statusState(b).cls]; }
 
-  // statusState mirrors buildSvcView's status text/class. A running service
-  // serving an older sha than the binary on disk shows as stale, not ok.
+  // statusState: a running service serving an older sha than the binary on
+  // disk shows as stale, not ok.
   function statusState(s) {
     if (!s.known) return { text: 'Pending', cls: 'none' };
     if (s.up && s.drift) return { text: 'Stale binary', cls: 'warn' };
@@ -74,7 +74,7 @@
     return s.has_uptime ? fixed2(s.uptime_pct) + ' % uptime' : 'no data yet';
   }
 
-  // dayClass mirrors view.go: the statuspage uptime thresholds.
+  // dayClass: the statuspage uptime thresholds.
   function dayClass(d) {
     if (!d.has_data) return 'none';
     if (d.pct >= 99.5) return 'ok';
@@ -109,9 +109,9 @@
     return Webkit.formatDate(iso, { style: 'ymd-hm', fallback: iso });
   }
 
-  // metaRows mirrors buildSvcView's kv pairs. HTTP() is derived from port > 0
-  // (the Go method does not serialize). tag and built come from the shared
-  // build metadata object; a service that reports neither shows neither.
+  // metaRows: HTTP() is derived from port > 0 (the Go method does not
+  // serialize). tag and built come from the shared build metadata object; a
+  // service that reports neither shows neither.
   function metaRows(s) {
     var rows = [];
     rows.push(['check', s.port > 0 ? 'HTTP :' + s.port : 'launchd']);
@@ -190,8 +190,6 @@
     app.appendChild(grid);
   }
 
-  // Webkit.poll fetches immediately and then every 60s, replacing the old
-  // inline setTimeout(location.reload, 60000).
   Webkit.poll('/api/status', render, 60000, function (err) {
     app.innerHTML = '';
     app.appendChild(Webkit.el('div', { class: 'banner none' },

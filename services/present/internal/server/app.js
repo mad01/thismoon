@@ -2423,7 +2423,7 @@
   // rendered. A server with a change feed pushes the version over
   // server-sent events; otherwise, or when the stream cannot be trusted, the
   // tab polls the lightweight version endpoint (a bare int, which is valid
-  // JSON) the way it always has.
+  // JSON).
   var POLL_MS = 1500;
   // The server resends the version every 25 seconds, so two missed
   // heartbeats mean a proxy is holding the stream back.

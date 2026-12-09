@@ -252,8 +252,8 @@
 
   function kb(n) { return n < 1024 ? n + ' bytes' : Math.round(n / 1024) + ' KB'; }
 
-  // agentName labels the agent behind an edit: its type, or main for the
-  // main conversation.
+  // agentName labels the agent behind an edit: its type, subagent for an
+  // untyped one, or main for the main conversation.
   function agentName(type, id) { return type || (id ? 'subagent' : 'main'); }
 
   // agentLabel labels one of the API's agent rows: main for the main

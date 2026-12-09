@@ -9,7 +9,6 @@ docker build -t ${IMAGE_NAME} ${PROJECT_ROOT} -f ${PROJECT_ROOT}/tools/suspender
 VOLUME_NAME="suspenders-test-hook-chain-$(date +%s)"
 docker volume create ${VOLUME_NAME} > /dev/null
 
-# Setup: create a git repo with a pre-existing pre-commit hook, then install suspenders
 docker run --rm --entrypoint /bin/sh \
     -v "${VOLUME_NAME}:/home/testuser" \
     ${IMAGE_NAME} -c "
@@ -19,7 +18,6 @@ docker run --rm --entrypoint /bin/sh \
         git init
         git commit --allow-empty -m 'initial commit'
 
-        # Write the original pre-commit hook
         printf '#!/bin/sh\necho original-hook-ran > /home/testuser/testrepo/hook_marker\n' \
             > /home/testuser/testrepo/.git/hooks/pre-commit
         chmod +x /home/testuser/testrepo/.git/hooks/pre-commit
@@ -28,7 +26,6 @@ docker run --rm --entrypoint /bin/sh \
         suspenders hook install /home/testuser/testrepo
     "
 
-# Assert: pre-commit.backup must exist
 BACKUP_CHECK=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -46,7 +43,6 @@ if ! echo "${BACKUP_CHECK}" | grep -qF 'BACKUP_EXISTS'; then
     exit 1
 fi
 
-# Assert: pre-commit hook contains "managed by suspenders" and references the backup
 HOOK_CONTENT=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -66,7 +62,6 @@ if ! echo "${HOOK_CONTENT}" | grep -qF 'pre-commit.backup'; then
     exit 1
 fi
 
-# Exercise: commit a clean file — should succeed and original hook should run
 COMMIT_OUTPUT=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -86,7 +81,6 @@ if ! echo "${COMMIT_OUTPUT}" | grep -qF 'COMMIT_SUCCEEDED'; then
     exit 1
 fi
 
-# Assert: hook_marker must exist and contain "original-hook-ran"
 MARKER_OUTPUT=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -104,6 +98,5 @@ if ! echo "${MARKER_OUTPUT}" | grep -qF 'original-hook-ran'; then
     exit 1
 fi
 
-# Cleanup
 docker volume rm ${VOLUME_NAME} > /dev/null
 echo "=== TEST PASSED: test_hook_chain ==="

@@ -13,14 +13,12 @@ echo "=== TEST: hook install writes pre-commit hook ==="
 VOLUME_NAME="suspenders-test-hook-install-$(date +%s)"
 docker volume create ${VOLUME_NAME} > /dev/null
 
-# Setup: create a git repo in the volume
 docker run --rm --entrypoint /bin/sh \
     -v "${VOLUME_NAME}:/home/testuser" \
     ${IMAGE_NAME} -c "
         git init /home/testuser/testrepo
     "
 
-# Exercise: install the hook
 OUTPUT=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -29,7 +27,6 @@ OUTPUT=$(docker run --rm \
     " 2>&1)
 echo "${OUTPUT}"
 
-# Assert: pre-commit file exists
 VERIFY=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \

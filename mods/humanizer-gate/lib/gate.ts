@@ -73,7 +73,6 @@ export function isProseFile(path: string): boolean {
   return !path.split('/').some(segment => SKIPPED_SEGMENTS.has(segment))
 }
 
-/** The last path segment. */
 export function basename(path: string): string {
   const parts = path.replace(/\/+$/, '').split('/')
   return parts[parts.length - 1] ?? path
