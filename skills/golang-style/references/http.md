@@ -126,24 +126,15 @@ Logging is plain `log.Printf` with a `tool:` prefix; slog and structured loggers
 
 ## Graceful shutdown on signal
 
-Servers run under a `signal.NotifyContext` and shut down with a timeout, ignoring the expected `http.ErrServerClosed`. From thismoon `services/d-man/internal/cli/serve.go`:
+Servers run under a `signal.NotifyContext` and shut down with a timeout through `kit/httpserve`. From thismoon `services/moondb/internal/cli/serve.go`:
 
 ```go
 ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 defer stop()
 
-go func() {
-	<-ctx.Done()
-	log.Printf("d-man: shutting down")
-	shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = srv.Shutdown(shutCtx)
-}()
-
-if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-	return err
-}
-return nil
+return httpserve.UntilDone(ctx, srv, shutdownTimeout, srv.ListenAndServe)
 ```
+
+Do not call `srv.Shutdown` from a goroutine while the main path waits on `ListenAndServe`. `ListenAndServe` returns the moment `Shutdown` begins, so the caller closes its store and exits while requests are still running. `UntilDone` calls `Shutdown` on the main path and returns its error.
 
 A server that hot-reloads config swaps its handler behind a `sync.RWMutex` (`d-man`'s `reloadableHandler`) instead of restarting the listener.
