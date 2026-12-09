@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -47,8 +48,9 @@ type gitInvocation struct {
 // starts in cwd, the session working directory, and tracks `cd`/`pushd`
 // across segments, so a bare invocation after `cd <repo> &&` is placed in
 // that repo and a `git -C` target resolves against it (parseGitCmd). A
-// variable the command sets to a literal path (`S=~/repo; git -C $S push`)
-// is substituted first, when nothing could change it (resolveLiteralVars).
+// variable the command sets to a literal path (`S=~/repo; git -C $S push`),
+// or to one built only from such variables (`T=$S/sub`), is substituted
+// first, when nothing could change it (resolveLiteralVars).
 // An invocation's dir is "" when a cd or -C target before it needs a shell
 // to resolve, or git may use another repository (walkSegments); each caller
 // decides what unknown means, and no git-backed resolver fills the gap with
@@ -337,7 +339,8 @@ func leavesOnFail(c shellCmd, tokens []string) bool {
 	if c.before != jointOr || c.after == jointPipe || c.after == jointBg || tokens[0] != "exit" {
 		return false
 	}
-	return len(tokens) == 1 || len(tokens) == 2 && strings.Trim(tokens[1], "0123456789") == "" && tokens[1] != ""
+	return len(tokens) == 1 ||
+		len(tokens) == 2 && strings.Trim(tokens[1], "0123456789") == "" && tokens[1] != ""
 }
 
 // gitRepoEnvNames are the environment variables that point git at another
@@ -742,8 +745,8 @@ func expandHomeVar(target string) string {
 
 // resolveLiteralVars returns command with each variable reference replaced by
 // the literal the command itself assigns that variable, as the shell would
-// expand it: `S=~/repo; git -C $S push` reads as a push from ~/repo. It is all
-// or nothing. When anything in the command could leave a variable empty or
+// expand it: `S=~/repo; git -C $S push` reads as a push from ~/repo, and
+// `S=~/repo; T=$S/sub` gives T the path under it. It is all or nothing. When anything in the command could leave a variable empty or
 // set it to something else by the time it is used, command comes back
 // unchanged, every reference stays as written, and the guards fail closed on
 // the directories they name. It refuses rather than parse shell structure;
@@ -758,18 +761,24 @@ func resolveLiteralVars(command string) string {
 	if !ok || len(vars) == 0 {
 		return command
 	}
-	resolved, ok := substituteVars(command, vars)
+	resolved, ok := substituteVars(command, 0, vars)
 	if !ok || !inertCommand(resolved, vars) {
 		return command
 	}
 	return resolved
 }
 
-// refusedChars are refused anywhere in a command: a backslash escapes or
-// continues a line, a backtick substitutes, ( and ) open subshells, functions
-// and substitutions, { and } (a ${NAME} reference aside) group commands, [
-// opens a test or a subscript, and # starts a comment.
+// refusedChars are refused outside quotes: a backslash escapes or continues
+// a line, a backtick substitutes, ( and ) open subshells, functions and
+// substitutions, { and } (a ${NAME} reference aside) group commands, [ opens
+// a test or a subscript, and # starts a comment.
 const refusedChars = "\\`(){}[#"
+
+// doubleQuotedRefusedChars are the refusedChars that keep their meaning
+// inside double quotes: a backslash escapes the quote or a $, and a backtick
+// substitutes. The rest are text there; a $( or ${ in front of one is a
+// reference substituteVars refuses.
+const doubleQuotedRefusedChars = "\\`"
 
 // unquotedGlobChars are refused outside quotes: a glob, zsh's extended ^
 // included, can expand to a builtin's name.
@@ -777,27 +786,43 @@ const unquotedGlobChars = "*?^"
 
 // plainShell reports whether command stays clear of the constructs that can
 // make an assignment conditional, hide one from the segment split, or turn
-// text into a command belt cannot see: refusedChars, unquotedGlobChars, a
-// heredoc or herestring (<<), a character oddSpace reports, and an
-// unbalanced quote.
+// text into a command belt cannot see: refusedChars and unquotedGlobChars
+// outside quotes, doubleQuotedRefusedChars inside double quotes, a heredoc or
+// herestring (<<), a character oddSpace reports, and an unbalanced quote.
+// Single-quoted text is inert: the shell expands nothing in it, so a sed
+// script such as 's#a#b#' or an awk program '{print $1}' passes. The shell
+// that reads it can only hand it to a command, and a command that runs it in
+// this shell (eval, source, trap) is a shellDenyWords word.
 func plainShell(command string) bool {
 	if strings.Contains(command, "<<") || strings.IndexFunc(command, oddSpace) >= 0 {
 		return false
 	}
 	var quote byte
 	for i := 0; i < len(command); i++ {
-		if _, n := varRef(command[i:]); n > 0 && quote != '\'' {
+		c := command[i]
+		if quote == '\'' {
+			quote = nextQuote(quote, c)
+			continue
+		}
+		if _, n := varRef(command[i:]); n > 0 {
 			i += n - 1 // a ${NAME} reference keeps its braces
 			continue
 		}
-		c := command[i]
-		if strings.IndexByte(refusedChars, c) >= 0 ||
-			(quote == 0 && strings.IndexByte(unquotedGlobChars, c) >= 0) {
+		if refusedChar(c, quote) {
 			return false
 		}
 		quote = nextQuote(quote, c)
 	}
 	return quote == 0
+}
+
+// refusedChar reports whether plainShell refuses c read outside single
+// quotes: quote is 0 outside quotes and " inside double quotes.
+func refusedChar(c, quote byte) bool {
+	if quote == '"' {
+		return strings.IndexByte(doubleQuotedRefusedChars, c) >= 0
+	}
+	return strings.IndexByte(refusedChars, c) >= 0 || strings.IndexByte(unquotedGlobChars, c) >= 0
 }
 
 // oddSpace reports a control character or a space other than a blank, a tab
@@ -829,11 +854,14 @@ type literalVar struct {
 }
 
 // literalAssignments returns the variables the command's assignment-only
-// segments set (`S=~/repo`, `S="/abs"`, `A=/a B=/b`), keyed by name. ok is
-// false, so nothing resolves, when any such segment could leave something
-// other than one plain literal per name in this shell: one that may not run or
-// runs in a subshell (unconditional), a value literalValue rejects, a name the
-// shell manages itself (shellManagedNames), or a name assigned twice.
+// segments set (`S=~/repo`, `S="/abs"`, `A=/a B=/b`), keyed by name. A value
+// may reference variables an earlier segment set this way (`T=$S/sub`); it
+// holds their values (assignedValue). ok is false, so nothing resolves, when
+// any such segment could leave something other than one plain literal per
+// name in this shell: one that may not run or runs in a subshell
+// (unconditional), a value that references anything else or that
+// literalValue rejects, a name the shell manages itself (shellManagedNames),
+// or a name assigned twice.
 func literalAssignments(command string) (map[string]literalVar, bool) {
 	segs := splitSegments(command)
 	vars := map[string]literalVar{}
@@ -845,17 +873,40 @@ func literalAssignments(command string) (map[string]literalVar, bool) {
 		if !unconditional(command, segs, i) {
 			return nil, false
 		}
+		set := map[string]literalVar{}
 		for _, tok := range tokens {
 			name, raw, _ := strings.Cut(tok, "=")
-			value, ok := literalValue(raw)
-			if _, seen := vars[name]; !ok || seen || shellManagedNames[name] {
+			value, ok := assignedValue(raw, seg.off, vars)
+			_, seen := vars[name]
+			_, twice := set[name]
+			if !ok || seen || twice || shellManagedNames[name] {
 				return nil, false
 			}
-			vars[name] = literalVar{value: value, from: seg.off + len(seg.text)}
+			set[name] = literalVar{value: value, from: seg.off + len(seg.text)}
 		}
+		maps.Copy(vars, set)
 	}
 	return vars, true
 }
+
+// assignedValue reads the value side of an assignment in the segment that
+// starts at offset at: the references in it to variables vars holds replaced
+// by their values (substituteVars), then read by literalValue. Only the
+// variables an earlier segment set count, so `A=/a B=$A` in one segment
+// resolves nothing. A value past maxLiteralValue resolves nothing either, so
+// a value doubled from segment to segment stays as written.
+func assignedValue(raw string, at int, vars map[string]literalVar) (string, bool) {
+	raw, ok := substituteVars(raw, at, vars)
+	if !ok || len(raw) > maxLiteralValue {
+		return "", false
+	}
+	return literalValue(raw)
+}
+
+// maxLiteralValue is the longest value literalAssignments takes, in bytes:
+// longer than any path macOS opens (PATH_MAX is 1024), short enough that
+// values built from one another cannot grow the command without bound.
+const maxLiteralValue = 4096
 
 // assignsOnly reports whether every token is a NAME=value assignment, so the
 // segment sets shell variables and runs no command.
@@ -936,29 +987,30 @@ var shellManagedNames = wordSet(`
 	SHELLOPTS BASHOPTS POSIXLY_CORRECT GLOBIGNORE
 `)
 
-// substituteVars returns command with each $NAME or ${NAME} reference to a
-// variable in vars replaced by its value. ok is false when any $ is anything
-// else: a reference refAt rejects, one before or inside its variable's
-// assignment, one to a variable the command does not assign, or a $ that
-// starts no plain reference ($1, $?, ${S:-x}). $HOME stays as written for
-// expandCdTarget to expand, as it did before variables resolved.
-func substituteVars(command string, vars map[string]literalVar) (string, bool) {
+// substituteVars returns text, which starts at offset base of the command,
+// with each $NAME or ${NAME} reference to a variable in vars replaced by its
+// value. A $ in single quotes is text and stays. ok is false when any other $
+// is anything else: a reference refAt rejects, one before or inside its
+// variable's assignment, one to a variable the command does not assign, or a
+// $ that starts no plain reference ($1, $?, ${S:-x}, $(pwd)). $HOME stays as
+// written for expandCdTarget to expand, as it did before variables resolved.
+func substituteVars(text string, base int, vars map[string]literalVar) (string, bool) {
 	var b strings.Builder
 	var quote byte
-	for i := 0; i < len(command); {
-		c := command[i]
-		if c != '$' {
+	for i := 0; i < len(text); {
+		c := text[i]
+		if c != '$' || quote == '\'' {
 			b.WriteByte(c)
 			quote = nextQuote(quote, c)
 			i++
 			continue
 		}
-		name, n := refAt(command, i, quote)
+		name, n := refAt(text, i, quote)
 		v, ok := vars[name]
 		switch {
 		case n > 0 && name == "HOME":
-			b.WriteString(command[i : i+n])
-		case n == 0 || !ok || i < v.from:
+			b.WriteString(text[i : i+n])
+		case n == 0 || !ok || base+i < v.from:
 			return "", false
 		default:
 			b.WriteString(v.value)
@@ -1010,10 +1062,11 @@ func varRef(s string) (name string, n int) {
 
 // inertCommand reports whether nothing in the resolved command can set one of
 // vars again, or run code that might: no word, quotes removed, is in
-// shellDenyWords, no `.` has a file to source after it, and each name stands
-// as a word of its own (nameWords) only where it is assigned. It reads the
-// command after substitution, so a command word or a name put together from
-// other variables (`$C$D $A$B`) is checked as the shell will run it.
+// shellDenyWords, no `.` has a file to source after it, and each name is
+// written where it may be assigned (assignedNames) only at its assignment.
+// It reads the command after substitution, so a command word or a name put
+// together from other variables (`$C$D $A$B`) is checked as the shell will
+// run it.
 func inertCommand(resolved string, vars map[string]literalVar) bool {
 	for _, words := range simpleCommands(resolved) {
 		for i, w := range words {
@@ -1023,7 +1076,7 @@ func inertCommand(resolved string, vars map[string]literalVar) bool {
 		}
 	}
 	for name := range vars {
-		if nameWords(resolved, name) != 1 {
+		if assignedNames(resolved, name) != 1 {
 			return false
 		}
 	}
@@ -1117,6 +1170,59 @@ func nameWords(command, name string) int {
 		i = j
 	}
 	return count
+}
+
+// assignedNames counts the runs of name characters in command that spell
+// name where the shell may assign it: an =, a [ or an arithmetic assignment
+// operator follows (`S=`, `S+=`, `S/=2`, `S<<=1`, `S[1]=`, `S++`, `S--`), or
+// ++ or -- comes before (`--S`). Every one counts, inside a path or an option
+// too: zsh arithmetic, which builtins such as shift evaluate, assigns through
+// `--S`, `S/=2`, and `a/S++` alike. Blanks and quotes between the name and the
+// operator are skipped, since arithmetic reads the word after quote removal
+// and allows spaces inside it. A name with no such operator beside it
+// (`branch -D`, `~/code/repo`) is only ever read there; the builtins that
+// assign a name they are handed (read, typeset, print -v) are shellDenyWords.
+func assignedNames(command, name string) int {
+	count := 0
+	for i := 0; i < len(command); {
+		j := i
+		for j < len(command) && isNameByte(command[j]) {
+			j++
+		}
+		switch {
+		case j == i:
+			j++
+		case command[i:j] == name && (assignsAfter(command[j:]) || stepsBefore(command[:i])):
+			count++
+		}
+		i = j
+	}
+	return count
+}
+
+// operandGap is what may stand between a name and its arithmetic operator.
+const operandGap = " \t\n'\""
+
+// arithOperatorChars are the characters of the operators that end in = to
+// assign (+=, <<=, **=, &&=) and of those that only read (+, <, &&).
+const arithOperatorChars = "+-*/%&|^<>"
+
+// assignsAfter reports whether rest, the text right after a name, starts
+// with something that may assign it: =, [, ++, --, or an operator ending in =.
+func assignsAfter(rest string) bool {
+	rest = strings.TrimLeft(rest, operandGap)
+	if strings.HasPrefix(rest, "++") || strings.HasPrefix(rest, "--") {
+		return true
+	}
+	op := strings.TrimLeft(rest, arithOperatorChars)
+	return strings.HasPrefix(op, "=") || strings.HasPrefix(op, "[")
+}
+
+// stepsBefore reports whether before, the text right before a name, ends in
+// ++ or --, which increments or decrements it.
+func stepsBefore(before string) bool {
+	before = strings.TrimRight(before, operandGap)
+	return strings.HasSuffix(before, "++") || strings.HasSuffix(before, "--")
 }
 
 func wordSet(words string) map[string]bool {

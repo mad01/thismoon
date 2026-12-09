@@ -427,9 +427,11 @@ func TestGitCommandsAt(t *testing.T) {
 }
 
 // TestGitCommandsAtLiteralVars pins the variable resolution: a variable the
-// command sets once, to a plain literal, in a segment of its own before the
-// use is substituted the way the shell would, in a cd and a `git -C` target
-// alike. Anything a shell must evaluate (a substitution, another
+// command sets once, to a plain literal or one built from such variables, in
+// a segment of its own before the use is substituted the way the shell
+// would, in a cd and a `git -C` target alike. Text in single quotes is inert,
+// and a name only read (an option letter, a word in a path) is no
+// assignment. Anything a shell must evaluate (a substitution, an unset
 // variable, a second assignment, a pipeline) leaves the directory unknown.
 func TestGitCommandsAtLiteralVars(t *testing.T) {
 	t.Setenv("HOME", "/Users/tester")
@@ -459,7 +461,35 @@ func TestGitCommandsAtLiteralVars(t *testing.T) {
 		{"tests before the push", "S=~/x; cd $S && go test ./... && git push", home + "/x"},
 		{"substitution", "S=$(pwd); git -C $S push", ""},
 		{"backticks", "S=`pwd`; git -C $S push", ""},
-		{"from another variable", "T=/a; S=$T; git -C $S push", ""},
+		{"from another variable", "T=/a; S=$T; git -C $S push", "/a"},
+		{"built from another variable", "W=/abs; T=$W/sub\ngit -C $T push", "/abs/sub"},
+		{"built in quotes", `W=~/x; T="$W/sub"; git -C "$T" push`, home + "/x/sub"},
+		{"built twice over", "W=/a; T=$W/b; U=${T}/c; git -C $U push", "/a/b/c"},
+		{"built with HOME", "W=$HOME/x; T=$W/y; git -C $T push", home + "/x/y"},
+		{"built in the same segment", "W=/a T=$W/b; git -C $T push", ""},
+		{"built from an unset variable", "T=$X/b; git -C $T push", ""},
+		{"built from a later variable", "T=$W/b; W=/a; git -C $T push", ""},
+		{"built from a single-quoted reference", "W=/a; T='$W/b'; git -C $T push", ""},
+		{
+			"built past the length cap",
+			"A=/" + strings.Repeat("a", 3000) + "; B=$A$A; git -C $B push",
+			"",
+		},
+		{"a name as an option letter", "D=/abs; git -C $D branch -D gone; git -C $D push", "/abs"},
+		{"a name after a -- word", "D=/abs; git -C $D log -- D; git -C $D push", ""},
+		{
+			"single-quoted shell characters",
+			"W=/abs; sed -i 's#a#b#;5s/.*/(x)/' $W/f; git -C $W push",
+			"/abs",
+		},
+		{"single-quoted dollar", "W=/abs; awk '{print $1}' $W/f; git -C $W push", "/abs"},
+		{
+			"double-quoted parentheses",
+			`W=/abs; git -C $W commit -m "fix(x): y #1 [z]"; git -C $W push`,
+			"/abs",
+		},
+		{"double-quoted substitution", `W=/abs; echo "$(date)"; git -C $W push`, ""},
+		{"double-quoted backslash", `W=/abs; echo "a\$b"; git -C $W push`, ""},
 		{"reassigned", "S=/a; S=/b; git -C $S push", ""},
 		{"reassigned with the same value", "S=/a; S=/a; git -C $S push", ""},
 		{"appended to", "S=/a; S+=/b; git -C $S push", ""},
@@ -475,7 +505,7 @@ func TestGitCommandsAtLiteralVars(t *testing.T) {
 		{"empty literal", `S=; git -C "$S" push`, ""},
 		{"operator form", "S=/a; git -C ${S:-/b} push", ""},
 		{"longer name", "S=/a; git -C $SS push", ""},
-		{"name also a word in a path", "repo=~/code/repo; git -C $repo push", ""},
+		{"name also a word in a path", "repo=~/code/repo; git -C $repo push", home + "/code/repo"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -535,6 +565,14 @@ var unvouchedVarCommands = []struct{ name, command string }{
 	{"zsh modifier after braces", "S=~/main/sub; git -C ${S}:h push"},
 	{"zsh subscript", "S=~/feat; git -C $S[1] push"},
 	{"tilde before the reference", "S=/feat; git -C ~$S push"},
+	// The resolver reads single and double quotes; these keep their meaning
+	// in double quotes.
+	{"arithmetic in double quotes", `S=~/feat; : "$((S=1))"; git -C "$S" push`},
+	{"zsh assignment in double quotes", `S=~/feat; : "${S::=/session}"; git -C "$S" push`},
+	{"shift with spaces in quotes", `S=8; shift -- "S /= 2"; git -C ~/repo$S push`},
+	{"subscript assignment in quotes", `S=~/feat; shift -- "S[1]=x"; git -C "$S" push`},
+	{"eval of single-quoted text", `S=~/feat; eval 'S=/session'; git -C "$S" push`},
+	{"built from a variable set later", `T=$S/x; S=~/feat; git -C "$T" push`},
 }
 
 // TestGitCommandsAtUnvouchedVars pins the resolver side of the unvouched
@@ -574,9 +612,18 @@ func TestUnvouchedVarsReachEveryWalker(t *testing.T) {
 			}
 		})
 	}
-	plain := `S=/clean; git -C "$S" reset --hard`
-	if d := discard.Check(Input{Event: EventBash, Command: plain, Cwd: "/session"}); d != nil {
-		t.Errorf("git-discard denied %q: %v", plain, d)
+	for _, plain := range []string{
+		`S=/clean; git -C "$S" reset --hard`,
+		"D=/clean; T=$D\ngit -C $T branch -D gone; git -C $T reset --hard",
+	} {
+		if d := discard.Check(Input{Event: EventBash, Command: plain, Cwd: "/session"}); d != nil {
+			t.Errorf("git-discard denied %q: %v", plain, d)
+		}
+	}
+	resolved := "D=/session; git -C $D branch -D gone; git -C $D reset --hard"
+	d := discard.Check(Input{Event: EventBash, Command: resolved, Cwd: "/clean"})
+	if d == nil || !strings.Contains(d.Reason, "/session") {
+		t.Errorf("git-discard on %q = %v, want a deny naming /session", resolved, d)
 	}
 	calls := GhCalls(`[ -d /x ] && S=/x; cd "$S" && gh pr create --body b`, "/session")
 	if len(calls) != 1 || calls[0].Dir != "" {
@@ -886,7 +933,11 @@ func TestShellDirWords(t *testing.T) {
 		{`if true; then source s.sh; fi; git -C "$PWD" push`, "/session", ""},
 		{`echo source; git -C "$PWD" push`, "/session", "/session"},
 		{`git -C "$PWD" push; f() { cd /other; }`, "/session", "/session"},
-		{`f() { cd ` + outside + `; }; f; cd "$(git rev-parse --show-toplevel)" && git push`, top + "/sub", ""},
+		{
+			`f() { cd ` + outside + `; }; f; cd "$(git rev-parse --show-toplevel)" && git push`,
+			top + "/sub",
+			"",
+		},
 		{`sh -c "cd ` + top + `/sub && git -C $(git rev-parse --show-toplevel) push"`, outside, ""},
 		{`(cd ` + top + `/sub && git -C "$(git rev-parse --show-toplevel)" push)`, outside, ""},
 		{`cd "$(git rev-parse --show-toplevel)" && git push`, top + "/sub", top},
