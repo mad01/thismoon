@@ -409,13 +409,24 @@ Blocks `git push` to `main` or `master` before it happens.
   `git -C ~/repo` names the same repo as the absolute path, and a bare `cd`
   goes home. A variable the command sets to a plain literal path is
   substituted first, so `S=~/repo; git -C $S push` is judged in `~/repo`
-  (`${S}`, `"$S"`, and `cd $S` too). belt does that only when nothing could
-  leave the variable empty or change it before the use; otherwise every
-  variable stays as written. So the name gets one assignment, at the start
-  or after a `;` or newline, with no quote before it. And the command holds
-  no heredoc, subshell, brace group, comment, backslash, glob, keyword,
-  other variable, zsh modifier like `$S:h`, or builtin such as `eval`,
-  `read`, or `source`. Two words that name where the shell is are placed
+  (`${S}`, `"$S"`, and `cd $S` too). So is one built only from variables
+  set that way in an earlier segment: `S=~/repo; T=$S/sub` gives T the
+  path under it. This resolution is shared by every guard that walks the
+  command, so git-discard and file-discard judge `$T/f.txt` as the path
+  written out. belt does that only when nothing could leave the variable
+  empty or change it before the use; otherwise every variable stays as
+  written. So the name gets one assignment, at the start or after a `;` or
+  newline, with no quote before it, and is never written where the shell
+  may assign it (`S=`, `S+=`, `S[1]=`, or arithmetic such as `--S` or
+  `S/=2`); a name only read, as in `branch -D` or `~/code/repo`, does not
+  count. And the command holds no heredoc, subshell, brace group, comment,
+  backslash, backtick, glob, keyword, other variable or substitution
+  (`$(…)` or `$((…))`, in double quotes too), zsh modifier like `$S:h`,
+  value past 4096 bytes, or builtin such as `eval`, `read`, `for` or
+  `source`. Single-quoted text is inert, so a sed script like `'s#a#b#'`
+  or an awk program like `'{print $1}'` does not stop it, and in double
+  quotes only a backslash, a backtick or a `$` form other than a plain
+  reference does. A loop over a word list stays unresolved. Two words that name where the shell is are placed
   too, at the start of a cd or `-C` target. `$PWD` (or `${PWD}`) is the
   directory belt tracks at that point. `$(git rev-parse --show-toplevel)`,
   with or without its own `-C`, is the top of the repository there, found
@@ -1816,7 +1827,12 @@ Blocks git commands that throw away uncommitted work.
   not have too, since telling would need `git ls-remote`, a network call.
   A destination belt cannot read checks every local branch: a word the
   shell may still rewrite, `--stdin`, an option belt does not know,
-  `xargs` in front of git, or a config read that fails. git refuses to
+  `xargs` in front of git, or a config read that fails. A fetch in a
+  folder that does not exist yet, as when an earlier command in the same
+  call clones or makes it, is denied with a reason that names the folder:
+  belt cannot read its branches, and it may hold local branches by the
+  time the fetch runs, so the way out is to run the fetch in a command of
+  its own once the folder exists. git refuses to
   fetch into a branch a worktree has checked out, but a pull lets it, so
   belt checks those too. A bare mirror (`git clone --mirror`) passes: in
   a repository git reads as bare, the refspecs of a remote whose

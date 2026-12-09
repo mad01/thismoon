@@ -19,7 +19,9 @@ trashes nothing unless every path sits strictly inside /tmp, /var/tmp,
 ~/.tmp or ~/code/tmp (on macOS /private/tmp and /private/var/tmp). The
 roots themselves never pass. Each path is judged by its real location:
 `~`, `..` and symlinks in the parent directories are resolved first,
-while a final symlink is judged where the link lives. The flag counts
+while a final symlink is judged where the link lives. A folder needs no
+-r in this mode: `toss-bin --temp-only /tmp/scratch` trashes the whole
+folder. The flag counts
 anywhere before `--`, implies --safe-mode, and no flag turns it off. The
 roots are fixed in the binary, not config, because an allow rule for
 `toss-bin --temp-only` rests on the binary and config is a file an agent
@@ -76,7 +78,8 @@ binary's code signature or quarantine state. Clear and re-sign it
 (`xattr -c` then `codesign --force --sign -` on the binary), or
 reinstall from source with `make install`, which does both.
 
-"is a directory": directories need -r, or -d when empty, same as rm.
+"is a directory; pass -r to trash a folder": outside --temp-only,
+directories need -r, or -d when empty, same as rm.
 "No such file or directory": the path does not exist; -f suppresses the
 error like rm -f.
 

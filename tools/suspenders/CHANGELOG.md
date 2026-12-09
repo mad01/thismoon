@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.12.5](https://github.com/mad01/thismoon/compare/suspenders/v0.12.4...suspenders/v0.12.5) (2026-12-09)
+
+
+### Bug Fixes
+
+* **secretscan:** skip references and word placeholders ([#642](https://github.com/mad01/thismoon/issues/642)) ([b346e57](https://github.com/mad01/thismoon/commit/b346e57927b8a90b776a6af35ee6427b74ca3750))
+
+## [0.12.4](https://github.com/mad01/thismoon/compare/suspenders/v0.12.3...suspenders/v0.12.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **suspenders:** read git's plain diff in the guard and check lines that start with ++ ([#639](https://github.com/mad01/thismoon/issues/639)) ([e57f560](https://github.com/mad01/thismoon/commit/e57f5605938d45ee42b0381d0066c2d36ab4f0aa))
+
+## [0.12.3](https://github.com/mad01/thismoon/compare/suspenders/v0.12.2...suspenders/v0.12.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **suspenders:** stop skipping hooks and guard checks on patterns and file names ([#635](https://github.com/mad01/thismoon/issues/635)) ([a654d4e](https://github.com/mad01/thismoon/commit/a654d4e6b6a87628093cbb622d83f01f9e8187f3))
+
 ## [0.12.2](https://github.com/mad01/thismoon/compare/suspenders/v0.12.1...suspenders/v0.12.2) (2026-12-09)
 
 

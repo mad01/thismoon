@@ -21,8 +21,10 @@ func TestFileDiscardRewriteOutsideWorkTrees(t *testing.T) {
 	}
 	tmp := tempFixture(t)
 	writeTree(t, tmp, map[string]string{"f.txt": "f"})
-	outside := []string{"this rewrites `", "in no git work tree and no temp folder",
-		"An in-place edit passes when it keeps a backup or names each file as plain text", rewriteKeep}
+	outside := []string{
+		"this rewrites `", "in no git work tree and no temp folder",
+		"An in-place edit passes when it keeps a backup or names each file as plain text", rewriteKeep,
+	}
 	notOther := []string{"--safe-mode", "A delete passes", "An overwrite passes"}
 	unknown := []string{"belt cannot tell which path"}
 	rows := []fileDiscardRow{
@@ -30,7 +32,13 @@ func TestFileDiscardRewriteOutsideWorkTrees(t *testing.T) {
 		{"sed glob", "~", "sed -i 's/a/b/' *.txt", outside, notOther},
 		{"gsed glob", "~", "gsed -i 's/a/b/' *.txt", outside, nil},
 		{"sed globstar", "~", "sed -i 's/a/b/' **/*.txt", outside, nil},
-		{"sed glob from the root", "/", "sed -i 's/a/b/' ~/*.txt", outside, []string{"the home directory"}},
+		{
+			"sed glob from the root",
+			"/",
+			"sed -i 's/a/b/' ~/*.txt",
+			outside,
+			[]string{"the home directory"},
+		},
 		{"sed substitution", "~", "sed -i 's/a/b/' $(find . -name '*.txt')", outside, nil},
 		{"sed option after the script", "~", "sed 's/a/b/' -i *.txt", outside, nil},
 		{"sed -e", "~", "sed -i -e 's/a/b/' *.txt", outside, nil},
@@ -40,8 +48,10 @@ func TestFileDiscardRewriteOutsideWorkTrees(t *testing.T) {
 		{"sed long in-place", "~", "sed --in-place 's/a/b/' *.txt", outside, nil},
 		{"sed long prefix", "~", "sed --in-pl 's/a/b/' *.txt", outside, nil},
 		{"sed long empty suffix", "~", "sed --in-place= 's/a/b/' *.txt", outside, nil},
-		{"sed --follow-symlinks", "~", "sed -i --follow-symlinks 's/a/b/' links/l*",
-			append(outside, "notes.txt`"), nil},
+		{
+			"sed --follow-symlinks", "~", "sed -i --follow-symlinks 's/a/b/' links/l*",
+			append(outside, "notes.txt`"), nil,
+		},
 		{"sudo sed", "~", "sudo sed -i 's/a/b/' *.txt", outside, nil},
 		{"bash -c sed", "~", "bash -c \"sed -i 's/a/b/' *.txt\"", outside, nil},
 		// A separate word after -i is GNU's script and BSD's suffix: no backup.
@@ -62,18 +72,32 @@ func TestFileDiscardRewriteOutsideWorkTrees(t *testing.T) {
 		{"perl star extension alone", "~", "perl -pi'*' -e 's/a/b/' *.txt", outside, nil},
 		{"perl dot star extension", "~", "perl -i'./*' -pe 's/a/b/' *.txt", outside, nil},
 		{"xargs star suffix", "~", "find . -name '*.txt' | xargs sed -i'*' 's/a/b/'", outside, nil},
-		{"find -exec perl star extension", "~", "find . -name '*.txt' -exec perl -pi'*' -e 's/a/b/' {} +",
-			outside, nil},
+		{
+			"find -exec perl star extension", "~", "find . -name '*.txt' -exec perl -pi'*' -e 's/a/b/' {} +",
+			outside, nil,
+		},
 		// A word the shell may cut into several may hold files, as the
 		// script, an option's value or the -i word.
 		{"sed split script", "~", `f='s/a/b/ *.txt'; sed -i $f`, append(unknown, "`$f`"), nil},
 		{"sed split script before a name", "~", "sed -i $S notes.txt", []string{"`$S`"}, nil},
 		{"sed split -e value", "~", "sed -i -e $S notes.txt", []string{"`$S`"}, nil},
-		{"sed split -f value", "~", "sed -i -f $(cat list) notes.txt", []string{"`$(cat list)`"}, nil},
+		{
+			"sed split -f value",
+			"~",
+			"sed -i -f $(cat list) notes.txt",
+			[]string{"`$(cat list)`"},
+			nil,
+		},
 		{"sed split suffix", "~", "sed -i$S 's/a/b/' notes.txt", []string{"`-i$S`"}, nil},
 		{"perl split program", "~", `f='-e s/a/b/ *.txt'; perl -pi $f`, []string{"`$f`"}, nil},
 		{"perl split -e value", "~", "perl -pi -e $P notes.txt", []string{"`$P`"}, nil},
-		{"xargs split script", "~", "find . -name '*.txt' | xargs sed -i $S", []string{"`$S`"}, nil},
+		{
+			"xargs split script",
+			"~",
+			"find . -name '*.txt' | xargs sed -i $S",
+			[]string{"`$S`"},
+			nil,
+		},
 		// A variable or loop operand is no name.
 		{"sed unset variable", "~", `sed -i 's/a/b/' "$F"`, unknown, nil},
 		{"sed loop", "~", `for f in *.txt; do sed -i 's/a/b/' "$f"; done`, unknown, nil},
@@ -89,13 +113,33 @@ func TestFileDiscardRewriteOutsideWorkTrees(t *testing.T) {
 		{"perl -I dir", "~", "perl -I lib -pi -e 's/a/b/' *.txt", outside, nil},
 		// Consumers hand the edit the paths they read.
 		{"find -exec sed", "~", "find . -name '*.txt' -exec sed -i 's/a/b/' {} +", outside, nil},
-		{"find -execdir perl", "~", "find . -name '*.txt' -execdir perl -pi -e 's/a/b/' {} \\;", outside, nil},
-		{"find -exec sh -c", "~", `find . -name '*.txt' -exec sh -c 'sed -i "s/a/b/" "$1"' _ {} \;`, outside, nil},
+		{
+			"find -execdir perl",
+			"~",
+			"find . -name '*.txt' -execdir perl -pi -e 's/a/b/' {} \\;",
+			outside,
+			nil,
+		},
+		{
+			"find -exec sh -c",
+			"~",
+			`find . -name '*.txt' -exec sh -c 'sed -i "s/a/b/" "$1"' _ {} \;`,
+			outside,
+			nil,
+		},
 		{"xargs from find", "~", "find . -name '*.txt' | xargs sed -i 's/a/b/'", outside, nil},
 		{"xargs -I", "~", "find . -name '*.txt' | xargs -I{} sed -i 's/a/b/' {}", outside, nil},
-		{"xargs from a list", "~", "cat list | xargs sed -i 's/a/b/'", []string{"belt cannot tell which paths"}, nil},
-		{"xargs operand holds the mark", "~", "find . -name '*.txt' | xargs -I{} sed -i 's/a/b/' {}.orig",
-			unknown, nil},
+		{
+			"xargs from a list",
+			"~",
+			"cat list | xargs sed -i 's/a/b/'",
+			[]string{"belt cannot tell which paths"},
+			nil,
+		},
+		{
+			"xargs operand holds the mark", "~", "find . -name '*.txt' | xargs -I{} sed -i 's/a/b/' {}.orig",
+			unknown, nil,
+		},
 		{"parallel glob", "~", "parallel sed -i 's/a/b/' ::: *.txt", outside, nil},
 		// A backup suffix both seds keep, or perl's extension, passes.
 		{"sed -i.bak", "~", "sed -i.bak 's/a/b/' *.txt", nil, nil},
@@ -138,6 +182,27 @@ func TestFileDiscardRewriteOutsideWorkTrees(t *testing.T) {
 		// A variable the command sets to a literal is that literal.
 		{"sed variable set to a name", "~", `p=notes.txt; sed -i 's/a/b/' "$p"`, nil, nil},
 		{"sed unquoted variable set to a name", "~", `p=notes.txt; sed -i 's/a/b/' $p`, nil, nil},
+		{
+			"sed variable built from another",
+			"~",
+			"W=sub\nT=$W\nsed -i -e '73d' -e '5s/.*/# sees the key./' $T/c.txt",
+			nil,
+			nil,
+		},
+		{
+			"sed variable beside a substitution",
+			"~",
+			`W=sub; sed -i "s|now=$(date)|x|" $W/c.txt`,
+			unknown,
+			nil,
+		},
+		{
+			"sed variable in a loop",
+			"~",
+			"P=sub\nfor r in c; do\n  sed -i 's#a#b#' $P/$r.txt\ndone",
+			unknown,
+			nil,
+		},
 		// Nothing is lost.
 		{"sed glob over a symlink", "~", "sed -i 's/a/b/' links/l*", nil, nil},
 		{"sed glob no match", "~", "sed -i 's/a/b/' *.md", nil, nil},
@@ -175,7 +240,11 @@ func TestFileDiscardRewriteInWorkTrees(t *testing.T) {
 	const followSed = "sed --follow-symlinks -i 's/a/b/'"
 	rewrites := []string{"this rewrites uncommitted work in ", "seed"}
 	overwrites := []string{"this overwrites uncommitted work in ", "seed"}
-	changed := []string{"this rewrites uncommitted work in ", "An in-place edit passes", rewriteKeep}
+	changed := []string{
+		"this rewrites uncommitted work in ",
+		"An in-place edit passes",
+		rewriteKeep,
+	}
 	shapes := []struct{ name, command string }{
 		{"perl glob", "perl -pi -e 's/a/b/' *.txt"},
 		{"sed glob", "sed -i 's/a/b/' *.txt"},
@@ -207,45 +276,127 @@ func TestFileDiscardRewriteInWorkTrees(t *testing.T) {
 		)
 	}
 	rows = append(rows, []repoRow{
-		{"glob untracked", untracked, "perl -pi -e 's/a/b/' *.txt", []string{"this rewrites `", "new.txt`, which is untracked"}},
-		{"grep untracked", untracked, "grep -rl --exclude-dir=.git x . | xargs sed -i 's/a/b/'",
-			[]string{"new.txt`, which is untracked"}},
+		{
+			"glob untracked",
+			untracked,
+			"perl -pi -e 's/a/b/' *.txt",
+			[]string{"this rewrites `", "new.txt`, which is untracked"},
+		},
+		{
+			"grep untracked", untracked, "grep -rl --exclude-dir=.git x . | xargs sed -i 's/a/b/'",
+			[]string{"new.txt`, which is untracked"},
+		},
 		{"git ls-files skips untracked", untracked, "git ls-files | xargs sed -i 's/a/b/'", nil},
 		{"glob ignored", ignored, "sed -i 's/a/b/' *.log", nil},
-		{"grep from the top", nil, "grep -rl x . | xargs sed -i 's/a/b/'", []string{"/.git`, which is git's own data"}},
+		{
+			"grep from the top",
+			nil,
+			"grep -rl x . | xargs sed -i 's/a/b/'",
+			[]string{"/.git`, which is git's own data"},
+		},
 		{"git data glob", nil, "sed -i 's/a/b/' .git/*", []string{"git's own data"}},
-		{"loop", nil, `for f in *.txt; do sed -i 's/a/b/' "$f"; done`, []string{"belt cannot tell which path"}},
-		{"loop dirty", dirty, `for f in *.txt; do sed -i 's/a/b/' "$f"; done`,
-			[]string{"belt cannot tell which path"}},
-		{"unset variable dirty", dirty, `sed -i 's/a/b/' "$F"`,
-			[]string{"belt cannot tell which path `\"$F\"`"}},
-		// f also spells a part of d/f.txt, so the resolver cannot vouch
-		// for it (resolveLiteralVars) and the variable is judged.
-		{"variable", nil, `f=d/f.txt; sed -i 's/a/b/' "$f"`, []string{"belt cannot tell which path"}},
+		{
+			"loop",
+			nil,
+			`for f in *.txt; do sed -i 's/a/b/' "$f"; done`,
+			[]string{"belt cannot tell which path"},
+		},
+		{
+			"loop dirty", dirty, `for f in *.txt; do sed -i 's/a/b/' "$f"; done`,
+			[]string{"belt cannot tell which path"},
+		},
+		{
+			"unset variable dirty", dirty, `sed -i 's/a/b/' "$F"`,
+			[]string{"belt cannot tell which path `\"$F\"`"},
+		},
+		// f also spells a part of d/f.txt, where it is only read, so the
+		// resolver still vouches for it (assignedNames).
+		{"variable", nil, `f=d/f.txt; sed -i 's/a/b/' "$f"`, nil},
 		// A word the shell may cut into several is judged as a file.
 		{"split script untracked", untracked, `f='s/a/b/ *.txt'; sed -i $f`, []string{"`$f`"}},
-		{"split perl program untracked", untracked, `f='-e s/a/b/ *.txt'; perl -pi $f`, []string{"`$f`"}},
+		{
+			"split perl program untracked",
+			untracked,
+			`f='-e s/a/b/ *.txt'; perl -pi $f`,
+			[]string{"`$f`"},
+		},
 		// A variable the command sets to a literal names that file.
 		{"variable set to a name dirty", dirty, `p=a.txt; sed -i 's/a/b/' "$p"`, nil},
-		{"unquoted variable set to a name untracked", untracked, `p=new.txt; sed -i 's/a/b/' $p`, nil},
+		{
+			"unquoted variable set to a name untracked",
+			untracked,
+			`p=new.txt; sed -i 's/a/b/' $p`,
+			nil,
+		},
+		{"variables built from another dirty", dirty, "W=d\nT=$W\nsed -i -e '1d' $T/f.txt", nil},
+		{
+			"copy over a variable's file dirty", dirty, "W=d; T=$W/f.txt; cp a.txt $T",
+			[]string{
+				"this overwrites uncommitted work in ",
+				"`d/f.txt` holds content no commit has",
+			},
+		},
+		{
+			"variable in a loop dirty", dirty, "P=d; for r in f; do sed -i 's#a#b#' $P/$r.txt; done",
+			[]string{"belt cannot tell which path `$P/$r.txt`"},
+		},
 		// A link a feeder hands a command that follows links leads to the
 		// file it writes, here a changed one in another repository.
-		{"xargs follows a link", linkOut(true), "find . -name '*.lnk' | xargs " + followSed,
-			append(rewrites, "a.txt")},
-		{"find exec follows a link", linkOut(true), "find . -name '*.lnk' -exec " + followSed + " {} +",
-			append(rewrites, "a.txt")},
-		{"git ls-files follows a link", linkOut(true), "git ls-files | xargs " + followSed, rewrites},
+		{
+			"xargs follows a link", linkOut(true), "find . -name '*.lnk' | xargs " + followSed,
+			append(rewrites, "a.txt"),
+		},
+		{
+			"find exec follows a link", linkOut(true), "find . -name '*.lnk' -exec " + followSed + " {} +",
+			append(rewrites, "a.txt"),
+		},
+		{
+			"git ls-files follows a link",
+			linkOut(true),
+			"git ls-files | xargs " + followSed,
+			rewrites,
+		},
 		{"glob follows a link", linkOut(true), followSed + " *.lnk", rewrites},
-		{"cp through a fed link", linkOut(true), "find . -name '*.lnk' | xargs -I{} cp b.txt {}", overwrites},
-		{"find exec cp through a link", linkOut(true), "find . -name '*.lnk' -exec cp b.txt {} \\;", overwrites},
+		{
+			"cp through a fed link",
+			linkOut(true),
+			"find . -name '*.lnk' | xargs -I{} cp b.txt {}",
+			overwrites,
+		},
+		{
+			"find exec cp through a link",
+			linkOut(true),
+			"find . -name '*.lnk' -exec cp b.txt {} \\;",
+			overwrites,
+		},
 		{"cp suffix through a link", func(r discardRepos) {
 			linkOut(true)(r)
 			r.local(map[string]string{"l1": "x\n"})
 		}, "find . -name 'l1' -exec cp b.txt {}.lnk \\;", overwrites},
-		{"xargs link without following", linkOut(true), "find . -name '*.lnk' | xargs sed -i 's/a/b/'", nil},
-		{"xargs follows a link to clean work", linkOut(false), "find . -name '*.lnk' | xargs " + followSed, nil},
-		{"find type f skips the link", linkOut(true), "find . -type f -name '*.lnk' | xargs " + followSed, nil},
-		{"follows no links in a clean tree", nil, "find . -name '*.txt' -exec " + followSed + " {} +", nil},
+		{
+			"xargs link without following",
+			linkOut(true),
+			"find . -name '*.lnk' | xargs sed -i 's/a/b/'",
+			nil,
+		},
+		{
+			"xargs follows a link to clean work",
+			linkOut(false),
+			"find . -name '*.lnk' | xargs " + followSed,
+			nil,
+		},
+		{
+			"find type f skips the link",
+			linkOut(true),
+			"find . -type f -name '*.lnk' | xargs " + followSed,
+			nil,
+		},
+		{
+			"follows no links in a clean tree",
+			nil,
+			"find . -name '*.txt' -exec " + followSed + " {} +",
+			nil,
+		},
 		// Backups and named files pass over changed files.
 		{"sed -i.bak dirty", dirty, "sed -i.bak 's/a/b/' *.txt", nil},
 		{"sed long suffix dirty", dirty, "sed --in-place=.orig 's/a/b/' **/*.txt", nil},
@@ -256,14 +407,22 @@ func TestFileDiscardRewriteInWorkTrees(t *testing.T) {
 		{"sed star then suffix untracked", untracked, "sed -i'*.bak' 's/a/b/' *.txt", nil},
 		{"perl star prefix untracked", untracked, "perl -pi'orig_*' -e 's/a/b/' *.txt", nil},
 		{"xargs backup dirty", dirty, "git ls-files | xargs sed -i.bak 's/a/b/'", nil},
-		{"find backup dirty", dirty, "find . -name '*.txt' -exec perl -i.bak -pe 's/a/b/' {} +", nil},
+		{
+			"find backup dirty",
+			dirty,
+			"find . -name '*.txt' -exec perl -i.bak -pe 's/a/b/' {} +",
+			nil,
+		},
 		{"named sed dirty", dirty, "sed -i 's/a/b/' a.txt", nil},
 		{"named sed empty suffix dirty", dirty, "sed -i '' 's/a/b/' a.txt d/f.txt", nil},
 		{"named perl dirty", dirty, "perl -pi -e 's/a/b/' a.txt d/f.txt", nil},
 		{"named parallel dirty", dirty, "parallel sed -i 's/a/b/' ::: a.txt", nil},
 		// An edit of a build file leaves the build after it unread.
 		{"make after a named edit", func(r discardRepos) {
-			commitFiles(r, map[string]string{"Makefile": makefileText("clean:", ">rm -rf $(NOPE)/x")})
+			commitFiles(
+				r,
+				map[string]string{"Makefile": makefileText("clean:", ">rm -rf $(NOPE)/x")},
+			)
 		}, "sed -i 's/x/y/' Makefile && make clean", []string{"this command changes"}},
 	}...)
 	runRepoRows(t, rows)

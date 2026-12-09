@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/mad01/thismoon/compare/toss-bin/v1.5.0...toss-bin/v1.5.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **toss-bin:** take a folder under --temp-only without -r ([#641](https://github.com/mad01/thismoon/issues/641)) ([1fd89b7](https://github.com/mad01/thismoon/commit/1fd89b763331b8c13fcc62503ccab31e4d15e8a7))
+
 ## [1.5.0](https://github.com/mad01/thismoon/compare/toss-bin/v1.4.0...toss-bin/v1.5.0) (2026-11-23)
 
 

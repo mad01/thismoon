@@ -366,6 +366,21 @@ check "flag between paths still applies" test $? -ne 0 -a -e "$IN/c" -a -e "$OUT
 toss_scratch --temp-only --no-temp-only "$OUT/keep.txt" 2>/dev/null
 check "no flag switches it off" test $? -ne 0 -a -e "$OUT/keep.txt"
 
+# A folder needs no -r under --temp-only; outside it the error names -r.
+mkdir "$IN/folder" "$OUT/folder"
+touch "$IN/folder/x"
+toss_scratch --temp-only "$IN/folder" 2>/dev/null
+TO_EXIT=$?
+check "folder inside /tmp is trashed without -r" \
+    test $TO_EXIT -eq 0 -a ! -e "$IN/folder"
+check "the folder lands in the scratch trash" in_scratch_trash folder
+TO_OUT=$(toss_scratch "$OUT/folder" 2>&1)
+TO_EXIT=$?
+check "folder without --temp-only still needs -r" \
+    test $TO_EXIT -ne 0 -a -d "$OUT/folder"
+check "the error names the -r fix" \
+    grep -q "is a directory; pass -r to trash a folder" <<<"$TO_OUT"
+
 TO_OUT=$(toss_scratch --temp-only --dry-run "$IN/c" 2>&1)
 TO_EXIT=$?
 check "dry-run previews a path inside" \

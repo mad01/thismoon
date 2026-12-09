@@ -299,7 +299,11 @@ func TestGitDiscardNothingLost(t *testing.T) {
 				r.patches()
 				r.local(map[string]string{"a.txt": "mine\n"})
 			},
-			commands: []string{"git diff | git apply -R", "git apply -R -", "git apply ../rename.diff"},
+			commands: []string{
+				"git diff | git apply -R",
+				"git apply -R -",
+				"git apply ../rename.diff",
+			},
 			wantDeny: "belt could not list what it drops",
 		},
 		{
@@ -1107,7 +1111,10 @@ func TestGitDiscardForcedFetchProof(t *testing.T) {
 	}
 	check("git fetch origin +main:feat", "the branch `feat` off commit")
 	check("git fetch -f origin main:refs/heads/feat", "the branch `feat` off commit")
-	check("git fetch origin '+refs/heads/*:refs/heads/f*'", "the branches `refs/heads/f*` off commit")
+	check(
+		"git fetch origin '+refs/heads/*:refs/heads/f*'",
+		"the branches `refs/heads/f*` off commit",
+	)
 	check(`git fetch origin "+main:$B"`, "any local branch")
 	check("git fetch -f origin main:pushed", "")
 	check("git fetch origin +main:nope", "")
@@ -1119,9 +1126,18 @@ func TestGitDiscardForcedFetchProof(t *testing.T) {
 	check("git pull origin main", "")
 	check("git pull --rebase", "")
 	check("git pull origin +main:pushed", "")
-	check("git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' fetch origin", "the branches `refs/heads/*` off commit")
-	check("git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' pull", "the branches `refs/heads/*` off commit")
-	check("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.fetch GIT_CONFIG_VALUE_0=+main:feat git fetch", "the branch `feat` off commit")
+	check(
+		"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' fetch origin",
+		"the branches `refs/heads/*` off commit",
+	)
+	check(
+		"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' pull",
+		"the branches `refs/heads/*` off commit",
+	)
+	check(
+		"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.fetch GIT_CONFIG_VALUE_0=+main:feat git fetch",
+		"the branch `feat` off commit",
+	)
 	check("git -c 'remote.origin.fetch=+main:pushed' fetch origin", "")
 	r.git(r.clone, "config", "--add", "remote.origin.fetch", "+refs/heads/main:refs/heads/feat")
 	check("git fetch origin", "the branch `feat` off commit")
@@ -1131,6 +1147,34 @@ func TestGitDiscardForcedFetchProof(t *testing.T) {
 	check("git fetch origin +main:feat", "")
 	check(`git fetch origin "+main:$B"`, "")
 	check("git fetch origin", "")
+}
+
+// TestGitDiscardFetchMissingFolder pins the reason for a fetch in a folder
+// an earlier command makes: belt cannot read its branches, so it denies, and
+// the reason names the folder and says to run the fetch on its own once the
+// folder exists. The same fetch in the clone passes.
+func TestGitDiscardFetchMissingFolder(t *testing.T) {
+	r := newDiscardRepos(t)
+	g := NewGitDiscard(config.Config{})
+	g.emit = func(_, _, _, _ string, _ map[string]string) {}
+	missing := filepath.Join(filepath.Dir(r.clone), "projects", "new", "repo")
+	command := "tool new-project new repo 2>&1 | tail -4; git -C " + missing + " fetch -q origin && git -C " +
+		missing + " merge -q --ff-only origin/main; git -C " + missing + " status --short --branch"
+	d := g.Check(Input{Event: EventBash, Command: command, Cwd: r.clone})
+	if d == nil {
+		t.Fatalf("Check(%q) passed, want a deny", command)
+	}
+	for _, want := range []string{"`" + missing + "`, which does not exist yet", "run the fetch in a command of its own"} {
+		if !strings.Contains(d.Reason, want) {
+			t.Errorf("reason = %q, want it to contain %q", d.Reason, want)
+		}
+	}
+	if strings.Contains(d.Reason, "rev-list failed") {
+		t.Errorf("reason = %q, want no rev-list failure", d.Reason)
+	}
+	if d := g.Check(Input{Event: EventBash, Command: "git -C " + r.clone + " fetch -q origin", Cwd: r.clone}); d != nil {
+		t.Errorf("fetch in the clone = %q, want it to pass", d.Reason)
+	}
 }
 
 // TestGitDiscardFetchPruneProof runs the fetch check with its real git
@@ -1168,11 +1212,23 @@ func TestGitDiscardFetchPruneProof(t *testing.T) {
 	check(r.clone, "git fetch --prune", "")
 	check(r.clone, "git fetch origin "+heads, "")
 	check(r.clone, "git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' remote update", moves)
-	check(r.clone, "git config --add remote.origin.fetch '+refs/heads/*:refs/heads/*' && git fetch", moves)
-	check(r.clone, "git remote add --mirror=fetch backup ../up.git && git fetch backup", "every branch `refs/*` covers")
+	check(
+		r.clone,
+		"git config --add remote.origin.fetch '+refs/heads/*:refs/heads/*' && git fetch",
+		moves,
+	)
+	check(
+		r.clone,
+		"git remote add --mirror=fetch backup ../up.git && git fetch backup",
+		"every branch `refs/*` covers",
+	)
 	check(r.clone, "git fetch --prune origin "+heads, deletes)
 	check(r.clone, "git -c fetch.prune=true fetch origin "+heads, deletes)
-	check(r.clone, "git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' -c fetch.prune=true remote update", deletes)
+	check(
+		r.clone,
+		"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' -c fetch.prune=true remote update",
+		deletes,
+	)
 	check(r.clone, "git config fetch.prune true && git fetch origin "+heads, deletes)
 	r.git(r.clone, "config", "--add", "remote.origin.fetch", "refs/heads/*:refs/heads/*")
 	check(r.clone, "git fetch", "")
@@ -1184,7 +1240,14 @@ func TestGitDiscardFetchPruneProof(t *testing.T) {
 	check(r.clone, "git fetch --no-prune", "")
 
 	mirror := filepath.Join(filepath.Dir(r.clone), "mirror.git")
-	r.git(filepath.Dir(r.clone), "clone", "-q", "--mirror", filepath.Join(filepath.Dir(r.clone), "up.git"), mirror)
+	r.git(
+		filepath.Dir(r.clone),
+		"clone",
+		"-q",
+		"--mirror",
+		filepath.Join(filepath.Dir(r.clone), "up.git"),
+		mirror,
+	)
 	check(mirror, "git fetch", "")
 	check(mirror, "git fetch --prune", "")
 	check(mirror, "git remote update --prune", "")
@@ -1237,7 +1300,11 @@ func TestGitDiscardRemoteProof(t *testing.T) {
 	check(r.clone, "git remote add -f x "+up, "")
 	check(r.clone, "git remote add -f --mirror=push x "+up, "")
 	check(r.clone, "git -c "+heads+" remote prune origin", deletes)
-	check(r.clone, "git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' remote prune origin", deletes)
+	check(
+		r.clone,
+		"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' remote prune origin",
+		deletes,
+	)
 	check(r.clone, "git -c 'remote.origin.fetch=main:refs/heads/feat' remote prune origin",
 		"it may delete the branch `feat` and its reflog where the remote lacks it")
 	check(r.clone, "git -c "+heads+" remote prune -n origin", "")
@@ -1289,8 +1356,16 @@ func TestGitDiscardRemoteProof(t *testing.T) {
 		{ctx, filepath.Join(root, "missing"), false, false},
 		{cancelled, mirror, false, false}, // a failed call counts as no bare one
 	} {
-		if bare, worktrees := gitBareRepo(tt.ctx, tt.dir); bare != tt.bare || worktrees != tt.worktrees {
-			t.Errorf("gitBareRepo(%s) = %v, %v, want %v, %v", tt.dir, bare, worktrees, tt.bare, tt.worktrees)
+		if bare, worktrees := gitBareRepo(tt.ctx, tt.dir); bare != tt.bare ||
+			worktrees != tt.worktrees {
+			t.Errorf(
+				"gitBareRepo(%s) = %v, %v, want %v, %v",
+				tt.dir,
+				bare,
+				worktrees,
+				tt.bare,
+				tt.worktrees,
+			)
 		}
 	}
 }
@@ -1610,7 +1685,11 @@ var treeWriterSpecs = []specCase{
 	{sub: "checkout-index", args: "-f -a --prefix=out/", wantErr: true},
 	{sub: "checkout-index", args: "-f --stage=2 a", wantErr: true},
 	{sub: "rm", args: "-rf .", want: discardSpec{kind: trackedRemoval, pathspecs: []string{"."}}},
-	{sub: "rm", args: "-f -q -- a", want: discardSpec{kind: trackedRemoval, pathspecs: []string{"a"}}},
+	{
+		sub:  "rm",
+		args: "-f -q -- a",
+		want: discardSpec{kind: trackedRemoval, pathspecs: []string{"a"}},
+	},
 	{sub: "rm", args: "-f", wantErr: true},
 	{sub: "rm", args: "-f d/*.go", wantErr: true},
 	{sub: "rm", args: "-f --pathspec-from-file=list", wantErr: true},

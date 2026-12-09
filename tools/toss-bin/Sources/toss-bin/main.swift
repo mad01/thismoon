@@ -1,7 +1,7 @@
 import Foundation
 import TossBinCore
 
-let VERSION = "1.5.0" // x-release-please-version
+let VERSION = "1.5.1" // x-release-please-version
 
 /// Load deny-list additions from the config file. A malformed config warns
 /// and falls back to the built-in list so rm keeps working — the default
@@ -82,7 +82,7 @@ func toss(_ paths: [String], safeMode: Bool, dryRun: Bool, recursive: Bool, forc
         }
 
         if fileType == .typeDirectory && !recursive && !removeDir {
-            print("toss-bin: \(url.lastPathComponent): is a directory", to: .standardError)
+            print("toss-bin: \(url.lastPathComponent): is a directory; pass -r to trash a folder", to: .standardError)
             hasErrors = true
             continue
         }
@@ -271,9 +271,11 @@ func openTodayTrash(date: String, shownAs todayTrash: URL) -> TempOnlyMove.Direc
 
 /// The --temp-only move. Each entry moves from the real directory the check
 /// approved, walked by file descriptor (TempOnlyMove), so swapping a parent
-/// directory for a symlink mid-run cannot redirect it. The flags behave as
-/// in toss().
-func tossTempOnly(_ approved: [ApprovedPath], dryRun: Bool, recursive: Bool, force: Bool, removeDir: Bool) {
+/// directory for a symlink mid-run cannot redirect it. A folder needs no -r
+/// here: the mode only takes paths inside the temp roots and only moves
+/// them to the trash, so the flag would guard nothing. -f behaves as in
+/// toss().
+func tossTempOnly(_ approved: [ApprovedPath], dryRun: Bool, force: Bool) {
     CLI.revertSudo()
     let today = todayDate()
     let todayTrash = todayTrashDirectory(date: today)
@@ -296,12 +298,6 @@ func tossTempOnly(_ approved: [ApprovedPath], dryRun: Bool, recursive: Bool, for
             continue
         case .success(let prepared):
             entry = prepared
-        }
-
-        if entry.isDirectory && !recursive && !removeDir {
-            print("toss-bin: \(location.name): is a directory", to: .standardError)
-            hasErrors = true
-            continue
         }
 
         if dryRun {
@@ -332,7 +328,7 @@ func printUsage() {
     print("Move files to ~/.Trash/my-trash/YYYY-MM-DD/")
     print("")
     print("Options:")
-    print("  -r, -R, --recursive  Allow trashing directories (recursively)")
+    print("  -r, -R, --recursive  Allow trashing directories (recursively); --temp-only takes them without it")
     print("  -d                   Allow trashing directories")
     print("  -f                   Ignore nonexistent files (no error)")
     print("  --safe-mode          Block trashing protected system paths")
@@ -416,9 +412,7 @@ if tempOnly {
     tossTempOnly(
         refuseUnlessAllPass(paths, extra: extra),
         dryRun: dryRun,
-        recursive: recursive,
-        force: force,
-        removeDir: removeDir
+        force: force
     )
     exit(0)
 }

@@ -6,6 +6,7 @@ package guard
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -219,23 +220,27 @@ func (g *Guard) Check(repoPath string) ([]Finding, error) {
 		return nil, nil
 	}
 
-	diffArgs := []string{"diff", "--cached", "--diff-filter=ACMR", "-U0", "--"}
+	// git's own patch, whatever the user's or repo's config says: an external
+	// diff or a textconv filter replaces the lines the guard reads,
+	// color.diff=always puts an escape code before each "+", and
+	// diff.submodule=diff adds lines from another repository.
+	diffArgs := []string{
+		"diff", "--cached", "--diff-filter=ACMR", "-U0",
+		"--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--",
+	}
 	diffArgs = append(diffArgs, g.cfg.FilePatterns...)
 
-	cmd := exec.Command("git", diffArgs...)
-	cmd.Dir = repoPath
-	out, err := cmd.Output()
+	out, err := gitOutput(repoPath, diffArgs...)
 	if err != nil {
-		return nil, fmt.Errorf("git diff: %w", err)
+		return nil, err
+	}
+	added, err := addedLines(out)
+	if err != nil {
+		return nil, err
 	}
 
 	matched := make(map[string]bool)
-	scanner := bufio.NewScanner(strings.NewReader(string(out)))
-	for scanner.Scan() {
-		line := scanner.Text()
-		if !strings.HasPrefix(line, "+") || strings.HasPrefix(line, "+++") {
-			continue
-		}
+	for _, line := range added {
 		for _, m := range matcher.Find(line) {
 			matched[strings.ToLower(m)] = true
 		}
@@ -249,6 +254,37 @@ func (g *Guard) Check(repoPath string) ([]Finding, error) {
 		return findings[i].Match < findings[j].Match
 	})
 	return findings, nil
+}
+
+// maxLineBytes is the longest diff line Check reads, the scanner's and the
+// history walker's cap. A longer line fails the check; the reader's default
+// 64 KiB cap used to end it early and pass the rest of the diff unchecked.
+const maxLineBytes = 8 << 20
+
+// addedLines returns the text of every line a `git diff -U0` patch adds. A
+// file's header lines come before its first "@@", and inside a hunk every
+// line is content, so an added line whose text starts with "++" (shown as
+// "+++", like a header) is returned too.
+func addedLines(diff []byte) ([]string, error) {
+	sc := bufio.NewScanner(bytes.NewReader(diff))
+	sc.Buffer(make([]byte, 64*1024), maxLineBytes)
+	var added []string
+	inHunk := false
+	for sc.Scan() {
+		line := sc.Text()
+		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			inHunk = false
+		case strings.HasPrefix(line, "@@ "):
+			inHunk = true
+		case inHunk && strings.HasPrefix(line, "+"):
+			added = append(added, line[1:])
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("read staged diff: %w (limit %d bytes per line)", err, maxLineBytes)
+	}
+	return added, nil
 }
 
 // maxFileBytes mirrors the scanner's content cap: tracked files larger than
@@ -269,11 +305,9 @@ func (g *Guard) CheckDir(repoPath string) ([]Finding, error) {
 
 	lsArgs := []string{"ls-files", "-z", "--"}
 	lsArgs = append(lsArgs, g.cfg.FilePatterns...)
-	cmd := exec.Command("git", lsArgs...)
-	cmd.Dir = repoPath
-	out, err := cmd.Output()
+	out, err := gitOutput(repoPath, lsArgs...)
 	if err != nil {
-		return nil, fmt.Errorf("git ls-files: %w", err)
+		return nil, err
 	}
 
 	var findings []Finding
@@ -330,19 +364,58 @@ func isBinary(content []byte) bool {
 	return bytes.IndexByte(header, 0) >= 0
 }
 
-// StagedFiles returns the list of staged file paths in the given repo.
+// StagedFiles returns the list of staged file paths in the given repo. -z
+// keeps git from quoting a name with non-ASCII bytes, which would end its
+// base name in a quote and hide it from a file pattern such as *.go.
 func StagedFiles(repoPath string) ([]string, error) {
-	cmd := exec.Command("git", "diff", "--cached", "--name-only", "--diff-filter=ACMR")
-	cmd.Dir = repoPath
-	out, err := cmd.Output()
+	out, err := gitOutput(repoPath, "diff", "--cached", "-z", "--name-only", "--diff-filter=ACMR")
 	if err != nil {
 		return nil, err
 	}
 	var files []string
-	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		if line != "" {
-			files = append(files, line)
+	for name := range strings.SplitSeq(string(out), "\000") {
+		if name != "" {
+			files = append(files, name)
 		}
 	}
 	return files, nil
+}
+
+// maxGitReasonBytes bounds the part of git's stderr an error carries.
+const maxGitReasonBytes = 200
+
+// gitOutput runs git in dir and returns its stdout. A failure carries git's
+// reason, such as a rejected pathspec, which the exit status alone does not
+// name.
+func gitOutput(dir string, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git %s: %w%s", args[0], err, gitReason(err))
+	}
+	return out, nil
+}
+
+// gitReason returns ": " and the first non-empty line of git's stderr in
+// err, cut to maxGitReasonBytes, or "" when there is none. diff and ls-files
+// write file content to stdout only; their stderr holds git's messages and
+// those of a configured diff driver, so one bounded line is kept.
+func gitReason(err error) string {
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return ""
+	}
+	for line := range strings.SplitSeq(string(exitErr.Stderr), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if len(line) > maxGitReasonBytes {
+			// The cut can split a UTF-8 sequence; drop the broken tail.
+			line = strings.ToValidUTF8(line[:maxGitReasonBytes], "") + "..."
+		}
+		return ": " + line
+	}
+	return ""
 }

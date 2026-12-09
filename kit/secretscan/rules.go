@@ -74,6 +74,47 @@ func notPlaceholderOrQuotedWord(match, secret string) bool {
 	return !quotedKey(match) || !wordValue.MatchString(secret)
 }
 
+// placeholderWords matches a value made only of words whose first word says
+// it is a stand-in: fake-client-secret, dummy_token, fakeRefreshToken. A
+// digit anywhere keeps the value scanned, so fake-Xk9Lm2Qp4Rz8 is not a
+// placeholder.
+var placeholderWords = regexp.MustCompile(
+	`^(?i:fake|dummy|example|sample|placeholder|test)(?:[-_.]\p{L}+|\p{Lu}\p{L}*)+$`,
+)
+
+// terraformReference matches an unquoted Terraform reference in lowercase
+// snake case: var.token, local.creds, each.value, module.db.password,
+// ephemeral.random_password.secret. It names where the secret comes from.
+var terraformReference = regexp.MustCompile(
+	`^(?:var|local|each|module|data|ephemeral|self|path|terraform)(?:\.[a-z_][a-z0-9_\-]*)+$`,
+)
+
+// existingSecretKey matches the start of a Helm existingSecret key, whose
+// value names a Kubernetes Secret object instead of holding the secret.
+var existingSecretKey = regexp.MustCompile(`(?i)^existing[-_]?secret\b`)
+
+// k8sObjectName matches a lowercase name with at least one - or . separator,
+// as Kubernetes objects are named (db-users). hexOnly marks a value made of
+// hex digits and separators, which may be a token, so it is still scanned.
+var (
+	k8sObjectName = regexp.MustCompile(`^[a-z0-9]+(?:[-.][a-z0-9]+)+$`)
+	hexOnly       = regexp.MustCompile(`^[0-9a-f.\-]+$`)
+)
+
+// namesSecretObject reports whether the match is an existingSecret key whose
+// value is a Kubernetes object name, not a secret.
+func namesSecretObject(match, secret string) bool {
+	return existingSecretKey.MatchString(match) &&
+		k8sObjectName.MatchString(secret) && !hexOnly.MatchString(secret)
+}
+
+// notReferenceOrPlaceholder vetoes the values the generic assignment rules
+// see that point at a secret or stand in for one: a placeholder made of
+// words, or a Helm existingSecret naming a Kubernetes Secret.
+func notReferenceOrPlaceholder(match, secret string) bool {
+	return !placeholderWords.MatchString(secret) && !namesSecretObject(match, secret)
+}
+
 var DefaultRules = []Rule{
 	{
 		ID:          "aws-access-key-id",
@@ -193,14 +234,16 @@ var DefaultRules = []Rule{
 		// ["']? before the separator accepts a quoted JSON or YAML key:
 		// "client_secret": "...".
 		Pattern: regexp.MustCompile(
-			`(?i)(?:password|passwd|secret|token|api[_\-]?key|auth[_\-]?key|access[_\-]?key)["']?[\s]*[=:]\s*["']([^"'\s]{8,}?)["']`,
+			`(?i)(?:existing[-_]?)?(?:password|passwd|secret|token|api[_\-]?key|auth[_\-]?key|access[_\-]?key)["']?[\s]*[=:]\s*["']([^"'\s]{8,}?)["']`,
 		),
 		Severity:   "medium",
 		MinEntropy: 3.0,
 		// A quoted reference to another variable is where the secret comes
 		// from, not the secret: export OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}".
 		Filter: func(match, secret string) bool {
-			return !envReference.MatchString(secret) && notPlaceholderOrQuotedWord(match, secret)
+			return !envReference.MatchString(secret) &&
+				notPlaceholderOrQuotedWord(match, secret) &&
+				notReferenceOrPlaceholder(match, secret)
 		},
 	},
 	{
@@ -210,10 +253,16 @@ var DefaultRules = []Rule{
 		// key: a quoted key with a bare value is mostly a code literal such
 		// as "password": cfg.Password, not a config value.
 		Pattern: regexp.MustCompile(
-			`(?i)(?:password|passwd|pwd|secret|token|api[_\-]?key|auth[_\-]?key|access[_\-]?key|client[_\-]?secret|private[_\-]?key)\s*[=:]\s*([A-Za-z0-9_\-+/=.@#!%^&*]{8,})(?:[\s;,)]|$)`,
+			`(?i)(?:existing[-_]?)?(?:password|passwd|pwd|secret|token|api[_\-]?key|auth[_\-]?key|access[_\-]?key|client[_\-]?secret|private[_\-]?key)\s*[=:]\s*([A-Za-z0-9_\-+/=.@#!%^&*]{8,})(?:[\s;,)]|$)`,
 		),
 		Severity:   "medium",
 		MinEntropy: 3.3,
+		// A bare Terraform reference is where the secret comes from:
+		// secret = var.alert_token.
+		Filter: func(match, secret string) bool {
+			return !terraformReference.MatchString(secret) &&
+				notReferenceOrPlaceholder(match, secret)
+		},
 	},
 	{
 		ID:          "db-connection-string",

@@ -369,3 +369,76 @@ func TestLoadFromRejectsBadRepoGlob(t *testing.T) {
 		})
 	}
 }
+
+// TestLoadFromRejectsBadFilePattern: a hook file_patterns entry that does not
+// compile fails the load with the file and the entry named, instead of being
+// skipped by the file matcher, which would stop the hook from running
+// (tools/suspenders/docs/adr/0001). The "*.go*[" case has its error after a
+// part that cannot match an empty name.
+func TestLoadFromRejectsBadFilePattern(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{
+			name: "pre-commit",
+			yaml: "hooks:\n  pre_commit:\n    - name: lint\n      command: make lint\n" +
+				"      file_patterns: [\"*.go\", \"[bad\"]\n",
+			want: `hook lint file_patterns: glob "[bad"`,
+		},
+		{
+			name: "error after the first part",
+			yaml: "hooks:\n  pre_commit:\n    - name: lint\n      command: make lint\n" +
+				"      file_patterns: [\"*.go*[\"]\n",
+			want: `hook lint file_patterns: glob "*.go*["`,
+		},
+		{
+			name: "post-merge",
+			yaml: "hooks:\n  post_merge:\n    - name: sync\n      command: make sync\n" +
+				"      file_patterns: [\"[x\"]\n",
+			want: `hook sync file_patterns: glob "[x"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			writeTestFile(t, path, tt.yaml)
+
+			cfg, err := LoadFrom(path)
+			if err == nil {
+				t.Fatal("LoadFrom() with a bad file pattern returned nil error")
+			}
+			for _, want := range []string{path, tt.want} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %v, want it to contain %q", err, want)
+				}
+			}
+			if cfg != nil {
+				t.Errorf("config = %+v, want nil on a load error", cfg)
+			}
+		})
+	}
+}
+
+// TestLoadFromRejectsBadGuardPathspec: a guard file_patterns entry git takes
+// but can never match fails the load with the file and the entry named. git
+// passes it without an error, so the guard would skip the files it was meant
+// to cover (tools/suspenders/docs/adr/0001).
+func TestLoadFromRejectsBadGuardPathspec(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	writeTestFile(t, path, "guard:\n  enabled: true\n  file_patterns: [\"*.go\", \"*.go[\"]\n")
+
+	cfg, err := LoadFrom(path)
+	if err == nil {
+		t.Fatal("LoadFrom() with a bad guard pathspec returned nil error")
+	}
+	for _, want := range []string{path, `guard file_patterns: pathspec "*.go["`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want it to contain %q", err, want)
+		}
+	}
+	if cfg != nil {
+		t.Errorf("config = %+v, want nil on a load error", cfg)
+	}
+}
