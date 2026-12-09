@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.1](https://github.com/mad01/thismoon/compare/csl/v0.46.0...csl/v0.46.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* report errors that csl, suspenders, present and t-man dropped ([#629](https://github.com/mad01/thismoon/issues/629)) ([091b2bc](https://github.com/mad01/thismoon/commit/091b2bc8832b4ee426a25d8074f8e04b90f7610e))
+
 ## [0.46.0](https://github.com/mad01/thismoon/compare/csl/v0.45.2...csl/v0.46.0) (2026-12-06)
 
 
