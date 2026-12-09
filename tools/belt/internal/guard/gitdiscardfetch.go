@@ -241,7 +241,11 @@ func fetchTargets(f fetchWords, settings []callSetting, repo fetchConfig) []fetc
 	if f.anyRef {
 		return []fetchTarget{anyBranch}
 	}
-	use := refspecUse{forced: f.forced, prunes: f.prunes(settings, repo.prune), pruneOnly: f.pruneOnly}
+	use := refspecUse{
+		forced:    f.forced,
+		prunes:    f.prunes(settings, repo.prune),
+		pruneOnly: f.pruneOnly,
+	}
 	var out []fetchTarget
 	add := func(t fetchTarget, ok bool) {
 		if ok && !slices.ContainsFunc(out, func(o fetchTarget) bool { return o.rev == t.rev }) {
@@ -415,6 +419,12 @@ func (g *GitDiscard) judgeFetch(ctx context.Context, dir string, targets []fetch
 	for _, t := range targets {
 		commit, err := g.unpushed(ctx, dir, t.rev)
 		switch {
+		case err != nil && missingDir(dir):
+			return errors.New(
+				t.verb() + ": it runs in `" + dir + "`, which does not exist yet, " +
+					"so belt cannot read its branches; it may be a repository with local branches by the time " +
+					"the fetch runs. Once the folder exists, run the fetch in a command of its own",
+			)
 		case err != nil:
 			return fmt.Errorf("%s: belt cannot tell what %s holds (%w)", t.verb(), t.what, err)
 		case commit == "":
@@ -424,7 +434,9 @@ func (g *GitDiscard) judgeFetch(ctx context.Context, dir string, targets []fetch
 		if t.prunes {
 			return fmt.Errorf(
 				"%s: it may delete %s, with commit %s, which no remote-tracking ref holds; push it first",
-				t.verb(), t.deletes(), short,
+				t.verb(),
+				t.deletes(),
+				short,
 			)
 		}
 		return fmt.Errorf(
@@ -434,6 +446,14 @@ func (g *GitDiscard) judgeFetch(ctx context.Context, dir string, targets []fetch
 		)
 	}
 	return nil
+}
+
+// missingDir reports whether dir does not exist now, as when a command
+// earlier in the same call makes it (a clone or a new worktree). Any other
+// error reading it leaves the rev-list to fail with its own reason.
+func missingDir(dir string) bool {
+	_, err := os.Stat(dir)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // unpushedCommit returns a commit the branches rev names hold that no
@@ -489,7 +509,15 @@ const fetchConfigKeys = `^(remote\..+\.(fetch|mirror|prune)|fetch\.prune|core\.b
 // refspecs count (gitBareRepo): only a bare repository drops them, and one
 // with linked worktrees marks it (fetchConfig.mirrorWorktrees).
 func repoFetchConfig(ctx context.Context, dir string) (fetchConfig, error) {
-	out, code, err := runProofGitCode(ctx, dir, nil, "config", "--null", "--get-regexp", fetchConfigKeys)
+	out, code, err := runProofGitCode(
+		ctx,
+		dir,
+		nil,
+		"config",
+		"--null",
+		"--get-regexp",
+		fetchConfigKeys,
+	)
 	switch {
 	case err != nil:
 		return fetchConfig{}, err

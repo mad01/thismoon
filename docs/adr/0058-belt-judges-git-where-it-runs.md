@@ -43,8 +43,9 @@ on 2026-10-02 (#182). Other alternatives were not recorded.
   reached.
 - A leading `~`, `$HOME` or `${HOME}` in a `cd` or `git -C` target expands
   the way the shell would, so each spelling names the same directory as the
-  absolute path. A variable the command sets once to a literal path, with
-  nothing that could change it, is substituted first.
+  absolute path. A variable the command sets once to a literal path, or to
+  a path built only from variables set that way earlier, with nothing that
+  could change it, is substituted first.
 - A target only a shell can resolve leaves the directory unknown (`""`).
   So does a `cd` that may not have run, and a `--git-dir`, `--work-tree`
   or `GIT_DIR` that points git at another repository.
