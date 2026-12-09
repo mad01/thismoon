@@ -304,7 +304,7 @@ func TestReloadBeforeSave_PreservesOtherWriters(t *testing.T) {
 	}
 }
 
-func TestStaleWriteOverwritesOtserviceata(t *testing.T) {
+func TestStaleWriteOverwritesOtherData(t *testing.T) {
 	dir := t.TempDir()
 
 	// This test demonstrates the BUG that reloading before a save prevents:
@@ -915,10 +915,12 @@ func TestIndexDirSize(t *testing.T) {
 		}
 	})
 
-	t.Run("non-existent directory returns zero", func(t *testing.T) {
+	t.Run("non-existent directory returns zero and no error", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "nope")
 		size, err := IndexDirSize(dir)
-		_ = err
+		if err != nil {
+			t.Fatalf("IndexDirSize on a missing directory: %v, want nil", err)
+		}
 		if size != 0 {
 			t.Errorf("expected 0 bytes for non-existent dir, got %d", size)
 		}
