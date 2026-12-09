@@ -1,7 +1,7 @@
 # ADR-0042: belt denies a hook payload it cannot decode, and only the fields guards read are strict
 
 **Date:** 2026-10-19
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-09
 
 **Scope:** `tools/belt/internal/hook`, the payload decode behind
 `belt hook`, `belt hint` and `belt record`. Recorded from the code on
@@ -59,3 +59,14 @@ The alternatives were not recorded.
   `guardInputFields`. Without it, a mistyped value reaches the guards as
   `""`.
 - What would make the decision worth revisiting was not recorded.
+
+## Amendment (2026-12-09)
+
+The subagent-stop hint (ADR-0008, amendment of 2026-12-09) reads two
+SubagentStop fields, `agent_transcript_path` and `stop_hook_active`. They
+move from `recordPayload` to `payload`, so the hint path decodes them, as
+a `lenientString` and a `lenientBool` (a bool kept, any other value read
+as false). The rule above holds: neither can fail the guard decode. The
+ledger reads them through the `payload` that `recordPayload` embeds. A
+mistyped value there is now dropped with no warning, like the identity
+fields, where it used to record the entry at warn.

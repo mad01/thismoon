@@ -4,7 +4,7 @@
 
 belt is a tool that runs as Claude Code hooks. Claude Code invokes
 `belt hook <event>` (PreToolUse), `belt hint <event>` (PostToolUse,
-SessionStart, SubagentStart) or `belt record <event>` (the
+SessionStart, SubagentStart, SubagentStop) or `belt record <event>` (the
 subagent, task, teammate, permission-denied, notification, compaction,
 session-end and stop-failure lifecycle hooks) with the event payload on
 stdin. belt runs the guards or hints registered for that event and writes its
@@ -58,7 +58,8 @@ internal/cslindex/  csl index lookup from the shard listing, the linked
                     reuses its checkout and linked worktree lookup
 internal/hint/      the Hint interface and the hints (prefer-csl,
                     read-size, commit-policy, lint-policy, moondb-inflight,
-                    agent-memory, humanizer-check, em-dash), the Custom
+                    agent-memory, humanizer-check, em-dash,
+                    subagent-silent), the Custom
                     hint that execs config-registered external commands,
                     plus csl shard lookup, search-response parsing, and the
                     per-session seen store
@@ -143,7 +144,8 @@ belt writes per-session files under `~/.cache/belt`, named through
 `internal/cache` so a malformed session id cannot escape the directory. The
 seen markers, `seen-<session-id>` with one hint id per line, are how the
 once-per-session hints (humanizer-check, lint-policy, read-size) remember
-what a session already saw.
+what a session already saw; subagent-silent writes one
+`subagent-silent:<agent>:<task>` line per background command it named.
 Every failure path around that store degrades to "not seen". The watcher
 keeps `watch-<session-id>`, the id of the newest item it delivered, and
 `watch-<session-id>.pid`, the owner token of the newest watcher. Both are

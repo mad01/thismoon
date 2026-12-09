@@ -1254,6 +1254,7 @@ var (
 		"read-size":       {},
 		"humanizer-check": {"exclude_tools"},
 		"em-dash":         {},
+		"subagent-silent": {},
 	}
 )
 

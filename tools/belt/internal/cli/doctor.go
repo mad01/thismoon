@@ -192,6 +192,7 @@ func runDoctor(w io.Writer, p config.Paths, probes doctorProbes) []string {
 	printCustomHints(w, cfg, customHints)
 	warns = append(warns, printAgentMemory(w, cfg, probes.memory)...)
 	printHookWiring(w, cfg, p)
+	printStopWiring(w, cfg, p)
 
 	printMoondb(w, probes.moondb)
 	// A broken config leaves watch at its disabled default, so this section

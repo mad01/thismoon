@@ -730,6 +730,10 @@ the repo's origin remote.
 - `hints.em-dash.enabled` (bool, default `true`): one toggle for both of
   the hint's events (`external-text` and `bash`). Flags em dashes in text a
   publishing MCP call or gh command just sent.
+- `hints.subagent-silent.enabled` (bool, default `true`): SubagentStop
+  (`belt hint subagent-stop`). Keeps a subagent running one more turn when
+  it ends its turn with a background command it started still running, at
+  most once per command.
 - **custom hint entries**
   - `hints.<name>.enabled` (bool, default `true`): a secondary toggle for a
     custom hint, used only when that hint's own
@@ -911,6 +915,8 @@ hints:
   humanizer-check:
     enabled: true
   em-dash:
+    enabled: true
+  subagent-silent:
     enabled: true
 ```
 
