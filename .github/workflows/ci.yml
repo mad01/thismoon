@@ -26,6 +26,7 @@ jobs:
       swift_components: ${{ steps.matrix.outputs.swift_components }}
       has_swift: ${{ steps.matrix.outputs.has_swift }}
       has_mods: ${{ steps.filter.outputs.mods }}
+      has_webkit: ${{ steps.filter.outputs.webkit }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
 
@@ -94,6 +95,8 @@ jobs:
             echo "  - 'mods/**'"
             echo "  - '.claude-plugin/marketplace.json'"
             echo "  - '.github/scripts/mods-skipped-events.mjs'"
+            echo "webkit:"
+            echo "  - 'webkit/**'"
             for dir in services/*/ tools/*/; do
               [ -f "${dir}Makefile" ] || continue
               c="${dir%/}"
@@ -130,9 +133,9 @@ jobs:
           if echo "$CHANGES" | jq -e 'index("fanout")' > /dev/null; then
             changed="$all"
           else
-            # mods is a filter of its own (it drives the mods job), not a
-            # component directory, so it never enters the Go matrix.
-            changed=$(echo "$CHANGES" | jq -c '. - ["mods"]')
+            # mods and webkit are filters of their own (each drives its own
+            # job), not component directories, so they never enter the Go matrix.
+            changed=$(echo "$CHANGES" | jq -c '. - ["mods", "webkit"]')
           fi
           components=$(echo "$changed" | jq -c --argjson swift "$all_swift" '. - $swift')
           swift_components=$(echo "$changed" | jq -c --argjson swift "$all_swift" 'map(select(IN($swift[])))')
@@ -288,6 +291,47 @@ jobs:
 
       - name: Test
         run: node --test mods/*/test/*.test.mjs
+
+  # webkit commits its built dist/ so consumers go:embed it without a node
+  # toolchain. This is make test's check: locally it runs in a container VM to
+  # keep npm install code off the host; the runner is throwaway, so npm runs on
+  # it directly. A fresh build must match the committed dist/, then the unit
+  # and DOM tests run. esbuild writes the node_modules path into
+  # dist/webkit.js, so the build needs the real webkit/node_modules npm ci makes.
+  webkit:
+    name: webkit
+    needs: changes
+    if: needs.changes.outputs.has_webkit == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: webkit
+    steps:
+      # npm install code runs in this job, so the token stays off the disk.
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+
+      - name: Install
+        run: npm ci
+
+      # git status, not only git diff: a file the build adds is untracked.
+      - name: Committed dist/ matches a fresh build
+        run: |
+          npm run build
+          if [ -n "$(git status --porcelain -- dist/)" ]; then
+            git status --short -- dist/
+            git diff -- dist/
+            echo "::error::webkit/dist/ differs from what the sources build to; run make -C webkit build and commit dist/"
+            exit 1
+          fi
+
+      - name: Test
+        run: npm test && npm run test:dom
 
   # present's shared mode runs in Kubernetes: build the image, stand up a
   # kind cluster, roll the manifests, and run the cluster-gated tests (the
@@ -456,6 +500,7 @@ jobs:
       - component
       - component-swift
       - mods
+      - webkit
       - present-kind
       - repo-safety-net
     if: always()
