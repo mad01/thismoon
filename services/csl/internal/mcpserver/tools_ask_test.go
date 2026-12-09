@@ -12,6 +12,7 @@ import (
 
 	"github.com/mad01/thismoon/kit/llm"
 	"github.com/mad01/thismoon/services/csl/internal/ask"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 )
 
@@ -296,7 +297,7 @@ func (b countingBackend) Complete(context.Context, string, string) (string, erro
 // defaults with no repos configured.
 func noConfigHome(t *testing.T) {
 	t.Helper()
-	isolateConfigEnv(t, t.TempDir())
+	configtest.Isolate(t, t.TempDir())
 }
 
 func TestAskWithoutBackendFailsBeforeSearching(t *testing.T) {

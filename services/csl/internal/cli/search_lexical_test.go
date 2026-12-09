@@ -14,6 +14,7 @@ import (
 	"github.com/mad01/thismoon/services/csl/internal/lexical"
 	"github.com/mad01/thismoon/services/csl/internal/lexical/lexicaltest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 )
@@ -69,7 +70,7 @@ func runReport(t *testing.T, pattern string) (string, string) {
 // query the check let through could not read the developer's index.
 func TestRunSearch_RefusesMalformedQuery(t *testing.T) {
 	keepSearchFlags(t)
-	isolateConfigEnv(t, t.TempDir())
+	configtest.Isolate(t, t.TempDir())
 	tests := []struct{ query, want string }{
 		{query: "  ", want: "query is empty; put the text to search for in the <pattern> argument"},
 		{
@@ -287,6 +288,9 @@ func TestSearchOptions_RepoCaseInsensitive(t *testing.T) {
 func TestPlanIndex_BadRepoFilterNamesTheFlag(t *testing.T) {
 	_, err := planIndex(t.TempDir(), []finder.Repo{{Name: "mad01/thismoon"}}, nil, "(")
 	if err == nil || !strings.Contains(err.Error(), "--repo") {
-		t.Errorf(`planIndex with --repo "(" error = %v, want an invalid-regex error naming --repo`, err)
+		t.Errorf(
+			`planIndex with --repo "(" error = %v, want an invalid-regex error naming --repo`,
+			err,
+		)
 	}
 }

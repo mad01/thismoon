@@ -9,6 +9,7 @@ import (
 
 	"github.com/mad01/thismoon/services/csl/internal/outline"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 	"github.com/mad01/thismoon/services/csl/internal/worktree/worktreetest"
 )
@@ -27,7 +28,7 @@ func setupWorktree(t *testing.T) worktreetest.Fixture {
 	worktreetest.Write(t, f.Worktree, "feat.go", "package main\n\nfunc BranchOnly() {}\n")
 	worktreetest.Write(t, home, ".config/csl/config.yaml",
 		"dirs:\n  - "+filepath.Dir(filepath.Dir(f.Main))+"\n")
-	isolateConfigEnv(t, home)
+	configtest.Isolate(t, home)
 	return f
 }
 

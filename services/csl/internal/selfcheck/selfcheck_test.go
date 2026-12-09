@@ -8,16 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/kit/confdir/confdirtest"
 	"github.com/mad01/thismoon/kit/doctor"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 )
 
 func TestCheckNamesAndOrder(t *testing.T) {
-	home := t.TempDir()
-	confdirtest.Isolate(t, home)
-	t.Setenv("CSL_CONFIG", "")
+	configtest.Isolate(t, t.TempDir())
 	want := []string{
 		"config-loads",
 		"repos-discovered",
@@ -150,9 +148,7 @@ func TestSearchServerResponsive(t *testing.T) {
 // and the path to create arrives as a note instead.
 func TestNoConfigPasses(t *testing.T) {
 	home := t.TempDir()
-	confdirtest.Isolate(t, home)
-	t.Setenv("CSL_CONFIG", "")
-	config.SetPath("")
+	configtest.Isolate(t, home)
 
 	// The check skips rather than passing silently or failing: a report an
 	// agent reads has to say why there is nothing to index.
@@ -301,9 +297,7 @@ func isSkip(err error) bool {
 // configureCSL points csl at a config file holding yaml, under a fake HOME.
 func configureCSL(t *testing.T, yaml string) {
 	t.Helper()
-	home := t.TempDir()
-	confdirtest.Isolate(t, home)
-	t.Setenv("CSL_CONFIG", "")
+	configtest.Isolate(t, t.TempDir())
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeFile(t, path, yaml)
 	config.SetPath(path)

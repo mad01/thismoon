@@ -69,6 +69,8 @@ internal/
   repo/            repo discovery + host routing
     config/        config.yaml loading + path resolution (--config, CSL_CONFIG,
                     XDG config dir)
+      configtest/  the config isolation the cli, mcpserver and selfcheck
+                    tests share: a temp home with both path overrides cleared
     finder/        concurrent filesystem walk + remote URL parsing + HEAD check
     catalogspec/   reads the catalog descriptor a repo may carry at its root
                     (catalog-info.yaml, service-info.yaml, or a

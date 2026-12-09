@@ -11,6 +11,7 @@ import (
 
 	"github.com/mad01/thismoon/kit/mcptest"
 	"github.com/mad01/thismoon/services/csl/internal/outline"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 )
 
 // setupOutlineTestRepo lays out one discoverable repo where a.go defines Foo
@@ -40,7 +41,7 @@ func setupOutlineTestRepo(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cfgDir, "config.yaml"), []byte(cslCfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	isolateConfigEnv(t, tmp)
+	configtest.Isolate(t, tmp)
 }
 
 // TestHandleOutline_RanksAndRenders: the handler resolves the repo by regex,

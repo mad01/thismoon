@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 )
 
 // makeFakeRepo creates a directory that looks like a git repo to finder.Walk:
@@ -46,7 +48,7 @@ func setupRepoEnv(t *testing.T, repos []struct{ Org, Name string }) string {
 		t.Fatalf("write config: %v", err)
 	}
 
-	isolateConfigEnv(t, tmp)
+	configtest.Isolate(t, tmp)
 	return reposRoot
 }
 

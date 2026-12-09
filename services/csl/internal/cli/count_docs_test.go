@@ -11,6 +11,7 @@ import (
 	"github.com/mad01/thismoon/services/csl/internal/daemon"
 	"github.com/mad01/thismoon/services/csl/internal/lexical/lexicaltest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 )
 
 // keepCountFlags restores the package-level count flags after the test, so
@@ -91,7 +92,11 @@ func TestRunCountDocs_MatchesScopedSearch(t *testing.T) {
 	}
 
 	if got := runCountJSON(t, lexicaltest.DocsMarker); got.Total != len(files) {
-		t.Errorf("count --docs total = %d, want %d, the scoped search's files", got.Total, len(files))
+		t.Errorf(
+			"count --docs total = %d, want %d, the scoped search's files",
+			got.Total,
+			len(files),
+		)
 	}
 
 	countGroupByFlag = "repo"
@@ -146,7 +151,7 @@ func TestRunCount_RepoCaseInsensitive(t *testing.T) {
 // the check let through fails on something else and reads nothing real.
 func TestRunCount_RefusesMalformedQuery(t *testing.T) {
 	keepCountFlags(t)
-	isolateConfigEnv(t, t.TempDir())
+	configtest.Isolate(t, t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	keepCountInProcess(t)
 	tests := []struct{ query, want string }{

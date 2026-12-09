@@ -10,18 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/kit/confdir/confdirtest"
-	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 )
-
-// isolateConfigEnv points every path csl resolves inside home for the rest
-// of the test, with no CSL_CONFIG or SetPath override left in the way.
-func isolateConfigEnv(t *testing.T, home string) {
-	t.Helper()
-	confdirtest.Isolate(t, home)
-	t.Setenv("CSL_CONFIG", "")
-	config.SetPath("")
-}
 
 func setupReadTestRepo(t *testing.T, fileName string, lineCount int) {
 	t.Helper()
@@ -47,7 +37,7 @@ func setupReadTestRepo(t *testing.T, fileName string, lineCount int) {
 	cslCfg := "dirs:\n  - " + reposRoot + "\n"
 	_ = os.WriteFile(filepath.Join(cfgDir, "config.yaml"), []byte(cslCfg), 0o644)
 
-	isolateConfigEnv(t, tmp)
+	configtest.Isolate(t, tmp)
 }
 
 func TestHandleRead_RepoMatchIsCaseInsensitiveRegex(t *testing.T) {
