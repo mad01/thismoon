@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.1](https://github.com/mad01/thismoon/compare/moondb/v0.21.0...moondb/v0.21.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **moondb,d-man:** wait for in-flight requests before serve returns ([#626](https://github.com/mad01/thismoon/issues/626)) ([1ad2c89](https://github.com/mad01/thismoon/commit/1ad2c89ba459399278a6fd45077e66655453c970))
+
 ## [0.21.0](https://github.com/mad01/thismoon/compare/moondb/v0.20.0...moondb/v0.21.0) (2026-12-06)
 
 
