@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.2](https://github.com/mad01/thismoon/compare/events/v0.16.1...events/v0.16.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **events:** let events_query return data of any JSON shape ([#649](https://github.com/mad01/thismoon/issues/649)) ([6ac70e4](https://github.com/mad01/thismoon/commit/6ac70e423ccff6d9a5d21ee397f0b7e5cd9f685e))
+
 ## [0.16.1](https://github.com/mad01/thismoon/compare/events/v0.16.0...events/v0.16.1) (2026-12-09)
 
 
