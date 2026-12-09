@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.8](https://github.com/mad01/thismoon/compare/suspenders/v0.12.7...suspenders/v0.12.8) (2026-12-09)
+
+
+### Bug Fixes
+
+* **suspenders:** plain scan checks a symlink's link text, not its target ([#654](https://github.com/mad01/thismoon/issues/654)) ([0fc956c](https://github.com/mad01/thismoon/commit/0fc956c47b264eb74a9370b1910d1af1e83aa130))
+
 ## [0.12.7](https://github.com/mad01/thismoon/compare/suspenders/v0.12.6...suspenders/v0.12.7) (2026-12-09)
 
 
