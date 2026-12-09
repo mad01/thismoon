@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/mad01/thismoon/compare/cards/v0.2.0...cards/v0.2.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **cards:** follow the feed again when a scroll returns to the newest entry ([#656](https://github.com/mad01/thismoon/issues/656)) ([e680d2d](https://github.com/mad01/thismoon/commit/e680d2de186ec9e799b2f83b393a28a1ffd43869))
+
 ## [0.2.0](https://github.com/mad01/thismoon/compare/cards/v0.1.0...cards/v0.2.0) (2026-11-23)
 
 
