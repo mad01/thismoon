@@ -34,7 +34,7 @@ toss-bin [flags] <path> [...]
 | `--temp-only` | Refuse the whole run unless every path sits inside `/tmp`, `/var/tmp`, `~/.tmp` or `~/code/tmp`; implies `--safe-mode` |
 | `--dry-run` | Print what would happen without doing anything |
 | `--validate` | Check whether paths would be blocked; no file operations |
-| `-r`, `-R`, `--recursive` | Allow trashing directories |
+| `-r`, `-R`, `--recursive` | Allow trashing directories (`--temp-only` takes them without it) |
 | `-d` | Allow trashing empty directories |
 | `-f` | Suppress errors for nonexistent files (matches `rm -f` behavior) |
 | `--help`, `-h` | Show usage (`-h` only when it is the sole argument) |
@@ -60,6 +60,8 @@ Combined short flags work: `-rf` expands to `-r -f`. Unknown flags are silently 
 The roots themselves are never valid targets. A path is judged by its real location: toss-bin expands a leading `~` and resolves `..` and symlinks in every parent directory before comparing, so `/tmp/link-to-home/file` and `/tmp/../Users/x` are refused. The final component follows the usual symlink rule: a link is trashed as a link and judged by where it lives. `$TMPDIR` (`/var/folders/...` on macOS) is not a root.
 
 The move works on the real directory the check approved, not on the path as typed: toss-bin opens it one directory at a time without following symlinks and renames the entry from there. Another process that swaps a parent directory for a symlink during the run gets that entry refused, not redirected. An entry on another volume than the trash is refused too; temp-only mode never copies. The trash is reached the same way: below your home, `.Trash`, `my-trash` and the dated directory must be real directories, so a symlink planted at any of them refuses the run before anything moves.
+
+A folder needs no `-r` in this mode: the run only takes paths inside the temp roots and only moves them to the trash, so the flag would guard nothing. Outside `--temp-only`, a folder still needs `-r`, as with `rm`.
 
 The flag counts wherever it appears before `--`, implies `--safe-mode`, and nothing switches it off. Combine it with `--dry-run` or `--validate` to check first.
 
@@ -87,7 +89,7 @@ toss-bin --validate /System ~/Documents /tmp/safe.txt
 toss-bin -r ./old-build
 
 # Trash scratch files, refusing anything outside the temp roots
-toss-bin --temp-only -rf /tmp/build-cache ~/.tmp/notes.txt ~/code/tmp/fixture
+toss-bin --temp-only /tmp/build-cache ~/.tmp/notes.txt ~/code/tmp/fixture
 ```
 
 ### Protected paths
