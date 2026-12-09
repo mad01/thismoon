@@ -128,6 +128,9 @@ func TestIsManagedByTMan_IgnoresForeignShapes(t *testing.T) {
 	if _, err := IsManagedByTMan(nil); err == nil {
 		t.Error("IsManagedByTMan(nil) returned no error")
 	}
+	if _, err := IsManagedByTMan([]byte("not valid xml")); err == nil {
+		t.Error("IsManagedByTMan(corrupt data) returned no error")
+	}
 }
 
 // TestManagerList_SkipsForeignPlistsQuietly puts third-party plists beside a

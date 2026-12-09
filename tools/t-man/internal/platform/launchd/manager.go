@@ -68,9 +68,10 @@ func (m *Manager) createService(ctx context.Context, def *service.Definition) er
 		return err
 	}
 
-	// Use O_CREATE|O_EXCL to atomically create and fail if file already exists.
-	// This also prevents writing through a symlink since the symlink target would
-	// need to not exist for O_EXCL to succeed.
+	// O_CREATE|O_EXCL creates the file atomically and fails if anything exists
+	// at the path. With O_EXCL, open does not follow a symlink, so any symlink
+	// there fails with EEXIST, a dangling one included, and nothing is written
+	// through it.
 	f, err := os.OpenFile(plistPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return fmt.Errorf("failed to create plist file: %w", err)
@@ -143,9 +144,16 @@ func (m *Manager) updateService(ctx context.Context, def *service.Definition) er
 	_ = m.launchctl.Unload(ctx, plistPath) // continue even if unload fails
 
 	if err := os.Rename(tmpPath, plistPath); err != nil {
-		// Rename failed; try to reload old service
-		_ = m.launchctl.Load(ctx, plistPath)
-		return fmt.Errorf("failed to replace plist file: %w", err)
+		// A failed rename leaves the previous plist in place, so load it again.
+		if reloadErr := m.launchctl.Load(ctx, plistPath); reloadErr != nil {
+			return fmt.Errorf(
+				"failed to replace plist file (%w) AND failed to reload the previous "+
+					"plist, so the service is not loaded: %v",
+				err,
+				reloadErr,
+			)
+		}
+		return fmt.Errorf("failed to replace plist file (previous version reloaded): %w", err)
 	}
 
 	if err := m.launchctl.Load(ctx, plistPath); err != nil {
