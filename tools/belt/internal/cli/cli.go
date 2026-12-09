@@ -99,9 +99,12 @@ The event argument is belt's hint event, not the Claude Code tool name:
 bash hints on Bash commands, read hints on the Read tool and csl's
 csl_read MCP tool, external-text hints on the MCP tools that publish text
 off this machine, session-start hints once when a session opens (a
-SessionStart hook), and subagent-start hints once per subagent before its
+SessionStart hook), subagent-start hints once per subagent before its
 first prompt (a SubagentStart hook: the advice lands in the subagent's
-context, and only custom hints run there). Wire them in
+context, and only custom hints run there), and subagent-stop hints when a
+subagent ends its turn (a SubagentStop hook: any advice there keeps the
+subagent running one more turn; only subagent-silent runs there, and on a
+broken config this event writes nothing). Wire them in
 ~/.claude/settings.json:
 
   {
@@ -119,6 +122,9 @@ context, and only custom hints run there). Wire them in
       ],
       "SubagentStart": [
         {"matcher": "", "hooks": [{"type": "command", "command": "belt hint subagent-start"}]}
+      ],
+      "SubagentStop": [
+        {"matcher": "", "hooks": [{"type": "command", "command": "belt hint subagent-stop"}]}
       ]
     }
   }

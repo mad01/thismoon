@@ -21,12 +21,16 @@ import (
 // agent's id and type, and its advice lands in the subagent's context, not
 // the parent's. The two start events alias the config constants because the config
 // file names them (custom_hints.<name>.event) and validates them there: one
-// source for what a legal custom-hint event is.
+// source for what a legal custom-hint event is. subagent-stop runs on
+// SubagentStop, when a subagent ends its turn; any advice there keeps the
+// subagent running for one more turn, which is what subagent-silent is for
+// (docs/adr/0008). No custom hint runs on it.
 const (
 	EventBash          = "bash"                        // matcher: Bash
 	EventRead          = "read"                        // matcher: Read|mcp__csl__csl_read
 	EventSessionStart  = config.HintEventSessionStart  // hook: SessionStart
 	EventSubagentStart = config.HintEventSubagentStart // hook: SubagentStart
+	EventSubagentStop  = "subagent-stop"               // hook: SubagentStop
 	// matcher: the MCP tools that write human-read text off this machine.
 	// Which tools those are is consuming-repo wiring (docs/adr/0006); belt
 	// only drops the read-only calls a broad matcher would sweep in.
@@ -38,7 +42,8 @@ const (
 // silently rejected at the command line.
 func Events() []string {
 	return []string{
-		EventBash, EventRead, EventSessionStart, EventSubagentStart, EventExternalText,
+		EventBash, EventRead, EventSessionStart, EventSubagentStart, EventSubagentStop,
+		EventExternalText,
 	}
 }
 
@@ -70,6 +75,11 @@ type Input struct {
 	// otherwise they reach custom hints.
 	AgentID   string
 	AgentType string
+	// AgentTranscriptPath and StopHookActive ride SubagentStop: the
+	// subagent's own transcript, and whether a stop hook already kept the
+	// subagent running in this stop chain. subagent-silent reads both.
+	AgentTranscriptPath string
+	StopHookActive      bool
 	// Agent is the --agent value the entrypoint was given: the agent the
 	// hook runs for, as its settings entry names it (AgentClaudeCode). It
 	// is empty without the flag, and it is not the subagent (AgentID,
@@ -112,6 +122,7 @@ func All(cfg config.Config) []Hint {
 		NewEmDash(cfg, EventBash),
 		NewPreferCSL(cfg),
 		NewReadSize(cfg),
+		NewSubagentSilent(),
 	}
 	for _, name := range slices.Sorted(maps.Keys(cfg.CustomHints)) {
 		hints = append(hints, NewCustom(name, cfg))

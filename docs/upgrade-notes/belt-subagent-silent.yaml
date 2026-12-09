@@ -1,0 +1,16 @@
+id: belt-subagent-silent
+date: 2026-12-09
+components: [belt]
+since: [belt unreleased]
+title: the subagent-silent hint needs a SubagentStop entry
+change: |
+  thismoon #NNN. belt has a new hint, subagent-silent, on a new entrypoint, `belt hint subagent-stop`. When a subagent ends its turn while a background command it started is still running, the hint keeps it running one more turn and asks it to wait for the command and send its report last. It runs only where the Claude settings wire it on SubagentStop. `belt record subagent-stop` is unchanged.
+run: |
+  every machine that wires belt into Claude Code. Two steps, in this order.
+
+  1. With ralph: `ralph up`, so `~/code/bin/belt` knows `belt hint subagent-stop`. Without ralph: `make -C tools/belt install`. An older belt fails the new entry with exit 1, which Claude Code shows as a hook error on every subagent stop.
+  2. In the consuming repo's Claude settings template, add the hint to the `SubagentStop` group as its first hook. Before: `"SubagentStop": [{"matcher": "", "hooks": [{"type": "command", "command": "~/code/bin/belt record subagent-stop"}]}]`. After: `"SubagentStop": [{"matcher": "", "hooks": [{"type": "command", "command": "~/code/bin/belt hint subagent-stop"}, {"type": "command", "command": "~/code/bin/belt record subagent-stop"}]}]`, with any other hooks in the group kept. Then `ralph up` again.
+
+  A machine that skips step 2 runs no subagent-silent: a subagent that ends its turn with a background command still running goes quiet, as before.
+verify: |
+  `belt doctor` prints `~/code/bin/belt hint subagent-stop  (<settings file>)` under `hook wiring, the SubagentStop entries in the Claude settings that run belt hint subagent-stop:`, and no WARNING line there.

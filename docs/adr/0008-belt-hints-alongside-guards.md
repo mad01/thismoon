@@ -1,7 +1,7 @@
 # ADR-0008: belt gains advisory hints alongside deny-only guards
 
 **Date:** 2026-07-18
-**Status:** Accepted, amended 2026-12-06
+**Status:** Accepted, amended 2026-12-06 and 2026-12-09
 
 **Scope:** `tools/belt`. Decided after a 14-day audit of local session
 transcripts measured how often the documented tool conventions are actually
@@ -128,3 +128,29 @@ Consequences: one config entry turns such a guard or hint on or off for
 both events at once. For the two guards it also sets `mode` and
 `allow_repos` for both. `belt doctor` lists the id once per event, each
 line with the same enabled state.
+
+## Amendment (2026-12-09)
+
+A hint may run on SubagentStop (`belt hint subagent-stop`). Any
+`additionalContext` there keeps the subagent running for one more turn, so
+a hint on that event steers: its advice refuses the stop. ADR-0024 names
+the same channel as the trap the ledger must never fall into. The ledger
+still never writes; a hint that steers has its own entrypoint and its own
+settings entry.
+
+The first such hint is subagent-silent. It holds a subagent that ends its
+turn while a background command it started is still running, because
+nothing wakes the subagent when that command ends. The signal is the
+subagent's transcript, not the wording of its last message.
+
+The interface does not change: the hint returns advice or nil and has no
+denial path. These keep a steering hint from holding a subagent for
+nothing:
+
+- It is silent when `stop_hook_active` says a stop hook already kept the
+  subagent running, and it names each command once per subagent. So it
+  cannot loop.
+- It fails open on anything it cannot read.
+- On this event `belt hint` writes nothing when the config is broken and
+  recovers a panic. The config advice the other events carry, and a
+  panic's exit 2, would both keep the subagent running.

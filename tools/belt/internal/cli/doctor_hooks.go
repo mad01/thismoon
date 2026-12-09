@@ -59,6 +59,41 @@ func printHookWiring(w io.Writer, cfg config.Config, p config.Paths) {
 	}
 }
 
+// printStopWiring renders the SubagentStop entries in the Claude settings
+// that run `belt hint subagent-stop`, and warns when none does while
+// subagent-silent is on: the hint then never runs. Like the read matcher
+// warning it stays in this section, out of the warnings list, since the
+// hint is advisory and a machine may leave it unwired on purpose.
+func printStopWiring(w io.Writer, cfg config.Config, p config.Paths) {
+	fmt.Fprintln(
+		w,
+		"\nhook wiring, the SubagentStop entries in the Claude settings that run belt hint subagent-stop:",
+	)
+	switch {
+	case !cfg.HintEnabled(hint.SubagentSilentID):
+		fmt.Fprintln(w, "  not checked (subagent-silent is off)")
+		return
+	case !cfg.ClaudeSettings.ReadEnabled():
+		fmt.Fprintln(w, "  not checked (claude_settings.enabled: false)")
+		return
+	}
+	wired := false
+	for _, h := range config.LoadClaudeHooks("SubagentStop", p.ClaudeSettings...) {
+		if _, ok := beltHint(h.Command, hint.EventSubagentStop); ok {
+			fmt.Fprintf(w, "  %s  (%s)\n", h.Command, h.File)
+			wired = true
+		}
+	}
+	if !wired {
+		fmt.Fprintln(
+			w,
+			"  WARNING: no SubagentStop entry runs belt hint subagent-stop, so subagent-silent"+
+				" never runs. Add {\"type\": \"command\", \"command\": \"belt hint subagent-stop\"} to the"+
+				" SubagentStop hooks, with the path your other belt entries use.",
+		)
+	}
+}
+
 // readMatcherWarning names the matcher to set when no belt hint read entry
 // lets a csl_read through, and is empty when one does.
 func readMatcherWarning(reads []config.ClaudeHook) string {

@@ -83,7 +83,12 @@
       }
     ],
     "SubagentStop": [
-      { "hooks": [{ "type": "command", "command": "~/code/bin/belt record subagent-stop" }] }
+      {
+        "hooks": [
+          { "type": "command", "command": "~/code/bin/belt hint subagent-stop" },
+          { "type": "command", "command": "~/code/bin/belt record subagent-stop" }
+        ]
+      }
     ],
     "TaskCompleted": [
       { "hooks": [{ "type": "command", "command": "~/code/bin/belt record task-completed" }] }

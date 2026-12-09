@@ -7,7 +7,9 @@ session lifecycle events (subagents, tasks, permission denials,
 notifications, compaction, session end, failed turns) to the events
 service. The three are separate by design. A hint has no denial path in its
 interface, and the record path has no output at all, so neither can block
-or steer anything, even by mistake. A fourth concept, the allow, rides the
+or steer anything, even by mistake. The one exception is on purpose: the
+subagent-silent hint runs on SubagentStop, where its advice keeps the
+subagent running for one more turn. A fourth concept, the allow, rides the
 guard hook: once every guard passed, an enabled allow may answer allow so
 the call skips the permission prompt. It has no denial path either, and
 every allow is off until the config turns it on.
@@ -290,6 +292,21 @@ prints nothing stays silent and leaves a warn event naming the cause. The
 doctor custom hints section says whether its command resolves to something
 executable at all.
 
+The subagent-silent hint fails open: a subagent is never held on belt's
+own trouble. It reads the subagent's transcript (`agent_transcript_path`)
+for a background command started with no completion notice or TaskStop
+after it, and is silent when the transcript is missing, unreadable or past
+64 MiB. It is silent when `stop_hook_active` is set, and names each
+command once per subagent per session. On `belt hint subagent-stop` a
+broken config writes nothing and leaves a warn event, and a panic is
+recovered with an error event titled `belt hint failed`: any output there,
+and exit 2, would keep the subagent running. A subagent that was held for
+a command that had already ended means its completion notice had not
+reached the transcript yet; it costs that one turn. A subagent that still
+went quiet: check that SubagentStop runs `belt hint subagent-stop`, and
+that the belt on PATH knows the event (an older one fails it with exit 1,
+a hook error that holds nothing).
+
 A memory store missing from a Claude Code session's start context is
 usually the `--agent claude-code` skip: Claude Code's autoMemoryDirectory
 names that store's directory, so Claude Code loads the MEMORY.md itself.
@@ -333,6 +350,7 @@ again.
    files too), guard, allow and hint enablement with each allow's roots,
    the `belt hint read` matcher,
    moondb reachability, each agent-memory index against its budget share,
+   whether a SubagentStop entry runs `belt hint subagent-stop`,
    the ledger and watch settings with events-service reachability, and the
    resolved blocked-name list. It ends with a warnings section and exits 1 when that
    section is not empty
