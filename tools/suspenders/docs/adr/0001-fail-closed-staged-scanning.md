@@ -48,6 +48,8 @@ The scan decides by the mode in `git diff --cached --raw`, not by a failed read,
 
 `suspenders scan` without `--staged` names a submodule the same way (2026-12-09). `ScanDir` and the guard's `CheckDir` read each tracked file's mode from `git ls-files --stage`. A gitlink whose working-tree entry is not a file, such as the submodule's folder, is a skip named a submodule pointer; a file in its place is still read. `ScanDir` used to call the folder not a regular file. `CheckDir` read the folder as a file and failed, so with the guard on, `scan` failed in every repo with a submodule.
 
+`CheckDir` checks a tracked symlink by its link text, as its one line, and never reads through the link (2026-12-09); it used to follow the link, so a link to a folder failed `scan`, a file outside the repo was checked as repo content, and a blocked name in the link text passed.
+
 `history scan` checks the same paths in every commit, with the same names, safe references and allow phrases. Its finding is marked as a file path. `history clean` rewrites file content and messages, never a path. It does not collect a path finding as a replacement; it lists the finding and leaves the rename to the user.
 
 The walk stops `git log` when a callback fails. It used to wait for git to exit, and git could block forever writing to a pipe that was no longer read.
