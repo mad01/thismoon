@@ -427,7 +427,8 @@ reference implementation.
 
 - **Commit `dist/`.** Always `make build` (sandboxed; `make build-local` as
   fallback) before committing source changes so `dist/` stays in sync with
-  `src/`, and review the `dist/` diff.
+  `src/`, and review the `dist/` diff. CI's `webkit` job rebuilds on every
+  `webkit/**` change, fails the PR when `dist/` differs, then runs the unit and DOM tests.
 - **esbuild does not typecheck** — the build runs `tsc --noEmit` first. Keep TS strict.
 - **The `go` directive lives in the repo root `go.mod`.** webkit carries no
   module files of its own; it compiles with whatever the repo pins.
