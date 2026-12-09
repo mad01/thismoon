@@ -459,8 +459,8 @@ Suspenders ships with 86 built-in content rules validated against GitLeaks, GitH
 | `pem-certificate-with-key` | PEM certificate block | low |
 | `age-secret-key` | age encryption secret key (`AGE-SECRET-KEY-1`) | high |
 | `jwt-token` | JSON Web Token (`eyJ...`) | medium |
-| `generic-secret-assignment` | Generic secret assignment in code (entropy-gated; a value that is only a variable reference such as `"${API_KEY}"`, an `<angle-bracketed>` placeholder, or a word under a quoted JSON key such as `"password": "Lösenord"` passes) | medium |
-| `unquoted-secret-assignment` | Unquoted secret assignment, `.env`/YAML style (entropy-gated) | medium |
+| `generic-secret-assignment` | Generic secret assignment in code (entropy-gated; a value that is only a variable reference such as `"${API_KEY}"`, an `<angle-bracketed>` placeholder, a word under a quoted JSON key such as `"password": "Lösenord"`, a placeholder made of words such as `"fake-client-secret"`, or a Helm `existingSecret` naming a Kubernetes Secret passes) | medium |
+| `unquoted-secret-assignment` | Unquoted secret assignment, `.env`/YAML style (entropy-gated; a Terraform reference such as `var.token`, a placeholder made of words such as `fakeClientSecret`, or a Helm `existingSecret` naming a Kubernetes Secret passes) | medium |
 | `hardcoded-password-string` | Hardcoded password in string literal (entropy-gated; an `<angle-bracketed>` placeholder or a word under a quoted JSON key passes) | medium |
 | `authorization-bearer` | Authorization header with Bearer token | high |
 | `db-connection-string` | Database connection string with credentials | high |
