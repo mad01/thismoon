@@ -10,24 +10,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/confdir/confdirtest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 )
 
 // isolateConfigEnv points every path csl resolves inside home for the rest
-// of the test: the config file, the state directory, and anything derived
-// from them.
-//
-// Faking HOME alone is not enough. confdir honors XDG_CONFIG_HOME and
-// XDG_STATE_HOME ahead of HOME, and GitHub's Linux runners export
-// XDG_CONFIG_HOME while macOS does not — which is why a suite that isolates
-// on HOME alone passes on a laptop and reads the runner's real config in
-// CI. Both variables are pinned under home rather than emptied, so the
-// fixture is found whichever branch confdir takes.
+// of the test, with no CSL_CONFIG or SetPath override left in the way.
 func isolateConfigEnv(t *testing.T, home string) {
 	t.Helper()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+	confdirtest.Isolate(t, home)
 	t.Setenv("CSL_CONFIG", "")
 	config.SetPath("")
 }

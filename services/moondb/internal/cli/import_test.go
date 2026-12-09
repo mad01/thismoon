@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/mad01/thismoon/kit/cobratest"
 )
 
 // closedPort is a local port nothing listens on.
@@ -25,6 +27,7 @@ func closedPort(t *testing.T) int {
 
 func TestImportDryRunWithoutServe(t *testing.T) {
 	dir := t.TempDir()
+	cobratest.ResetFlags(t, rootCmd)
 	var out, errOut bytes.Buffer
 	rootCmd.SetOut(&out)
 	rootCmd.SetErr(&errOut)
@@ -40,7 +43,6 @@ func TestImportDryRunWithoutServe(t *testing.T) {
 		rootCmd.SetOut(nil)
 		rootCmd.SetErr(nil)
 		rootCmd.SetArgs(nil)
-		importDryRun = false
 	})
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("import --dry-run with serve down: %v", err)

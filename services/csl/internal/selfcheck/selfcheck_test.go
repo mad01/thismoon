@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/confdir/confdirtest"
 	"github.com/mad01/thismoon/kit/doctor"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/search"
@@ -15,9 +16,7 @@ import (
 
 func TestCheckNamesAndOrder(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+	confdirtest.Isolate(t, home)
 	t.Setenv("CSL_CONFIG", "")
 	want := []string{
 		"config-loads",
@@ -151,9 +150,7 @@ func TestSearchServerResponsive(t *testing.T) {
 // and the path to create arrives as a note instead.
 func TestNoConfigPasses(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+	confdirtest.Isolate(t, home)
 	t.Setenv("CSL_CONFIG", "")
 	config.SetPath("")
 
@@ -305,9 +302,7 @@ func isSkip(err error) bool {
 func configureCSL(t *testing.T, yaml string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+	confdirtest.Isolate(t, home)
 	t.Setenv("CSL_CONFIG", "")
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	writeFile(t, path, yaml)

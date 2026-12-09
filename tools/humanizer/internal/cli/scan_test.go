@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mad01/thismoon/kit/cobratest"
 )
 
 const scanFixture = `// Package fixture is scanned by the CLI test.
@@ -17,12 +19,11 @@ import "errors"
 var ErrEmpty = errors.New("fixture: the name is empty")
 `
 
-// runScanCmd executes the scan command and returns what it wrote. The flags
-// bind to package vars cobra does not reset between Execute calls, so the
-// helper restores the defaults first; a real invocation is a fresh process.
+// runScanCmd executes the scan command from default flags and returns what
+// it wrote.
 func runScanCmd(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	scanGo, scanDetect, scanHolistic, scanKinds = false, false, false, nil
+	cobratest.ResetFlags(t, rootCmd)
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)

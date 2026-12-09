@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/cobratest"
 )
 
 // setBuildInfo pins the linker-injected build metadata for one test. Get()
@@ -28,13 +29,11 @@ func setBuildInfo(t *testing.T, version, commit, tag, buildTime string) {
 	buildinfo.Tag, buildinfo.BuildTime = tag, buildTime
 }
 
-// runVersion executes the version command and returns what it wrote. The
-// output flag binds to a package var that cobra does not reset between
-// Execute calls, so the helper restores the default first — a real invocation
-// is always a fresh process.
+// runVersion executes the version command from default flags and returns
+// what it wrote.
 func runVersion(t *testing.T, args ...string) string {
 	t.Helper()
-	versionOutput = "text"
+	cobratest.ResetFlags(t, rootCmd)
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/cobratest"
 	"github.com/mad01/thismoon/services/events/internal/event"
 	"github.com/mad01/thismoon/services/events/internal/server"
 	"github.com/mad01/thismoon/services/events/internal/store"
@@ -76,9 +77,7 @@ func TestListWindowFlags(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// cobra keeps flag values between Execute calls; reset the two
-			// under test so one case's value never leaks into the next.
-			listSince, listAfterID = "", ""
+			cobratest.ResetFlags(t, rootCmd)
 			var out bytes.Buffer
 			rootCmd.SetOut(&out)
 			rootCmd.SetArgs(append([]string{"list", "--port", u.Port()}, tc.args...))

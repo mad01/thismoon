@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/cobratest"
 	"github.com/mad01/thismoon/tools/humanizer/internal/glossary"
 )
 
@@ -23,14 +24,13 @@ const (
 	steRepoRoot = "../../../.."
 )
 
-// runSTECmd executes `humanizer ste` with args and returns its output, the
-// exit code the process would use, and the error Execute returned. Flags bind
-// to package vars cobra does not reset, so the helper restores the defaults
-// first, and the style-pack cache goes to a temp dir.
+// runSTECmd executes `humanizer ste` with args from default flags and returns
+// its output, the exit code the process would use, and the error Execute
+// returned. The style-pack cache goes to a temp dir.
 func runSTECmd(t *testing.T, args ...string) (string, int, error) {
 	t.Helper()
 	t.Setenv("HUMANIZER_CACHE_DIR", t.TempDir())
-	steProfile, steRepo, stePath, steJSON, steMinSeverity, steGlossaryOut = "", "", "", false, "", ""
+	cobratest.ResetFlags(t, rootCmd)
 	pendingExitCode = 0
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)

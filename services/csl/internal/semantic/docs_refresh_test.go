@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/confdir/confdirtest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 )
@@ -19,11 +20,7 @@ import (
 // temp folder, so nothing a test runs can reach a real index.
 func hermeticHome(t *testing.T) {
 	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
-	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	confdirtest.Isolate(t, t.TempDir())
 }
 
 // recordingEmbedder is a keywordEmbedder that records the document texts it
