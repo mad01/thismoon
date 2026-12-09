@@ -2,10 +2,13 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mad01/thismoon/kit/doctor"
@@ -23,7 +26,8 @@ type handlers struct {
 
 func registerTools(s *mcp.Server, h *handlers) {
 	mcp.AddTool(s, &mcp.Tool{
-		Name: "events_query",
+		Name:         "events_query",
+		OutputSchema: anyJSONOutputSchema[queryOutput](),
 		Description: "Query the local event/audit log, newest first, the primary tool for debugging what happened. " +
 			"Optional filters: `source` (e.g. 'deps', 'reminder'), `level` ('info'|'warn'|'error'), " +
 			"`q` (case-insensitive substring over title, message, component, and tags), " +
@@ -74,6 +78,22 @@ func registerTools(s *mcp.Server, h *handlers) {
 }
 
 // ── query ──
+
+// anyJSONOutputSchema infers T's output schema with every json.RawMessage
+// field accepting any JSON value. The default inference reads RawMessage as
+// its Go type, a nullable byte array, so an event whose data is an object or
+// string fails the SDK's output validation and the whole call errors.
+func anyJSONOutputSchema[T any]() *jsonschema.Schema {
+	s, err := jsonschema.For[T](&jsonschema.ForOptions{
+		TypeSchemas: map[reflect.Type]*jsonschema.Schema{
+			reflect.TypeFor[json.RawMessage](): {},
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("mcpserver: output schema for %T: %v", *new(T), err))
+	}
+	return s
+}
 
 type queryInput struct {
 	Source  string `json:"source,omitempty"   jsonschema:"filter to one source (e.g. 'deps')"`
