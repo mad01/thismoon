@@ -234,14 +234,31 @@ func TestScrollKeys(t *testing.T) {
 	}
 }
 
-func TestDownStopsFollowingAtTheBottom(t *testing.T) {
+func TestDownAtTheBottomKeepsFollowing(t *testing.T) {
 	m := newModel(40, 6, 100)
 	feed(m, events(0, 10)...)
 
 	press(m, keyDown)
 	assertTexts(t, m, "event-06", "event-07", "event-08", "event-09")
 	feed(m, events(10, 1)...)
-	assertTexts(t, m, "event-06", "event-07", "event-08", "event-09")
+	assertTexts(t, m, "event-07", "event-08", "event-09", "event-10")
+	assertFooter(t, m, "11/11  following")
+}
+
+func TestScrollBackToTheBottomFollows(t *testing.T) {
+	m := newModel(40, 6, 100)
+	feed(m, events(0, 10)...)
+
+	press(m, keyUp, keyUp)
+	feed(m, events(10, 2)...)
+	assertTexts(t, m, "event-04", "event-05", "event-06", "event-07")
+	assertFooter(t, m, "scrolled, End follows")
+
+	press(m, keyPgDown, keyPgDown)
+	assertTexts(t, m, "event-08", "event-09", "event-10", "event-11")
+	assertFooter(t, m, "12/12  following")
+	feed(m, events(12, 1)...)
+	assertTexts(t, m, "event-09", "event-10", "event-11", "event-12")
 }
 
 func TestUpGoesToTheStartOfAPartlyShownEntry(t *testing.T) {
@@ -480,23 +497,14 @@ func TestPinFallingBackToTheNewestEntryStaysPut(t *testing.T) {
 	assertFooter(t, m, "scrolled, End follows")
 }
 
-func TestPinFallingBackPastTheHighestTopStaysPut(t *testing.T) {
-	m := newModel(40, 6, 100) // a body of 4 rows, one row per entry
-	feed(m, events(0, 6)...)
-	press(m, keyUp, keyDown) // pins event-02, on the highest top
-	feed(m, `{"type":"remove","id":"e2"}`)
-	pinned := texts(m)
-
-	feed(m, events(6, 1)...)
-	assertTexts(t, m, pinned...)
-}
-
 func TestPinFallingBackPastTheLastEntryStaysPut(t *testing.T) {
-	// A body of 4 rows. Boxed, x is 5 rows tall, so pinning it shows its top
-	// border and its three lines, and with x gone a fits with a blank row.
+	// A body of 4 rows. Boxed, x is 5 rows tall, more than the body, so
+	// following shows its end and up pins its start. With x gone a fits with
+	// a blank row.
 	m := newStyledModel(40, 6, render.CardBox)
 	feed(m, card("a", "", "a-1"), card("x", "", "x-1", "x-2", "x-3"))
-	press(m, keyUp, keyDown) // pins x
+	press(m, keyUp) // pins x, at its top border
+	assertFooter(t, m, "scrolled, End follows")
 	feed(m, `{"type":"remove","id":"x"}`)
 	pinned := body(m)
 

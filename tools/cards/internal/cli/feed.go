@@ -28,9 +28,10 @@ producer that sends an event again does not show it twice. A card with no
 id always adds an entry. Only the newest --max entries are kept.
 
 The feed follows new entries. Up and down scroll one entry and page up and
-page down one screen, and each stops following. With the newest at the
-bottom, home goes to the oldest entry and end follows again; with --newest
-top, end goes to the oldest and home follows again. Type to filter, esc to
+page down one screen, and each stops following until the screen is back at
+the newest entry. With the newest at the bottom, home goes to the oldest
+entry and end follows again; with --newest top, end goes to the oldest and
+home follows again. Type to filter, esc to
 clear the filter, ctrl+c to quit. Keys come from the terminal, so stdin must
 be a pipe: producer | cards feed.`,
 		Args: cobra.NoArgs,

@@ -135,8 +135,11 @@ card's `at`, or the time its line arrived when `at` is missing. The newest
 entry is at the bottom, or at the top with `--newest top`.
 
 The feed follows its newest entry: the screen stays at the newest end as
-entries arrive. A scroll key stops following and pins the screen, so it
-does not move while entries arrive. While the screen shows no entry (an
+entries arrive. A scroll key that moves the screen off the newest end
+stops following and pins the screen, so it does not move while entries
+arrive. One that brings the screen back to the newest end follows again,
+and at the newest end a scroll key towards it changes nothing. While the
+screen shows no entry (an
 empty feed, or a filter that hides all of them), a scroll key changes
 nothing, so a feed that follows keeps following. The footer says
 `following`, or `scrolled, End follows` (`Home follows` with
@@ -145,7 +148,7 @@ nothing, so a feed that follows keeps following. The footer says
 Keys:
 
 - Up and Down: scroll one entry. Page Up and Page Down: one screen. Each
-  one stops following.
+  one stops following, unless it leaves the screen at the newest end.
 - With the newest at the bottom, Home goes to the oldest entry and stops
   following, and End follows the newest entry again.
 - With `--newest top`, the two swap: End goes to the oldest entry and

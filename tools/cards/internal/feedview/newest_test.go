@@ -62,15 +62,31 @@ func TestTopDownPinsWhileEntriesArriveAndHomeFollows(t *testing.T) {
 	assertFooter(t, m, "13/13  following")
 }
 
-func TestTopUpStopsFollowingAtTheTop(t *testing.T) {
+func TestTopUpAtTheTopKeepsFollowing(t *testing.T) {
 	m := newTopModel(40, 6, 100, render.CardNone)
 	feed(m, events(0, 10)...)
 
 	press(m, keyUp)
 	assertTexts(t, m, "event-09", "event-08", "event-07", "event-06")
-	assertFooter(t, m, "scrolled, Home follows")
 	feed(m, events(10, 1)...)
-	assertTexts(t, m, "event-09", "event-08", "event-07", "event-06")
+	assertTexts(t, m, "event-10", "event-09", "event-08", "event-07")
+	assertFooter(t, m, "11/11  following")
+}
+
+func TestTopScrollBackToTheTopFollows(t *testing.T) {
+	m := newTopModel(40, 6, 100, render.CardNone)
+	feed(m, events(0, 10)...)
+
+	press(m, keyEnd)
+	feed(m, events(10, 2)...)
+	assertTexts(t, m, "event-03", "event-02", "event-01", "event-00")
+	assertFooter(t, m, "scrolled, Home follows")
+
+	press(m, keyPgUp, keyPgUp, keyUp)
+	assertTexts(t, m, "event-11", "event-10", "event-09", "event-08")
+	assertFooter(t, m, "12/12  following")
+	feed(m, events(12, 1)...)
+	assertTexts(t, m, "event-12", "event-11", "event-10", "event-09")
 }
 
 func TestTopScrollKeys(t *testing.T) {
@@ -221,10 +237,12 @@ func TestTopShortBodyShowsNewestText(t *testing.T) {
 
 func TestTopPinFallingBackToTheTopEntryStaysPut(t *testing.T) {
 	// A body of 4 rows. Boxed, y is 5 rows tall, so while it is on top the
-	// lowest top skips its top border.
+	// lowest top skips its top border. x is as tall, so a page up from the
+	// oldest end pins a row inside it.
 	m := newTopModel(40, 6, 100, render.CardBox)
-	feed(m, card("y", "", "y-1", "y-2", "y-3"), card("x", "", "x-1"))
-	press(m, keyUp) // pins x, on top
+	feed(m, card("y", "", "y-1", "y-2", "y-3"), card("x", "", "x-1", "x-2", "x-3"))
+	press(m, keyEnd, keyPgUp) // pins x, on top, past its first text row
+	assertFooter(t, m, "scrolled, Home follows")
 	feed(m, `{"type":"remove","id":"x"}`)
 	pinned := body(m)
 	if !strings.Contains(pinned[0], "y-1") {
@@ -268,9 +286,12 @@ func TestScrollWithNoEntryOnScreenChangesNothing(t *testing.T) {
 		newest order.Newest
 		// want is the entry rows while following ten entries.
 		want []string
+		// away is the key that scrolls off the newest end, and back the
+		// one that scrolls towards it.
+		away, back tea.KeyPressMsg
 	}{
-		{order.Bottom, []string{"event-06", "event-07", "event-08", "event-09"}},
-		{order.Top, []string{"event-09", "event-08", "event-07", "event-06"}},
+		{order.Bottom, []string{"event-06", "event-07", "event-08", "event-09"}, keyUp, keyDown},
+		{order.Top, []string{"event-09", "event-08", "event-07", "event-06"}, keyDown, keyUp},
 	}
 	for _, tc := range cases {
 		t.Run(tc.newest.String()+" empty feed", func(t *testing.T) {
@@ -294,10 +315,10 @@ func TestScrollWithNoEntryOnScreenChangesNothing(t *testing.T) {
 		t.Run(tc.newest.String()+" pinned", func(t *testing.T) {
 			m := newModelAt(tc.newest)
 			feed(m, events(0, 10)...)
-			press(m, keyUp)
+			press(m, tc.away)
 			pinned := texts(m)
 			typeText(m, "zzz")
-			press(m, keyDown)
+			press(m, tc.back)
 			press(m, keyEsc)
 			assertTexts(t, m, pinned...)
 			assertFooter(t, m, "scrolled")

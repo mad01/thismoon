@@ -5,11 +5,12 @@
 // latest message.
 //
 // While following, the newest entry stays in view as entries arrive. A
-// scroll key stops following and pins the screen to the entry at its top,
-// so new entries and dropped old ones leave the view where it is. With no
-// entry on screen there is nothing to pin, and a scroll key changes nothing.
-// The key for the newest end resumes following: End with the newest at the
-// bottom, Home with it on top.
+// scroll key that leaves the screen off the newest end stops following and
+// pins the screen to the entry at its top, so new entries and dropped old
+// ones leave the view where it is. With no entry on screen there is nothing
+// to pin, and a scroll key changes nothing. A scroll key that leaves the
+// screen at the newest end follows, and so does the key for that end: End
+// with the newest at the bottom, Home with it on top.
 //
 // The model does no I/O of its own. Input arrives as input.LineMsg and
 // input.EndMsg, which input.Read produces from a reader. A bad input line
@@ -173,11 +174,17 @@ func (m *Model) followKey() (key, name string) {
 	return "end", "End"
 }
 
-// scroll moves the screen for a scroll key and stops following: up and down
-// by one entry, pgup and pgdown by one screen, home to the first row and end
-// to the last. With no entry on screen it changes nothing.
+// scroll moves the screen for a scroll key: up and down by one entry, pgup
+// and pgdown by one screen, home to the first row and end to the last. A
+// screen it leaves at the newest end follows, and any other stops
+// following: a view scrolled back to the newest entry would otherwise stay
+// pinned while later entries arrive out of sight. With no entry on screen
+// it changes nothing.
 func (m *Model) scroll(key string) {
 	l := m.layout()
+	if l.rows == 0 {
+		return
+	}
 	top := m.top(l)
 	switch key {
 	case "up":
@@ -192,6 +199,11 @@ func (m *Model) scroll(key string) {
 		top = 0
 	case "end":
 		top = l.rows
+	}
+	low, high := l.topRange(m.bodyHeight())
+	if max(min(top, high), low) == l.followTop(m.bodyHeight()) {
+		m.following = true
+		return
 	}
 	m.pinTo(l, top)
 }

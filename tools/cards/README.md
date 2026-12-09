@@ -60,7 +60,7 @@ with `docs`.
 | Mode | Keys | Flags |
 |------|------|-------|
 | `list` | arrows move, Space marks, Enter runs the enter action of the marked cards (or the cursor card), a letter with an action on a marked card runs it on the marked cards instead of typing, Esc clears the marks and then the filter | `--out FILE`, `--card-style` (default `space`), `--newest` (default `bottom`), `--esc-quits` (default off), `--wrap-last` (default off) |
-| `feed` | arrows, Page Up, Page Down and Home scroll and stop following, End follows again; with `--newest top`, End scrolls and Home follows | `--max N` (default 1000), `--card-style` (default `none`), `--newest` (default `bottom`), `--wrap-last` (default off) |
+| `feed` | arrows, Page Up, Page Down and Home scroll and stop following, End follows again, and so does scrolling back to the newest entry; with `--newest top`, End scrolls and Home follows | `--max N` (default 1000), `--card-style` (default `none`), `--newest` (default `bottom`), `--wrap-last` (default off) |
 
 `--card-style` takes `none`, `space`, `line` or `box`. `--newest` takes
 `bottom` or `top`. In list mode it says where a card with a new id goes; a
