@@ -90,7 +90,7 @@ const spawns = {
     prompt: 'Blast radius of the change: call sites, consumers, data shape.\nFor each consumer, name a `verify` method: the command, suite or diff that would show it broke.',
   },
   workOnContext: {
-    description: 'Research context for MAD-390',
+    description: 'Research context for ABC-390',
     prompt: 'Read the ticket, linked tickets, PRs and CLAUDE.md. Fill current_state and references.',
   },
   workOnStandardReview: {
@@ -121,7 +121,7 @@ const spawns = {
     description: 'Implement unit 2 of the plan',
     prompt: 'Write the code for unit 2, run the gate, commit on the branch. Verify the suite passes before you return.',
   },
-  brainPromoter: {
+  notePromoter: {
     description: 'Promote inbox/foo.md',
     prompt: 'You are a promoter agent. Take ONE verified inbox note and promote it to notes/ with the correct evidence tier and a body that integrates the verification findings.',
   },
@@ -191,8 +191,8 @@ describe('classifyRole', () => {
     assert.equal(classifyRole(spawns.workOnExecutor), 'other')
   })
 
-  test('the brain-research promoter is other despite verified and verification', () => {
-    assert.equal(classifyRole(spawns.brainPromoter), 'other')
+  test('a note promoter is other despite verified and verification', () => {
+    assert.equal(classifyRole(spawns.notePromoter), 'other')
   })
 
   test('second opinion, verifier and a hyphenated review description are review', () => {
