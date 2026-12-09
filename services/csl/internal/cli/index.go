@@ -551,7 +551,7 @@ func drainQueue(
 
 	repos := inspectQueued(w, repoPaths)
 	if len(repos) == 0 {
-		_ = queue.Release(claimedPath)
+		releaseClaim(w, claimedPath)
 		fmt.Fprintln(out, "no valid repos in queue")
 		return nil
 	}
@@ -574,12 +574,18 @@ func drainQueue(
 		}
 	}
 
-	if err := queue.Release(claimedPath); err != nil {
-		fmt.Fprintf(w, "warning: remove claimed file %s: %v\n", claimedPath, err)
-	}
+	releaseClaim(w, claimedPath)
 
 	fmt.Fprintf(out, "indexed %d repo(s)\n", len(build))
 	return nil
+}
+
+// releaseClaim removes the claimed queue file, warning on w when it cannot.
+// The drain is done either way: no later claim reads a claimed file.
+func releaseClaim(w io.Writer, claimedPath string) {
+	if err := queue.Release(claimedPath); err != nil {
+		fmt.Fprintf(w, "warning: remove claimed file %s: %v\n", claimedPath, err)
+	}
 }
 
 // inspectQueued resolves queued repo paths, reporting and skipping the ones

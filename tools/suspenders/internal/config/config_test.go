@@ -321,3 +321,51 @@ func TestLoadFromIncludeExpandsTilde(t *testing.T) {
 		t.Errorf("BlockedWords = %v, want %v", cfg.Guard.BlockedWords, want)
 	}
 }
+
+// TestLoadFromRejectsBadRepoGlob: an exclude or hook repos glob that does not
+// compile fails the load with the file and the entry named, instead of being
+// skipped by the repo matcher (tools/suspenders/docs/adr/0001).
+func TestLoadFromRejectsBadRepoGlob(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{
+			name: "exclude",
+			yaml: "exclude:\n  - \"org/[bad\"\n",
+			want: `exclude: glob "org/[bad"`,
+		},
+		{
+			name: "pre-commit repos",
+			yaml: "hooks:\n  pre_commit:\n    - name: lint\n      command: make lint\n" +
+				"      repos: [\"org/[x\"]\n",
+			want: `hook lint repos: glob "org/[x"`,
+		},
+		{
+			name: "post-merge repos",
+			yaml: "hooks:\n  post_merge:\n    - name: sync\n      command: make sync\n" +
+				"      repos: [\"org/[bad\"]\n",
+			want: `hook sync repos: glob "org/[bad"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			writeTestFile(t, path, tt.yaml)
+
+			cfg, err := LoadFrom(path)
+			if err == nil {
+				t.Fatal("LoadFrom() with a bad repo glob returned nil error")
+			}
+			for _, want := range []string{path, tt.want} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %v, want it to contain %q", err, want)
+				}
+			}
+			if cfg != nil {
+				t.Errorf("config = %+v, want nil on a load error", cfg)
+			}
+		})
+	}
+}

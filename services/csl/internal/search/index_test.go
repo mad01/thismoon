@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -179,6 +180,33 @@ func TestLoadState_CorruptJSON(t *testing.T) {
 	}
 	if string(data) != `{"repos":{}}`+"\n}" {
 		t.Errorf("backup content mismatch: %q", data)
+	}
+}
+
+// TestLoadState_CorruptBackupFails pins that a corrupt state file whose move
+// to the backup path fails stays where it was, and that the error says the
+// backup failed instead of naming a backup that does not exist.
+func TestLoadState_CorruptBackupFails(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A directory at the backup path makes the rename fail.
+	if err := os.Mkdir(path+".corrupt", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := LoadState(dir)
+	if err == nil {
+		t.Fatal("LoadState = nil error, want one for corrupt JSON")
+	}
+	if msg := err.Error(); strings.Contains(msg, "backed up to") ||
+		!strings.Contains(msg, "backup to "+path+".corrupt failed") {
+		t.Errorf("LoadState error = %q, want it to say the backup failed", msg)
+	}
+	if _, statErr := os.Stat(path); statErr != nil {
+		t.Errorf("corrupt state.json moved or removed after a failed backup: %v", statErr)
 	}
 }
 

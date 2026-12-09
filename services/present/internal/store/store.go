@@ -471,7 +471,7 @@ func (s *FS) ListMeta(_ context.Context) ([]Page, error) {
 		}
 		p, err := s.decodeMeta(e.Name(), metaBytes)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("page %s: %w", e.Name(), err)
 		}
 		p.HasDoc = s.hasSource(p.ID, docFile)
 		pages = append(pages, p)

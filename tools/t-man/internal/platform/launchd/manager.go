@@ -156,7 +156,14 @@ func (m *Manager) updateService(ctx context.Context, def *service.Definition) er
 				writeErr,
 			)
 		}
-		_ = m.launchctl.Load(ctx, plistPath)
+		if reloadErr := m.launchctl.Load(ctx, plistPath); reloadErr != nil {
+			return fmt.Errorf(
+				"failed to load updated service (%w) AND failed to reload the restored "+
+					"previous plist, so the service is not loaded: %v",
+				err,
+				reloadErr,
+			)
+		}
 		return fmt.Errorf(
 			"failed to load updated service (rolled back to previous version): %w",
 			err,

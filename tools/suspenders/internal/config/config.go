@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/gobwas/glob"
 	"gopkg.in/yaml.v3"
 
 	"github.com/mad01/thismoon/kit/confdir"
@@ -187,7 +188,7 @@ func Load() (*Config, error) {
 // commit checked against nothing (docs/adr/0010). The names files under
 // guard.include are read here too, and one that is missing or broken is the
 // same kind of error: the guard would otherwise run against a silently
-// shorter list (docs/adr/0016).
+// shorter list (docs/adr/0016). So is a repo name glob that does not compile.
 func LoadFrom(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -204,7 +205,38 @@ func LoadFrom(path string) (*Config, error) {
 	if err := cfg.Guard.loadIncludes(); err != nil {
 		return nil, err
 	}
+	if err := cfg.checkRepoGlobs(); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
 	return cfg.WithDefaults(), nil
+}
+
+// checkRepoGlobs compiles every org/repo name glob: the top-level exclude
+// list and each hook's repos. One that does not compile is a load error, not
+// an entry the matcher skips: a skipped exclude glob guards a repo the config
+// opts out, and a skipped repos glob stops a hook from running, both without
+// a word (tools/suspenders/docs/adr/0001).
+func (c *Config) checkRepoGlobs() error {
+	if err := checkGlobs(c.Exclude); err != nil {
+		return fmt.Errorf("exclude: %w", err)
+	}
+	for _, h := range slices.Concat(c.Hooks.PreCommit, c.Hooks.PostMerge) {
+		if err := checkGlobs(h.Repos); err != nil {
+			return fmt.Errorf("hook %s repos: %w", h.Name, err)
+		}
+	}
+	return nil
+}
+
+// checkGlobs compiles each pattern the way the repo matchers do, with '/'
+// as the separator.
+func checkGlobs(patterns []string) error {
+	for _, p := range patterns {
+		if _, err := glob.Compile(p, '/'); err != nil {
+			return fmt.Errorf("glob %q: %w", p, err)
+		}
+	}
+	return nil
 }
 
 // loadIncludes appends the lists of every names file under Include to the

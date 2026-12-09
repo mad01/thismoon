@@ -61,6 +61,7 @@ func (c *Custom) Check(in Input) *Denial {
 	}
 	payload, err := json.Marshal(c.payload(in))
 	if err != nil {
+		// Unreachable: a map[string]string always encodes (bad UTF-8 becomes U+FFFD).
 		return nil
 	}
 

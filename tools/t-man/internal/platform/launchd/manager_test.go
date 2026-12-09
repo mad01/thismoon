@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/mad01/thismoon/tools/t-man/internal/service"
@@ -436,6 +437,63 @@ func TestUpdateService_SymlinkRejection(t *testing.T) {
 	assertContent(t, target, content)
 	if len(rec.calls) != 0 {
 		t.Errorf("launchctl calls = %v, want none", rec.calls)
+	}
+}
+
+// TestUpdateService_RollbackReportsReloadOutcome: when the updated plist
+// fails to load, the old plist is restored and loaded again. The error claims
+// a rollback only when that reload worked; when it fails too, the error says
+// the service is not loaded. launchctl is faked and never run.
+func TestUpdateService_RollbackReportsReloadOutcome(t *testing.T) {
+	tests := []struct {
+		name        string
+		reloadFails bool
+		want        string
+		notWant     string
+	}{
+		{"reload works", false, "rolled back to previous version", "not loaded"},
+		{"reload fails", true, "the service is not loaded", "rolled back"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mgr := newTestManager(t)
+			loads := 0
+			mgr.launchctl = &LaunchctlClient{
+				execCommand: func(_ context.Context, _ string, args ...string) *exec.Cmd {
+					if len(args) > 0 && args[0] == "load" {
+						loads++
+						if loads == 1 || tt.reloadFails {
+							return exec.Command("sh", "-c", "exit 1")
+						}
+					}
+					return exec.Command("sh", "-c", "exit 0")
+				},
+			}
+			plistPath := writeManagedPlist(
+				t,
+				mgr,
+				&service.Definition{Name: "svc-update", Command: "/usr/bin/true"},
+			)
+			oldContent, err := os.ReadFile(plistPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = mgr.Update(
+				t.Context(),
+				&service.Definition{Name: "svc-update", Command: "/usr/bin/false"},
+			)
+			if err == nil {
+				t.Fatal("Update() error = nil, want a load failure")
+			}
+			if msg := err.Error(); !strings.Contains(msg, tt.want) ||
+				strings.Contains(msg, tt.notWant) {
+				t.Errorf("Update() error = %q, want %q and not %q", msg, tt.want, tt.notWant)
+			}
+			if got, _ := os.ReadFile(plistPath); !bytes.Equal(got, oldContent) {
+				t.Error("previous plist not restored")
+			}
+		})
 	}
 }
 

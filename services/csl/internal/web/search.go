@@ -39,6 +39,20 @@ type Service struct {
 type healthCache struct {
 	mu      sync.Mutex
 	running bool
+	// err is the last refresh's failure until GitHealth reports it. A failed
+	// refresh lands no snapshot, so without it the page would poll
+	// "computing" for good and each poll would start a new sweep.
+	err error
+}
+
+// takeErr returns the last refresh failure and clears it, so it is reported
+// once.
+func (h *healthCache) takeErr() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	err := h.err
+	h.err = nil
+	return err
 }
 
 func NewService(cfg *config.Config) (*Service, error) {
@@ -241,11 +255,19 @@ type GitHealthResult struct {
 // than healthTTL, kicks off a single background refresh (stale-while-
 // revalidate). A full sweep spawns git subprocesses per repo, so on a large
 // fleet it is far too slow to run inside a request; callers that must have a
-// fresh, blocking sweep use search.CachedGitHealthSweep directly.
+// fresh, blocking sweep use search.CachedGitHealthSweep directly. A refresh
+// that failed is returned as the error of the next call that would start one,
+// and the call after that starts a new refresh.
 func (s *Service) GitHealth(_ context.Context) (GitHealthResult, error) {
+	// Taken first: a fresh snapshot, saved by any csl process, makes an
+	// earlier failure moot.
+	refreshErr := s.health.takeErr()
 	snap, ok := search.LoadHealthSnapshot()
 	if ok && time.Since(snap.ComputedAt) < healthTTL {
 		return GitHealthResult{Entries: snap.Entries, ComputedAt: snap.ComputedAt}, nil
+	}
+	if refreshErr != nil {
+		return GitHealthResult{}, refreshErr
 	}
 	s.refreshHealthAsync()
 	if ok {
@@ -261,7 +283,8 @@ func (s *Service) GitHealth(_ context.Context) (GitHealthResult, error) {
 // refreshHealthAsync recomputes the git-health snapshot in the background,
 // coalescing concurrent callers so only one sweep runs. It detaches from any
 // request context so a client disconnect cannot cancel a sweep others depend
-// on, and persists the result for every csl surface to share.
+// on, and persists the result for every csl surface to share. A failure is
+// kept for GitHealth to report.
 func (s *Service) refreshHealthAsync() {
 	s.health.mu.Lock()
 	if s.health.running {
@@ -272,19 +295,27 @@ func (s *Service) refreshHealthAsync() {
 	s.health.mu.Unlock()
 
 	go func() {
-		defer func() {
-			s.health.mu.Lock()
-			s.health.running = false
-			s.health.mu.Unlock()
-		}()
-		repos, err := s.Repos()
-		if err != nil {
-			return
-		}
-		snap := search.HealthSnapshot{
-			ComputedAt: time.Now(),
-			Entries:    search.GitHealthSweep(context.Background(), repos),
-		}
-		_ = search.SaveHealthSnapshot(snap)
+		err := s.sweepHealth()
+		s.health.mu.Lock()
+		s.health.running = false
+		s.health.err = err
+		s.health.mu.Unlock()
 	}()
+}
+
+// sweepHealth runs one git-health sweep over the discovered repos and saves it
+// as the shared snapshot.
+func (s *Service) sweepHealth() error {
+	repos, err := s.Repos()
+	if err != nil {
+		return fmt.Errorf("git health: discover repos: %w", err)
+	}
+	snap := search.HealthSnapshot{
+		ComputedAt: time.Now(),
+		Entries:    search.GitHealthSweep(context.Background(), repos),
+	}
+	if err := search.SaveHealthSnapshot(snap); err != nil {
+		return fmt.Errorf("git health: save snapshot: %w", err)
+	}
+	return nil
 }

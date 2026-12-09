@@ -610,8 +610,9 @@ func hashContent(content []byte) string {
 }
 
 // saveFingerprint records the repo's git fingerprint in the semantic index's
-// own state file so the sync trigger can detect changed repos independently of
-// the lexical index. Non-git repos (no fingerprint) are silently skipped.
+// own state file. No code reads that file: sync re-embeds the repos the
+// lexical pass rebuilt, and IndexRepoSemantic finds changed files by content
+// hash. So every failure here, a non-git repo included, is skipped in silence.
 func saveFingerprint(indexDir string, repo finder.Repo) {
 	fp, err := search.Fingerprint(repo.Path)
 	if err != nil {

@@ -2,6 +2,8 @@ package daemon
 
 import (
 	"context"
+	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -229,6 +231,63 @@ func TestIdleTimeout(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Error("server did not exit after idle timeout")
+}
+
+// errBrokenAccept is the accept failure failingListener returns.
+var errBrokenAccept = errors.New("accept on a broken socket")
+
+// failingListener fails every Accept at once with a non-temporary error,
+// which ends grpc's Serve the way a broken socket does.
+type failingListener struct{}
+
+// brokenAddr is failingListener's address.
+var brokenAddr = &net.UnixAddr{Name: "broken.sock", Net: "unix"}
+
+func (failingListener) Accept() (net.Conn, error) { return nil, errBrokenAccept }
+func (failingListener) Close() error              { return nil }
+func (failingListener) Addr() net.Addr            { return brokenAddr }
+
+// TestServeUntilStopsWhenServeFails pins that a Serve that fails on its own
+// ends the daemon with that failure, instead of leaving it holding its socket
+// and PID file, serving nothing, until the idle timer fires.
+func TestServeUntilStopsWhenServeFails(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	done := make(chan error, 1)
+	go func() { done <- serveUntil(ctx, cancel, grpc.NewServer(), failingListener{}) }()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, errBrokenAccept) {
+			t.Errorf("serveUntil = %v, want the accept failure", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serveUntil still running 5s after Serve failed")
+	}
+}
+
+// TestServeUntilStopIsNotAFailure pins that a stop through the context, the
+// path a shutdown request, a signal and the idle timer take, returns nil.
+func TestServeUntilStopIsNotAFailure(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+
+	done := make(chan error, 1)
+	go func() { done <- serveUntil(ctx, cancel, grpc.NewServer(), lis) }()
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("serveUntil after a stop = %v, want nil", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serveUntil still running 5s after the stop")
+	}
 }
 
 // TestSearchSymKind pins that a sym: hit's kind survives

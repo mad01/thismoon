@@ -2,6 +2,7 @@ package history
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -168,10 +169,16 @@ func Clean(repoPath string, rw *Rewriter) (CleanResult, error) {
 		return result, fmt.Errorf("close fast-import stream: %w", closeErr)
 	}
 	if waitErr != nil {
-		removeFastImportCrashFiles(repoPath)
-		return result, fmt.Errorf(
+		importFailed := fmt.Errorf(
 			"git fast-import: %w: %s", waitErr, strings.TrimSpace(importErr.String()),
 		)
+		if err := removeFastImportCrashFiles(repoPath); err != nil {
+			return result, errors.Join(importFailed, fmt.Errorf(
+				"fast_import_crash_* files in the git dir may hold unredacted content, "+
+					"delete them by hand: %w", err,
+			))
+		}
+		return result, importFailed
 	}
 
 	// fast-import has already moved the refs onto rewritten history. Sync the
@@ -190,20 +197,34 @@ func Clean(repoPath string, rw *Rewriter) (CleanResult, error) {
 	return result, nil
 }
 
+// fastImportCrashPrefix starts the name of each crash dump git fast-import
+// writes into the git dir.
+const fastImportCrashPrefix = "fast_import_crash_"
+
 // removeFastImportCrashFiles deletes the crash dumps git fast-import leaves in
-// the git dir on failure; each is an unredacted copy of the input stream.
-func removeFastImportCrashFiles(repoPath string) {
-	gitDir, err := gitOutput(repoPath, "rev-parse", "--absolute-git-dir")
+// the git dir on failure; each is an unredacted copy of the input stream. It
+// lists the git dir instead of globbing it, because a glob reads a glob
+// character in the git dir's own path as a pattern and misses the dumps.
+func removeFastImportCrashFiles(repoPath string) error {
+	out, err := gitOutput(repoPath, "rev-parse", "--absolute-git-dir")
 	if err != nil {
-		return
+		return err
 	}
-	matches, err := filepath.Glob(filepath.Join(strings.TrimSpace(gitDir), "fast_import_crash_*"))
+	gitDir := strings.TrimSpace(out)
+	entries, err := os.ReadDir(gitDir)
 	if err != nil {
-		return
+		return fmt.Errorf("list git dir: %w", err)
 	}
-	for _, m := range matches {
-		_ = os.Remove(m)
+	var errs []error
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), fastImportCrashPrefix) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(gitDir, e.Name())); err != nil {
+			errs = append(errs, err)
+		}
 	}
+	return errors.Join(errs...)
 }
 
 // runExportPipeline runs git fast-export over refs and streams it through
