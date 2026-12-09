@@ -271,6 +271,26 @@ func TestListEmpty(t *testing.T) {
 	}
 }
 
+// A page whose meta.json does not decode fails the listing with the page
+// named, as List does, instead of dropping out of it unseen.
+func TestListMetaReportsUndecodableMeta(t *testing.T) {
+	s := newTestStore(t)
+	p, err := s.Create(t.Context(), Draft{Title: "Broken", Content: "<p>x</p>"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	metaPath := filepath.Join(s.pageDir(p.ID), metaFile)
+	if err := os.WriteFile(metaPath, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	pages, err := s.ListMeta(t.Context())
+	if err == nil || !strings.Contains(err.Error(), p.ID) {
+		t.Fatalf("ListMeta() = %d pages, err %v; want an error naming page %s",
+			len(pages), err, p.ID)
+	}
+}
+
 // The renditions are written through a temp file and a rename, so a reader
 // in another process never sees a partial file, and no temp file outlives
 // the write.

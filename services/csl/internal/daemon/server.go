@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -265,11 +266,8 @@ func Serve(indexDir, socketPath string, idleTimeout time.Duration, semanticEnabl
 		}
 	}()
 
-	go func() { _ = grpcServer.Serve(lis) }()
+	serveErr := serveUntil(ctx, cancel, grpcServer, lis)
 
-	<-ctx.Done()
-
-	grpcServer.GracefulStop()
 	searcher.Close()
 	if closer, ok := srv.embedder.(interface{ Close() error }); ok && closer != nil {
 		_ = closer.Close()
@@ -278,7 +276,35 @@ func Serve(indexDir, socketPath string, idleTimeout time.Duration, semanticEnabl
 	_ = os.Remove(socketPath)
 	_ = os.Remove(pidPath)
 
-	return nil
+	return serveErr
+}
+
+// serveUntil serves grpcServer on lis until ctx is done, then stops it
+// gracefully. A Serve that fails on its own calls cancel, so the daemon shuts
+// down and frees its socket and PID file instead of holding them, serving
+// nothing, until the idle timer fires; serveUntil returns that failure.
+func serveUntil(
+	ctx context.Context,
+	cancel context.CancelFunc,
+	grpcServer *grpc.Server,
+	lis net.Listener,
+) error {
+	served := make(chan error, 1)
+	go func() {
+		served <- grpcServer.Serve(lis)
+		cancel()
+	}()
+
+	<-ctx.Done()
+	grpcServer.GracefulStop()
+
+	// Serve returns nil once GracefulStop runs, and ErrServerStopped when the
+	// stop came before Serve started; neither is a failure.
+	err := <-served
+	if err == nil || errors.Is(err, grpc.ErrServerStopped) {
+		return nil
+	}
+	return fmt.Errorf("grpc serve: %w", err)
 }
 
 // loadSemantic best-effort loads the semantic index and embedding model onto

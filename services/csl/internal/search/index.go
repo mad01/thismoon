@@ -57,8 +57,9 @@ func EmptyState() *IndexState {
 
 // LoadState reads the index state from disk.
 // Returns an empty state if the file does not exist.
-// If the file contains corrupt JSON, it is renamed to state.json.corrupt
-// and an empty state is returned so that the caller can rebuild.
+// If the file contains corrupt JSON, it is renamed to state.json.corrupt and
+// an error is returned, so the next load starts empty and the caller can
+// rebuild. When the rename fails, the file stays and the error says so.
 func LoadState(indexDir string) (*IndexState, error) {
 	path := filepath.Join(indexDir, stateFileName)
 	data, err := os.ReadFile(path)
@@ -72,7 +73,10 @@ func LoadState(indexDir string) (*IndexState, error) {
 	var state IndexState
 	if err := json.Unmarshal(data, &state); err != nil {
 		backup := path + ".corrupt"
-		_ = os.Rename(path, backup)
+		if renameErr := os.Rename(path, backup); renameErr != nil {
+			return nil, fmt.Errorf("parse index state %s (backup to %s failed: %w): %w",
+				path, backup, renameErr, err)
+		}
 		return nil, fmt.Errorf("parse index state %s (backed up to %s): %w", path, backup, err)
 	}
 	if state.Repos == nil {

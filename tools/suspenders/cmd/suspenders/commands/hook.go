@@ -481,6 +481,8 @@ func matchesRepo(repoName string, patterns []string) bool {
 	for _, p := range patterns {
 		g, err := glob.Compile(p, '/')
 		if err != nil {
+			// config.LoadFrom rejects a repo glob that does not compile, so
+			// only a Config built in code reaches this skip.
 			continue
 		}
 		if g.Match(repoName) {
