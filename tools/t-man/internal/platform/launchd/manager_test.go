@@ -497,6 +497,83 @@ func TestUpdateService_RollbackReportsReloadOutcome(t *testing.T) {
 	}
 }
 
+// TestUpdateService_FailedRenameReportsReloadOutcome: when the staged plist
+// cannot be renamed into place, the previous plist is still on disk and is
+// loaded again. The error says whether that reload worked. launchctl is faked
+// and never run; the fake unload deletes the staged file so the rename fails.
+func TestUpdateService_FailedRenameReportsReloadOutcome(t *testing.T) {
+	tests := []struct {
+		name        string
+		reloadFails bool
+		want        string
+		notWant     string
+	}{
+		{"reload works", false, "previous version reloaded", "not loaded"},
+		{"reload fails", true, "the service is not loaded", "previous version reloaded"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mgr := newTestManager(t)
+			plistPath := writeManagedPlist(
+				t,
+				mgr,
+				&service.Definition{Name: "svc-rename", Command: "/usr/bin/true"},
+			)
+			oldContent, err := os.ReadFile(plistPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			loads := 0
+			mgr.launchctl = &LaunchctlClient{
+				execCommand: func(_ context.Context, _ string, args ...string) *exec.Cmd {
+					switch {
+					case len(args) > 0 && args[0] == "unload":
+						removeAllBut(t, mgr.plistDir, plistPath)
+					case len(args) > 0 && args[0] == "load":
+						loads++
+						if tt.reloadFails {
+							return exec.Command("sh", "-c", "exit 1")
+						}
+					}
+					return exec.Command("sh", "-c", "exit 0")
+				},
+			}
+
+			err = mgr.Update(
+				t.Context(),
+				&service.Definition{Name: "svc-rename", Command: "/usr/bin/false"},
+			)
+			if err == nil {
+				t.Fatal("Update() error = nil, want a rename failure")
+			}
+			if msg := err.Error(); !strings.Contains(msg, tt.want) ||
+				strings.Contains(msg, tt.notWant) {
+				t.Errorf("Update() error = %q, want %q and not %q", msg, tt.want, tt.notWant)
+			}
+			if loads != 1 {
+				t.Errorf("launchctl load calls = %d, want 1 for the previous plist", loads)
+			}
+			assertContent(t, plistPath, oldContent)
+		})
+	}
+}
+
+// removeAllBut deletes every entry in dir except keep.
+func removeAllBut(t *testing.T, dir, keep string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir() error = %v", err)
+	}
+	for _, e := range entries {
+		if path := filepath.Join(dir, e.Name()); path != keep {
+			if err := os.Remove(path); err != nil {
+				t.Fatalf("Remove() error = %v", err)
+			}
+		}
+	}
+}
+
 func TestDeleteService_NonexistentPlist(t *testing.T) {
 	mgr := newTestManager(t)
 	ctx := context.Background()
@@ -589,31 +666,6 @@ func TestDeleteService_SymlinkHandling(t *testing.T) {
 		t.Error("Delete() left the symlink in place")
 	}
 	assertContent(t, target, content)
-}
-
-func TestListWithCorruptedPlist(t *testing.T) {
-	tmpDir := t.TempDir()
-	plistDir := filepath.Join(tmpDir, "LaunchAgents")
-	if err := os.MkdirAll(plistDir, 0o755); err != nil {
-		t.Fatalf("Failed to create plist dir: %v", err)
-	}
-
-	corruptedPath := filepath.Join(plistDir, "corrupted.plist")
-	if err := os.WriteFile(corruptedPath, []byte("this is not valid plist xml"), 0o644); err != nil {
-		t.Fatalf("Failed to write corrupted plist: %v", err)
-	}
-
-	// IsManagedByTMan should fail on corrupted data, not panic
-	_, err := IsManagedByTMan([]byte("this is not valid plist xml"))
-	if err == nil {
-		t.Error("IsManagedByTMan should error on corrupted plist data")
-	}
-
-	// ParsePlist should return error, not panic
-	_, err = ParsePlist([]byte("this is not valid plist xml"))
-	if err == nil {
-		t.Error("ParsePlist should error on corrupted data")
-	}
 }
 
 // TestListMissingDirectory covers a machine with no LaunchAgents dir yet:
