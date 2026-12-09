@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mad01/thismoon/buildinfo"
 	"github.com/mad01/thismoon/kit/doctor"
@@ -390,4 +393,96 @@ func TestToolAnnotationContract(t *testing.T) {
 		t.Fatalf("new server: %v", err)
 	}
 	mcptest.VerifyToolAnnotations(t, s)
+}
+
+// TestQueryReturnsAnyDataShape calls events_query through a real MCP session,
+// so the SDK validates the structured output against the advertised schema.
+// A producer stores any JSON value as data; an object payload once failed
+// that check because json.RawMessage inferred as a nullable byte array.
+func TestQueryReturnsAnyDataShape(t *testing.T) {
+	payloads := map[string]string{
+		"object": `{"repo":"example-org/widget","author":"sample-user","checks":"PENDING","counts":{"mine":1}}`,
+		"array":  `["first","second"]`,
+		"string": `"plain text"`,
+		"number": `42.5`,
+		"null":   `null`,
+	}
+	h := newServeBacked(t, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
+	for name, raw := range payloads {
+		_, err := h.client.Emit(
+			client.EmitBody{Source: "pr-inbox", Title: name, Data: json.RawMessage(raw)},
+		)
+		if err != nil {
+			t.Fatalf("emit %s: %v", name, err)
+		}
+	}
+
+	res := callTool(t, h, "events_query", map[string]any{"source": "pr-inbox", "limit": 10})
+	if res.IsError {
+		t.Fatalf("events_query failed: %+v", res.Content)
+	}
+	var out queryOutput
+	if err := remarshal(res.StructuredContent, &out); err != nil {
+		t.Fatalf("decode structured content: %v", err)
+	}
+	if len(out.Events) != len(payloads) {
+		t.Fatalf("got %d events, want %d", len(out.Events), len(payloads))
+	}
+	for _, e := range out.Events {
+		want := payloads[e.Title]
+		if got := jsonValue(t, e.Data); !reflect.DeepEqual(
+			got,
+			jsonValue(t, json.RawMessage(want)),
+		) {
+			t.Errorf("%s: data = %s, want %s", e.Title, e.Data, want)
+		}
+	}
+}
+
+// callTool runs one tool call over an in-memory MCP session against a server
+// carrying h's tools, the path a real client takes.
+func callTool(t *testing.T, h *handlers, name string, args map[string]any) *mcp.CallToolResult {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	s := mcp.NewServer(&mcp.Implementation{Name: Name, Version: "test"}, nil)
+	registerTools(s, h)
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	ss, err := s.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatalf("connect server: %v", err)
+	}
+	t.Cleanup(func() { _ = ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil).
+		Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatalf("connect client: %v", err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("call %s: %v", name, err)
+	}
+	return res
+}
+
+func remarshal(from, to any) error {
+	b, err := json.Marshal(from)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, to)
+}
+
+// jsonValue decodes raw for a by-value comparison; an absent payload reads as null.
+func jsonValue(t *testing.T, raw json.RawMessage) any {
+	t.Helper()
+	if len(raw) == 0 {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatalf("decode %s: %v", raw, err)
+	}
+	return v
 }
