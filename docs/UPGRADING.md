@@ -58,6 +58,21 @@ verify: |
 
 The release step runs `ralph notes fill <component> <version>`, which writes the version into every note that reads `<component> unreleased`. It fills only the notes the release commit held, so a note merged after it waits for the next release. Then `ralph notes generate` rebuilds this page, also when no note was filled, so a `main only` note reaches it too. From a checkout, `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` and `make notes-generate` do the same with the pinned ralph.
 
+## 2026-12-09 belt: the subagent-silent hint needs a SubagentStop entry
+
+Change: thismoon #646. belt has a new hint, subagent-silent, on a new entrypoint, `belt hint subagent-stop`. When a subagent ends its turn while a background command it started is still running, the hint keeps it running one more turn and asks it to wait for the command and send its report last. It runs only where the Claude settings wire it on SubagentStop. `belt record subagent-stop` is unchanged.
+
+Run: every machine that wires belt into Claude Code. Two steps, in this order.
+
+1. With ralph: `ralph up`, so `~/code/bin/belt` knows `belt hint subagent-stop`. Without ralph: `make -C tools/belt install`. An older belt fails the new entry with exit 1, which Claude Code shows as a hook error on every subagent stop.
+2. In the consuming repo's Claude settings template, add the hint to the `SubagentStop` group as its first hook. Before: `"SubagentStop": [{"matcher": "", "hooks": [{"type": "command", "command": "~/code/bin/belt record subagent-stop"}]}]`. After: `"SubagentStop": [{"matcher": "", "hooks": [{"type": "command", "command": "~/code/bin/belt hint subagent-stop"}, {"type": "command", "command": "~/code/bin/belt record subagent-stop"}]}]`, with any other hooks in the group kept. Then `ralph up` again.
+
+A machine that skips step 2 runs no subagent-silent: a subagent that ends its turn with a background command still running goes quiet, as before.
+
+Verify: `belt doctor` prints `~/code/bin/belt hint subagent-stop  (<settings file>)` under `hook wiring, the SubagentStop entries in the Claude settings that run belt hint subagent-stop:`, and no WARNING line there.
+
+Since: belt 2.31.0.
+
 ## 2026-11-24 brain, ask: the service and the ask skill are removed
 
 Change: thismoon #571. The brain service is retired. The service, its recipe, the ask skill and its recipe leave the repo. The eval harness drops the `brain-cli` profile, the brain cases and fixtures, the vault graders, and the `-include-pending` and `-fixtures` flags. The vault is your data: no step here deletes it, and keeping it is your call.
