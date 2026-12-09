@@ -1,10 +1,13 @@
 package launchd
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
+	"github.com/mad01/thismoon/tools/t-man/internal/reconcile"
 	"github.com/mad01/thismoon/tools/t-man/internal/service"
 )
 
@@ -262,8 +265,7 @@ func TestIntegration_ServicemanDetection(t *testing.T) {
 
 	files, err := os.ReadDir(testdataPath)
 	if err != nil {
-		t.Skipf("Skipping serviceman detection test: %v", err)
-		return
+		t.Fatalf("failed to read serviceman fixtures: %v", err)
 	}
 
 	for _, file := range files {
@@ -284,7 +286,7 @@ func TestIntegration_ServicemanDetection(t *testing.T) {
 
 			isManagedByTMan, err := IsManagedByTMan(data)
 			if err != nil {
-				return
+				t.Fatalf("IsManagedByTMan() error = %v", err)
 			}
 			if isManagedByTMan {
 				t.Error("Serviceman plist should NOT be detected as t-man managed")
@@ -298,8 +300,7 @@ func TestIntegration_TManPlists(t *testing.T) {
 
 	files, err := os.ReadDir(testdataPath)
 	if err != nil {
-		t.Skipf("Skipping t-man plist test: %v", err)
-		return
+		t.Fatalf("failed to read t-man fixtures: %v", err)
 	}
 
 	for _, file := range files {
@@ -354,6 +355,71 @@ func TestIntegration_TManPlists(t *testing.T) {
 	}
 }
 
+// TestIntegration_ManagerReconciliation runs the reconciler against a launchd
+// Manager in a temp plist dir: a new service is written and loaded, an
+// unchanged re-add calls no launchctl, and a changed one is reloaded.
 func TestIntegration_ManagerReconciliation(t *testing.T) {
-	t.Skip("Manager doesn't support custom plist directories for testing")
+	mgr := newTestManager(t)
+	rec := recordLaunchctl(mgr)
+	reconciler := reconcile.NewReconciler(mgr)
+	ctx := context.Background()
+	plistPath := filepath.Join(mgr.plistDir, "reconcile-service.plist")
+
+	steps := []struct {
+		name       string
+		args       []string
+		wantChange reconcile.ChangeType
+		wantCalls  [][]string
+	}{
+		{
+			name:       "new service",
+			args:       []string{"one"},
+			wantChange: reconcile.ChangeTypeCreate,
+			wantCalls:  [][]string{{"launchctl", "load", "-w", plistPath}},
+		},
+		{
+			name:       "unchanged re-add",
+			args:       []string{"one"},
+			wantChange: reconcile.ChangeTypeNone,
+		},
+		{
+			name:       "changed args",
+			args:       []string{"two"},
+			wantChange: reconcile.ChangeTypeUpdate,
+			wantCalls: [][]string{
+				{"launchctl", "unload", plistPath},
+				{"launchctl", "load", "-w", plistPath},
+			},
+		},
+	}
+
+	for _, step := range steps {
+		rec.calls = nil
+		desired := &service.Definition{
+			Name:      "reconcile-service",
+			Command:   "/usr/bin/true",
+			Args:      step.args,
+			RunAtLoad: true,
+			KeepAlive: true,
+		}
+
+		result, err := reconciler.Reconcile(ctx, desired)
+		if err != nil {
+			t.Fatalf("%s: Reconcile() error = %v", step.name, err)
+		}
+		if result.Change.Type != step.wantChange {
+			t.Errorf("%s: change = %s, want %s", step.name, result.Change.Type, step.wantChange)
+		}
+		if !reflect.DeepEqual(rec.calls, step.wantCalls) {
+			t.Errorf("%s: launchctl calls = %v, want %v", step.name, rec.calls, step.wantCalls)
+		}
+
+		got, err := mgr.Get(ctx, desired.Name)
+		if err != nil {
+			t.Fatalf("%s: Get() error = %v", step.name, err)
+		}
+		if !reflect.DeepEqual(got.Args, step.args) {
+			t.Errorf("%s: plist args = %v, want %v", step.name, got.Args, step.args)
+		}
+	}
 }

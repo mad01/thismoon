@@ -97,6 +97,22 @@ func TestDefinitionHash(t *testing.T) {
 			},
 			wantSame: true,
 		},
+		{
+			name:     "nil and empty args produce same hash",
+			def1:     &Definition{Name: "test", Command: "/usr/bin/echo", Args: nil},
+			def2:     &Definition{Name: "test", Command: "/usr/bin/echo", Args: []string{}},
+			wantSame: true,
+		},
+		{
+			name: "nil and empty environment produce same hash",
+			def1: &Definition{Name: "test", Command: "/usr/bin/echo", Environment: nil},
+			def2: &Definition{
+				Name:        "test",
+				Command:     "/usr/bin/echo",
+				Environment: map[string]string{},
+			},
+			wantSame: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -409,56 +425,6 @@ func TestDefinitionValidate_MissingNameWithCommand(t *testing.T) {
 	if err == nil {
 		t.Error("Validate() should return error when name is missing")
 	}
-}
-
-func TestDefinitionHash_EmptyOptionalFields(t *testing.T) {
-	def1 := &Definition{
-		Name:    "test",
-		Command: "/usr/bin/echo",
-		Args:    nil,
-	}
-	def2 := &Definition{
-		Name:    "test",
-		Command: "/usr/bin/echo",
-		Args:    []string{},
-	}
-
-	hash1, err := def1.Hash()
-	if err != nil {
-		t.Fatalf("Hash() error for def1: %v", err)
-	}
-	hash2, err := def2.Hash()
-	if err != nil {
-		t.Fatalf("Hash() error for def2: %v", err)
-	}
-
-	_ = hash1
-	_ = hash2
-}
-
-func TestDefinitionHash_NilVsEmptyEnvironment(t *testing.T) {
-	def1 := &Definition{
-		Name:        "test",
-		Command:     "/usr/bin/echo",
-		Environment: nil,
-	}
-	def2 := &Definition{
-		Name:        "test",
-		Command:     "/usr/bin/echo",
-		Environment: map[string]string{},
-	}
-
-	hash1, err := def1.Hash()
-	if err != nil {
-		t.Fatalf("Hash() error for def1: %v", err)
-	}
-	hash2, err := def2.Hash()
-	if err != nil {
-		t.Fatalf("Hash() error for def2: %v", err)
-	}
-
-	_ = hash1
-	_ = hash2
 }
 
 func TestDefinitionHash_Deterministic(t *testing.T) {

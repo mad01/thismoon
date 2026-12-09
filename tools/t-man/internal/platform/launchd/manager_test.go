@@ -1,6 +1,7 @@
 package launchd
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -39,6 +40,24 @@ func writeManagedPlist(t *testing.T, mgr *Manager, def *service.Definition) stri
 		t.Fatalf("failed to write plist: %v", err)
 	}
 	return path
+}
+
+// launchctlRecorder is a launchctl fake that records each call and succeeds
+// without running launchctl.
+type launchctlRecorder struct {
+	calls [][]string
+}
+
+func (r *launchctlRecorder) command(_ context.Context, name string, args ...string) *exec.Cmd {
+	r.calls = append(r.calls, append([]string{name}, args...))
+	return exec.Command("true")
+}
+
+// recordLaunchctl swaps mgr's launchctl for a recorder and returns it.
+func recordLaunchctl(mgr *Manager) *launchctlRecorder {
+	rec := &launchctlRecorder{}
+	mgr.launchctl = &LaunchctlClient{execCommand: rec.command}
+	return rec
 }
 
 func TestNewManager(t *testing.T) {
@@ -318,98 +337,105 @@ func TestGetNotFound(t *testing.T) {
 	}
 }
 
-func TestCreateService_PlistAlreadyExists(t *testing.T) {
-	tmpDir := t.TempDir()
-	execPath := filepath.Join(tmpDir, "testexec")
-	if err := os.WriteFile(execPath, []byte("#!/bin/sh\necho test"), 0o755); err != nil {
-		t.Fatalf("Failed to create test executable: %v", err)
+// linkPlist puts a symlink at name's plist path in mgr's plist dir and
+// returns its target, a path outside that dir. The target holds content, or
+// does not exist when content is nil.
+func linkPlist(t *testing.T, mgr *Manager, name string, content []byte) string {
+	t.Helper()
+	target := filepath.Join(t.TempDir(), "target.plist")
+	if content != nil {
+		if err := os.WriteFile(target, content, 0o644); err != nil {
+			t.Fatalf("failed to write symlink target: %v", err)
+		}
 	}
-
-	plistDir := filepath.Join(tmpDir, "LaunchAgents")
-	if err := os.MkdirAll(plistDir, 0o755); err != nil {
-		t.Fatalf("Failed to create plist dir: %v", err)
+	if err := os.Symlink(target, filepath.Join(mgr.plistDir, name+".plist")); err != nil {
+		t.Fatalf("failed to create symlink: %v", err)
 	}
+	return target
+}
 
-	def := &service.Definition{
-		Name:    "test-service",
-		Command: execPath,
-	}
-
-	// Generate and write plist to simulate an existing file
-	plistData, err := GeneratePlist(def, "1.0.0")
+// assertContent fails the test unless the file at path holds want.
+func assertContent(t *testing.T, path string, want []byte) {
+	t.Helper()
+	got, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("GeneratePlist() error: %v", err)
+		t.Fatalf("failed to read %s: %v", path, err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("%s = %q, want %q", path, got, want)
+	}
+}
+
+func TestCreateService_PlistAlreadyExists(t *testing.T) {
+	mgr := newTestManager(t)
+	rec := recordLaunchctl(mgr)
+	existing := []byte("existing plist")
+	plistPath := filepath.Join(mgr.plistDir, "test-service.plist")
+	if err := os.WriteFile(plistPath, existing, 0o644); err != nil {
+		t.Fatalf("failed to write existing plist: %v", err)
 	}
 
-	plistPath := filepath.Join(plistDir, "test-service.plist")
-	if err := os.WriteFile(plistPath, plistData, 0o644); err != nil {
-		t.Fatalf("Failed to write existing plist: %v", err)
+	def := &service.Definition{Name: "test-service", Command: "/usr/bin/true"}
+	if err := mgr.Create(context.Background(), def); err == nil {
+		t.Fatal("Create() over an existing plist: want error, got nil")
 	}
-
-	f, err := os.OpenFile(plistPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err == nil {
-		_ = f.Close()
-		t.Error("O_EXCL should fail when file already exists")
-	}
-	if !os.IsExist(err) {
-		t.Errorf("Expected os.IsExist error, got: %v", err)
+	assertContent(t, plistPath, existing)
+	if len(rec.calls) != 0 {
+		t.Errorf("launchctl calls = %v, want none", rec.calls)
 	}
 }
 
 func TestCreateService_SymlinkAtTarget(t *testing.T) {
-	tmpDir := t.TempDir()
-
-	plistDir := filepath.Join(tmpDir, "LaunchAgents")
-	if err := os.MkdirAll(plistDir, 0o755); err != nil {
-		t.Fatalf("Failed to create plist dir: %v", err)
+	tests := []struct {
+		name    string
+		content []byte // symlink target content; nil leaves the symlink dangling
+	}{
+		{name: "symlink to an existing file", content: []byte("target content")},
+		{name: "dangling symlink", content: nil},
 	}
 
-	// Create a symlink where the plist would be written
-	symlinkPath := filepath.Join(plistDir, "evil-service.plist")
-	targetPath := filepath.Join(tmpDir, "evil-target.plist")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mgr := newTestManager(t)
+			rec := recordLaunchctl(mgr)
+			target := linkPlist(t, mgr, "evil-service", tt.content)
 
-	if err := os.WriteFile(targetPath, []byte("target content"), 0o644); err != nil {
-		t.Fatalf("Failed to create target: %v", err)
-	}
-	if err := os.Symlink(targetPath, symlinkPath); err != nil {
-		t.Fatalf("Failed to create symlink: %v", err)
-	}
-
-	// O_EXCL should fail because the symlink (and its target) already exist
-	f, err := os.OpenFile(symlinkPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err == nil {
-		_ = f.Close()
-		t.Error("O_EXCL should reject creation when symlink exists at target path")
+			def := &service.Definition{Name: "evil-service", Command: "/usr/bin/true"}
+			if err := mgr.Create(context.Background(), def); err == nil {
+				t.Fatal("Create() through a symlink: want error, got nil")
+			}
+			if tt.content != nil {
+				assertContent(t, target, tt.content)
+			} else if _, err := os.Lstat(target); !os.IsNotExist(err) {
+				t.Errorf("Create() wrote through the dangling symlink to %s", target)
+			}
+			if len(rec.calls) != 0 {
+				t.Errorf("launchctl calls = %v, want none", rec.calls)
+			}
+		})
 	}
 }
 
 func TestUpdateService_SymlinkRejection(t *testing.T) {
-	tmpDir := t.TempDir()
+	mgr := newTestManager(t)
+	rec := recordLaunchctl(mgr)
+	content := []byte("real content")
+	target := linkPlist(t, mgr, "linked-service", content)
 
-	realPath := filepath.Join(tmpDir, "real.plist")
-	if err := os.WriteFile(realPath, []byte("real content"), 0o644); err != nil {
-		t.Fatalf("Failed to create real file: %v", err)
+	def := &service.Definition{Name: "linked-service", Command: "/usr/bin/true"}
+	if err := mgr.Update(context.Background(), def); err == nil {
+		t.Fatal("Update() through a symlink: want error, got nil")
 	}
-
-	symlinkPath := filepath.Join(tmpDir, "link.plist")
-	if err := os.Symlink(realPath, symlinkPath); err != nil {
-		t.Fatalf("Failed to create symlink: %v", err)
-	}
-
-	fi, err := os.Lstat(symlinkPath)
+	fi, err := os.Lstat(filepath.Join(mgr.plistDir, "linked-service.plist"))
 	if err != nil {
-		t.Fatalf("Lstat() error: %v", err)
+		t.Fatalf("Lstat() error = %v", err)
 	}
 	if fi.Mode()&os.ModeSymlink == 0 {
-		t.Error("Lstat should detect symlink mode bit")
+		t.Error("Update() replaced the symlink with a regular file")
 	}
-
-	fi2, err := os.Lstat(realPath)
-	if err != nil {
-		t.Fatalf("Lstat() error on real file: %v", err)
-	}
-	if fi2.Mode()&os.ModeSymlink != 0 {
-		t.Error("Regular file should not have symlink mode bit")
+	assertContent(t, target, content)
+	if len(rec.calls) != 0 {
+		t.Errorf("launchctl calls = %v, want none", rec.calls)
 	}
 }
 
@@ -493,30 +519,18 @@ func TestDeleteService_RemovesOnlyNamedService(t *testing.T) {
 }
 
 func TestDeleteService_SymlinkHandling(t *testing.T) {
-	tmpDir := t.TempDir()
+	mgr := newTestManager(t)
+	content := []byte("real content")
+	target := linkPlist(t, mgr, "linked-service", content)
 
-	realPath := filepath.Join(tmpDir, "real.plist")
-	if err := os.WriteFile(realPath, []byte("content"), 0o644); err != nil {
-		t.Fatalf("Failed to create real file: %v", err)
+	if err := mgr.Delete(context.Background(), "linked-service"); err != nil {
+		t.Fatalf("Delete() error = %v", err)
 	}
-
-	symlinkPath := filepath.Join(tmpDir, "link.plist")
-	if err := os.Symlink(realPath, symlinkPath); err != nil {
-		t.Fatalf("Failed to create symlink: %v", err)
+	plistPath := filepath.Join(mgr.plistDir, "linked-service.plist")
+	if _, err := os.Lstat(plistPath); !os.IsNotExist(err) {
+		t.Error("Delete() left the symlink in place")
 	}
-
-	// os.Remove on a symlink should remove the symlink, not the target
-	if err := os.Remove(symlinkPath); err != nil {
-		t.Fatalf("os.Remove(symlink) error: %v", err)
-	}
-
-	if _, err := os.Lstat(symlinkPath); !os.IsNotExist(err) {
-		t.Error("Symlink should be removed")
-	}
-
-	if _, err := os.Stat(realPath); err != nil {
-		t.Error("Real file should still exist after removing symlink")
-	}
+	assertContent(t, target, content)
 }
 
 func TestListWithCorruptedPlist(t *testing.T) {
@@ -544,19 +558,22 @@ func TestListWithCorruptedPlist(t *testing.T) {
 	}
 }
 
-func TestListEmptyDirectory(t *testing.T) {
-	tmpDir := t.TempDir()
-	plistDir := filepath.Join(tmpDir, "LaunchAgents")
-	if err := os.MkdirAll(plistDir, 0o755); err != nil {
-		t.Fatalf("Failed to create plist dir: %v", err)
-	}
+// TestListMissingDirectory covers a machine with no LaunchAgents dir yet:
+// List reports no services instead of an error. TestListEmpty covers an
+// empty dir.
+func TestListMissingDirectory(t *testing.T) {
+	mgr := newTestManager(t)
+	mgr.plistDir = filepath.Join(mgr.plistDir, "LaunchAgents")
 
-	entries, err := os.ReadDir(plistDir)
+	definitions, err := mgr.List(context.Background())
 	if err != nil {
-		t.Fatalf("ReadDir() error: %v", err)
+		t.Fatalf("List() error = %v", err)
 	}
-	if len(entries) != 0 {
-		t.Errorf("Expected 0 entries in empty dir, got %d", len(entries))
+	if definitions == nil {
+		t.Fatal("List() returned nil, want non-nil slice")
+	}
+	if len(definitions) != 0 {
+		t.Errorf("List() returned %d definitions, want 0", len(definitions))
 	}
 }
 
