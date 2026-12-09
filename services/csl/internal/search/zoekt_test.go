@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -733,15 +734,12 @@ func TestCountKeepsToScope(t *testing.T) {
 func BenchmarkIndexRepo(b *testing.B) {
 	dir := b.TempDir()
 	for i := range 50 {
-		name := filepath.Join(dir, "pkg", stringFromInt(i)+".go")
+		n := strconv.Itoa(i)
+		name := filepath.Join(dir, "pkg", n+".go")
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			b.Fatal(err)
 		}
-		content := "package pkg\n\nfunc Func" + stringFromInt(
-			i,
-		) + "() int { return " + stringFromInt(
-			i,
-		) + " }\n"
+		content := "package pkg\n\nfunc Func" + n + "() int { return " + n + " }\n"
 		if err := os.WriteFile(name, []byte(content), 0o644); err != nil {
 			b.Fatal(err)
 		}
@@ -761,15 +759,12 @@ func BenchmarkIndexRepo(b *testing.B) {
 func BenchmarkSearch(b *testing.B) {
 	dir := b.TempDir()
 	for i := range 50 {
-		name := filepath.Join(dir, "pkg", stringFromInt(i)+".go")
+		n := strconv.Itoa(i)
+		name := filepath.Join(dir, "pkg", n+".go")
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			b.Fatal(err)
 		}
-		content := "package pkg\n\nfunc Compute" + stringFromInt(
-			i,
-		) + "(x int) int { return x * " + stringFromInt(
-			i,
-		) + " }\n"
+		content := "package pkg\n\nfunc Compute" + n + "(x int) int { return x * " + n + " }\n"
 		if err := os.WriteFile(name, []byte(content), 0o644); err != nil {
 			b.Fatal(err)
 		}
@@ -790,18 +785,6 @@ func BenchmarkSearch(b *testing.B) {
 			b.Fatalf("Search: %v", err)
 		}
 	}
-}
-
-func stringFromInt(i int) string {
-	if i == 0 {
-		return "0"
-	}
-	s := ""
-	for i > 0 {
-		s = string(rune('0'+i%10)) + s
-		i /= 10
-	}
-	return s
 }
 
 // ---------- Symbols ----------

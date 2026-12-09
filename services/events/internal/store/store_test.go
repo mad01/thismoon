@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -184,7 +185,7 @@ func TestQueryNewestFirst(t *testing.T) {
 func TestPerSourceCapEviction(t *testing.T) {
 	s := newTestStore(t, 500, 1500)
 	for i := 0; i < 600; i++ {
-		mustAppend(t, s, event.Event{Source: "bulk", Title: "e" + itoa(i)})
+		mustAppend(t, s, event.Event{Source: "bulk", Title: "e" + strconv.Itoa(i)})
 	}
 	got := s.Query(Filter{Source: "bulk"})
 	if len(got) != 500 {
@@ -204,7 +205,7 @@ func TestPerSourceCapEviction(t *testing.T) {
 func TestCompactionBoundsDisk(t *testing.T) {
 	s := newTestStore(t, 5, 1500)
 	for i := 0; i < 20; i++ {
-		mustAppend(t, s, event.Event{Source: "c", Title: "e" + itoa(i)})
+		mustAppend(t, s, event.Event{Source: "c", Title: "e" + strconv.Itoa(i)})
 	}
 	perCap := 5
 	threshold := int(float64(perCap) * compactFactor)
@@ -278,7 +279,7 @@ func TestQueryBeforeCursor(t *testing.T) {
 	s := newTestStore(t, 0, 0)
 	var evs []event.Event
 	for i := 0; i < 5; i++ {
-		evs = append(evs, mustAppend(t, s, event.Event{Source: "a", Title: "e" + itoa(i)}))
+		evs = append(evs, mustAppend(t, s, event.Event{Source: "a", Title: "e" + strconv.Itoa(i)}))
 	}
 
 	// Before is exclusive: only events strictly older than the cursor, newest-first.
@@ -317,7 +318,7 @@ func TestLoadAfterRestart(t *testing.T) {
 	}
 	s1.rand = zeroReader{}
 	for i := 0; i < 10; i++ {
-		mustAppend(t, s1, event.Event{Source: "x", Title: "ev" + itoa(i)})
+		mustAppend(t, s1, event.Event{Source: "x", Title: "ev" + strconv.Itoa(i)})
 	}
 
 	s2, err := New(dir, 5, 1500, nil)
@@ -383,16 +384,4 @@ func TestSources(t *testing.T) {
 	if got[1].Source != "zeta" || got[1].Count != 1 {
 		t.Errorf("second source wrong: %+v", got[1])
 	}
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	return string(b)
 }
