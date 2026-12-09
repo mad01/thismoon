@@ -9,7 +9,8 @@
 - Per-repo overrides: `.suspenders.yaml` (or `.suspenders.yml`) at a repository's root. Resolved from the scan root or the enclosing git top-level. `scan`, the pre-commit hook, `history scan`, and `history clean` read it.
 - A per-repo file that exists but cannot be read or parsed is an error, never a fallback to the global lists, which would drop the names that repo guards. `hook run`, `scan`, `history scan`, and `history clean` stop on it, so the commit is blocked; `doctor` marks it BROKEN, derives no name list, and exits non-zero. A repo with no per-repo file is fine.
 - An entry that does not compile is the same kind of error, in the global file and in `.suspenders.yaml` alike: a `watch` pattern that is not a valid regular expression, an `allowlist` path glob, or a per-repo `paths` glob. `hook run`, `scan`, `history scan`, and `history clean` when it finds its replacements by scanning, stop with an error naming the file and the entry, never skip it. A `history clean` given explicit replacements builds no scanner and does not read these entries. A skipped watch rule would weaken the scan; a skipped allowance or ignore glob would do nothing without saying so. `doctor` does not check these entries; `suspenders scan --staged` shows the error.
-- A top-level `exclude` glob or a hook's `repos` glob that does not compile fails the config load, so every command stops with an error naming the file and the entry. A skipped exclude glob would guard a repo the config opts out; a skipped `repos` glob would stop that hook from running.
+- A top-level `exclude` glob, a hook's `repos` glob, or a hook's `file_patterns` entry that does not compile fails the config load, so every command stops with an error naming the file and the entry. A skipped exclude glob would guard a repo the config opts out; a skipped `repos` glob or file pattern would stop that hook from running.
+- A `guard.file_patterns` entry git cannot use as a glob fails the config load the same way: an unclosed `[`, an unknown `[:class:]`, or a trailing `\`. git takes such an entry without an error and matches no file with it, so the entry would do nothing, with no word to the user.
 - Precedence: per-repo `allowlist`, `watch`, `guard.allowlist`, and `guard.blocked_words` entries are appended to the corresponding global lists. Per-repo `rules`, `paths`, and `patterns` are repo-only ignore mechanisms with no global equivalent. Nothing in the per-repo file replaces a global value outright.
 - `suspenders config` prints the config file path and the settings suspenders resolves to after defaults are applied, not just what the file spells out.
 
@@ -42,7 +43,7 @@ The internal-reference guard blocks commits that mention internal org or repo na
 - `guard.allowlist` (string list, default empty): safe references, names that must never be treated as blocked even though discovery or `blocked_words` would otherwise collect them (for example `grpc/grpc-go`). This is a separate list from the top-level `allowlist` above, which holds secret values, not names.
 - `guard.allow_phrases` (string list, default empty): exact phrases, matched case-insensitively, blanked out of the checked content before name matching. A sanctioned compound that contains a blocked name (a private companion repo called `dotfiles-<name>`, say) passes, while the bare name anywhere else still blocks. Honored by every check: staged diff, working-tree scan, history scan and clean.
 - `guard.include` (string list, default empty): paths of shared names files, `~` allowed. A names file holds exactly `blocked_words`, `allowlist`, and `allow_phrases`. Each listed file's lists are appended to the three lists above at load time, in include order, and per-repo overrides layer on top of the merged result. belt lists the same files under its `internal_names.include`, so both guards read one source (docs/adr/0016). A listed file that is missing, carries any other key, or does not parse fails the load like a broken config.
-- `guard.file_patterns` (string list, default empty, meaning every file): globs restricting which staged files the guard inspects for blocked names.
+- `guard.file_patterns` (string list, default empty, meaning every file): git pathspecs restricting which files the guard inspects for blocked names.
 
 ### History
 
@@ -62,7 +63,7 @@ Each hook entry:
 
 - `name` (string, required): identifier shown in logs and error messages.
 - `command` (string, required): shell command executed via `sh -c`.
-- `file_patterns` (string list, default empty, meaning every file): only run the hook if staged or changed files match one of these globs.
+- `file_patterns` (string list, default empty, meaning every file): only run the hook if a file's base name matches one of these globs. Pre-commit checks the staged files. Post-merge checks the files the merge changed, staged ones included for a squash merge. When git cannot list the files, the hook runs.
 - `repos` (string list, default empty, meaning every repo): only run the hook in repos whose `org/repo` name matches one of these globs.
 - `enabled` (bool, default `true`): omit to leave the hook enabled; set `false` to disable it without removing the entry.
 

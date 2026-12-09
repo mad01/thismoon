@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -396,11 +397,44 @@ func runPostMerge(root string, cfg *config.Config) error {
 		if !matchesRepo(repoName, h.Repos) {
 			continue
 		}
+		if len(h.FilePatterns) > 0 {
+			// A file list git cannot give runs the hook, as in pre-commit.
+			merged, err := mergedFiles(root)
+			if err == nil && !anyFileMatches(merged, h.FilePatterns) {
+				continue
+			}
+		}
 		if err := runShellCommand(h.Command, root); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: post-merge hook %s: %v\n", h.Name, err)
 		}
 	}
 	return nil
+}
+
+// mergedFiles lists the paths a merge changed, for the file_patterns of a
+// post-merge hook. git merge points ORIG_HEAD at the commit it started from.
+// A squash merge leaves HEAD there and stages its result, so staged paths
+// count too. --no-renames lists both ends of a rename, and -z keeps git from
+// quoting an unusual name, which would hide its extension from a pattern.
+func mergedFiles(root string) ([]string, error) {
+	var files []string
+	for _, args := range [][]string{
+		{"diff", "-z", "--name-only", "--no-renames", "ORIG_HEAD", "HEAD", "--"},
+		{"diff", "-z", "--name-only", "--no-renames", "--cached", "--"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		out, err := cmd.Output()
+		if err != nil {
+			return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+		}
+		for name := range strings.SplitSeq(string(out), "\x00") {
+			if name != "" {
+				files = append(files, name)
+			}
+		}
+	}
+	return files, nil
 }
 
 func runBuiltinScan(root string, cfg *config.Config, skips *skipCollector) error {
@@ -492,11 +526,19 @@ func matchesRepo(repoName string, patterns []string) bool {
 	return false
 }
 
+// anyFileMatches reports whether a file's base name matches one of the
+// patterns. Git lists paths with '/', so it uses path, and
+// config.LoadFrom checks file_patterns with the same path.Match.
 func anyFileMatches(files []string, patterns []string) bool {
 	for _, f := range files {
 		for _, p := range patterns {
-			matched, err := filepath.Match(p, filepath.Base(f))
-			if err == nil && matched {
+			matched, err := path.Match(p, path.Base(f))
+			if err != nil {
+				// config.LoadFrom rejects a file pattern that does not
+				// compile, so only a Config built in code reaches this skip.
+				continue
+			}
+			if matched {
 				return true
 			}
 		}

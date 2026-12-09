@@ -23,3 +23,9 @@ A guard check that returns an error is the same case. The pre-commit hook blocks
 ## Amendment (2026-12-09)
 
 A top-level `exclude` glob or a hook's `repos` glob that does not compile fails the config load (`internal/config/config.go`), so every command stops with the file and the entry named. The repo matcher used to skip such a glob, which guarded a repo the config opts out or stopped a hook from running, with no word to the user.
+
+A hook's `file_patterns` entry that does not compile fails the load the same way. The file matcher used to skip it, so the hook never ran. The load and the matcher both use `path.Match`. The matcher used `filepath.Match` before. It stops at the first part of a pattern that fails to match, so a check with it misses an error later in the pattern, as in `*.go*[`.
+
+A `guard.file_patterns` entry goes to git as a pathspec. git takes a glob it cannot use (an unclosed `[`, an unknown `[:class:]`, a trailing `\`) without an error and matches no file with it, so the guard skipped those files in silence. Such an entry now fails the load too (`internal/config/pathspec.go`). The check follows git's glob rules, not `path.Match`, which refuses brackets git accepts, such as `[]a]`. A pathspec git rejects, such as unknown magic, already fails the guard at run time, which blocks the commit.
+
+A post-merge hook now honors `file_patterns`. It runs when a file the merge changed matches: git's `ORIG_HEAD..HEAD`, plus the staged files a squash merge leaves. It used to run on every merge, so the field did nothing there. When git cannot list the files, the hook runs, as a pre-commit hook does when git cannot list the staged files.
