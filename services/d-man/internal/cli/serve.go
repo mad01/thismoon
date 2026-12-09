@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -19,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/mad01/thismoon/kit/confdir"
+	"github.com/mad01/thismoon/kit/httpserve"
 	"github.com/mad01/thismoon/kit/notify"
 	dman "github.com/mad01/thismoon/services/d-man"
 	"github.com/mad01/thismoon/services/d-man/internal/hosts"
@@ -32,6 +32,10 @@ var (
 	flagTLSPort      int
 	flagSettingsFile string
 )
+
+// shutdownTimeout is how long in-flight requests get once serve is told to
+// stop.
+const shutdownTimeout = 5 * time.Second
 
 var serveCmd = &cobra.Command{
 	Use:   "serve",
@@ -102,39 +106,32 @@ func runServe(_ *cobra.Command, _ []string) error {
 	defer stop()
 
 	go watchLoop(ctx, rh)
-
 	go func() {
 		<-ctx.Done()
 		log.Printf("d-man: shutting down")
-		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = httpSrv.Shutdown(shutCtx)
-		_ = tlsSrv.Shutdown(shutCtx)
 	}()
 
 	// Both listeners share the reloadable handler. A real bind error on either
-	// (e.g. :443 without root) should surface; a clean shutdown must not.
+	// (e.g. :443 without root) returns at once; a stop waits for both to
+	// finish their in-flight requests.
 	errCh := make(chan error, 2)
 	go func() {
 		log.Printf("d-man: reverse proxy on http://%s", httpAddr)
-		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
-		}
+		errCh <- httpserve.UntilDone(ctx, httpSrv, shutdownTimeout, httpSrv.ListenAndServe)
 	}()
 	go func() {
 		log.Printf("d-man: block-page TLS listener on https://%s", tlsAddr)
-		if err := tlsSrv.ListenAndServeTLS("", ""); err != nil &&
-			!errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
-		}
+		errCh <- httpserve.UntilDone(ctx, tlsSrv, shutdownTimeout, func() error {
+			return tlsSrv.ListenAndServeTLS("", "")
+		})
 	}()
 
-	select {
-	case <-ctx.Done():
-		return nil
-	case err := <-errCh:
-		return err
+	for range 2 {
+		if err := <-errCh; err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 // reloadableHandler lets the watch loop swap in a fresh proxy on config change

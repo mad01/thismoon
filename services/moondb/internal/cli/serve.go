@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/mad01/thismoon/buildinfo"
 	"github.com/mad01/thismoon/kit/envdefault"
+	"github.com/mad01/thismoon/kit/httpserve"
 	"github.com/mad01/thismoon/services/moondb"
 	"github.com/mad01/thismoon/services/moondb/internal/ingest"
 	"github.com/mad01/thismoon/services/moondb/internal/query"
@@ -101,21 +101,12 @@ func listen(ctx context.Context, s *server.Server) error {
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
-	go func() {
-		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		_ = srv.Shutdown(shutdownCtx)
-	}()
 	log.Printf("moondb: serving %s on http://localhost:%d", flagWorkdir, flagPort)
 	log.Printf(
 		"moondb: register as a background service with: t-man add --name moondb -- moondb serve --port %d",
 		flagPort,
 	)
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return httpserve.UntilDone(ctx, srv, shutdownTimeout, srv.ListenAndServe)
 }
 
 // listenAddr pins the loopback interface: the store holds prompts and
