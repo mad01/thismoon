@@ -50,6 +50,12 @@ repo="$scratch/repo"
 mkdir -p "$repo/docs"
 cp "$root/Makefile" "$repo/"
 cp -R "$root/docs/upgrade-notes" "$repo/docs/"
+# A real note that still reads unreleased would be filled too and fail the
+# counts below, so the copies get a version. Only the sample notes are open.
+for note in "$repo"/docs/upgrade-notes/*.yaml; do
+  sed '/^since:/s/ unreleased/ 0.0.0/g' "$note" > "$note.tmp"
+  mv "$note.tmp" "$note"
+done
 sample_note "$repo" sample-belt belt "belt unreleased"
 sample_note "$repo" sample-csl csl "csl unreleased"
 sample_note "$repo" sample-both "belt, csl" "belt unreleased, csl unreleased"
