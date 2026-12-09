@@ -4,7 +4,7 @@ components: [belt]
 since: [belt unreleased]
 title: the subagent-silent hint needs a SubagentStop entry
 change: |
-  thismoon #NNN. belt has a new hint, subagent-silent, on a new entrypoint, `belt hint subagent-stop`. When a subagent ends its turn while a background command it started is still running, the hint keeps it running one more turn and asks it to wait for the command and send its report last. It runs only where the Claude settings wire it on SubagentStop. `belt record subagent-stop` is unchanged.
+  thismoon #646. belt has a new hint, subagent-silent, on a new entrypoint, `belt hint subagent-stop`. When a subagent ends its turn while a background command it started is still running, the hint keeps it running one more turn and asks it to wait for the command and send its report last. It runs only where the Claude settings wire it on SubagentStop. `belt record subagent-stop` is unchanged.
 run: |
   every machine that wires belt into Claude Code. Two steps, in this order.
 
