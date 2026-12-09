@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.7](https://github.com/mad01/thismoon/compare/suspenders/v0.12.6...suspenders/v0.12.7) (2026-12-09)
+
+
+### Bug Fixes
+
+* **suspenders:** history scan follows file_patterns, plain scan handles submodules ([#651](https://github.com/mad01/thismoon/issues/651)) ([7fe0e60](https://github.com/mad01/thismoon/commit/7fe0e60a31a1c3876c85ea496791833f5db23b0c))
+
 ## [0.12.6](https://github.com/mad01/thismoon/compare/suspenders/v0.12.5...suspenders/v0.12.6) (2026-12-09)
 
 
