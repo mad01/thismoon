@@ -581,6 +581,75 @@ func TestCheckDir_submoduleSurfacedAsSkip(t *testing.T) {
 	}
 }
 
+// TestCheckDir_symlinkChecksLinkText: git tracks a symlink as its link text.
+// CheckDir followed the link, so a link to a folder failed the check, a file
+// outside the repo was checked as repo content, a dangling link was skipped,
+// and a blocked name in the link text passed. It now checks the link text as
+// the file's one line and reads nothing through the link.
+func TestCheckDir_symlinkChecksLinkText(t *testing.T) {
+	outside := t.TempDir()
+	tests := []struct {
+		name   string
+		target string
+		want   []Finding
+	}{
+		{"link to a folder", outside, nil},
+		{
+			"link to a file outside the repo",
+			writeOutside(t, outside, "notes.txt", "acmecorp\n"),
+			nil,
+		},
+		{"dangling link", filepath.Join(outside, "missing.txt"), nil},
+		{
+			"blocked name in the link text",
+			writeOutside(t, outside, "acmecorp/plain.txt", "plain\n"),
+			[]Finding{{Match: "acmecorp", File: "link", Line: 1}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repoPath := t.TempDir()
+			initGitRepo(t, repoPath)
+			if err := os.Symlink(tt.target, filepath.Join(repoPath, "link")); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, repoPath, "add", "link")
+
+			var skips []SkippedFile
+			g := New(config.GuardConfig{
+				Enabled:       true,
+				WorkspaceDirs: []string{t.TempDir()},
+				BlockedWords:  []string{"acmecorp"},
+			})
+			g.OnSkip = func(s SkippedFile) { skips = append(skips, s) }
+			findings, err := g.CheckDir(repoPath)
+			if err != nil {
+				t.Fatalf("CheckDir: %v", err)
+			}
+			if !slices.Equal(findings, tt.want) {
+				t.Errorf("findings = %+v, want %+v", findings, tt.want)
+			}
+			if len(skips) != 0 {
+				t.Errorf("skips = %+v, want none", skips)
+			}
+		})
+	}
+}
+
+// writeOutside writes content to rel under dir, a folder outside any repo,
+// and returns its path.
+func writeOutside(t *testing.T, dir, rel, content string) string {
+	t.Helper()
+	abs := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(abs, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return abs
+}
+
 // TestCheckDir_skipOnStderrIsTermSafe: with no OnSkip a skip prints to
 // stderr. A path or reason with a newline or an escape sequence prints quoted,
 // so a crafted file name cannot redraw the terminal; an ordinary one prints as
@@ -608,9 +677,9 @@ func TestCheckDir_skipOnStderrIsTermSafe(t *testing.T) {
 	})
 	craftedAbs, plainAbs := filepath.Join(repoPath, crafted), filepath.Join(repoPath, plain)
 	want := "suspenders: skipped " + strconv.Quote(craftedAbs) + " (" +
-		strconv.Quote("unreadable: stat "+craftedAbs+": no such file or directory") + ")\n" +
+		strconv.Quote("unreadable: lstat "+craftedAbs+": no such file or directory") + ")\n" +
 		"suspenders: skipped " + plainAbs +
-		" (unreadable: stat " + plainAbs + ": no such file or directory)\n"
+		" (unreadable: lstat " + plainAbs + ": no such file or directory)\n"
 	if got != want {
 		t.Errorf("stderr = %q, want %q", got, want)
 	}

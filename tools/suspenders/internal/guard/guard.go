@@ -361,7 +361,7 @@ const maxFileBytes = 1 << 20
 // working tree of repoPath, its path and its content, honoring the configured
 // file patterns as git pathspecs. The content of a binary file or one larger
 // than maxFileBytes is skipped, and so is a checked-out submodule; its path is
-// still checked.
+// still checked. A symlink's content is its link text.
 func (g *Guard) CheckDir(repoPath string) ([]Finding, error) {
 	matcher, err := g.NewMatcher()
 	if err != nil {
@@ -381,32 +381,55 @@ func (g *Guard) CheckDir(repoPath string) ([]Finding, error) {
 		// The path is published with the repo like the content, so it is
 		// checked even when the content is skipped below.
 		findings = append(findings, findingsInPath(matcher, f.rel)...)
-		abs := filepath.Join(repoPath, f.rel)
-		info, err := os.Stat(abs)
+		found, err := g.contentFindings(matcher, repoPath, f)
 		if err != nil {
-			g.reportSkip(abs, "unreadable: "+err.Error())
-			continue
+			return nil, err
 		}
-		// A checked-out submodule is a folder, which the read below fails
-		// on (tools/suspenders/docs/adr/0001).
-		if f.gitlink && !info.Mode().IsRegular() {
-			g.reportSkip(abs, "submodule pointer, not scanned")
-			continue
-		}
-		if info.Size() > maxFileBytes {
-			g.reportSkip(abs, fmt.Sprintf("exceeds %d bytes", maxFileBytes))
-			continue
-		}
-		content, err := os.ReadFile(abs)
-		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", abs, err)
-		}
-		if isBinary(content) {
-			continue
-		}
-		findings = append(findings, lineFindings(matcher, f.rel, content)...)
+		findings = append(findings, found...)
 	}
 	return findings, nil
+}
+
+// contentFindings returns the blocked names in the working-tree content of
+// one tracked file. A file it skips goes to reportSkip and adds none.
+func (g *Guard) contentFindings(
+	matcher *Matcher,
+	repoPath string,
+	f trackedFile,
+) ([]Finding, error) {
+	abs := filepath.Join(repoPath, f.rel)
+	// Lstat, so a symlink is never followed: git tracks its link text, not
+	// what it points to (tools/suspenders/docs/adr/0001).
+	info, err := os.Lstat(abs)
+	if err != nil {
+		g.reportSkip(abs, "unreadable: "+err.Error())
+		return nil, nil
+	}
+	// A checked-out submodule is a folder, which the read below fails
+	// on (tools/suspenders/docs/adr/0001).
+	if f.gitlink && !info.Mode().IsRegular() {
+		g.reportSkip(abs, "submodule pointer, not scanned")
+		return nil, nil
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(abs)
+		if err != nil {
+			return nil, fmt.Errorf("read link %s: %w", abs, err)
+		}
+		return lineFindings(matcher, f.rel, []byte(target)), nil
+	}
+	if info.Size() > maxFileBytes {
+		g.reportSkip(abs, fmt.Sprintf("exceeds %d bytes", maxFileBytes))
+		return nil, nil
+	}
+	content, err := os.ReadFile(abs)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", abs, err)
+	}
+	if isBinary(content) {
+		return nil, nil
+	}
+	return lineFindings(matcher, f.rel, content), nil
 }
 
 // gitlinkMode is the index mode of a submodule pointer (a gitlink).
