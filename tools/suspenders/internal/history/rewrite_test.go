@@ -81,6 +81,37 @@ func TestTransformLeavesBinaryBlobsUntouched(t *testing.T) {
 	}
 }
 
+// TestTransformJudgesBinaryAsTheWalkDoes: the rewriter takes a blob as binary
+// by the walk's rule, a NUL byte in the first 8000 bytes, so it never
+// rewrites a blob the scan read as binary and does rewrite one it read as
+// text.
+func TestTransformJudgesBinaryAsTheWalkDoes(t *testing.T) {
+	tests := []struct {
+		name       string
+		nulAt      int
+		wantBinary bool
+	}{
+		{name: "NUL in the last byte read", nulAt: sniffBytes - 1, wantBinary: true},
+		{name: "NUL past the bytes read", nulAt: sniffBytes, wantBinary: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			payload := []byte("SECRETTOKEN123\n" + strings.Repeat("a", tt.nulAt+1))
+			payload[tt.nulAt] = 0
+			in := "blob\nmark :1\n" + dataBlock(string(payload))
+
+			rw := &Rewriter{Replacements: []string{"SECRETTOKEN123"}}
+			out, stats := transform(t, rw, in)
+
+			rewritten := !strings.Contains(out, "SECRETTOKEN123")
+			if rewritten == tt.wantBinary || (stats.BinaryHits == 1) != tt.wantBinary {
+				t.Errorf("rewritten = %v, BinaryHits = %d; want binary %v",
+					rewritten, stats.BinaryHits, tt.wantBinary)
+			}
+		})
+	}
+}
+
 func TestTransformRoundTripsWhenNothingMatches(t *testing.T) {
 	in := "blob\nmark :1\n" + dataBlock("hello world\n") +
 		"reset refs/heads/main\n" +

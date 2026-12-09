@@ -48,6 +48,9 @@ func stagedEntries(repoPath string) ([]stagedEntry, error) {
 // gitlinkMode is the index mode of a submodule pointer (a gitlink).
 const gitlinkMode = "160000"
 
+// gitlinkSkipReason is the skip reason for a gitlink, staged or checked out.
+const gitlinkSkipReason = "submodule pointer, not scanned"
+
 // parseRawDiff parses `git diff --raw -z --no-abbrev` output. Each record is
 // ":<src mode> <dst mode> <src oid> <dst oid> <status>" followed by one path,
 // or by a source and a destination path for a copy or rename. An entry keeps
@@ -102,7 +105,7 @@ func (s *Scanner) skipGitlinks(
 		}
 		abs := filepath.Join(repoPath, e.rel)
 		findings = append(findings, s.checkFileRules(e.rel, abs, ic)...)
-		s.reportSkip(abs, "submodule pointer, not scanned")
+		s.reportSkip(abs, gitlinkSkipReason)
 	}
 	return blobs, findings
 }

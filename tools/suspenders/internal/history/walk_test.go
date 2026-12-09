@@ -1,9 +1,11 @@
 package history
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -472,4 +474,114 @@ func TestWalkIgnoresSubmoduleDiffSetting(t *testing.T) {
 	if err := Walk(dir, "main", v); err != nil {
 		t.Fatalf("Walk: %v", err)
 	}
+}
+
+// TestPathsMatching: PathsMatching lists the paths the walk reads that git
+// matches with the pathspecs: a renamed file by its new path, and a file a
+// merged branch added and removed again, though the merge leaves no matching
+// file behind. A pathspec git rejects fails with git's reason.
+func TestPathsMatching(t *testing.T) {
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, dir, "notes.txt", "notes\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "c1")
+	git(t, dir, "checkout", "-q", "-b", "side")
+	writeFile(t, dir, "side.go", "package side\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "s1 add")
+	git(t, dir, "rm", "-q", "side.go")
+	git(t, dir, "commit", "-q", "-m", "s2 remove")
+	git(t, dir, "checkout", "-q", "main")
+	if err := os.Mkdir(filepath.Join(dir, "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "mv", "notes.txt", "lib/b.go")
+	git(t, dir, "commit", "-q", "-m", "c2 rename")
+	git(t, dir, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+
+	got, err := PathsMatching(dir, "main", []string{"*.go"})
+	if err != nil {
+		t.Fatalf("PathsMatching: %v", err)
+	}
+	if len(got) != 2 || !got["side.go"] || !got["lib/b.go"] {
+		t.Errorf("paths = %v, want side.go and lib/b.go", got)
+	}
+
+	_, err = PathsMatching(dir, "main", []string{":(nosuchmagic)*.go"})
+	if err == nil || !strings.Contains(err.Error(), "Invalid pathspec magic") {
+		t.Errorf("err = %v, want git's reason for the bad magic", err)
+	}
+}
+
+// TestWalkReadsTheSameLinesWithoutAttributes: git log reads .gitattributes
+// from the work tree, so a bare clone sees none and shows a file marked -diff
+// or binary as text. The walk reads such a file by content either way, so it
+// visits the same lines with the same numbers in the checkout and the bare
+// clone, CRLF lines included.
+func TestWalkReadsTheSameLinesWithoutAttributes(t *testing.T) {
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	git(t, dir, "config", "core.autocrlf", "false")
+	writeFile(t, dir, ".gitattributes", "notes.txt -diff\nkeys.dat binary\n")
+	writeFile(t, dir, "notes.txt", "hello\r\nthe zorbl plan\r\n")
+	writeFile(t, dir, "keys.dat", "one\ntwo\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "c1")
+	writeFile(t, dir, "notes.txt", "hello\r\nnew zorbl line\r\nthe zorbl plan\r\nlast\r\n")
+	writeFile(t, dir, "keys.dat", "one\ntoken=FAKETOKEN123\ntwo\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "c2")
+	bare := filepath.Join(t.TempDir(), "bare.git")
+	git(t, dir, "clone", "-q", "--bare", dir, bare)
+	// git 2.42 and later can read a bare repo's attributes from a tree; the
+	// empty tree keeps this clone without any.
+	git(t, bare, "config", "attr.tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904")
+
+	want := []string{
+		`c1 .gitattributes:1 "notes.txt -diff"`, `c1 .gitattributes:2 "keys.dat binary"`,
+		`c1 keys.dat:1 "one"`, `c1 keys.dat:2 "two"`,
+		`c1 new .gitattributes`, `c1 new keys.dat`, `c1 new notes.txt`,
+		`c1 notes.txt:1 "hello"`, `c1 notes.txt:2 "the zorbl plan"`,
+		`c2 keys.dat:2 "token=FAKETOKEN123"`,
+		`c2 notes.txt:2 "new zorbl line"`, `c2 notes.txt:4 "last"`,
+	}
+	for _, tc := range []struct {
+		name, repo string
+		binary     bool
+	}{{"checkout", dir, true}, {"bare clone", bare, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			patch := git(t, tc.repo, "log", "-p", "--format=", "main")
+			if strings.Contains(patch, "Binary files") != tc.binary {
+				t.Fatalf("git shows the marked files as binary: %v, want %v",
+					!tc.binary, tc.binary)
+			}
+			if got := walkedLines(t, tc.repo); !slices.Equal(got, want) {
+				t.Errorf("walked lines:\n got %q\nwant %q", got, want)
+			}
+		})
+	}
+}
+
+// walkedLines walks main in repo and returns each added line and new file,
+// sorted: the walk reports a new file before its lines when git shows it as
+// text and after them when git shows it as binary.
+func walkedLines(t *testing.T, repo string) []string {
+	t.Helper()
+	var got []string
+	v := Visitor{
+		OnAddedLine: func(c Commit, path string, n int, line string) error {
+			got = append(got, fmt.Sprintf("%s %s:%d %q", c.Subject, path, n, line))
+			return nil
+		},
+		OnNewFile: func(c Commit, path string) error {
+			got = append(got, c.Subject+" new "+path)
+			return nil
+		},
+	}
+	if err := Walk(repo, "main", v); err != nil {
+		t.Fatalf("Walk %s: %v", repo, err)
+	}
+	slices.Sort(got)
+	return got
 }

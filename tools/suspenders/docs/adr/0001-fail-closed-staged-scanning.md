@@ -46,6 +46,14 @@ A staged gitlink now passes the staged scan (2026-12-09). This replaces the rule
 
 The scan decides by the mode in `git diff --cached --raw`, not by a failed read, so it never reads a gitlink (`kit/secretscan/staged.go`). A missing blob, or a file mode that names an object that is not a blob, still fails the scan. Each gitlink is a skip: the skip note names its path as a submodule pointer that was not scanned. Its path still meets the file-name rules. A gitlink replaced by a file is scanned as an added file.
 
+`suspenders scan` without `--staged` names a submodule the same way (2026-12-09). `ScanDir` and the guard's `CheckDir` read each tracked file's mode from `git ls-files --stage`. A gitlink whose working-tree entry is not a file, such as the submodule's folder, is a skip named a submodule pointer; a file in its place is still read. `ScanDir` used to call the folder not a regular file. `CheckDir` read the folder as a file and failed, so with the guard on, `scan` failed in every repo with a submodule.
+
 `history scan` checks the same paths in every commit, with the same names, safe references and allow phrases. Its finding is marked as a file path. `history clean` rewrites file content and messages, never a path. It does not collect a path finding as a replacement; it lists the finding and leaves the rename to the user.
 
 The walk stops `git log` when a callback fails. It used to wait for git to exit, and git could block forever writing to a pipe that was no longer read.
+
+`history scan` checks blocked names only in the files `guard.file_patterns` select, in their content and their path, as the guard does. It used to check every file, so it reported names the guard lets through, and `history clean` collected them as replacements. The patterns go to git as pathspecs here too: one `git log --name-only` over the walked commits lists the paths they select (`PathsMatching` in `internal/history/walk.go`). A pathspec git rejects fails the walk. The patterns do not limit the secret scan, and every commit message is still checked.
+
+`history clean` takes a blob as binary by the same rule, a NUL byte in its first 8000 bytes, and does not replace strings in it (`isBinary` in `internal/history/blobs.go`, shared with the walk). It used to look at the first 512 bytes only. So it rewrote a blob whose first NUL lies between the two, a blob git and the scan treat as binary.
+
+`git log -p` reads attributes from the work tree, not from each commit. A bare clone, or a checkout without the `.gitattributes`, shows a file marked `-diff` or `binary` as text. The walk reads such a file by content either way, so it finds the same lines with the same numbers. One gap closed: a new file read by content kept the CR of each CRLF line, which the patch reader drops. It now drops it too (`numberLines` in `internal/history/blobs.go`).

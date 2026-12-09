@@ -19,6 +19,13 @@ const (
 	maxFileBytes = 1 << 20
 )
 
+// isBinary reports whether content is binary by git's own rule: a NUL byte
+// in its first sniffBytes. The walk and the rewriter both use it, so clean
+// rewrites the files the scan reads as text and leaves the rest alone.
+func isBinary(content []byte) bool {
+	return bytes.IndexByte(content[:min(len(content), sniffBytes)], 0) >= 0
+}
+
 // restartBytes bounds how much of a blob the reader reads through without
 // keeping it. Past it, starting a new cat-file costs less than reading the
 // rest of a large binary.
@@ -115,7 +122,7 @@ func (r *blobReader) readRecord(id string, keep bool) (blob, error) {
 	if _, err := io.ReadFull(r.out, head); err != nil {
 		return blob{}, err
 	}
-	b := blob{size: size, binary: bytes.IndexByte(head, 0) >= 0}
+	b := blob{size: size, binary: isBinary(head)}
 	rest := size - int64(len(head))
 	if keep && !b.binary && size <= maxFileBytes {
 		b.content = make([]byte, size)
@@ -215,7 +222,9 @@ func (r *blobReader) stderrNote() string {
 	return ""
 }
 
-// numberLines visits each line of content, numbered from 1.
+// numberLines visits each line of content, numbered from 1. It drops a CR
+// before the line end, as the patch readers' bufio.Scanner does, so a CRLF
+// file yields the same lines whether git shows it as text or as binary.
 func numberLines(content []byte, emit lineFunc) error {
 	text := strings.TrimSuffix(string(content), "\n")
 	if text == "" {
@@ -224,7 +233,7 @@ func numberLines(content []byte, emit lineFunc) error {
 	n := 0
 	for line := range strings.SplitSeq(text, "\n") {
 		n++
-		if err := emit(n, line); err != nil {
+		if err := emit(n, strings.TrimSuffix(line, "\r")); err != nil {
 			return err
 		}
 	}

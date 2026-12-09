@@ -1,9 +1,12 @@
 package secretscan
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -622,6 +625,92 @@ func TestScanDir_oversizeFileSurfacedAsSkip(t *testing.T) {
 	if len(skips) != 1 || filepath.Base(skips[0].Path) != "big.txt" {
 		t.Fatalf("expected one skip for big.txt, got %+v", skips)
 	}
+}
+
+// TestScanDir_submoduleSkipReason: a checked-out submodule is a folder git
+// tracks as a gitlink. ScanDir names it a submodule pointer, as ScanStaged
+// does, and reads nothing inside it. A symlink is still not a regular file.
+func TestScanDir_submoduleSkipReason(t *testing.T) {
+	sub := t.TempDir()
+	initGitRepo(t, sub, map[string]string{"inner.txt": "AKIA1234567890ABCDEF\n"})
+	dir := t.TempDir()
+	initGitRepo(t, dir, map[string]string{"seed.txt": "seed\n"})
+	gitRun(t, dir, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", sub, "sub")
+	if err := os.Symlink("seed.txt", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, dir, "add", "link")
+
+	var skips []SkippedFile
+	sc := New(DefaultRules)
+	sc.OnSkip = func(s SkippedFile) { skips = append(skips, s) }
+	findings, err := sc.ScanDir(dir)
+	if err != nil {
+		t.Fatalf("ScanDir error: %v", err)
+	}
+	for _, f := range findings {
+		// .gitmodules holds the temp dir path, which can read as high entropy.
+		if strings.HasPrefix(f.File, filepath.Join(dir, "sub")+string(filepath.Separator)) {
+			t.Errorf("finding %+v, want none from inside the submodule", f)
+		}
+	}
+	want := []SkippedFile{
+		{Path: filepath.Join(dir, "link"), Reason: "not a regular file"},
+		{Path: filepath.Join(dir, "sub"), Reason: "submodule pointer, not scanned"},
+	}
+	if !slices.Equal(skips, want) {
+		t.Errorf("skips = %+v, want %+v", skips, want)
+	}
+}
+
+// TestScanDir_skipOnStderrIsTermSafe: with no OnSkip a skip prints to stderr.
+// A path or reason with a newline or an escape sequence prints quoted, so a
+// crafted file name cannot redraw the terminal; an ordinary one prints as is.
+func TestScanDir_skipOnStderrIsTermSafe(t *testing.T) {
+	dir := t.TempDir()
+	crafted, plain := "a\n\x1b[2Kb.txt", "plain.txt"
+	initGitRepo(t, dir, map[string]string{crafted: "x\n", plain: "x\n"})
+	for _, name := range []string{crafted, plain} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := captureStderr(t, func() {
+		if _, err := New(DefaultRules).ScanDir(dir); err != nil {
+			t.Errorf("ScanDir error: %v", err)
+		}
+	})
+	craftedAbs, plainAbs := filepath.Join(dir, crafted), filepath.Join(dir, plain)
+	want := "suspenders: skipped " + strconv.Quote(craftedAbs) + " (" +
+		strconv.Quote("unreadable: lstat "+craftedAbs+": no such file or directory") + ")\n" +
+		"suspenders: skipped " + plainAbs +
+		" (unreadable: lstat " + plainAbs + ": no such file or directory)\n"
+	if got != want {
+		t.Errorf("stderr = %q, want %q", got, want)
+	}
+}
+
+// captureStderr returns what fn writes to os.Stderr.
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stderr
+	t.Cleanup(func() { os.Stderr = orig })
+	os.Stderr = w
+	fn()
+	os.Stderr = orig
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 func TestScanStaged_oversizeBlobSurfacedAsSkip(t *testing.T) {

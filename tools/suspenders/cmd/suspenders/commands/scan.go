@@ -5,10 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
 	"github.com/fatih/color"
 	"github.com/spf13/cobra"
@@ -51,44 +49,10 @@ func (c *skipCollector) report() {
 		len(c.files), strings.Join(c.files, ", "))
 }
 
-// termSafe returns s unchanged when a terminal draws it as written, and in Go
-// quoted form otherwise. A path, name or skip reason from a repo can hold a
-// newline, an escape sequence or invalid UTF-8 that would move the cursor or
-// redraw the output the user reads to judge a commit.
-func termSafe(s string) string {
-	if drawsAsWritten(s, false) {
-		return s
-	}
-	return strconv.Quote(s)
-}
-
-// termSafeLine is termSafe for a line of file content, where a tab is
-// ordinary indentation, not a trick.
-func termSafeLine(s string) string {
-	if drawsAsWritten(s, true) {
-		return s
-	}
-	return strconv.Quote(s)
-}
-
-// drawsAsWritten reports whether s is valid UTF-8 made only of runes
-// strconv.IsPrint accepts, plus tabs when allowTab is set. That rejects C0 and
-// C1 controls, DEL, and format runes such as bidi overrides, which reorder
-// what the terminal draws.
-func drawsAsWritten(s string, allowTab bool) bool {
-	if !utf8.ValidString(s) {
-		return false
-	}
-	for _, r := range s {
-		if r == '\t' && allowTab {
-			continue
-		}
-		if !strconv.IsPrint(r) {
-			return false
-		}
-	}
-	return true
-}
+// termSafe and termSafeLine are secretscan.TermSafe and TermSafeLine, named
+// short for the many print sites here.
+func termSafe(s string) string     { return secretscan.TermSafe(s) }
+func termSafeLine(s string) string { return secretscan.TermSafeLine(s) }
 
 var (
 	scanStaged         bool

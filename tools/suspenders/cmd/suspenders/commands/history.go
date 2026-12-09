@@ -180,43 +180,51 @@ func scanHistory(root string, cfg *config.Config, ref string) (*historyFindings,
 	if err != nil {
 		return nil, err
 	}
-
-	var matcher *guard.Matcher
-	if cfg != nil && cfg.Guard.Enabled && !guardExempt(root, cfg) {
-		matcher, err = guardMatcherFor(root, cfg)
-		if err != nil {
-			// A guard that cannot run fails the walk instead of skipping the
-			// blocked names (tools/suspenders/docs/adr/0001).
-			return nil, fmt.Errorf("guard check failed: %w (fix the cause and run again)", err)
-		}
+	g, err := newHistoryGuard(root, cfg, ref)
+	if err != nil {
+		// A guard that cannot run fails the walk instead of skipping the
+		// blocked names (tools/suspenders/docs/adr/0001).
+		return nil, fmt.Errorf("guard check failed: %w (fix the cause and run again)", err)
 	}
-
 	results := newHistoryFindings()
+	if err := history.Walk(root, ref, historyVisitor(s, g, results)); err != nil {
+		return nil, err
+	}
+	return results, nil
+}
 
-	scanLines := func(c history.Commit, path string, firstLine int, lines []string) error {
+// historyVisitor runs the scanner over every line, message and new file path
+// the walk visits, and the guard over the ones it covers, into results.
+func historyVisitor(
+	s *secretscan.Scanner,
+	g historyGuard,
+	results *historyFindings,
+) history.Visitor {
+	// names says whether the guard checks these lines.
+	scanLines := func(c history.Commit, path string, first int, lines []string, names bool) error {
 		for i, line := range lines {
-			ff, err := s.ScanLine(path, firstLine+i, line)
+			ff, err := s.ScanLine(path, first+i, line)
 			if err != nil {
 				return err
 			}
 			results.addSecrets(c, ff)
-			if matcher != nil {
-				results.addBlocked(c, matcher.Find(line))
+			if names {
+				results.addBlocked(c, g.matcher.Find(line))
 			}
 		}
 		return nil
 	}
-
-	v := history.Visitor{
+	return history.Visitor{
 		OnMessage: func(c history.Commit, message string) error {
 			path := commitMessagePath
 			if c.IsTag {
 				path = tagMessagePath
 			}
-			return scanLines(c, path, 1, strings.Split(message, "\n"))
+			// A message is no file, so file_patterns never leave it out.
+			return scanLines(c, path, 1, strings.Split(message, "\n"), g.matcher != nil)
 		},
 		OnAddedLine: func(c history.Commit, path string, lineNum int, line string) error {
-			return scanLines(c, path, lineNum, []string{line})
+			return scanLines(c, path, lineNum, []string{line}, g.covers(path))
 		},
 		OnNewFile: func(c history.Commit, path string) error {
 			ff, err := s.CheckFileName(path)
@@ -224,8 +232,8 @@ func scanHistory(root string, cfg *config.Config, ref string) (*historyFindings,
 				return err
 			}
 			results.addSecrets(c, ff)
-			if matcher != nil {
-				results.addBlockedPath(c, path, matcher.Find(path))
+			if g.covers(path) {
+				results.addBlockedPath(c, path, g.matcher.Find(path))
 			}
 			return nil
 		},
@@ -235,21 +243,43 @@ func scanHistory(root string, cfg *config.Config, ref string) (*historyFindings,
 			return nil
 		},
 	}
-	if err := history.Walk(root, ref, v); err != nil {
-		return nil, err
-	}
-	return results, nil
 }
 
-// guardMatcherFor compiles the blocked-name matcher from the repo's guard
-// config, so a per-repo config that cannot be parsed fails like any other
-// guard error.
-func guardMatcherFor(root string, cfg *config.Config) (*guard.Matcher, error) {
+// historyGuard is the blocked-name check of a history scan. paths holds the
+// files guard.file_patterns select; nil means every file, as in the guard
+// when the list is empty.
+type historyGuard struct {
+	matcher *guard.Matcher
+	paths   map[string]bool
+}
+
+// covers reports whether the blocked names are checked in the content and
+// the path of the file at path. The staged guard checks only the files
+// guard.file_patterns select, so the history scan does too.
+func (g historyGuard) covers(path string) bool {
+	return g.matcher != nil && (g.paths == nil || g.paths[path])
+}
+
+// newHistoryGuard builds the blocked-name check from the repo's guard config,
+// so a per-repo config that cannot be parsed fails like any other guard
+// error. It is empty when the guard is off or exempts the repo.
+func newHistoryGuard(root string, cfg *config.Config, ref string) (historyGuard, error) {
+	if cfg == nil || !cfg.Guard.Enabled || guardExempt(root, cfg) {
+		return historyGuard{}, nil
+	}
 	gcfg, err := guardConfigFor(root, cfg)
 	if err != nil {
-		return nil, err
+		return historyGuard{}, err
 	}
-	return guard.New(gcfg).NewMatcher()
+	matcher, err := guard.New(gcfg).NewMatcher()
+	if err != nil || matcher == nil || len(gcfg.FilePatterns) == 0 {
+		return historyGuard{matcher: matcher}, err
+	}
+	paths, err := history.PathsMatching(root, ref, gcfg.FilePatterns)
+	if err != nil {
+		return historyGuard{}, err
+	}
+	return historyGuard{matcher: matcher, paths: paths}, nil
 }
 
 func runHistoryScan(cmd *cobra.Command, args []string) error {
