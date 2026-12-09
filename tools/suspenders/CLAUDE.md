@@ -148,7 +148,7 @@ hooks:
   pre_commit:                  # external pre-commit hook scripts
     - name: string
       command: string          # shell command via sh -c
-      file_patterns: []string  # only run if staged files match
+      file_patterns: []string  # only run if staged (pre-commit) or merged (post-merge) files match
       repos: []string          # only run in matching repos (glob)
       enabled: *bool           # nil/true = enabled
   post_merge:                  # external post-merge hook scripts

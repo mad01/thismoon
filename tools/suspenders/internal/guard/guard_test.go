@@ -558,6 +558,83 @@ func TestStagedFiles(t *testing.T) {
 	}
 }
 
+// TestStagedFiles_nonASCIIName: git quotes a name with non-ASCII bytes in a
+// line-based list, which hid it from a hook's *.go pattern. core.quotePath is
+// set so a global git config cannot turn the quoting off and hide the fault.
+func TestStagedFiles_nonASCIIName(t *testing.T) {
+	repoPath := t.TempDir()
+	initGitRepo(t, repoPath)
+	if err := exec.Command("git", "-C", repoPath, "config", "core.quotePath", "true").Run(); err != nil {
+		t.Fatal(err)
+	}
+	addFile(t, repoPath, "café.go", []byte("package main\n"))
+
+	files, err := StagedFiles(repoPath)
+	if err != nil {
+		t.Fatalf("StagedFiles: %v", err)
+	}
+	if len(files) != 1 || files[0] != "café.go" {
+		t.Errorf("StagedFiles() = %q, want [café.go]", files)
+	}
+}
+
+// TestCheck_gitErrorNamesReason: when git rejects a pathspec, the error
+// carries git's reason, not only its exit status.
+func TestCheck_gitErrorNamesReason(t *testing.T) {
+	repoPath := t.TempDir()
+	initGitRepo(t, repoPath)
+	g := New(config.GuardConfig{
+		Enabled:       true,
+		WorkspaceDirs: []string{t.TempDir()},
+		BlockedWords:  []string{"acmecorp"},
+		FilePatterns:  []string{":(nosuchmagic)*.go"},
+	})
+
+	for name, check := range map[string]func(string) ([]Finding, error){
+		"Check":    g.Check,
+		"CheckDir": g.CheckDir,
+	} {
+		_, err := check(repoPath)
+		if err == nil {
+			t.Fatalf("%s with a rejected pathspec returned nil, want an error", name)
+		}
+		if !strings.Contains(err.Error(), "nosuchmagic") {
+			t.Errorf("%s error %q does not name the rejected pathspec", name, err)
+		}
+	}
+}
+
+// TestGitReason: the reason is the first non-empty stderr line, cut to a
+// bound without splitting a UTF-8 sequence.
+func TestGitReason(t *testing.T) {
+	long := strings.Repeat("a", maxGitReasonBytes-1) + "é tail"
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			name: "first line",
+			err:  &exec.ExitError{Stderr: []byte("\nfatal: bad pathspec\nusage: more\n")},
+			want: ": fatal: bad pathspec",
+		},
+		{
+			name: "cut to the bound",
+			err:  &exec.ExitError{Stderr: []byte(long)},
+			want: ": " + strings.Repeat("a", maxGitReasonBytes-1) + "...",
+		},
+		{name: "empty stderr", err: &exec.ExitError{}, want: ""},
+		{name: "not an exit error", err: os.ErrNotExist, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := gitReason(tt.err); got != tt.want {
+				t.Errorf("gitReason() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestMatcher_allowPhrasesNeutralizeCompound: a sanctioned compound that
 // contains a blocked name passes, in any casing, while the bare name
 // elsewhere on the same line still matches. Blank phrases are ignored rather
