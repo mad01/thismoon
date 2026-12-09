@@ -9,7 +9,6 @@ docker build -t ${IMAGE_NAME} ${PROJECT_ROOT} -f ${PROJECT_ROOT}/tools/suspender
 VOLUME_NAME="suspenders-test-hook-blocks-secret-$(date +%s)"
 docker volume create ${VOLUME_NAME} > /dev/null
 
-# Setup: create a git repo with a file containing an AWS access key
 docker run --rm --entrypoint /bin/sh \
     -v "${VOLUME_NAME}:/home/testuser" \
     ${IMAGE_NAME} -c "
@@ -23,7 +22,6 @@ docker run --rm --entrypoint /bin/sh \
         git add secrets.env
     "
 
-# Exercise: attempt git commit — it should fail because of the secret
 OUTPUT=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -36,7 +34,6 @@ OUTPUT=$(docker run --rm \
         fi
     " 2>&1)
 
-# Assert: commit must have been blocked
 if echo "${OUTPUT}" | grep -qF 'COMMIT_SUCCEEDED'; then
     echo "ERROR: commit should have been blocked by the pre-commit hook"
     docker volume rm ${VOLUME_NAME} > /dev/null
@@ -57,6 +54,5 @@ if ! echo "${OUTPUT}" | grep -qF 'potential secret'; then
     exit 1
 fi
 
-# Cleanup
 docker volume rm ${VOLUME_NAME} > /dev/null
 echo "=== TEST PASSED: test_hook_blocks_secret ==="

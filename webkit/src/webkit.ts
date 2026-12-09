@@ -1,6 +1,4 @@
-// webkit.ts — shared web-chrome bundle (globalName: Webkit)
-// Exports: init (backward-compat shim), toFixation, bootSnippet, and the theme
-// API (themeState, applyTheme, setThemeMode, setPalette, resetTheme)
+// webkit.ts: shared web-chrome bundle (globalName: Webkit)
 
 import { unwrapFixation, wrapFixation } from './fixation-dom.js';
 import { clampSize, SIZE_STEP, SIZE_DEFAULT, SIZE_MIN, SIZE_MAX } from './size.js';
@@ -1275,7 +1273,7 @@ export function init(cfg?: WebkitConfig): void {
     header.appendChild(a);
   }
 
-  // Inject extra buttons as <wk-button> for a single button surface (M2).
+  // Inject extra buttons as <wk-button> for a single button surface.
   // role/tabindex make the non-<button> element keyboard-operable.
   for (const ex of config.extra) {
     const btn = document.createElement('wk-button');

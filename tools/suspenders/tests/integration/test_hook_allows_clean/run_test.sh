@@ -13,7 +13,6 @@ echo "=== TEST: hook allows commit with clean file ==="
 VOLUME_NAME="suspenders-test-hook-allows-clean-$(date +%s)"
 docker volume create ${VOLUME_NAME} > /dev/null
 
-# Setup: create a git repo with the hook installed and a clean file staged
 docker run --rm --entrypoint /bin/sh \
     -v "${VOLUME_NAME}:/home/testuser" \
     ${IMAGE_NAME} -c "
@@ -24,7 +23,6 @@ docker run --rm --entrypoint /bin/sh \
         git add clean.txt
     "
 
-# Exercise: run git commit — should succeed
 OUTPUT=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -34,7 +32,6 @@ OUTPUT=$(docker run --rm \
     " 2>&1)
 echo "${OUTPUT}"
 
-# Assert: commit was created
 COMMIT_COUNT=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \

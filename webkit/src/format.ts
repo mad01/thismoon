@@ -1,11 +1,9 @@
-// format.ts — pure text formatters for times and durations, shared by the CSR
-// consumers. Folded from the hand-written copies in csl, events, deps and
-// moondb, and the date and clock text of moondb, status,
-// events and present. Re-exported from webkit.ts, so they land on
-// the global as Webkit.timeAgo / formatDuration / formatDate / formatClock /
-// dayName. No DOM access; the clock is read only when the caller leaves `now`
-// out, so tests pass it and stay deterministic. Dates and clock times read in
-// the browser's local zone, as every copy did.
+// format.ts: pure text formatters for times and durations, shared by the CSR
+// consumers. Re-exported from webkit.ts, so they land on the global as
+// Webkit.timeAgo / formatDuration / formatDate / formatClock / dayName. No DOM
+// access; the clock is read only when the caller leaves `now` out, so tests
+// pass it and stay deterministic. Dates and clock times read in the browser's
+// local zone.
 
 /** A moment: a Date, an ISO 8601 string, or epoch milliseconds. */
 export type TimeValue = Date | string | number;
@@ -92,8 +90,7 @@ const UNIT_TEXT: Record<'short' | 'medium', Record<Unit, string>> = {
 // toEpochMs reads a TimeValue as epoch milliseconds, NaN when it is missing or
 // unparseable. A number is always milliseconds: no caller passes epoch seconds,
 // so there is no guessing between the two. A Go zero time (year 1, what a Go
-// time.Time with no value serializes to) counts as missing, as deps and moondb
-// already treated it.
+// time.Time with no value serializes to) counts as missing.
 function toEpochMs(value: unknown): number {
   let ms = NaN;
   if (value instanceof Date) ms = value.getTime();

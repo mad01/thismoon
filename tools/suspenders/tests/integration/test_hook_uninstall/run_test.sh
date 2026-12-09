@@ -13,7 +13,6 @@ echo "=== TEST: hook uninstall restores original hook ==="
 VOLUME_NAME="suspenders-test-hook-uninstall-$(date +%s)"
 docker volume create ${VOLUME_NAME} > /dev/null
 
-# Setup: create a git repo with an existing pre-commit hook, then install suspenders
 docker run --rm --entrypoint /bin/sh \
     -v "${VOLUME_NAME}:/home/testuser" \
     ${IMAGE_NAME} -c "
@@ -24,7 +23,6 @@ docker run --rm --entrypoint /bin/sh \
         suspenders hook install /home/testuser/testrepo
     "
 
-# Assert: backup exists after install
 BACKUP_CHECK=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -42,7 +40,6 @@ if echo "${BACKUP_CHECK}" | grep -q 'ERROR:'; then
     exit 1
 fi
 
-# Exercise: uninstall the hook
 docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -50,7 +47,6 @@ docker run --rm \
         suspenders hook uninstall /home/testuser/testrepo
     "
 
-# Assert: original hook is restored and backup is removed
 VERIFY=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \

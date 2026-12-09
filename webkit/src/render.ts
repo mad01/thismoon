@@ -1,9 +1,7 @@
-// render.ts — small, opt-in client render helpers shared by the CSR consumers.
-// Extracted from the hand-rolled copies that csl (escapeHtml, el) and events
-// (poll) each carried, so tools stop reinventing them. Re-exported from
-// webkit.ts, so they land on the global as Webkit.escapeHtml / Webkit.el /
-// Webkit.poll. Deliberately tiny and vanilla — webkit ships chrome, components,
-// and these primitives, not a rendering framework.
+// render.ts: small, opt-in client render helpers shared by the CSR consumers.
+// Re-exported from webkit.ts, so they land on the global as Webkit.escapeHtml /
+// Webkit.el / Webkit.poll. Deliberately tiny and vanilla: webkit ships chrome,
+// components, and these primitives, not a rendering framework.
 
 // The five HTML-significant characters, mapped to their entities. A typed
 // Record so escapeHtml can be indexed by the regex match without a cast.

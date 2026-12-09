@@ -215,7 +215,7 @@ test('the shipped collection loads: default first, both variants, licence and so
   }
 });
 
-// The gallery used to hand-paste the boot snippet and drifted from the source.
+// A hand-pasted copy of the boot snippet in the gallery drifts from the source.
 test('gallery: loads dist/boot.js instead of an inline copy of the snippet', () => {
   const html = readFileSync(new URL('../examples/gallery.html', import.meta.url), 'utf8');
   assert.ok(html.includes('<script src="../dist/boot.js"></script>'));

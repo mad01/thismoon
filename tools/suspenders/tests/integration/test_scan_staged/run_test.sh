@@ -9,7 +9,6 @@ docker build -t ${IMAGE_NAME} ${PROJECT_ROOT} -f ${PROJECT_ROOT}/tools/suspender
 VOLUME_NAME="suspenders-test-scan-staged-$(date +%s)"
 docker volume create ${VOLUME_NAME} > /dev/null
 
-# Setup: create a git repo with a staged Stripe key
 docker run --rm --entrypoint /bin/sh \
     -v "${VOLUME_NAME}:/home/testuser" \
     ${IMAGE_NAME} -c "
@@ -32,7 +31,6 @@ SCAN_OUTPUT=$(docker run --rm \
         suspenders scan --staged --fail-on-findings /home/testuser/testrepo
     " 2>&1) || SCAN_EXIT=$?
 
-# Assert: exit non-zero (fail-on-findings)
 if [ "${SCAN_EXIT}" -eq 0 ]; then
     echo "ERROR: scan should have exited non-zero due to Stripe key finding"
     docker volume rm ${VOLUME_NAME} > /dev/null
@@ -64,7 +62,6 @@ docker run --rm --entrypoint /bin/sh \
         git add clean.txt
     "
 
-# Exercise part 2: scan staged files — should find nothing (Stripe file not staged)
 CLEAN_SCAN_OUTPUT=$(docker run --rm \
     -v "${VOLUME_NAME}:/home/testuser" \
     --entrypoint /bin/sh \
@@ -72,7 +69,6 @@ CLEAN_SCAN_OUTPUT=$(docker run --rm \
         suspenders scan --staged /home/testuser/testrepo
     " 2>&1)
 
-# Assert: no findings for clean staged file
 if ! echo "${CLEAN_SCAN_OUTPUT}" | grep -qF 'No findings'; then
     echo "ERROR: expected 'No findings' when only clean file is staged, got:"
     echo "${CLEAN_SCAN_OUTPUT}"
@@ -80,6 +76,5 @@ if ! echo "${CLEAN_SCAN_OUTPUT}" | grep -qF 'No findings'; then
     exit 1
 fi
 
-# Cleanup
 docker volume rm ${VOLUME_NAME} > /dev/null
 echo "=== TEST PASSED: test_scan_staged ==="

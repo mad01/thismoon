@@ -271,8 +271,7 @@ notify_batch() {
   # fire-and-forget — never block or fail the watcher if events is down.
   # POST via /usr/bin/curl, NOT the `events` CLI: launchd agents get the bare
   # default PATH, which lacks the local bin dir, so a `command -v events`
-  # guard silently skips the emit on every flush (the original CLI version
-  # archived nothing, ever).
+  # guard silently skips the emit on every flush.
   /usr/bin/curl -m 2 -s -o /dev/null -X POST \
     -H 'Content-Type: application/json' \
     --data "$(event_payload)" \

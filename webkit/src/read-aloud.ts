@@ -217,8 +217,8 @@ interface Plan {
  * parts ahead of time (stamped by prepared mode below, or by whatever
  * rendered the page). Each part highlights every block it reads, so no
  * sentence spans are needed. The section counts as a block of its own when
- * it holds text directly (a summary paragraph that is its own target). Null
- * when the section carries no keys.
+ * it carries data-ra-chunk itself (a summary paragraph that is its own
+ * target). Null when the section carries no keys.
  */
 function planCached(section: HTMLElement, cfg: SpeakConfig): Plan | null {
   const readers = new Map<string, HTMLElement[]>();

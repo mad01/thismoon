@@ -60,6 +60,5 @@ if ! echo "${OUTPUT}" | grep -qF 'aws-access-key-id'; then
     exit 1
 fi
 
-# Cleanup
 docker volume rm ${VOLUME_NAME} > /dev/null
 echo "=== TEST PASSED: test_history_scan ==="

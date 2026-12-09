@@ -38,8 +38,8 @@ export const STATUSES = [['info', 'blue'], ['ok', 'green'], ['warn', 'amber'], [
 // The status fill is paper moved 14% toward the colour (the tone tint), and
 // its ink the colour moved toward text-1 by the variant's ink share: the
 // first of INK_SHARES at which all four inks read 4.5 on their fills, so each
-// variant keeps as much hue as the bar allows. One fixed 65% greyed the
-// default family's badges (ok read grey, warn and error the same brown). A
+// variant keeps as much hue as the bar allows. One fixed 65% would grey the
+// default family's badges (ok reads grey, warn and error the same brown). A
 // variant that clears at no share takes the last, the deepest ink; the Go
 // contrast test names the three that do (their own text-1 only just clears
 // 4.5 on paper).
@@ -141,8 +141,8 @@ export function contrast(a, b) {
 /**
  * Ink for text on a fill: white or the variant's deepest ink, whichever reads
  * with more contrast on it. The deepest ink is text-1 in light and bg in dark;
- * in dark, text-1 is pale and never beats white. A luminance threshold used to
- * pick white for every fill under 0.4, which left the dark semantic fills
+ * in dark, text-1 is pale and never beats white. A luminance threshold that
+ * picks white for every fill under 0.4 would leave the dark semantic fills
  * between 2.4 and 4.3. The Go contrast test holds every ink, light
  * and dark, to 4.5 on its fill, and a family pins on-<colour> under overrides
  * where the rule must not decide.
@@ -157,7 +157,7 @@ function onColour(fill, variant, mode) {
 /**
  * Resolves one variant to the full ordered role map: the authored roles, the
  * four series, then every derived role, with the file's overrides applied
- * last. The rules here are the only place the old hand-tuned relationships
+ * last. The rules here are the only place the relationships between roles
  * live; a theme author touches none of them.
  */
 export function deriveVariant(v, mode) {

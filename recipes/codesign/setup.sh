@@ -3,7 +3,6 @@ set -euo pipefail
 
 CERT_NAME="mad01 Local Signing"
 
-# Idempotent: skip if cert already exists and is trusted for codesigning
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "$CERT_NAME"; then
   echo "codesign: certificate '$CERT_NAME' already exists and is trusted"
   exit 0

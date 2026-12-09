@@ -1,8 +1,8 @@
 // Unit tests for the URL state helper. Run via `node --test`. parse,
 // serialize, list and nextHref are pure; read, write and subscribe run against
 // a small stand-in for location, history and window, which is how a browser
-// tab moves between entries of one page. The URLs pinned below are the ones
-// deps, events, moondb and csl wrote by hand before.
+// tab moves between entries of one page. The URLs pinned below are the
+// query-string shapes deps, events, moondb and csl use.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

@@ -1,7 +1,6 @@
-// url-state.ts — the query string as a page's view state, shared by the CSR
-// consumers. Folded from the hand-written readURL/syncURL pairs in deps,
-// events, moondb and csl, none of which brought the view back on the
-// back button. Re-exported from webkit.ts as the Webkit.urlState object.
+// url-state.ts: the query string as a page's view state, shared by the CSR
+// consumers, so the back button brings a view back. Re-exported from
+// webkit.ts as the Webkit.urlState object.
 //
 // parse, serialize, splitList and nextHref are pure, so node tests cover them
 // without a DOM. read, write and subscribe touch location and history, and
@@ -149,5 +148,5 @@ export function subscribe(fn: (params: UrlParams) => void): () => void {
   };
 }
 
-/** urlState is the global's Webkit.urlState: the functions above as one object. */
+/** urlState is the global's Webkit.urlState. */
 export const urlState = { parse, serialize, list: splitList, nextHref, read, write, subscribe };

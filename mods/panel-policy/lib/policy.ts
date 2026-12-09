@@ -56,7 +56,7 @@ const DEFAULTS: PolicyConfig = {
 const MINUTE_MS = 60_000
 
 // The description's review vocabulary, on word boundaries so "verified",
-// "verification" (the brain-research promoter's bundle) and "critical"
+// "verification" (a note promoter's prompt) and "critical"
 // (every severity scale) stay out. Plurals and -ing forms are in because the
 // skills use them ("reviewers", "reviews"); analyst, assessor, adherence and
 // validation name the sre-panel and work-on agents whose labels say nothing
