@@ -14,8 +14,9 @@ hook.
   are bound for.
 - A `Finding` keeps the unredacted match in `RawMatch`. Print `Match` or
   `Context`, or pass the text through `Redact`.
-- Skipped files (too large, unreadable) go to `Scanner.OnSkip`, or stderr when
-  it is nil. A line over the size cap fails the scan.
+- Skipped files (too large, unreadable, a submodule pointer) go to
+  `Scanner.OnSkip`, or stderr when it is nil. A line over the size cap fails
+  the scan.
 - `LoadIgnoreConfig` reads a repo's `.suspenders.yaml`, and the inline
   `suspenders:ignore` marker suppresses findings on its line. A watch
   pattern, allowlist glob, or `paths` glob in that file that does not

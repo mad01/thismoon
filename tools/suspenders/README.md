@@ -120,7 +120,9 @@ and disabling".
 6. Skips lines that carry a `suspenders:ignore` comment
 7. Redacts every match on a line before printing, so one finding's context never exposes another finding's secret
 
-In `--staged` mode, the file list and each file's index blob id come from `git diff --cached --raw --diff-filter=ACMR`, and the content is read from the index, not the working tree. One `git cat-file --batch-check` reads the blob sizes and one `git cat-file --batch` streams the blobs under the size cap, so the number of git processes stays at three however many files are staged. The scan sees exactly what would be committed: staging a secret and then scrubbing the working copy without re-staging still gets caught. A file that can't be read fails the scan instead of being silently skipped.
+In `--staged` mode, the file list and each file's index blob id come from `git diff --cached --raw --diff-filter=ACMRT`, and the content is read from the index, not the working tree. One `git cat-file --batch-check` reads the blob sizes and one `git cat-file --batch` streams the blobs under the size cap, so the number of git processes stays at three however many files are staged. The scan sees exactly what would be committed: staging a secret and then scrubbing the working copy without re-staging still gets caught. A file that can't be read fails the scan instead of being silently skipped.
+
+A staged submodule pointer (a gitlink, mode 160000) is not read. It holds only the commit id of another repository, whose content is not in this repo. The scan passes it and lists its path in the skip note as `submodule pointer, not scanned`. Its path still meets the filename rules, and a file that replaces a gitlink is scanned like an added file. A missing blob still fails the scan.
 
 ### Hook orchestration
 
@@ -204,7 +206,7 @@ suspenders scan --staged --fail-on-findings
 
 The `--fail-on-findings` flag causes an exit code of 1 when secrets are detected.
 
-When the guard is enabled (see [Internal-reference guard](#internal-reference-guard)), `scan` also reports blocked names found in tracked files, with file and line. These are internal repo names and `blocked_words` entries such as a company or brand name. A staged scan checks the staged diff instead, matching what the pre-commit hook would block.
+When the guard is enabled (see [Internal-reference guard](#internal-reference-guard)), `scan` also reports blocked names found in tracked files, with file and line, and a blocked name in a tracked file's path, with that path. These are internal repo names and `blocked_words` entries such as a company or brand name. A staged scan checks the staged diff instead, matching what the pre-commit hook would block.
 
 ### Manage hooks
 
@@ -254,7 +256,7 @@ When installing over an existing non-suspenders hook, the original is backed up 
 
 ### Scan full git history
 
-The staged and directory scans only see the present. A secret committed last year and deleted the next day is invisible to both, yet still sits in every clone. `history scan` walks every commit reachable from the public branch and runs the built-in checks (secret scan, plus the guard when enabled) over each commit's added lines and commit message:
+The staged and directory scans only see the present. A secret committed last year and deleted the next day is invisible to both, yet still sits in every clone. `history scan` walks every commit reachable from the public branch and runs the built-in checks (secret scan, plus the guard when enabled) over each commit's added lines, the paths of the files it adds, and its commit message:
 
 ```sh
 suspenders history scan
@@ -272,6 +274,10 @@ commit a00b5424b32d "oops add key" — Ada <ada@example.com>
 ```
 
 Without `--branch`, the walked ref is `origin/HEAD`, falling back to `main`, `master`, then `HEAD`.
+
+A text file that git shows as binary, because of a `-diff` or `binary` attribute, is read and checked by content, as the commit guard does. A file whose first 8000 bytes hold a NUL byte is binary and is not checked. Such a text file over 1 MiB is not read: the scan lists it on stderr with its commit and path. Each change to such a file costs one `git diff`.
+
+With the guard enabled, a blocked name in the path of a file a commit adds, copies, renames or changes the type of is a finding too. It names the path and is marked `(file path)`.
 
 ### Clean git history
 
@@ -298,6 +304,7 @@ The rewrite runs `git fast-export` through a stream transform into `git fast-imp
 - Always writes a backup bundle to `.git/suspenders-backup-<timestamp>.bundle` first; `git clone <bundle>` restores the original history.
 - Asks for confirmation with the full blast radius (refs, replacements, redacted files) unless you pass `--yes`.
 - Binary blobs are never string-replaced; if one contains a flagged string you get a warning instead. A `--redact-file` glob does apply to binaries: the whole blob is redacted.
+- File paths are never rewritten. A blocked name in a path is listed and left for you to rename.
 
 Every commit hash changes from the first affected commit onward. Afterwards you must force-push rewritten branches, and collaborators must re-clone; their old clones still hold the removed strings. Stale commit signatures are dropped, since they signed the old content.
 
@@ -571,9 +578,9 @@ The guard prevents internal repository names, and any other string you list (a b
 1. Walks `workspace_dirs` to discover repos and derive their names (see below)
 2. Adds each entry from `blocked_words`, the config's own and those from the names files under `include` (matched regardless of workspace scan)
 3. Removes the safe references in `allowlist`, again config plus includes
-4. Blanks every `allow_phrases` entry out of the checked content, then checks the staged diff (added/modified lines only) in files matching `file_patterns` for case-insensitive matches
+4. Blanks every `allow_phrases` entry out of the checked content, then checks the staged diff in files matching `file_patterns` for case-insensitive matches: the lines it adds, and the path of each file it adds, copies or renames
 
-Any match blocks the commit with a message listing the matched terms.
+Any match blocks the commit with a message listing the matched terms, and the file path for a match in a path. A text file that git shows as binary, because of a `-diff` or `binary` attribute, is checked by content; a file with a NUL byte in its first 8000 bytes is binary and is not checked.
 
 #### How blocked names are collected
 
@@ -605,7 +612,7 @@ A listed file that is missing, carries an unknown key, or does not parse fails t
 
 `guard.allow_phrases` lists exact phrases, matched case-insensitively, that are blanked out of the checked content before name matching. A sanctioned compound that contains a blocked name, such as a private companion repo named `dotfiles-<name>`, then passes, while the bare name anywhere else on the same line still blocks. The replacement is a single space, so the words around the phrase keep their boundaries. Every check honors the phrases the same way: the staged diff, `scan` over the working tree, and `history scan` and `history clean`.
 
-The same block list runs in three other places. `suspenders scan` checks every tracked file in the working tree (reported with file and line). `history scan` checks every commit's added lines and message, and `history clean` collects the matches as replacement strings when rewriting history. Repos inside `workspace_dirs` and repos matching the top-level `exclude` globs are skipped everywhere; internal and explicitly excluded repos may reference internal names.
+The same block list runs in three other places. `suspenders scan` checks every tracked file in the working tree: its content (reported with file and line) and its path (reported with the path). The path is checked even when the content is skipped as binary or over 1 MiB. `history scan` checks every commit's added lines and message, and the path of each file it adds, copies, renames or changes the type of. `history clean` collects the matches as replacement strings when rewriting history; a match in a path it lists and leaves in place. Repos inside `workspace_dirs` and repos matching the top-level `exclude` globs are skipped everywhere; internal and explicitly excluded repos may reference internal names.
 
 ### External hooks
 

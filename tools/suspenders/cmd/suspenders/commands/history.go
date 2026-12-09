@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -69,8 +70,9 @@ var historyScanCmd = &cobra.Command{
 	Use:   "scan [path]",
 	Short: "Scan every commit on the public branch for secrets and blocked names",
 	Long: "Walks every commit reachable from the public branch (origin/HEAD by default) and runs " +
-		"the built-in checks over each commit's added lines and commit message. Findings are " +
-		"attributed to the commit that introduced them, even when later commits removed them.",
+		"the built-in checks over each commit's added lines, the paths of the files it adds, " +
+		"and its commit message. Findings are attributed to the commit that introduced them, " +
+		"even when later commits removed them.",
 	Args: cobra.MaximumNArgs(1),
 	RunE: runHistoryScan,
 }
@@ -83,25 +85,60 @@ var historyCleanCmd = &cobra.Command{
 		"Files matching --redact-file globs have their entire content replaced instead — " +
 		"for files that are secrets wholesale, like key or token files. Without --replace or " +
 		"--redact-file flags, the replacement set is collected by running the history scan first; " +
-		"file-name findings (a committed id_rsa, .env, ...) become whole-file redactions. A backup " +
-		"bundle is always written to .git/ before rewriting. Afterwards every commit hash changes: " +
-		"remotes need a force-push and collaborators need fresh clones.",
+		"file-name findings (a committed id_rsa, .env, ...) become whole-file redactions. A " +
+		"blocked name in a file path is listed and left for you: clean does not rewrite paths. " +
+		"A backup bundle is always written to .git/ before rewriting. Afterwards every commit " +
+		"hash changes: remotes need a force-push and collaborators need fresh clones.",
 	Args: cobra.MaximumNArgs(1),
 	RunE: runHistoryClean,
 }
 
 // historyFindings aggregates scan results grouped per introducing commit.
 type historyFindings struct {
-	commits []history.Commit                // commits with findings, oldest first
-	secrets map[string][]secretscan.Finding // commit hash -> findings
-	blocked map[string][]string             // commit hash -> blocked-name matches
+	commits      []history.Commit                // commits with findings, oldest first
+	secrets      map[string][]secretscan.Finding // commit hash -> findings
+	blocked      map[string][]string             // commit hash -> blocked-name matches
+	blockedPaths map[string][]pathFinding        // commit hash -> blocked names in file paths
+	skipped      []string                        // "<commit>:<path> (<reason>)" per unread file
+}
+
+// pathFinding is a blocked name in the path of a file a commit adds, copies,
+// renames or changes the type of.
+type pathFinding struct {
+	Path  string
+	Match string
+}
+
+func newHistoryFindings() *historyFindings {
+	return &historyFindings{
+		secrets:      make(map[string][]secretscan.Finding),
+		blocked:      make(map[string][]string),
+		blockedPaths: make(map[string][]pathFinding),
+	}
 }
 
 func (h *historyFindings) empty() bool { return len(h.commits) == 0 }
 
 func (h *historyFindings) forCommit(c history.Commit) {
-	if _, ok := h.secrets[c.Hash]; !ok && h.blocked[c.Hash] == nil {
+	_, hasSecrets := h.secrets[c.Hash]
+	if !hasSecrets && h.blocked[c.Hash] == nil && h.blockedPaths[c.Hash] == nil {
 		h.commits = append(h.commits, c)
+	}
+}
+
+// addBlockedPath records the blocked names in a file path. history clean
+// rewrites content and messages, never a path, so these are reported and
+// not collected as replacements.
+func (h *historyFindings) addBlockedPath(c history.Commit, path string, matches []string) {
+	if len(matches) == 0 {
+		return
+	}
+	h.forCommit(c)
+	for _, m := range matches {
+		f := pathFinding{Path: path, Match: m}
+		if !slices.Contains(h.blockedPaths[c.Hash], f) {
+			h.blockedPaths[c.Hash] = append(h.blockedPaths[c.Hash], f)
+		}
 	}
 }
 
@@ -137,7 +174,7 @@ func (h *historyFindings) addBlocked(c history.Commit, matches []string) {
 }
 
 // scanHistory walks ref and runs the built-in checks over every commit's
-// added lines, new file names, and commit message.
+// added lines, new file paths, and commit message.
 func scanHistory(root string, cfg *config.Config, ref string) (*historyFindings, error) {
 	s, err := buildScanner(root, cfg)
 	if err != nil {
@@ -154,10 +191,7 @@ func scanHistory(root string, cfg *config.Config, ref string) (*historyFindings,
 		}
 	}
 
-	results := &historyFindings{
-		secrets: make(map[string][]secretscan.Finding),
-		blocked: make(map[string][]string),
-	}
+	results := newHistoryFindings()
 
 	scanLines := func(c history.Commit, path string, firstLine int, lines []string) error {
 		for i, line := range lines {
@@ -190,6 +224,14 @@ func scanHistory(root string, cfg *config.Config, ref string) (*historyFindings,
 				return err
 			}
 			results.addSecrets(c, ff)
+			if matcher != nil {
+				results.addBlockedPath(c, path, matcher.Find(path))
+			}
+			return nil
+		},
+		OnSkip: func(c history.Commit, path, reason string) error {
+			results.skipped = append(results.skipped,
+				fmt.Sprintf("%s:%s (%s)", c.Hash[:12], path, reason))
 			return nil
 		},
 	}
@@ -229,6 +271,7 @@ func runHistoryScan(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer printHistorySkips(results.skipped)
 
 	if results.empty() {
 		color.Green("No findings in the history of %s.", ref)
@@ -243,41 +286,63 @@ func runHistoryScan(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+// printHistorySkips lists the files the walk did not read on stderr, so a
+// clean result never hides them (tools/suspenders/docs/adr/0001).
+func printHistorySkips(skipped []string) {
+	if len(skipped) == 0 {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "skipped %d file(s) in history, not read:\n", len(skipped))
+	for _, s := range skipped {
+		fmt.Fprintf(os.Stderr, "  %s\n", termSafe(s))
+	}
+}
+
 func printHistoryFindings(results *historyFindings, ref string) {
+	total := 0
+	for _, c := range results.commits {
+		total += len(results.secrets[c.Hash]) + len(results.blocked[c.Hash]) +
+			len(results.blockedPaths[c.Hash])
+	}
+	fmt.Printf("\nFound %d finding(s) in %d commit(s) on %s:\n\n", total, len(results.commits), ref)
+
+	for _, c := range results.commits {
+		printCommitFindings(results, c)
+	}
+}
+
+func printCommitFindings(results *historyFindings, c history.Commit) {
 	red := color.New(color.FgRed, color.Bold)
 	yellow := color.New(color.FgYellow)
 	cyan := color.New(color.FgCyan)
 	bold := color.New(color.Bold)
 
-	total := 0
-	for _, c := range results.commits {
-		total += len(results.secrets[c.Hash]) + len(results.blocked[c.Hash])
-	}
-	fmt.Printf("\nFound %d finding(s) in %d commit(s) on %s:\n\n", total, len(results.commits), ref)
-
-	for _, c := range results.commits {
-		_, _ = bold.Printf(
-			"commit %s %q — %s <%s>\n",
-			c.Hash[:12],
-			c.Subject,
-			c.AuthorName,
-			c.AuthorEmail,
-		)
-		for _, f := range results.secrets[c.Hash] {
-			_, _ = red.Printf("  [%s] %s (%s)\n", f.Rule.Severity, f.Rule.Description, f.Rule.ID)
-			if f.Line == 0 {
-				_, _ = cyan.Printf("    %s\n", f.File)
-			} else {
-				_, _ = cyan.Printf("    %s:%d:%d\n", f.File, f.Line, f.Column)
-			}
-			_, _ = yellow.Printf("    %s\n", f.Context)
+	_, _ = bold.Printf(
+		"commit %s %q — %s <%s>\n",
+		c.Hash[:12],
+		c.Subject,
+		termSafe(c.AuthorName),
+		termSafe(c.AuthorEmail),
+	)
+	for _, f := range results.secrets[c.Hash] {
+		_, _ = red.Printf("  [%s] %s (%s)\n", f.Rule.Severity, f.Rule.Description, f.Rule.ID)
+		if f.Line == 0 {
+			_, _ = cyan.Printf("    %s\n", termSafe(f.File))
+		} else {
+			_, _ = cyan.Printf("    %s:%d:%d\n", termSafe(f.File), f.Line, f.Column)
 		}
-		for _, m := range results.blocked[c.Hash] {
-			_, _ = red.Printf("  [guard] blocked name reference\n")
-			_, _ = yellow.Printf("    %s\n", m)
-		}
-		fmt.Println()
+		_, _ = yellow.Printf("    %s\n", termSafeLine(f.Context))
 	}
+	for _, m := range results.blocked[c.Hash] {
+		_, _ = red.Printf("  [guard] blocked name reference\n")
+		_, _ = yellow.Printf("    %s\n", termSafeLine(m))
+	}
+	for _, f := range results.blockedPaths[c.Hash] {
+		_, _ = red.Printf("  [guard] blocked name reference\n")
+		_, _ = cyan.Printf("    %s (file path)\n", termSafe(f.Path))
+		_, _ = yellow.Printf("    %s\n", termSafe(f.Match))
+	}
+	fmt.Println()
 }
 
 func runHistoryClean(cmd *cobra.Command, args []string) error {
@@ -416,15 +481,25 @@ func buildRewriter(root string, cfg *config.Config) (*history.Rewriter, error) {
 	if hasExplicit {
 		return rw, nil
 	}
+	if err := collectFromScan(root, cfg, add, addRedact); err != nil {
+		return nil, err
+	}
+	return rw, nil
+}
 
+// collectFromScan runs the history scan and hands each finding to add (a
+// string to replace) or addRedact (a file to redact whole). A blocked name
+// in a file path is neither: the rewrite changes content and messages, not
+// paths, so it is listed and left for the user.
+func collectFromScan(root string, cfg *config.Config, add, addRedact func(string)) error {
 	ref, err := history.ResolveRef(root, historyBranch)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	fmt.Printf("Collecting replacements from a history scan of %s...\n", ref)
 	results, err := scanHistory(root, cfg, ref)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, c := range results.commits {
 		for _, f := range results.secrets[c.Hash] {
@@ -440,7 +515,32 @@ func buildRewriter(root string, cfg *config.Config) (*history.Rewriter, error) {
 			add(m)
 		}
 	}
-	return rw, nil
+	if note := pathsLeftNote(results); note != "" {
+		color.Yellow("%s", note)
+	}
+	printHistorySkips(results.skipped)
+	return nil
+}
+
+// pathsLeftNote lists the blocked names found in file paths, which clean
+// does not rewrite, or returns "" when there are none.
+func pathsLeftNote(results *historyFindings) string {
+	var lines []string
+	for _, c := range results.commits {
+		for _, f := range results.blockedPaths[c.Hash] {
+			lines = append(
+				lines,
+				fmt.Sprintf("  %s %s (%s)", c.Hash[:12], termSafe(f.Path), termSafe(f.Match)),
+			)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(
+		"history clean does not rewrite file paths. Left for you to rename (%d):\n%s",
+		len(lines), strings.Join(lines, "\n"),
+	)
 }
 
 func confirmClean(rw *history.Rewriter, refs []string) bool {
@@ -478,7 +578,7 @@ func confirmClean(rw *history.Rewriter, refs []string) bool {
 			len(rw.RedactPaths),
 		)
 		for _, p := range rw.RedactPaths {
-			fmt.Printf("  %s\n", p)
+			fmt.Printf("  %s\n", termSafe(p))
 		}
 	}
 	fmt.Print("\nProceed? [y/N] ")

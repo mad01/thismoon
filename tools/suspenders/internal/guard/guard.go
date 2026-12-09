@@ -19,11 +19,13 @@ import (
 	"github.com/mad01/thismoon/tools/suspenders/internal/config"
 )
 
-// Finding represents a blocked name found by a guard check. Staged-diff
-// findings carry only Match; working-tree findings also locate the hit.
+// Finding represents a blocked name found by a guard check. A staged-diff
+// finding in an added line carries only Match, one in a file's path (staged
+// or tracked) also names that File, and a working-tree finding in a line
+// locates the line too.
 type Finding struct {
 	Match string
-	File  string // repo-relative path; empty for staged-diff findings
+	File  string // repo-relative path; empty for a staged added-line finding
 	Line  int    // 1-based; 0 for staged-diff findings
 }
 
@@ -209,8 +211,9 @@ func (m *Matcher) Find(line string) []string {
 	return m.pattern.FindAllString(line, -1)
 }
 
-// Check runs the full guard: collects names and scans the staged diff in
-// repoPath. Returns any findings.
+// Check runs the full guard: collects names and checks the staged changes in
+// repoPath, both the lines they add and the paths of the files they add,
+// copy or rename. Returns any findings.
 func (g *Guard) Check(repoPath string) ([]Finding, error) {
 	matcher, err := g.NewMatcher()
 	if err != nil {
@@ -220,21 +223,11 @@ func (g *Guard) Check(repoPath string) ([]Finding, error) {
 		return nil, nil
 	}
 
-	// git's own patch, whatever the user's or repo's config says: an external
-	// diff or a textconv filter replaces the lines the guard reads,
-	// color.diff=always puts an escape code before each "+", and
-	// diff.submodule=diff adds lines from another repository.
-	diffArgs := []string{
-		"diff", "--cached", "--diff-filter=ACMR", "-U0",
-		"--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--",
-	}
-	diffArgs = append(diffArgs, g.cfg.FilePatterns...)
-
-	out, err := gitOutput(repoPath, diffArgs...)
+	changes, err := stagedChanges(repoPath, g.cfg.FilePatterns)
 	if err != nil {
 		return nil, err
 	}
-	added, err := addedLines(out)
+	added, err := g.stagedAddedLines(repoPath, changes)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +246,36 @@ func (g *Guard) Check(repoPath string) ([]Finding, error) {
 	sort.Slice(findings, func(i, j int) bool {
 		return findings[i].Match < findings[j].Match
 	})
-	return findings, nil
+	return append(findings, pathFindings(matcher, changes)...), nil
+}
+
+// pathFindings returns the blocked names in the path of each file the staged
+// changes add, copy or rename. A modified or type-changed file keeps the
+// path it already had, so its path is not checked again.
+func pathFindings(matcher *Matcher, changes []stagedChange) []Finding {
+	var findings []Finding
+	for _, c := range changes {
+		if c.status == 'M' || c.status == 'T' {
+			continue
+		}
+		findings = append(findings, findingsInPath(matcher, c.path)...)
+	}
+	return findings
+}
+
+// findingsInPath returns one finding per blocked name in path. A path finding
+// names the File and leaves Line 0, which the commands print as a file path.
+func findingsInPath(matcher *Matcher, path string) []Finding {
+	var findings []Finding
+	seen := make(map[string]bool)
+	for _, m := range matcher.Find(path) {
+		key := strings.ToLower(m)
+		if !seen[key] {
+			seen[key] = true
+			findings = append(findings, Finding{Match: key, File: path})
+		}
+	}
+	return findings
 }
 
 // maxLineBytes is the longest diff line Check reads, the scanner's and the
@@ -261,39 +283,81 @@ func (g *Guard) Check(repoPath string) ([]Finding, error) {
 // 64 KiB cap used to end it early and pass the rest of the diff unchecked.
 const maxLineBytes = 8 << 20
 
-// addedLines returns the text of every line a `git diff -U0` patch adds. A
-// file's header lines come before its first "@@", and inside a hunk every
-// line is content, so an added line whose text starts with "++" (shown as
-// "+++", like a header) is returned too.
+// addedLines returns the text of every line a `git diff -U0` patch adds.
 func addedLines(diff []byte) ([]string, error) {
+	p, err := parsePatch(diff)
+	if err != nil {
+		return nil, err
+	}
+	return p.added, nil
+}
+
+// stagedPatch is what the guard reads from a `git diff -U0 --full-index`
+// patch: the text of every added line, and the index blob id of each file
+// the patch shows only as "Binary files ... differ".
+type stagedPatch struct {
+	added  []string
+	binary map[string]bool
+}
+
+// parsePatch reads a `git diff -U0` patch. A file's header lines come before
+// its first "@@", and inside a hunk every line is content, so an added line
+// whose text starts with "++" (shown as "+++", like a header) is returned
+// too.
+func parsePatch(diff []byte) (stagedPatch, error) {
 	sc := bufio.NewScanner(bytes.NewReader(diff))
 	sc.Buffer(make([]byte, 64*1024), maxLineBytes)
-	var added []string
+	p := stagedPatch{binary: make(map[string]bool)}
 	inHunk := false
+	newID := ""
 	for sc.Scan() {
 		line := sc.Text()
 		switch {
 		case strings.HasPrefix(line, "diff --git "):
-			inHunk = false
+			inHunk, newID = false, ""
 		case strings.HasPrefix(line, "@@ "):
 			inHunk = true
-		case inHunk && strings.HasPrefix(line, "+"):
-			added = append(added, line[1:])
+		case inHunk:
+			if strings.HasPrefix(line, "+") {
+				p.added = append(p.added, line[1:])
+			}
+		case strings.HasPrefix(line, "index "):
+			newID = indexLineNewID(line)
+		case strings.HasPrefix(line, "Binary files "):
+			if newID == "" {
+				return stagedPatch{}, fmt.Errorf("read staged diff: %q has no blob id", line)
+			}
+			// An all-zero id is the deleted side of a typechange, which adds
+			// nothing.
+			if strings.Trim(newID, "0") != "" {
+				p.binary[newID] = true
+			}
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("read staged diff: %w (limit %d bytes per line)", err, maxLineBytes)
+		return stagedPatch{}, fmt.Errorf(
+			"read staged diff: %w (limit %d bytes per line)", err, maxLineBytes,
+		)
 	}
-	return added, nil
+	return p, nil
+}
+
+// indexLineNewID returns the second blob id of an "index <old>..<new>
+// [<mode>]" patch line.
+func indexLineNewID(line string) string {
+	ids, _, _ := strings.Cut(strings.TrimPrefix(line, "index "), " ")
+	_, newID, _ := strings.Cut(ids, "..")
+	return newID
 }
 
 // maxFileBytes mirrors the scanner's content cap: tracked files larger than
 // this are skipped by CheckDir to bound work.
 const maxFileBytes = 1 << 20
 
-// CheckDir collects the blocked names and scans every tracked file in the
-// working tree of repoPath, honoring the configured file patterns as git
-// pathspecs. Binary files and files larger than maxFileBytes are skipped.
+// CheckDir collects the blocked names and checks every tracked file in the
+// working tree of repoPath, its path and its content, honoring the configured
+// file patterns as git pathspecs. The content of a binary file or one larger
+// than maxFileBytes is skipped; its path is still checked.
 func (g *Guard) CheckDir(repoPath string) ([]Finding, error) {
 	matcher, err := g.NewMatcher()
 	if err != nil {
@@ -315,6 +379,9 @@ func (g *Guard) CheckDir(repoPath string) ([]Finding, error) {
 		if rel == "" {
 			continue
 		}
+		// The path is published with the repo like the content, so it is
+		// checked even when the content is skipped below.
+		findings = append(findings, findingsInPath(matcher, rel)...)
 		abs := filepath.Join(repoPath, rel)
 		info, err := os.Stat(abs)
 		if err != nil {
@@ -332,26 +399,34 @@ func (g *Guard) CheckDir(repoPath string) ([]Finding, error) {
 		if isBinary(content) {
 			continue
 		}
-		lineNum := 0
-		for line := range strings.SplitSeq(string(content), "\n") {
-			lineNum++
-			matches := matcher.Find(line)
-			if len(matches) == 0 {
-				continue
-			}
-			// Dedup per line by exact string; distinct casings stay
-			// distinct (tools/suspenders/docs/adr/0002).
-			seen := make(map[string]bool, len(matches))
-			for _, m := range matches {
-				if seen[m] {
-					continue
-				}
-				seen[m] = true
-				findings = append(findings, Finding{Match: m, File: rel, Line: lineNum})
-			}
-		}
+		findings = append(findings, lineFindings(matcher, rel, content)...)
 	}
 	return findings, nil
+}
+
+// lineFindings returns the blocked names in each line of a tracked file's
+// content, located by file and line.
+func lineFindings(matcher *Matcher, rel string, content []byte) []Finding {
+	var findings []Finding
+	lineNum := 0
+	for line := range strings.SplitSeq(string(content), "\n") {
+		lineNum++
+		matches := matcher.Find(line)
+		if len(matches) == 0 {
+			continue
+		}
+		// Dedup per line by exact string; distinct casings stay
+		// distinct (tools/suspenders/docs/adr/0002).
+		seen := make(map[string]bool, len(matches))
+		for _, m := range matches {
+			if seen[m] {
+				continue
+			}
+			seen[m] = true
+			findings = append(findings, Finding{Match: m, File: rel, Line: lineNum})
+		}
+	}
+	return findings
 }
 
 // isBinary reports whether content looks binary (null byte in the first 512
@@ -366,9 +441,10 @@ func isBinary(content []byte) bool {
 
 // StagedFiles returns the list of staged file paths in the given repo. -z
 // keeps git from quoting a name with non-ASCII bytes, which would end its
-// base name in a quote and hide it from a file pattern such as *.go.
+// base name in a quote and hide it from a file pattern such as *.go. T lists
+// a path whose type changed, such as a symlink replaced by a file.
 func StagedFiles(repoPath string) ([]string, error) {
-	out, err := gitOutput(repoPath, "diff", "--cached", "-z", "--name-only", "--diff-filter=ACMR")
+	out, err := gitOutput(repoPath, "diff", "--cached", "-z", "--name-only", "--diff-filter=ACMRT")
 	if err != nil {
 		return nil, err
 	}
@@ -397,16 +473,23 @@ func gitOutput(dir string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-// gitReason returns ": " and the first non-empty line of git's stderr in
-// err, cut to maxGitReasonBytes, or "" when there is none. diff and ls-files
-// write file content to stdout only; their stderr holds git's messages and
-// those of a configured diff driver, so one bounded line is kept.
+// gitReason returns stderrReason of git's stderr in err, or "" when err
+// carries none.
 func gitReason(err error) string {
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) {
 		return ""
 	}
-	for line := range strings.SplitSeq(string(exitErr.Stderr), "\n") {
+	return stderrReason(exitErr.Stderr)
+}
+
+// stderrReason returns ": " and the first non-empty line of git's stderr,
+// cut to maxGitReasonBytes, or "" when there is none. diff, ls-files and
+// cat-file write file content to stdout only; their stderr holds git's
+// messages and those of a configured diff driver, so one bounded line is
+// kept.
+func stderrReason(stderr []byte) string {
+	for line := range strings.SplitSeq(string(stderr), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue

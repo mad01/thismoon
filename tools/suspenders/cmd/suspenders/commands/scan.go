@@ -5,8 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/fatih/color"
 	"github.com/spf13/cobra"
@@ -17,10 +19,10 @@ import (
 	"github.com/mad01/thismoon/tools/suspenders/internal/guard"
 )
 
-// skipCollector accumulates files the scanner or guard skipped (too large or
-// unreadable) so they surface as one aggregated note rather than one stderr
-// line each (tools/suspenders/docs/adr/0001). Safe for concurrent use, as
-// secretscan asks of an OnSkip callback.
+// skipCollector accumulates files the scanner or guard skipped (too large,
+// unreadable, a submodule pointer) so they surface as one aggregated note
+// rather than one stderr line each (tools/suspenders/docs/adr/0001). Safe for
+// concurrent use, as secretscan asks of an OnSkip callback.
 type skipCollector struct {
 	mu    sync.Mutex
 	files []string
@@ -30,20 +32,62 @@ func (c *skipCollector) scannerSkip(sk secretscan.SkippedFile) { c.add(sk.Path, 
 func (c *skipCollector) guardSkip(sk guard.SkippedFile)        { c.add(sk.Path, sk.Reason) }
 
 func (c *skipCollector) add(path, reason string) {
+	// An unreadable file's reason carries the OS error, which names the path.
+	entry := fmt.Sprintf("%s (%s)", termSafe(path), termSafe(reason))
 	c.mu.Lock()
-	c.files = append(c.files, fmt.Sprintf("%s (%s)", path, reason))
+	c.files = append(c.files, entry)
 	c.mu.Unlock()
 }
 
-// report prints one aggregated note to stderr if any files were skipped.
+// report prints one aggregated note to stderr if any files were skipped. Each
+// entry carries its own reason, since the reasons differ.
 func (c *skipCollector) report() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(c.files) == 0 {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "skipped %d file(s) (too large/unreadable): %s\n",
+	fmt.Fprintf(os.Stderr, "skipped %d file(s): %s\n",
 		len(c.files), strings.Join(c.files, ", "))
+}
+
+// termSafe returns s unchanged when a terminal draws it as written, and in Go
+// quoted form otherwise. A path, name or skip reason from a repo can hold a
+// newline, an escape sequence or invalid UTF-8 that would move the cursor or
+// redraw the output the user reads to judge a commit.
+func termSafe(s string) string {
+	if drawsAsWritten(s, false) {
+		return s
+	}
+	return strconv.Quote(s)
+}
+
+// termSafeLine is termSafe for a line of file content, where a tab is
+// ordinary indentation, not a trick.
+func termSafeLine(s string) string {
+	if drawsAsWritten(s, true) {
+		return s
+	}
+	return strconv.Quote(s)
+}
+
+// drawsAsWritten reports whether s is valid UTF-8 made only of runes
+// strconv.IsPrint accepts, plus tabs when allowTab is set. That rejects C0 and
+// C1 controls, DEL, and format runes such as bidi overrides, which reorder
+// what the terminal draws.
+func drawsAsWritten(s string, allowTab bool) bool {
+	if !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if r == '\t' && allowTab {
+			continue
+		}
+		if !strconv.IsPrint(r) {
+			return false
+		}
+	}
+	return true
 }
 
 var (
@@ -167,10 +211,13 @@ func printBlockedNames(findings []guard.Finding) {
 
 	for _, f := range findings {
 		_, _ = red.Printf("  [guard] blocked name reference\n")
-		if f.File != "" {
-			_, _ = cyan.Printf("    %s:%d\n", f.File, f.Line)
+		switch {
+		case f.File != "" && f.Line == 0:
+			_, _ = cyan.Printf("    %s (file path)\n", termSafe(f.File))
+		case f.File != "":
+			_, _ = cyan.Printf("    %s:%d\n", termSafe(f.File), f.Line)
 		}
-		_, _ = yellow.Printf("    %s\n\n", f.Match)
+		_, _ = yellow.Printf("    %s\n\n", termSafe(f.Match))
 	}
 }
 
@@ -299,12 +346,13 @@ func printFindings(findings []secretscan.Finding, root string) {
 		if err != nil {
 			rel = f.File
 		}
+		rel = termSafe(rel)
 		_, _ = red.Printf("  [%s] %s (%s)\n", f.Rule.Severity, f.Rule.Description, f.Rule.ID)
 		if f.Line == 0 {
 			_, _ = cyan.Printf("    %s\n", rel)
 		} else {
 			_, _ = cyan.Printf("    %s:%d:%d\n", rel, f.Line, f.Column)
 		}
-		_, _ = yellow.Printf("    %s\n\n", f.Context)
+		_, _ = yellow.Printf("    %s\n\n", termSafeLine(f.Context))
 	}
 }

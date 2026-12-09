@@ -19,6 +19,20 @@ cat-file --batch` for every staged blob), so the scan sees exactly what would
 be committed. A staged file it cannot read fails the scan instead of being
 skipped, and a guard check that errors blocks the commit instead of being
 skipped with a warning. The history commands fail the same way.
+`{{.Bin}} history scan` lists on stderr each file it did not read, a text
+file over 1 MiB that git shows as binary, with its commit. `{{.Bin}} history
+clean` leaves a blocked name in a file path in place and lists it.
+
+A staged submodule pointer (a gitlink, mode 160000) is not read: it holds
+only the commit id of another repository. The scan passes it and the skip
+note names its path:
+`skipped 1 file(s): <repo>/sub (submodule pointer, not scanned)`. A file
+that replaces a gitlink is scanned like an added file.
+
+A path, matched name, skip reason or matched line that holds a control
+character, an escape sequence or invalid UTF-8 prints in Go quoted form, such
+as `"docs/a\nb.md"`, so a crafted file name cannot redraw the output. Any
+other text, non-ASCII letters included, prints as written.
 
 `{{.Bin}} scan --staged` runs the same checks outside git; `{{.Bin}} scan
 [path]` checks every tracked file in a working tree. A blocked commit exits 1;
@@ -44,7 +58,8 @@ the global guard config.
 ## failure modes
 
 Commit blocked: read the finding. A scan finding names the rule and the
-file:line with the match redacted; a guard block lists the blocked names.
+file:line with the match redacted; a guard block lists the blocked names,
+with the file path when a name is in a path.
 Usually a true positive: remove the secret or the reference and commit
 again — that is the fix, not an override.
 

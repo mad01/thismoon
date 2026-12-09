@@ -6,22 +6,26 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
 
-// stagedEntry is a file a commit of the git index would add, copy, modify or
-// rename: its repo-relative path, the id of the blob the index holds for it,
-// and that blob's size once blobSizes has read it.
+// stagedEntry is a file a commit of the git index would add, copy, modify,
+// rename or change the type of: its repo-relative path, the id of the blob
+// the index holds for it, and that blob's size once blobSizes has read it.
 type stagedEntry struct {
 	rel  string
 	oid  string
 	size int64
+	// gitlink marks a submodule pointer: the index mode is 160000 and oid
+	// names a commit of another repository, not a blob.
+	gitlink bool
 }
 
 // stagedEntries lists the staged files ScanStaged scans, with their index
-// blob ids, from one `git diff --cached --raw`. The diff filter is the one
-// the file list has always used, so the set of scanned files is unchanged.
+// blob ids, from one `git diff --cached --raw`. T adds a path whose type
+// changed, such as a symlink replaced by a file.
 func stagedEntries(repoPath string) ([]stagedEntry, error) {
 	cmd := exec.Command(
 		"git",
@@ -31,7 +35,7 @@ func stagedEntries(repoPath string) ([]stagedEntry, error) {
 		"--cached",
 		"--raw",
 		"--no-abbrev",
-		"--diff-filter=ACMR",
+		"--diff-filter=ACMRT",
 		"-z",
 	)
 	out, err := cmd.Output()
@@ -41,10 +45,15 @@ func stagedEntries(repoPath string) ([]stagedEntry, error) {
 	return parseRawDiff(out)
 }
 
+// gitlinkMode is the index mode of a submodule pointer (a gitlink).
+const gitlinkMode = "160000"
+
 // parseRawDiff parses `git diff --raw -z --no-abbrev` output. Each record is
 // ":<src mode> <dst mode> <src oid> <dst oid> <status>" followed by one path,
 // or by a source and a destination path for a copy or rename. An entry keeps
-// the destination path and the destination (index) blob id.
+// the destination path, mode and (index) blob id, so a typechange is read
+// like an added file of its new type: a symlink's blob is its link text,
+// never the file it points to, and a gitlink is marked and never read.
 func parseRawDiff(out []byte) ([]stagedEntry, error) {
 	fields := strings.Split(string(out), "\000")
 	var entries []stagedEntry
@@ -65,16 +74,44 @@ func parseRawDiff(out []byte) ([]stagedEntry, error) {
 		if i >= len(fields) || fields[i] == "" {
 			return nil, fmt.Errorf("parse git diff --raw: record %q has no path", header)
 		}
-		entries = append(entries, stagedEntry{rel: fields[i], oid: meta[3]})
+		entries = append(entries, stagedEntry{
+			rel:     fields[i],
+			oid:     meta[3],
+			gitlink: meta[1] == gitlinkMode,
+		})
 	}
 	return entries, nil
+}
+
+// skipGitlinks takes the gitlinks out of entries and returns the rest, the
+// blobs to read. A gitlink holds only a commit id of another repository,
+// whose content is not in this object store, so there is nothing here to
+// scan (tools/suspenders/docs/adr/0001). Each one is reported as a skip, and
+// its path still meets the file-name rules, as a skipped file's path does.
+func (s *Scanner) skipGitlinks(
+	repoPath string,
+	entries []stagedEntry,
+	ic *IgnoreConfig,
+) ([]stagedEntry, []Finding) {
+	var blobs []stagedEntry
+	var findings []Finding
+	for _, e := range entries {
+		if !e.gitlink {
+			blobs = append(blobs, e)
+			continue
+		}
+		abs := filepath.Join(repoPath, e.rel)
+		findings = append(findings, s.checkFileRules(e.rel, abs, ic)...)
+		s.reportSkip(abs, "submodule pointer, not scanned")
+	}
+	return blobs, findings
 }
 
 // blobSizes sets each entry's size from one `git cat-file --batch-check`,
 // which reads object headers only, so an oversize blob is never inflated. An
 // object git cannot find fails the call, as an unreadable blob must (tools/suspenders/docs/adr/0001),
-// and so does an object that is not a blob: a staged gitlink names a commit,
-// whose raw bytes are not the file content the scan promises to read.
+// and so does an object that is not a blob: a file mode that names a commit
+// or a tree holds no file content to read. Gitlinks never get here.
 func blobSizes(repoPath string, entries []stagedEntry) error {
 	cmd := exec.Command("git", "-C", repoPath, "cat-file", "--batch-check")
 	cmd.Stdin = strings.NewReader(oidLines(entries))

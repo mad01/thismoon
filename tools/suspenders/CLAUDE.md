@@ -39,9 +39,15 @@ internal/
     guard.go                 Internal-reference guard: CollectNames, Check (staged diff),
                              CheckDir (tracked working-tree files), StagedFiles
                              Walks workspace dirs via kit/repofind, regex match on content
+    staged.go                Staged reads for Check: the raw file list (paths are checked
+                             too), the plain patch, and the blobs git shows as binary,
+                             judged by content (NUL in the first 8000 bytes)
   history/
     walk.go                   Commit walker: streams one `git log -p` over the whole
                              history, attributes added lines/new files to their commit
+    blobs.go                  Reads the blobs `git log -p` shows only as binary from one
+                             long-lived cat-file; text by content (no NUL in the first
+                             8000 bytes, at most 1 MiB) is diffed and its lines numbered
     rewrite.go                 Rewriter: pure fast-export stream transform, string
                              replacement in blobs+messages (blanket or per-string via
                              ReplaceTable), whole-file redaction (RedactPaths globs),
