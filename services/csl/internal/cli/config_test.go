@@ -14,6 +14,7 @@ import (
 	"github.com/mad01/thismoon/services/csl"
 	"github.com/mad01/thismoon/services/csl/internal/mcpformat"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 )
 
 // runConfigCmd points HOME at a temp dir so the test never reads the real
@@ -22,7 +23,7 @@ import (
 func runConfigCmd(t *testing.T, contents string, write bool) (header, body string) {
 	t.Helper()
 	home := t.TempDir()
-	isolateConfigEnv(t, home)
+	configtest.Isolate(t, home)
 	if write {
 		dir := filepath.Join(home, ".config", "csl")
 		if err := os.MkdirAll(dir, 0o755); err != nil {

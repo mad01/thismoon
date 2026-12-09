@@ -10,6 +10,7 @@ import (
 
 	"github.com/mad01/thismoon/services/csl/internal/lexical/lexicaltest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 	"github.com/mad01/thismoon/services/csl/internal/semantic"
 	"github.com/mad01/thismoon/services/csl/internal/semantic/pintest"
 )
@@ -37,7 +38,7 @@ func pinEnv(
 	if err := os.WriteFile(filepath.Join(cfgDir, "config.yaml"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	isolateConfigEnv(t, home)
+	configtest.Isolate(t, home)
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)

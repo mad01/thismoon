@@ -10,21 +10,11 @@ import (
 	"testing"
 
 	"github.com/mad01/thismoon/kit/cobratest"
-	"github.com/mad01/thismoon/kit/confdir/confdirtest"
 	"github.com/mad01/thismoon/services/csl/internal/picker"
 	"github.com/mad01/thismoon/services/csl/internal/repo/catalogspec"
-	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 )
-
-// isolateConfigEnv points every path csl resolves inside home for the rest
-// of the test, with no CSL_CONFIG or SetPath override left in the way.
-func isolateConfigEnv(t *testing.T, home string) {
-	t.Helper()
-	confdirtest.Isolate(t, home)
-	t.Setenv("CSL_CONFIG", "")
-	config.SetPath("")
-}
 
 // setupTestConfig writes config.yaml into a fake HOME and points csl at it.
 func setupTestConfig(t *testing.T, cfgContent string) (home string) {
@@ -37,7 +27,7 @@ func setupTestConfig(t *testing.T, cfgContent string) (home string) {
 	if err := os.WriteFile(filepath.Join(cfgDir, "config.yaml"), []byte(cfgContent), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	isolateConfigEnv(t, tmp)
+	configtest.Isolate(t, tmp)
 	return tmp
 }
 
@@ -81,7 +71,7 @@ func TestRepoListFlag(t *testing.T) {
 // failing. The hint goes to stderr so stdout stays a clean (empty) list.
 func TestRepoListFlagNoConfig(t *testing.T) {
 	home := t.TempDir()
-	isolateConfigEnv(t, home)
+	configtest.Isolate(t, home)
 
 	var out, errOut bytes.Buffer
 	rootCmd.SetOut(&out)

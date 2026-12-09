@@ -17,6 +17,7 @@ import (
 	"github.com/mad01/thismoon/services/csl/internal/lexical"
 	"github.com/mad01/thismoon/services/csl/internal/lexical/lexicaltest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 )
 
@@ -27,7 +28,7 @@ import (
 // in-process, so no daemon starts.
 func docsSearchEnv(t *testing.T, sources []config.DocsSource) searchEnv {
 	t.Helper()
-	isolateConfigEnv(t, t.TempDir())
+	configtest.Isolate(t, t.TempDir())
 	fx := lexicaltest.Docs(t)
 	cfg := &config.Config{Dirs: []string{fx.Dirs}, Path: "/cfg/config.yaml", Loaded: true}
 	cfg.Semantic.OllamaURL = refusingOllama(t)

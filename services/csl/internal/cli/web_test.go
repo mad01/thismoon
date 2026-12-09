@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 )
 
 func TestWebConfigMissingFile(t *testing.T) {
-	isolateConfigEnv(t, t.TempDir())
+	configtest.Isolate(t, t.TempDir())
 
 	cfg, err := webConfig()
 	if err != nil {
@@ -20,7 +22,7 @@ func TestWebConfigMissingFile(t *testing.T) {
 
 func TestWebConfigMalformedFile(t *testing.T) {
 	home := t.TempDir()
-	isolateConfigEnv(t, home)
+	configtest.Isolate(t, home)
 
 	dir := filepath.Join(home, ".config", "csl")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

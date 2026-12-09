@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mad01/thismoon/services/csl/internal/lexical"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 )
@@ -600,7 +601,7 @@ func setupMultiRepo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	isolateConfigEnv(t, home)
+	configtest.Isolate(t, home)
 
 	indexDir, err := search.DefaultIndexDir()
 	if err != nil {

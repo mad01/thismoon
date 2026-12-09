@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mad01/thismoon/services/csl/internal/mcpformat"
+	"github.com/mad01/thismoon/services/csl/internal/repo/config/configtest"
 )
 
 // stubInput and stubOutput exercise withFormat without touching csl state.
@@ -44,7 +45,7 @@ func renderStub(out stubOutput) string { return "greeting: " + out.Greeting }
 func writeConfig(t *testing.T, body string) {
 	t.Helper()
 	home := t.TempDir()
-	isolateConfigEnv(t, home)
+	configtest.Isolate(t, home)
 	if body == "" {
 		return
 	}
