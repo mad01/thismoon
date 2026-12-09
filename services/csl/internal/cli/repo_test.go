@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/cobratest"
+	"github.com/mad01/thismoon/kit/confdir/confdirtest"
 	"github.com/mad01/thismoon/services/csl/internal/picker"
 	"github.com/mad01/thismoon/services/csl/internal/repo/catalogspec"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
@@ -16,20 +18,10 @@ import (
 )
 
 // isolateConfigEnv points every path csl resolves inside home for the rest
-// of the test: the config file, the state directory, and anything derived
-// from them.
-//
-// Faking HOME alone is not enough. confdir honors XDG_CONFIG_HOME and
-// XDG_STATE_HOME ahead of HOME, and GitHub's Linux runners export
-// XDG_CONFIG_HOME while macOS does not — which is why a suite that isolates
-// on HOME alone passes on a laptop and reads the runner's real config in
-// CI. Both variables are pinned under home rather than emptied, so the
-// fixture is found whichever branch confdir takes.
+// of the test, with no CSL_CONFIG or SetPath override left in the way.
 func isolateConfigEnv(t *testing.T, home string) {
 	t.Helper()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+	confdirtest.Isolate(t, home)
 	t.Setenv("CSL_CONFIG", "")
 	config.SetPath("")
 }
@@ -65,8 +57,7 @@ func TestRepoListFlag(t *testing.T) {
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"repo", "--list"})
 
-	// Reset flag for test isolation
-	repoListFlag = false
+	cobratest.ResetFlags(t, rootCmd)
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute error: %v", err)
 	}
@@ -83,7 +74,6 @@ func TestRepoListFlag(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	repoListFlag = false
 }
 
 // TestRepoListFlagNoConfig pins the zero-config first run: a machine with no
@@ -97,7 +87,7 @@ func TestRepoListFlagNoConfig(t *testing.T) {
 	rootCmd.SetOut(&out)
 	rootCmd.SetErr(&errOut)
 	rootCmd.SetArgs([]string{"repo", "--list"})
-	repoListFlag = false
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("repo --list with no config = %v, want nil", err)
@@ -113,7 +103,6 @@ func TestRepoListFlagNoConfig(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	repoListFlag = false
 }
 
 // TestRepoListFlagEmptyDirsErrors is the other half of the contract: a config
@@ -131,7 +120,7 @@ func TestRepoListFlagEmptyDirsErrors(t *testing.T) {
 	rootCmd.SetOut(&out)
 	rootCmd.SetErr(&errOut)
 	rootCmd.SetArgs([]string{"repo", "--list"})
-	repoListFlag = false
+	cobratest.ResetFlags(t, rootCmd)
 
 	err := rootCmd.Execute()
 	if err == nil {
@@ -145,7 +134,6 @@ func TestRepoListFlagEmptyDirsErrors(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	repoListFlag = false
 }
 
 func TestRepoListFlagEmptyDirs(t *testing.T) {
@@ -159,7 +147,7 @@ func TestRepoListFlagEmptyDirs(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"repo", "--list"})
-	repoListFlag = false
+	cobratest.ResetFlags(t, rootCmd)
 
 	err := rootCmd.Execute()
 	if err == nil {
@@ -169,7 +157,6 @@ func TestRepoListFlagEmptyDirs(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	repoListFlag = false
 }
 
 func TestRepoListMultipleRepos(t *testing.T) {
@@ -190,7 +177,7 @@ func TestRepoListMultipleRepos(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"repo", "--list"})
-	repoListFlag = false
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute error: %v", err)
@@ -211,7 +198,6 @@ func TestRepoListMultipleRepos(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	repoListFlag = false
 }
 
 func TestRepoToonFlag(t *testing.T) {
@@ -229,9 +215,7 @@ func TestRepoToonFlag(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"repo", "--toon"})
-	repoListFlag = false
-	repoJSONFlag = false
-	repoToonFlag = false
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute error: %v", err)
@@ -251,9 +235,6 @@ func TestRepoToonFlag(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	repoListFlag = false
-	repoJSONFlag = false
-	repoToonFlag = false
 }
 
 func TestRepoJSONFlag(t *testing.T) {
@@ -271,8 +252,7 @@ func TestRepoJSONFlag(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"repo", "--json"})
-	repoListFlag = false
-	repoJSONFlag = false
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute error: %v", err)
@@ -299,8 +279,6 @@ func TestRepoJSONFlag(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	repoListFlag = false
-	repoJSONFlag = false
 }
 
 func TestRepoQuerySingleMatchPrintsPath(t *testing.T) {
@@ -320,7 +298,7 @@ func TestRepoQuerySingleMatchPrintsPath(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"repo", "DOTFILES"}) // also exercises case-insensitivity
-	resetRepoFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute error: %v\noutput: %s", err, buf.String())
@@ -335,7 +313,6 @@ func TestRepoQuerySingleMatchPrintsPath(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	resetRepoFlags()
 }
 
 func TestRepoQueryNoMatchErrors(t *testing.T) {
@@ -353,7 +330,7 @@ func TestRepoQueryNoMatchErrors(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"repo", "nope-not-a-real-repo"})
-	resetRepoFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	err := rootCmd.Execute()
 	if err == nil {
@@ -366,7 +343,6 @@ func TestRepoQueryNoMatchErrors(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	resetRepoFlags()
 }
 
 func TestRepoQueryMultipleMatchesErrors(t *testing.T) {
@@ -386,7 +362,7 @@ func TestRepoQueryMultipleMatchesErrors(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"repo", "dotfiles"})
-	resetRepoFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	err := rootCmd.Execute()
 	if err == nil {
@@ -405,7 +381,6 @@ func TestRepoQueryMultipleMatchesErrors(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	resetRepoFlags()
 }
 
 func TestRepoListWithQueryFiltersWithoutErroring(t *testing.T) {
@@ -425,7 +400,7 @@ func TestRepoListWithQueryFiltersWithoutErroring(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"repo", "--list", "kitty"})
-	resetRepoFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute error: %v\noutput: %s", err, buf.String())
@@ -444,17 +419,6 @@ func TestRepoListWithQueryFiltersWithoutErroring(t *testing.T) {
 	rootCmd.SetArgs(nil)
 	rootCmd.SetOut(nil)
 	rootCmd.SetErr(nil)
-	resetRepoFlags()
-}
-
-func resetRepoFlags() {
-	repoListFlag = false
-	repoJSONFlag = false
-	repoToonFlag = false
-	repoSkippedFlag = false
-	repoComponentFlag = ""
-	repoOwnerFlag = ""
-	repoSystemFlag = ""
 }
 
 // TestRepoSkippedFlag pins the answer to "csl cannot see my repo": --skipped
@@ -508,13 +472,12 @@ func TestRepoSkippedFlag(t *testing.T) {
 	})
 }
 
-// runRepoCmd executes the repo command with args and returns stdout, with the
-// package-level flags reset around the call so tests do not leak state. It is
-// runCLI plus the repo flag reset; keep the cobra plumbing in one place.
+// runRepoCmd executes the repo command with args and returns stdout, with
+// every flag reset around the call. It is runCLI plus that reset; keep the
+// cobra plumbing in one place.
 func runRepoCmd(t *testing.T, args ...string) string {
 	t.Helper()
-	resetRepoFlags()
-	t.Cleanup(resetRepoFlags)
+	cobratest.ResetFlags(t, rootCmd)
 	out, err := runCLI(t, args...)
 	if err != nil {
 		t.Fatalf("%v: %v", args, err)
@@ -609,8 +572,7 @@ func TestRepoCatalogFilters(t *testing.T) {
 	})
 
 	t.Run("no match names the filters", func(t *testing.T) {
-		resetRepoFlags()
-		t.Cleanup(resetRepoFlags)
+		cobratest.ResetFlags(t, rootCmd)
 		_, err := runCLI(t, "repo", "ralph", "--owner", "nobody")
 		if err == nil {
 			t.Fatal("expected an error")
@@ -689,8 +651,7 @@ func TestPickerItemSegments(t *testing.T) {
 // must error like a query does, not open a picker over nothing.
 func TestRepoCatalogFilterAloneNoMatchErrors(t *testing.T) {
 	setupCatalogRepos(t)
-	resetRepoFlags()
-	t.Cleanup(resetRepoFlags)
+	cobratest.ResetFlags(t, rootCmd)
 	_, err := runCLI(t, "repo", "--owner", "nobody")
 	if err == nil {
 		t.Fatal("expected an error, got nil (an empty picker would have opened)")
@@ -704,8 +665,7 @@ func TestRepoCatalogFilterAloneNoMatchErrors(t *testing.T) {
 // query is unchanged, since scripts may match on it.
 func TestRepoQueryNoMatchKeepsBareName(t *testing.T) {
 	setupCatalogRepos(t)
-	resetRepoFlags()
-	t.Cleanup(resetRepoFlags)
+	cobratest.ResetFlags(t, rootCmd)
 	_, err := runCLI(t, "repo", "nosuchrepo")
 	if err == nil || !strings.Contains(err.Error(), `no repos match query "nosuchrepo"`) {
 		t.Errorf("error = %v, want the bare-name no-match text", err)

@@ -7,12 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-)
 
-func resetSyncFlags() {
-	syncConcurrencyFlag = 0
-	syncDryRunFlag = false
-}
+	"github.com/mad01/thismoon/kit/cobratest"
+)
 
 // setupSyncE2ERepo creates a committed repo on main with a remote, the minimal
 // shape the sync dry-run needs to evaluate a repo as pullable. The pull state
@@ -60,8 +57,7 @@ func TestSyncDryRunE2E(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"sync", "--dry-run"})
-	resetSyncFlags()
-	defer resetSyncFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute: %v\noutput: %s", err, buf.String())

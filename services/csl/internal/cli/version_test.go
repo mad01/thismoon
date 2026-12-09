@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/cobratest"
 )
 
 // pinBuildInfo injects known build metadata for the duration of the test, so
@@ -34,13 +35,11 @@ func pinBuildInfo(t *testing.T) buildinfo.Info {
 	return want
 }
 
-// runVersion executes the version command with the given flags and returns its
-// trimmed output. versionOutput is package-level state cobra writes into and
-// does not reset between Execute calls, so a run with no -o would otherwise
-// inherit the previous test's format; the reset keeps the tests order-independent.
+// runVersion executes the version command with the given flags, from default
+// flags, and returns its trimmed output.
 func runVersion(t *testing.T, args ...string) string {
 	t.Helper()
-	versionOutput = "text"
+	cobratest.ResetFlags(t, rootCmd)
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
@@ -49,7 +48,6 @@ func runVersion(t *testing.T, args ...string) string {
 		rootCmd.SetArgs(nil)
 		rootCmd.SetOut(nil)
 		rootCmd.SetErr(nil)
-		versionOutput = "text"
 	})
 
 	if err := rootCmd.Execute(); err != nil {

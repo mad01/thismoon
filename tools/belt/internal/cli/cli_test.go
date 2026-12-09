@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/confdir/confdirtest"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 	"github.com/mad01/thismoon/tools/belt/internal/ledger"
 )
@@ -48,8 +49,7 @@ func TestRecordCmdEventValidation(t *testing.T) {
 // other agent keep it, and an unknown agent is no error.
 func TestHintCmdAgentFlag(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	confdirtest.Isolate(t, home)
 	t.Setenv(config.EnvConfig, "")
 	t.Setenv(config.EnvDisableAutoMemory, "")
 	for _, dir := range []string{".config/agent-memory", ".config/agent-memory-work", ".claude"} {

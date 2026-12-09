@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mad01/thismoon/kit/confdir/confdirtest"
 	"github.com/mad01/thismoon/services/csl"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 )
@@ -104,8 +105,7 @@ func TestLoadFromIgnoresRetiredKeys(t *testing.T) {
 // errors, since that machine was configured and the mistake should surface.
 func TestLoadMissingFileIsDefaults(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	confdirtest.Isolate(t, home)
 	t.Setenv(PathEnv, "")
 	t.Cleanup(func() { SetPath("") })
 	SetPath("")
@@ -590,11 +590,8 @@ func TestDocsConfigRejects(t *testing.T) {
 func TestLoadFromGlobalConfig(t *testing.T) {
 	tmp := t.TempDir()
 
-	// Point Load() at tmp/.config/csl. XDG_CONFIG_HOME is pinned as well as
-	// HOME: confdir honors it first, and GitHub's Linux runners export it,
-	// so isolating on HOME alone leaves the test reading the real config.
-	t.Setenv("HOME", tmp)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, ".config"))
+	// Point Load() at tmp/.config/csl.
+	confdirtest.Isolate(t, tmp)
 	t.Setenv(PathEnv, "")
 	SetPath("")
 

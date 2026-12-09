@@ -7,16 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-)
 
-// resetHookFlags resets package-level hook flags for test isolation.
-// Cobra remembers flag values across rootCmd.Execute() calls.
-func resetHookFlags() {
-	hooksDryRunFlag = false
-	hooksForceFlag = false
-	hooksRepoFlag = ""
-	hooksJSONFlag = false
-}
+	"github.com/mad01/thismoon/kit/cobratest"
+)
 
 func setupHookTestRepo(t *testing.T, name string) (path string) {
 	t.Helper()
@@ -41,8 +34,7 @@ func TestHooksInstallWritesHook(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"hooks", "install"})
-	resetHookFlags()
-	defer resetHookFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute: %v\noutput: %s", err, buf.String())
@@ -77,8 +69,7 @@ func TestHooksInstallPrintsDeprecationNotice(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"hooks", "install"})
-	resetHookFlags()
-	defer resetHookFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute: %v\noutput: %s", err, buf.String())
@@ -108,8 +99,7 @@ func TestHooksInstallRespectsExclude(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"hooks", "install"})
-	resetHookFlags()
-	defer resetHookFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute: %v", err)
@@ -141,8 +131,7 @@ func TestHooksInstallRefusesForeignHook(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"hooks", "install"})
-	resetHookFlags()
-	defer resetHookFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute: %v", err)
@@ -169,8 +158,7 @@ func TestHooksStatusJSON(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"hooks", "status", "--json"})
-	resetHookFlags()
-	defer resetHookFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute: %v\noutput: %s", err, buf.String())
@@ -208,8 +196,7 @@ func TestHooksUninstall(t *testing.T) {
 	rootCmd.SetOut(&buf)
 	rootCmd.SetErr(&buf)
 	rootCmd.SetArgs([]string{"hooks", "uninstall"})
-	resetHookFlags()
-	defer resetHookFlags()
+	cobratest.ResetFlags(t, rootCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatalf("execute: %v", err)

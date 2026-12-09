@@ -4,13 +4,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/cobratest"
 	"github.com/mad01/thismoon/services/csl"
 )
 
 func TestDocsClaudeMDPrintsSnippet(t *testing.T) {
-	// Cobra keeps flag values across Execute calls; leave the default behind
-	// for whichever test runs next.
-	t.Cleanup(func() { docsClaudeMDFlag = false })
+	cobratest.ResetFlags(t, rootCmd)
 
 	out, err := runCLI(t, "docs", "--claude-md")
 	if err != nil {
@@ -25,7 +24,7 @@ func TestDocsClaudeMDPrintsSnippet(t *testing.T) {
 }
 
 func TestDocsClaudeMDCLIPrintsCLISnippet(t *testing.T) {
-	t.Cleanup(func() { docsClaudeMDFlag, docsCLIFlag = false, false })
+	cobratest.ResetFlags(t, rootCmd)
 
 	out, err := runCLI(t, "docs", "--claude-md", "--cli")
 	if err != nil {
@@ -38,7 +37,7 @@ func TestDocsClaudeMDCLIPrintsCLISnippet(t *testing.T) {
 }
 
 func TestDocsCLIWithoutClaudeMDIsRefused(t *testing.T) {
-	t.Cleanup(func() { docsClaudeMDFlag, docsCLIFlag = false, false })
+	cobratest.ResetFlags(t, rootCmd)
 
 	if _, err := runCLI(t, "docs", "--cli"); err == nil || !strings.Contains(err.Error(), "--claude-md") {
 		t.Errorf("docs --cli: err = %v, want a refusal naming --claude-md", err)

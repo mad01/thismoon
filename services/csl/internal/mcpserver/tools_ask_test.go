@@ -296,11 +296,7 @@ func (b countingBackend) Complete(context.Context, string, string) (string, erro
 // defaults with no repos configured.
 func noConfigHome(t *testing.T) {
 	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
-	t.Setenv("CSL_CONFIG", "")
+	isolateConfigEnv(t, t.TempDir())
 }
 
 func TestAskWithoutBackendFailsBeforeSearching(t *testing.T) {

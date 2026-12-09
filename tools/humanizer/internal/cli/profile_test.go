@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mad01/thismoon/kit/cobratest"
 	"github.com/mad01/thismoon/tools/humanizer/internal/mcpserver"
 )
 
@@ -20,12 +21,11 @@ const (
 	plainPost      = "../../testdata/layout/backup-s3-arq.md"
 )
 
-// runProfileCmd executes the profile command and returns its stdout. The
-// flags bind to package vars cobra does not reset between Execute calls, so
-// the helper restores the defaults first.
+// runProfileCmd executes the profile command from default flags and returns
+// its stdout.
 func runProfileCmd(t *testing.T, args ...string) string {
 	t.Helper()
-	profileJSON, profileDiffAgainst, profileMarkdown = false, "", false
+	cobratest.ResetFlags(t, rootCmd)
 	var buf bytes.Buffer
 	rootCmd.SetOut(&buf)
 	rootCmd.SetArgs(append([]string{"profile"}, args...))
