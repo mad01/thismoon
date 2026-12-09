@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.5](https://github.com/mad01/thismoon/compare/suspenders/v0.12.4...suspenders/v0.12.5) (2026-12-09)
+
+
+### Bug Fixes
+
+* **secretscan:** skip references and word placeholders ([#642](https://github.com/mad01/thismoon/issues/642)) ([b346e57](https://github.com/mad01/thismoon/commit/b346e57927b8a90b776a6af35ee6427b74ca3750))
+
 ## [0.12.4](https://github.com/mad01/thismoon/compare/suspenders/v0.12.3...suspenders/v0.12.4) (2026-12-09)
 
 

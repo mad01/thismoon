@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.30.2](https://github.com/mad01/thismoon/compare/belt/v2.30.1...belt/v2.30.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **belt:** read a path built from a literal variable ([#643](https://github.com/mad01/thismoon/issues/643)) ([c76907a](https://github.com/mad01/thismoon/commit/c76907a6372bf2e07f2b236e3efbe36598329b94))
+
 ## [2.30.1](https://github.com/mad01/thismoon/compare/belt/v2.30.0...belt/v2.30.1) (2026-12-09)
 
 
