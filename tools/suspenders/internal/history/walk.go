@@ -214,6 +214,11 @@ func walkDiffs(repoPath, ref string, commits map[string]Commit, v Visitor) error
 		// commits emit no diff at all. T catches symlink<->file typechanges,
 		// which git splits into synthetic delete+add pairs.
 		"--diff-merges=first-parent",
+		// git's own patch, whatever the user's or repo's config says: git log
+		// runs textconv filters by default, diff.submodule=diff adds lines
+		// from another repository, and the path parsing below expects the
+		// a/ and b/ prefixes that diff.noprefix or diff.dstPrefix replace.
+		"--no-textconv", "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/",
 		"--format=%x01%H",
 	)
 	stdout, err := cmd.StdoutPipe()

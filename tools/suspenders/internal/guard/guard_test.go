@@ -658,3 +658,192 @@ func TestMatcher_allowPhrasesNeutralizeCompound(t *testing.T) {
 		t.Errorf("Find = %v, want the bare name only", m)
 	}
 }
+
+// runGit runs git in dir and fails the test on an error.
+func runGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	base := []string{
+		"-C", dir,
+		"-c", "user.name=Test",
+		"-c", "user.email=test@test.com",
+		"-c", "commit.gpgsign=false",
+	}
+	if out, err := exec.Command("git", append(base, args...)...).CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+// committedRepo returns a repo with one commit, so a staged diff has a HEAD
+// to compare with.
+func committedRepo(t *testing.T) string {
+	t.Helper()
+	repoPath := t.TempDir()
+	initGitRepo(t, repoPath)
+	addFile(t, repoPath, "init.txt", []byte("init\n"))
+	runGit(t, repoPath, "commit", "-q", "-m", "init")
+	return repoPath
+}
+
+// checkAcmecorp runs Check with "acmecorp" as the only blocked word.
+func checkAcmecorp(t *testing.T, repoPath string) []Finding {
+	t.Helper()
+	g := New(config.GuardConfig{
+		Enabled:       true,
+		WorkspaceDirs: []string{t.TempDir()},
+		BlockedWords:  []string{"acmecorp"},
+	})
+	findings, err := g.Check(repoPath)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	return findings
+}
+
+// TestCheck_addedLineStartingWithPlusPlus: git shows an added "++ x" as
+// "+++ x", which starts like a file header, and the guard still checks it.
+func TestCheck_addedLineStartingWithPlusPlus(t *testing.T) {
+	repoPath := committedRepo(t)
+	addFile(t, repoPath, "main.go", []byte("++ acmecorp\n"))
+
+	findings := checkAcmecorp(t, repoPath)
+	if len(findings) != 1 || findings[0].Match != "acmecorp" {
+		t.Errorf("findings = %v, want acmecorp", findings)
+	}
+}
+
+// TestCheck_ignoresDiffConfig: diff settings in the repo's config, its
+// attributes or the environment cannot change the lines the guard checks.
+func TestCheck_ignoresDiffConfig(t *testing.T) {
+	tests := []struct {
+		name   string
+		config [][2]string
+		attrs  string
+		env    [2]string
+	}{
+		{name: "external diff", config: [][2]string{{"diff.external", "true"}}},
+		{name: "external diff from the environment", env: [2]string{"GIT_EXTERNAL_DIFF", "true"}},
+		{
+			name:   "diff driver command",
+			config: [][2]string{{"diff.hide.command", "true"}},
+			attrs:  "*.go diff=hide\n",
+		},
+		{
+			name:   "textconv filter",
+			config: [][2]string{{"diff.hide.textconv", "sed s/acmecorp/clean/"}},
+			attrs:  "*.go diff=hide\n",
+		},
+		{name: "color.diff always", config: [][2]string{{"color.diff", "always"}}},
+		{name: "color.ui always", config: [][2]string{{"color.ui", "always"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repoPath := committedRepo(t)
+			for _, kv := range tt.config {
+				runGit(t, repoPath, "config", kv[0], kv[1])
+			}
+			if tt.attrs != "" {
+				attrs := filepath.Join(repoPath, ".gitattributes")
+				if err := os.WriteFile(attrs, []byte(tt.attrs), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.env[0] != "" {
+				t.Setenv(tt.env[0], tt.env[1])
+			}
+			addFile(t, repoPath, "main.go", []byte("// connect to acmecorp\n"))
+
+			findings := checkAcmecorp(t, repoPath)
+			if len(findings) != 1 || findings[0].Match != "acmecorp" {
+				t.Errorf("findings = %v, want acmecorp", findings)
+			}
+		})
+	}
+}
+
+// TestCheck_ignoresSubmoduleDiffSetting: with diff.submodule=diff git prints
+// the submodule's own changes for a staged gitlink, content this commit does
+// not add, so the guard reads git's one-line form instead.
+func TestCheck_ignoresSubmoduleDiffSetting(t *testing.T) {
+	sub := committedRepo(t)
+	repoPath := committedRepo(t)
+	runGit(
+		t,
+		repoPath,
+		"-c",
+		"protocol.file.allow=always",
+		"submodule",
+		"--quiet",
+		"add",
+		sub,
+		"sub",
+	)
+	runGit(t, repoPath, "commit", "-q", "-m", "add sub")
+
+	subCheckout := filepath.Join(repoPath, "sub")
+	addFile(t, subCheckout, "f.txt", []byte("acmecorp\n"))
+	runGit(t, subCheckout, "commit", "-q", "-m", "sub change")
+	runGit(t, repoPath, "add", "sub")
+	runGit(t, repoPath, "config", "diff.submodule", "diff")
+
+	if findings := checkAcmecorp(t, repoPath); len(findings) != 0 {
+		t.Errorf("findings = %v, want none for content inside the submodule", findings)
+	}
+}
+
+// TestCheck_lineOver64KiB: a line past the line reader's default 64 KiB cap
+// used to end the check early, so a blocked name after it passed.
+func TestCheck_lineOver64KiB(t *testing.T) {
+	repoPath := committedRepo(t)
+	content := strings.Repeat("a", 70*1024) + "\nacmecorp\n"
+	addFile(t, repoPath, "main.go", []byte(content))
+
+	findings := checkAcmecorp(t, repoPath)
+	if len(findings) != 1 || findings[0].Match != "acmecorp" {
+		t.Errorf("findings = %v, want acmecorp", findings)
+	}
+}
+
+// TestAddedLines: only lines inside a hunk are content. Header lines are
+// skipped, and content that looks like a header is kept.
+func TestAddedLines(t *testing.T) {
+	diff := strings.Join([]string{
+		"diff --git a/acmecorp.go b/acmecorp.go",
+		"new file mode 100644",
+		"index 0000000..1111111",
+		"--- /dev/null",
+		"+++ b/acmecorp.go",
+		"@@ -0,0 +1,2 @@",
+		"+++ i;",
+		"+plain",
+		"diff --git a/x.go b/x.go",
+		"index 1111111..2222222 100644",
+		"--- a/x.go",
+		"+++ b/x.go",
+		"@@ -1 +1 @@",
+		"--- old",
+		"+new",
+		`\ No newline at end of file`,
+		"diff --git a/img.png b/img.png",
+		"index 3333333..4444444 100644",
+		"Binary files a/img.png and b/img.png differ",
+		"",
+	}, "\n")
+
+	got, err := addedLines([]byte(diff))
+	if err != nil {
+		t.Fatalf("addedLines: %v", err)
+	}
+	want := []string{"++ i;", "plain", "new"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("addedLines = %q, want %q", got, want)
+	}
+}
+
+// TestAddedLines_lineOverLimit: a line longer than maxLineBytes fails the
+// read instead of ending it.
+func TestAddedLines_lineOverLimit(t *testing.T) {
+	diff := "diff --git a/x b/x\n@@ -0,0 +1 @@\n+" + strings.Repeat("a", maxLineBytes) + "\n"
+	if _, err := addedLines([]byte(diff)); err == nil {
+		t.Error("addedLines with an over-long line returned nil, want an error")
+	}
+}
