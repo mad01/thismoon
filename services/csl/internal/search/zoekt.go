@@ -56,6 +56,8 @@ func IndexRepoFiles(indexDir string, repo finder.Repo, hiddenDirs []string) ([]W
 	})
 
 	if walkErr != nil {
+		// zoekt asks for Finish on failure too, to remove the temporary
+		// shards; it returns the same build error the walk already did.
 		_ = builder.Finish()
 		return nil, fmt.Errorf("walk %s: %w", repo.Path, walkErr)
 	}

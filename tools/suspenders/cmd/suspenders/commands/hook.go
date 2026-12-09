@@ -372,6 +372,8 @@ func isInsideWorkspaceDirs(repoPath string, dirs []string) bool {
 		expanded := config.ExpandPath(d)
 		expanded, err := filepath.Abs(expanded)
 		if err != nil {
+			// Abs fails only when the working directory is gone. Skipping the
+			// entry leaves the repo guarded.
 			continue
 		}
 		if strings.HasPrefix(abs, expanded+string(filepath.Separator)) {

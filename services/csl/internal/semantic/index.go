@@ -485,6 +485,8 @@ func walkSourceFiles(root string, fn func(relPath string, content []byte) error)
 	for _, rel := range files {
 		content, err := os.ReadFile(filepath.Join(root, rel))
 		if err != nil {
+			// A listed file that is gone or cannot be read is skipped, as
+			// AuditRepoFiles skips it, so one file never fails the repo.
 			continue
 		}
 		if looksLikeBinary(content) || looksLikeData(content) {
