@@ -2233,6 +2233,82 @@ func TestAngleBracketedPlaceholdersPass(t *testing.T) {
 	}
 }
 
+// TestReferencesAndPlaceholdersPass pins that a value naming where a secret
+// lives, or standing in for one, passes the generic assignment rules: a
+// Terraform reference, a Helm existingSecret naming a Kubernetes Secret, and a
+// placeholder made of words. Each has a secret-shaped twin that is still caught.
+func TestReferencesAndPlaceholdersPass(t *testing.T) {
+	sc := New(DefaultRules)
+	for _, tc := range []struct{ path, line string }{
+		{"main.tf", "  secret  = var.alert_source_token"},
+		{"main.tf", "  token = local.api_tokens"},
+		{"main.tf", "  password = module.database.admin_password"},
+		{"main.tf", "  secret = each.value.secret_data"},
+		{"values.yaml", "    existingSecret: postgresql-credentials"},
+		{"values.yaml", "            existingSecret: grafana-admin-credentials"},
+		{"values.yaml", `    existingSecret: "postgresql-credentials"`},
+		{"client_test.go", `	fakeClientSecret = "fake-client-secret"`},
+		{"client_test.go", `	fakeRefreshToken = "fake-refresh-token"`},
+		{"client_test.go", "	cfg.ClientSecret = fakeClientSecret"},
+		{"client_test.go", `	token := "dummy_access_token"`},
+	} {
+		findings, err := sc.ScanLine(tc.path, 1, tc.line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range findings {
+			t.Errorf("%q flagged by %s; it is not a secret", tc.line, f.Rule.ID)
+		}
+	}
+
+	secret := "Xk9Lm2Qp" + "4Rz8Nv3W"
+	hexToken := "9f86d081" + "884c7d65" + "9a2feaa0" + "c55ad015"
+	for _, tc := range []struct {
+		name, path, line, want string
+	}{
+		{
+			"unquoted token in Terraform", "main.tf",
+			"  secret = " + secret, "unquoted-secret-assignment",
+		},
+		{
+			"quoted token in Terraform", "main.tf",
+			`  secret = "` + secret + `"`, "generic-secret-assignment",
+		},
+		{
+			"capitalized Terraform-like prefix", "main.tf",
+			"  secret = data." + secret, "unquoted-secret-assignment",
+		},
+		{
+			"token under existingSecret", "values.yaml",
+			"    existingSecret: " + secret, "unquoted-secret-assignment",
+		},
+		{
+			"hex token under existingSecret", "values.yaml",
+			"    existingSecret: " + hexToken, "unquoted-secret-assignment",
+		},
+		{
+			"quoted token under existingSecret", "values.yaml",
+			`    existingSecret: "` + secret + `"`, "generic-secret-assignment",
+		},
+		{
+			"token behind a placeholder word", "client_test.go",
+			`	fakeClientSecret = "fake-` + secret + `"`, "generic-secret-assignment",
+		},
+		{
+			"unquoted token behind a placeholder word", "app.env",
+			"CLIENT_SECRET=test-" + secret, "unquoted-secret-assignment",
+		},
+	} {
+		findings, err := sc.ScanLine(tc.path, 1, tc.line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ids := ruleIDs(findings); !ids[tc.want] {
+			t.Errorf("%s: expected %s finding, got rules %v", tc.name, tc.want, ids)
+		}
+	}
+}
+
 // TestScanContent pins that content scanned before it reaches disk gets the
 // same rules and suppression as a file: the path picks the ignore globs, and
 // the inline marker silences its line.
