@@ -92,10 +92,6 @@ func TestGalleryIsClean(t *testing.T) {
 // the eval grades. Every gallery page has a <name>.source.json, shaped like a
 // case's source ({repo, path, commit}), and no path equals a case's.
 func TestGallerySourcesAreNotEvalCases(t *testing.T) {
-	pages := galleryPages(t)
-	if len(pages) == 0 {
-		return
-	}
 	cases := map[string]string{}
 	for _, path := range skillGlob(t, "evals/looks/cases/*/case.json") {
 		var c struct {
@@ -106,7 +102,7 @@ func TestGallerySourcesAreNotEvalCases(t *testing.T) {
 		readJSON(t, path, &c)
 		cases[c.Source.Path] = filepath.Base(filepath.Dir(path))
 	}
-	for _, page := range pages {
+	for _, page := range galleryPages(t) {
 		srcPath := strings.TrimSuffix(page, ".json") + ".source.json"
 		var src struct {
 			Repo   string `json:"repo"`
@@ -144,10 +140,9 @@ var (
 )
 
 // TestSkillLinksResolve: every file SKILL.md or a reference file links to
-// exists, so a step that says to read a file never sends the author to
-// nothing. Gallery links are checked once the gallery holds a page.
+// exists, gallery pages included, so a step that says to read a file never
+// sends the author to nothing.
 func TestSkillLinksResolve(t *testing.T) {
-	galleryFilled := len(galleryPages(t)) > 0
 	for _, path := range skillMarkdown(t) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -162,9 +157,6 @@ func TestSkillLinksResolve(t *testing.T) {
 				continue
 			}
 			resolved := filepath.Join(filepath.Dir(path), target)
-			if !galleryFilled && strings.HasPrefix(filepath.ToSlash(resolved), filepath.ToSlash(filepath.Join(skillRoot, "gallery"))+"/") {
-				continue
-			}
 			if _, err := os.Stat(resolved); err != nil {
 				t.Errorf("%s links to %s, which does not exist", rel, m[1])
 			}
