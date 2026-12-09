@@ -89,6 +89,30 @@ func TestRunPreCommit_brokenRepoConfigBlocks(t *testing.T) {
 	}
 }
 
+// TestRunPreCommit_filePatternsNonASCIIName: a pre-commit hook on *.go runs
+// when the only staged Go file has a non-ASCII name. git quotes such a name
+// in a line-based list, which hid it from the pattern and skipped the hook.
+func TestRunPreCommit_filePatternsNonASCIIName(t *testing.T) {
+	root := t.TempDir()
+	initTestRepo(t, root)
+	gitIn(t, root, "config", "core.quotePath", "true")
+	writeRepoFile(t, root, "café.go", "package x\n")
+	gitIn(t, root, "add", "café.go")
+	cfg := &config.Config{
+		Scan: config.ScanConfig{Enabled: new(false)},
+		Hooks: config.HooksConfig{PreCommit: []config.ExternalHook{
+			{Name: "go", Command: "touch ran-go", FilePatterns: []string{"*.go"}},
+		}},
+	}
+
+	if err := runPreCommit(root, cfg); err != nil {
+		t.Fatalf("runPreCommit() = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "ran-go")); err != nil {
+		t.Errorf("hook on *.go did not run for café.go: %v", err)
+	}
+}
+
 // TestRunPostMerge_filePatterns: a post-merge hook with file_patterns runs
 // only when the merge changed a matching file. ORIG_HEAD is set the way git
 // merge leaves it; a squash merge stages its result with ORIG_HEAD at HEAD.
