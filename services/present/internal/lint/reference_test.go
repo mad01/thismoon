@@ -1,9 +1,7 @@
 package lint
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,10 +39,8 @@ var pairFiles = map[string][]limits.ID{
 // TestSkillFilesAreCurrent keeps the generated parts of the skill equal to
 // their sources: references/limits.md to Reference(), and each fragment
 // pair in the other reference files to its fixtures and the lint's own
-// message for the broken one. PRESENT_UPDATE_SKILL=1 rewrites them. A
-// reference file that does not exist yet is skipped, so the lint can land
-// before the files that carry the pairs; one that exists must hold a pair
-// block for each of its rules.
+// message for the broken one. PRESENT_UPDATE_SKILL=1 rewrites them. Each
+// file in pairFiles must exist and hold a pair block for each of its rules.
 func TestSkillFilesAreCurrent(t *testing.T) {
 	update := os.Getenv(updateSkill) == "1"
 	path := filepath.Join(skillReferences, "limits.md")
@@ -91,10 +87,6 @@ func TestPairFilesNameEveryRule(t *testing.T) {
 func checkPairs(t *testing.T, path string, rules []limits.ID, update bool) {
 	t.Helper()
 	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Logf("%s does not exist yet; its pairs are skipped", path)
-		return
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
