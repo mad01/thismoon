@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.31.0](https://github.com/mad01/thismoon/compare/belt/v2.30.2...belt/v2.31.0) (2026-12-09)
+
+
+### Features
+
+* **belt:** hold a subagent that stops on a running background command ([#646](https://github.com/mad01/thismoon/issues/646)) ([cf6a0ba](https://github.com/mad01/thismoon/commit/cf6a0ba47b8f951ddb9ed6591125eed9edd0e8c1))
+
 ## [2.30.2](https://github.com/mad01/thismoon/compare/belt/v2.30.1...belt/v2.30.2) (2026-12-09)
 
 
