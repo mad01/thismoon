@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -133,4 +134,139 @@ func TestHistory_brokenRepoConfigFails(t *testing.T) {
 		_, err := buildRewriter(root, cfg)
 		wantErr(t, err)
 	})
+}
+
+// writeNestedFile writes content to name under root, creating its directory.
+func writeNestedFile(t *testing.T, root, name, content string) {
+	t.Helper()
+	p := filepath.Join(root, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestHistory_reportsBlockedNamesInPaths: history scan checks the path of
+// each file a commit adds, renames, or changes the type of, as the staged
+// guard does, and marks the finding as a path. A modified file keeps its
+// path, and an allow phrase still applies. clean does not collect a path
+// match as a replacement and says it is left for the user.
+func TestHistory_reportsBlockedNamesInPaths(t *testing.T) {
+	root := t.TempDir()
+	initTestRepo(t, root)
+	writeNestedFile(t, root, "docs/zorbl-plan.md", "plain\n")
+	writeNestedFile(t, root, "notes/dotfiles-zorbl.md", "sanctioned\n")
+	gitCommitAll(t, root, "c1 add")
+	writeNestedFile(t, root, "other.txt", "other\n")
+	gitCommitAll(t, root, "c2 add other")
+	if err := os.Rename(filepath.Join(root, "other.txt"),
+		filepath.Join(root, "zorbl-other.txt")); err != nil {
+		t.Fatal(err)
+	}
+	gitCommitAll(t, root, "c3 rename")
+	if err := os.Symlink("target", filepath.Join(root, "zorbl-link")); err != nil {
+		t.Fatal(err)
+	}
+	gitCommitAll(t, root, "c4 symlink")
+	if err := os.Remove(filepath.Join(root, "zorbl-link")); err != nil {
+		t.Fatal(err)
+	}
+	writeNestedFile(t, root, "zorbl-link", "plain file\n")
+	writeNestedFile(t, root, "docs/zorbl-plan.md", "plain\nmore\n")
+	gitCommitAll(t, root, "c5 typechange and modify")
+	cfg := &config.Config{Guard: config.GuardConfig{
+		Enabled:      true,
+		BlockedWords: []string{"zorbl"},
+		AllowPhrases: []string{"dotfiles-zorbl"},
+	}}
+
+	results, err := scanHistory(root, cfg, "HEAD")
+	if err != nil {
+		t.Fatalf("scanHistory: %v", err)
+	}
+	var got []string
+	for _, c := range results.commits {
+		if len(results.blocked[c.Hash]) > 0 {
+			t.Errorf("%s: content matches %v, want none", c.Subject, results.blocked[c.Hash])
+		}
+		for _, f := range results.blockedPaths[c.Hash] {
+			got = append(got, c.Subject+" "+f.Path+" "+f.Match)
+		}
+	}
+	want := []string{
+		"c1 add docs/zorbl-plan.md zorbl",
+		"c3 rename zorbl-other.txt zorbl",
+		"c4 symlink zorbl-link zorbl",
+		"c5 typechange and modify zorbl-link zorbl",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("path findings:\n got %q\nwant %q", got, want)
+	}
+
+	note := pathsLeftNote(results)
+	for _, w := range []string{
+		"does not rewrite file paths", "docs/zorbl-plan.md", "zorbl-other.txt",
+	} {
+		if !strings.Contains(note, w) {
+			t.Errorf("clean note %q does not contain %q", note, w)
+		}
+	}
+	rw, err := buildRewriter(root, cfg)
+	if err != nil {
+		t.Fatalf("buildRewriter: %v", err)
+	}
+	if len(rw.Replacements) > 0 {
+		t.Errorf("replacements = %v, want none for a match only in a path", rw.Replacements)
+	}
+}
+
+// TestHistory_scansTextGitShowsAsBinary: a text file with a -diff attribute
+// shows as "Binary files differ" in git log, yet history scan finds a secret
+// and a blocked name in it, located by path and line. The inline ignore
+// marker and an allow phrase still apply, and a large such file is listed
+// as skipped.
+func TestHistory_scansTextGitShowsAsBinary(t *testing.T) {
+	root := t.TempDir()
+	initTestRepo(t, root)
+	writeNestedFile(t, root, ".gitattributes", "*.txt -diff\n")
+	writeNestedFile(t, root, "notes.txt", "hello\nthe zorbl plan\n"+
+		"token=ghp_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5\n")
+	writeNestedFile(t, root, "quiet.txt", "dotfiles-ZORBL\n"+
+		"token=ghp_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5 # suspenders:ignore\n")
+	writeNestedFile(t, root, "big.txt", strings.Repeat("a", 1<<20)+"\n")
+	gitCommitAll(t, root, "add notes")
+	cfg := &config.Config{Guard: config.GuardConfig{
+		Enabled:      true,
+		BlockedWords: []string{"zorbl"},
+		AllowPhrases: []string{"dotfiles-zorbl"},
+	}}
+
+	results, err := scanHistory(root, cfg, "HEAD")
+	if err != nil {
+		t.Fatalf("scanHistory: %v", err)
+	}
+	if len(results.commits) != 1 {
+		t.Fatalf("commits with findings = %d, want 1", len(results.commits))
+	}
+	c := results.commits[0]
+	var located []string
+	for _, f := range results.secrets[c.Hash] {
+		located = append(located, fmt.Sprintf("%s:%d %s", f.File, f.Line, f.Rule.ID))
+	}
+	if !slices.Contains(located, "notes.txt:3 github-pat-classic") {
+		t.Errorf("secrets = %v, want notes.txt:3 github-pat-classic", located)
+	}
+	for _, l := range located {
+		if strings.HasPrefix(l, "quiet.txt") {
+			t.Errorf("finding %s on a line with an ignore marker", l)
+		}
+	}
+	if !slices.Equal(results.blocked[c.Hash], []string{"zorbl"}) {
+		t.Errorf("blocked = %v, want [zorbl] once, from notes.txt", results.blocked[c.Hash])
+	}
+	if len(results.skipped) != 1 || !strings.Contains(results.skipped[0], ":big.txt (") {
+		t.Errorf("skipped = %v, want big.txt", results.skipped)
+	}
 }

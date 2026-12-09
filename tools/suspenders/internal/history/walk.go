@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -35,11 +36,15 @@ type Visitor struct {
 	// OnMessage is called once per commit with the full commit message.
 	OnMessage func(c Commit, message string) error
 	// OnAddedLine is called for every line added by a commit, with the
-	// line's number in the post-image of the file.
+	// line's number in the post-image of the file. A text file git shows
+	// only as binary is read and diffed by content.
 	OnAddedLine func(c Commit, path string, lineNum int, line string) error
-	// OnNewFile is called for every path a commit adds, renames to, or
-	// copies to, so file-name rules can run on it.
+	// OnNewFile is called for every path a commit adds, renames to, copies
+	// to, or changes the type of, so file-name rules can run on it.
 	OnNewFile func(c Commit, path string) error
+	// OnSkip is called for each file whose added lines the walk did not
+	// read, with the reason. When nil, a skip goes to stderr.
+	OnSkip func(c Commit, path, reason string) error
 }
 
 // ResolveRef picks the ref to walk. An explicit branch wins; otherwise the
@@ -204,10 +209,22 @@ func parseIdent(s string) (name, email string) {
 
 // walkDiffs streams one `git log -p` over the whole history and parses it,
 // attributing added lines and new files to their commit. \x01 marks the
-// commit sentinel line; diff content never starts with it.
+// commit sentinel line; diff content never starts with it. Files git shows
+// only as binary are read from one cat-file process alongside.
 func walkDiffs(repoPath, ref string, commits map[string]Commit, v Visitor) error {
-	cmd := exec.Command(
-		"git", "-C", repoPath, "log", ref,
+	blobs := &blobReader{repoPath: repoPath}
+	p := &diffParser{commits: commits, v: v, blobs: blobs}
+	if err := streamGit("git log -p", logPatchArgs(repoPath, ref), p.parse); err != nil {
+		blobs.kill()
+		return err
+	}
+	return blobs.close()
+}
+
+// logPatchArgs are the arguments of the walk's `git log -p`.
+func logPatchArgs(repoPath, ref string) []string {
+	return []string{
+		"-C", repoPath, "log", ref,
 		"--reverse", "-p", "-U0", "--diff-filter=ACMRT", "--no-color",
 		// first-parent diffs merge commits so conflict-resolution content
 		// (which exists in neither parent) is visible; without this, merge
@@ -219,142 +236,228 @@ func walkDiffs(repoPath, ref string, commits map[string]Commit, v Visitor) error
 		// from another repository, and the path parsing below expects the
 		// a/ and b/ prefixes that diff.noprefix or diff.dstPrefix replace.
 		"--no-textconv", "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/",
+		// Full blob ids, so a file shown only as binary can be read.
+		"--full-index",
 		"--format=%x01%H",
-	)
+	}
+}
+
+// streamGit runs git with args and hands its output to read as it comes.
+// When read fails, git is stopped first: it may be blocked writing to a
+// pipe nobody reads any more, and Wait would never return.
+func streamGit(name string, args []string, read func(*bufio.Reader) error) error {
+	cmd := exec.Command("git", args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return fmt.Errorf("git log -p pipe: %w", err)
+		return fmt.Errorf("%s pipe: %w", name, err)
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("git log -p: %w", err)
+		return fmt.Errorf("%s: %w", name, err)
 	}
-
-	parseErr := parseDiffStream(bufio.NewReaderSize(stdout, 64*1024), commits, v)
-	waitErr := cmd.Wait()
-	if parseErr != nil {
-		return parseErr
+	if err := read(bufio.NewReaderSize(stdout, 64*1024)); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return err
 	}
-	if waitErr != nil {
-		return fmt.Errorf("git log -p: %w: %s", waitErr, strings.TrimSpace(stderr.String()))
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(stderr.String()))
 	}
 	return nil
 }
 
-func parseDiffStream(r *bufio.Reader, commits map[string]Commit, v Visitor) error {
+// diffParser reads the walk's `git log -p` stream. It keeps the state of the
+// commit and the file diff it is in, and nothing of earlier ones.
+type diffParser struct {
+	commits map[string]Commit
+	v       Visitor
+	blobs   *blobReader
+
+	current    Commit
+	haveCommit bool
+	file       fileDiff
+	inHunk     bool
+	newLine    int
+}
+
+// fileDiff is what the parser has read of one file's diff headers.
+type fileDiff struct {
+	headerPath string // b-side path from "diff --git", for binary and empty files
+	movedTo    string // target of a rename or copy
+	path       string // from "+++"; binary and empty files have none
+	oldID      string // blob ids from the "index" line
+	newID      string
+	pendingNew bool // "new file mode" seen, OnNewFile not called yet
+}
+
+func (p *diffParser) parse(r *bufio.Reader) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), maxLineBytes)
-
-	var (
-		current     Commit
-		haveCommit  bool
-		currentPath string
-		diffGitPath string
-		newLine     int
-		pendingNew  bool
-		inHunk      bool
-	)
-
-	emitNewFile := func(path string) error {
-		if v.OnNewFile == nil || path == "" {
-			return nil
-		}
-		return v.OnNewFile(current, path)
-	}
-
-	// flushPendingNew emits a new-file event for a file whose "+++" line
-	// never arrived: binary and empty new files carry no such line, so the
-	// path is recovered from the "diff --git" header instead. Called when the
-	// diff for the file ends (next diff, next commit, or stream end).
-	flushPendingNew := func() error {
-		if !pendingNew {
-			return nil
-		}
-		pendingNew = false
-		return emitNewFile(diffGitPath)
-	}
-
 	for sc.Scan() {
-		line := sc.Text()
-		switch {
-		case strings.HasPrefix(line, "\x01"):
-			if err := flushPendingNew(); err != nil {
-				return err
-			}
-			c, ok := commits[line[1:]]
-			if !ok {
-				return fmt.Errorf("diff stream references unknown commit %q", line[1:])
-			}
-			current, haveCommit = c, true
-			currentPath = ""
-			diffGitPath = ""
-			inHunk = false
-
-		case !haveCommit:
-			continue
-
-		case strings.HasPrefix(line, "diff --git "):
-			if err := flushPendingNew(); err != nil {
-				return err
-			}
-			currentPath = ""
-			diffGitPath = parseDiffGitNewPath(line)
-			inHunk = false
-
-		case strings.HasPrefix(line, "@@ "):
-			// Hunk headers cannot be confused with content: added lines
-			// inside a hunk always carry a "+" prefix first.
-			start, err := parseHunkNewStart(line)
-			if err != nil {
-				return err
-			}
-			newLine = start
-			inHunk = true
-
-		// Inside a hunk, everything is content. Header-looking lines such
-		// as "+++ i;" (an added "++ i;") must not be parsed as headers.
-		case inHunk && strings.HasPrefix(line, "+"):
-			if v.OnAddedLine != nil && currentPath != "" {
-				if err := v.OnAddedLine(current, currentPath, newLine, line[1:]); err != nil {
-					return err
-				}
-			}
-			newLine++
-
-		case inHunk && strings.HasPrefix(line, " "):
-			newLine++
-
-		case inHunk:
-			// Removed lines and "\ No newline at end of file" markers.
-
-		case strings.HasPrefix(line, "new file mode "):
-			pendingNew = true
-
-		case strings.HasPrefix(line, "rename to "):
-			if err := emitNewFile(parseDiffPath(strings.TrimPrefix(line, "rename to "))); err != nil {
-				return err
-			}
-
-		case strings.HasPrefix(line, "copy to "):
-			if err := emitNewFile(parseDiffPath(strings.TrimPrefix(line, "copy to "))); err != nil {
-				return err
-			}
-
-		case strings.HasPrefix(line, "+++ "):
-			currentPath = parseTargetPath(line)
-			if pendingNew {
-				pendingNew = false
-				if err := emitNewFile(currentPath); err != nil {
-					return err
-				}
-			}
+		if err := p.line(sc.Text()); err != nil {
+			return err
 		}
 	}
 	if err := sc.Err(); err != nil {
 		return fmt.Errorf("parse diff stream: %w", err)
 	}
-	return flushPendingNew()
+	return p.endFile()
+}
+
+func (p *diffParser) line(line string) error {
+	switch {
+	case strings.HasPrefix(line, "\x01"):
+		return p.startCommit(line[1:])
+	case !p.haveCommit:
+		return nil
+	case strings.HasPrefix(line, "diff --git "):
+		return p.startFile(line)
+	case strings.HasPrefix(line, "@@ "):
+		// Hunk headers cannot be confused with content: added lines
+		// inside a hunk always carry a "+" prefix first.
+		start, err := parseHunkNewStart(line)
+		p.newLine, p.inHunk = start, true
+		return err
+	case p.inHunk:
+		// Inside a hunk, everything is content. Header-looking lines such
+		// as "+++ i;" (an added "++ i;") must not be parsed as headers.
+		return p.hunkLine(line)
+	default:
+		return p.headerLine(line)
+	}
+}
+
+func (p *diffParser) startCommit(hash string) error {
+	if err := p.endFile(); err != nil {
+		return err
+	}
+	c, ok := p.commits[hash]
+	if !ok {
+		return fmt.Errorf("diff stream references unknown commit %q", hash)
+	}
+	p.current, p.haveCommit = c, true
+	p.file, p.inHunk = fileDiff{}, false
+	return nil
+}
+
+func (p *diffParser) startFile(line string) error {
+	if err := p.endFile(); err != nil {
+		return err
+	}
+	p.file, p.inHunk = fileDiff{headerPath: parseDiffGitNewPath(line)}, false
+	return nil
+}
+
+// endFile emits a new-file event for a file whose "+++" line never arrived:
+// binary and empty new files carry no such line, so the path comes from the
+// "diff --git" header instead. Called when the file's diff ends (next diff,
+// next commit, or stream end).
+func (p *diffParser) endFile() error {
+	if !p.file.pendingNew {
+		return nil
+	}
+	p.file.pendingNew = false
+	return p.newFile(p.file.headerPath)
+}
+
+func (p *diffParser) hunkLine(line string) error {
+	switch {
+	case strings.HasPrefix(line, "+"):
+		n := p.newLine
+		p.newLine++
+		if p.v.OnAddedLine == nil || p.file.path == "" {
+			return nil
+		}
+		return p.v.OnAddedLine(p.current, p.file.path, n, line[1:])
+	case strings.HasPrefix(line, " "):
+		p.newLine++
+	}
+	// Removed lines and "\ No newline at end of file" markers add nothing.
+	return nil
+}
+
+func (p *diffParser) headerLine(line string) error {
+	switch {
+	case strings.HasPrefix(line, "new file mode "):
+		p.file.pendingNew = true
+	case strings.HasPrefix(line, "rename to "):
+		return p.moved(strings.TrimPrefix(line, "rename to "))
+	case strings.HasPrefix(line, "copy to "):
+		return p.moved(strings.TrimPrefix(line, "copy to "))
+	case strings.HasPrefix(line, "index "):
+		p.file.oldID, p.file.newID = parseIndexLine(line)
+	case strings.HasPrefix(line, "Binary files "):
+		return p.binaryFile()
+	case strings.HasPrefix(line, "+++ "):
+		p.file.path = parseTargetPath(line)
+		if p.file.pendingNew {
+			p.file.pendingNew = false
+			return p.newFile(p.file.path)
+		}
+	}
+	return nil
+}
+
+func (p *diffParser) moved(raw string) error {
+	p.file.movedTo = parseDiffPath(raw)
+	return p.newFile(p.file.movedTo)
+}
+
+func (p *diffParser) newFile(path string) error {
+	if p.v.OnNewFile == nil || path == "" {
+		return nil
+	}
+	return p.v.OnNewFile(p.current, path)
+}
+
+// binaryFile visits the lines a file diff adds when git showed it only as
+// "Binary files ... differ" (tools/suspenders/docs/adr/0001).
+func (p *diffParser) binaryFile() error {
+	if p.v.OnAddedLine == nil {
+		return nil
+	}
+	if p.file.newID == "" {
+		return fmt.Errorf("commit %s: binary file diff has no blob id", p.current.Hash)
+	}
+	if !hasBlob(p.file.newID) {
+		// The deleted side of a typechange adds nothing.
+		return nil
+	}
+	path := p.file.movedTo
+	if path == "" {
+		path = p.file.headerPath
+	}
+	if path == "" {
+		return fmt.Errorf("commit %s: binary file diff has no path", p.current.Hash)
+	}
+	emit := func(n int, line string) error { return p.v.OnAddedLine(p.current, path, n, line) }
+	skip := func(reason string) error { return p.skip(path, reason) }
+	return p.blobs.textBlobLines(p.file.oldID, p.file.newID, emit, skip)
+}
+
+// skip surfaces a file the walk did not read: to OnSkip when set, otherwise
+// to stderr, so it is never silent (tools/suspenders/docs/adr/0001).
+func (p *diffParser) skip(path, reason string) error {
+	if p.v.OnSkip != nil {
+		return p.v.OnSkip(p.current, path, reason)
+	}
+	fmt.Fprintf(
+		os.Stderr,
+		"suspenders: skipped %s in commit %s (%s)\n",
+		path,
+		p.current.Hash,
+		reason,
+	)
+	return nil
+}
+
+// parseIndexLine returns the blob ids of an "index <old>..<new> [<mode>]"
+// patch line.
+func parseIndexLine(line string) (oldID, newID string) {
+	ids, _, _ := strings.Cut(strings.TrimPrefix(line, "index "), " ")
+	oldID, newID, _ = strings.Cut(ids, "..")
+	return oldID, newID
 }
 
 // parseDiffGitNewPath recovers the added file's path from a

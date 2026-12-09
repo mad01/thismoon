@@ -6,7 +6,7 @@ A staged file that cannot be read from the git index (`git show :<path>` fails) 
 
 ## Amendment (2026-12-06)
 
-Staged content is now read with `git cat-file --batch`, not `git show`. A staged object git cannot find fails the scan, and so does one that is not a blob, such as a gitlink (`kit/secretscan/staged.go`).
+Staged content is now read with `git cat-file --batch`, not `git show`. A staged object git cannot find fails the scan, and so does one that is not a blob, such as a gitlink (`kit/secretscan/staged.go`). For a gitlink, the 2026-12-09 amendment replaces this.
 
 Some files are skipped by design, and a skip is surfaced, never silent. The reason the code gives: a green scan must not hide files the scanner never read.
 
@@ -31,3 +31,21 @@ A `guard.file_patterns` entry goes to git as a pathspec. git takes a glob it can
 A post-merge hook now honors `file_patterns`. It runs when a file the merge changed matches: git's `ORIG_HEAD..HEAD`, plus the staged files a squash merge leaves. It used to run on every merge, so the field did nothing there. When git cannot list the files, the hook runs, as a pre-commit hook does when git cannot list the staged files.
 
 The guard and the history walk read git's own patch. The guard passes `--no-ext-diff`, `--no-textconv`, `--no-color` and `--submodule=short` to `git diff`. With them, an external diff, a textconv filter, `color.diff=always` or `diff.submodule=diff` in the user's or the repo's config cannot change the lines it checks; the first three used to hide every added line from it. `git log -p` in the walk runs textconv filters by default, so it takes `--no-textconv` and `--submodule=short` too, and pins the `a/` and `b/` prefixes its path parsing expects. The guard reads the diff with the scanner's 8 MiB line cap and fails on a longer line. It used to stop at the first line over 64 KiB and pass the rest of the diff unchecked.
+
+The guard and the staged scan include typechanges (`--diff-filter=ACMRT`). A symlink replaced by a file used to pass both unread. A typechange reads like an added file of its new type. A symlink's blob is its link text, never the file it points to. A gitlink fails the scan, as any staged gitlink does. The gitlink paragraph below replaces this.
+
+The guard checks a text file that git diffs as binary. A `-diff` or `binary` attribute, or `diff.<driver>.binary`, makes git print "Binary files differ" for a text file. The guard used to skip such a file. It now reads each blob git shows as binary and judges it by content, as git does with no attribute. A NUL byte in the first 8000 bytes means binary, and a binary file stays unchecked. A text blob has its added lines checked, from `git diff --text` of the two blobs, or every line when there is no earlier text.
+
+A text blob over 1 MiB (`maxFileBytes`) is skipped and surfaced, as the scan skips a large staged blob. Failing instead would block every commit of a large lockfile marked `-diff`. To judge a large blob, the guard reads it through and keeps only its first 8000 bytes.
+
+`history scan` uses the same rule and the same 1 MiB cap (`internal/history/blobs.go`). It used to skip every file `git log -p` shows as binary. The walk now reads each such blob from one `git cat-file --batch` that runs for the whole walk. It judges a blob by its first 8000 bytes before it reads on, and holds one blob at a time, so memory does not grow with the history. Past 4 MiB of a blob it does not keep, it starts a new cat-file instead of reading the rest. A text blob is diffed against the earlier text blob with `git diff --text`, one process per changed file, so each line keeps its number. A text blob over 1 MiB is listed as skipped with its commit and path. A blob git cannot find fails the walk.
+
+The guard checks the path of each file a commit adds, copies or renames. It uses the same names, safe references, allow phrases and `guard.file_patterns`. A blocked name in a file name used to pass. A modified or type-changed file keeps its path, so its path is not checked again. The finding names the path. `suspenders scan` without `--staged` checks the path of every tracked file the same way, also when it skips the file's content.
+
+A staged gitlink now passes the staged scan (2026-12-09). This replaces the rule above that a gitlink fails it. A gitlink is a submodule pointer, mode 160000. It holds no content, only the commit id of another repository. That repository's content is not in this repo's object store, so there is nothing here to scan, and that repository has its own guard. Failing the scan blocked every commit that adds a submodule or bumps its pointer, and the only way past was to skip the hook, which is worse.
+
+The scan decides by the mode in `git diff --cached --raw`, not by a failed read, so it never reads a gitlink (`kit/secretscan/staged.go`). A missing blob, or a file mode that names an object that is not a blob, still fails the scan. Each gitlink is a skip: the skip note names its path as a submodule pointer that was not scanned. Its path still meets the file-name rules. A gitlink replaced by a file is scanned as an added file.
+
+`history scan` checks the same paths in every commit, with the same names, safe references and allow phrases. Its finding is marked as a file path. `history clean` rewrites file content and messages, never a path. It does not collect a path finding as a replacement; it lists the finding and leaves the rename to the user.
+
+The walk stops `git log` when a callback fails. It used to wait for git to exit, and git could block forever writing to a pipe that was no longer read.

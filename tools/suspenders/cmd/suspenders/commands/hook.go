@@ -286,8 +286,9 @@ func runHookRun(cmd *cobra.Command, args []string) error {
 func runPreCommit(root string, cfg *config.Config) error {
 	repoName := repoNameFromPath(root)
 
-	// Aggregate any too-large/unreadable files skipped by the guard and scan
-	// into one note, printed on every return path (including a blocked commit).
+	// Aggregate the files the guard and scan skipped (too large, unreadable, a
+	// submodule pointer) into one note, printed on every return path
+	// (including a blocked commit).
 	skips := &skipCollector{}
 	defer skips.report()
 
@@ -467,7 +468,12 @@ func printGuardFindings(findings []guard.Finding) {
 	_, _ = red.Fprintf(os.Stderr, "Blocked:")
 	fmt.Fprintf(os.Stderr, " staged changes reference internal repo names:\n")
 	for _, f := range findings {
-		fmt.Fprintf(os.Stderr, "  %s\n", f.Match)
+		if f.File != "" {
+			fmt.Fprintf(os.Stderr, "  %s (in the file path %s)\n", termSafe(f.Match),
+				termSafe(f.File))
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "  %s\n", termSafe(f.Match))
 	}
 	fmt.Fprintf(
 		os.Stderr,

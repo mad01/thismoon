@@ -25,7 +25,7 @@ Explicit flags win; the scan only runs when none are given:
 
 - `--replace <string>` flags, repeatable, plus one string per line from `--replace-file`.
 - `--redact-file <glob>` flags, repeatable, plus globs from `history.redact_files` in the config: files whose entire content is the secret (a key file, a token file). A bare file name like `id_rsa` matches in any directory; a glob with a path (`keys/*.pem`) matches the full repo-relative path.
-- With no `--replace` or `--redact-file` flags, suspenders runs the same walk as `history scan` over the public branch and collects every raw secret match and every guard blocked-name match. The raw values are used internally for replacement but never printed unredacted. Findings from file-name rules (say, a committed `id_rsa`) become whole-file redactions of that path.
+- With no `--replace` or `--redact-file` flags, suspenders runs the same walk as `history scan` over the public branch and collects every raw secret match and every guard blocked-name match. The raw values are used internally for replacement but never printed unredacted. Findings from file-name rules (say, a committed `id_rsa`) become whole-file redactions of that path. A blocked name found only in a file path is not collected: clean rewrites content and messages, never a path, so it lists those paths and leaves the rename to you.
 
 ### 2. Check preconditions
 

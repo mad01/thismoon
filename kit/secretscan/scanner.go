@@ -56,8 +56,8 @@ type Allowance struct {
 }
 
 // SkippedFile records a tracked or staged file that was not content-scanned,
-// with the reason it was skipped (too large, unreadable). A skip is surfaced,
-// never silent (tools/suspenders/docs/adr/0001).
+// with the reason it was skipped (too large, unreadable, a submodule pointer).
+// A skip is surfaced, never silent (tools/suspenders/docs/adr/0001).
 type SkippedFile struct {
 	Path   string
 	Reason string
@@ -514,7 +514,7 @@ func walkPaths(root string) ([]string, error) {
 // whatever the number of files: one diff lists the staged blobs, one
 // `cat-file --batch-check` sizes them and one `cat-file --batch` streams the
 // ones under the size cap. Errors fail the scan rather than silently passing
-// a file.
+// a file. A staged submodule pointer (gitlink) is not read; it goes to OnSkip.
 func (s *Scanner) ScanStaged(repoPath string) ([]Finding, error) {
 	ic, err := s.loadIgnoreOnce()
 	if err != nil {
@@ -525,8 +525,9 @@ func (s *Scanner) ScanStaged(repoPath string) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
+	entries, linkFindings := s.skipGitlinks(repoPath, entries, ic)
 	if len(entries) == 0 {
-		return nil, nil
+		return linkFindings, nil
 	}
 	// Bound work the same way ScanDir does, but read the size from the
 	// index. A blob we cannot read fails closed (returns an error, per
@@ -551,7 +552,7 @@ func (s *Scanner) ScanStaged(repoPath string) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	return findings, nil
+	return append(linkFindings, findings...), nil
 }
 
 // scanStagedEntries runs the file-name rules over every entry and the content
