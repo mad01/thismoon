@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.4](https://github.com/mad01/thismoon/compare/suspenders/v0.12.3...suspenders/v0.12.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **suspenders:** read git's plain diff in the guard and check lines that start with ++ ([#639](https://github.com/mad01/thismoon/issues/639)) ([e57f560](https://github.com/mad01/thismoon/commit/e57f5605938d45ee42b0381d0066c2d36ab4f0aa))
+
 ## [0.12.3](https://github.com/mad01/thismoon/compare/suspenders/v0.12.2...suspenders/v0.12.3) (2026-12-09)
 
 
