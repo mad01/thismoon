@@ -220,21 +220,27 @@ func (g *Guard) Check(repoPath string) ([]Finding, error) {
 		return nil, nil
 	}
 
-	diffArgs := []string{"diff", "--cached", "--diff-filter=ACMR", "-U0", "--"}
+	// git's own patch, whatever the user's or repo's config says: an external
+	// diff or a textconv filter replaces the lines the guard reads,
+	// color.diff=always puts an escape code before each "+", and
+	// diff.submodule=diff adds lines from another repository.
+	diffArgs := []string{
+		"diff", "--cached", "--diff-filter=ACMR", "-U0",
+		"--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--",
+	}
 	diffArgs = append(diffArgs, g.cfg.FilePatterns...)
 
 	out, err := gitOutput(repoPath, diffArgs...)
 	if err != nil {
 		return nil, err
 	}
+	added, err := addedLines(out)
+	if err != nil {
+		return nil, err
+	}
 
 	matched := make(map[string]bool)
-	scanner := bufio.NewScanner(strings.NewReader(string(out)))
-	for scanner.Scan() {
-		line := scanner.Text()
-		if !strings.HasPrefix(line, "+") || strings.HasPrefix(line, "+++") {
-			continue
-		}
+	for _, line := range added {
 		for _, m := range matcher.Find(line) {
 			matched[strings.ToLower(m)] = true
 		}
@@ -248,6 +254,37 @@ func (g *Guard) Check(repoPath string) ([]Finding, error) {
 		return findings[i].Match < findings[j].Match
 	})
 	return findings, nil
+}
+
+// maxLineBytes is the longest diff line Check reads, the scanner's and the
+// history walker's cap. A longer line fails the check; the reader's default
+// 64 KiB cap used to end it early and pass the rest of the diff unchecked.
+const maxLineBytes = 8 << 20
+
+// addedLines returns the text of every line a `git diff -U0` patch adds. A
+// file's header lines come before its first "@@", and inside a hunk every
+// line is content, so an added line whose text starts with "++" (shown as
+// "+++", like a header) is returned too.
+func addedLines(diff []byte) ([]string, error) {
+	sc := bufio.NewScanner(bytes.NewReader(diff))
+	sc.Buffer(make([]byte, 64*1024), maxLineBytes)
+	var added []string
+	inHunk := false
+	for sc.Scan() {
+		line := sc.Text()
+		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			inHunk = false
+		case strings.HasPrefix(line, "@@ "):
+			inHunk = true
+		case inHunk && strings.HasPrefix(line, "+"):
+			added = append(added, line[1:])
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("read staged diff: %w (limit %d bytes per line)", err, maxLineBytes)
+	}
+	return added, nil
 }
 
 // maxFileBytes mirrors the scanner's content cap: tracked files larger than

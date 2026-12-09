@@ -388,3 +388,88 @@ func TestDryRunRewritesNothing(t *testing.T) {
 		t.Error("dry run must not write a backup bundle")
 	}
 }
+
+// TestWalkIgnoresDiffConfig: diff settings in the repo's config cannot
+// change the lines the walker reports or the paths it reports them under.
+func TestWalkIgnoresDiffConfig(t *testing.T) {
+	tests := []struct {
+		name  string
+		key   string
+		value string
+		path  string
+	}{
+		{
+			name:  "textconv filter",
+			key:   "diff.hide.textconv",
+			value: "sed s/WALKSECRET/hidden/",
+			path:  "notes.txt",
+		},
+		{name: "no prefix", key: "diff.noprefix", value: "true", path: "b/notes.txt"},
+		{name: "destination prefix", key: "diff.dstPrefix", value: "DST/", path: "notes.txt"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			git(t, dir, "init", "-q", "-b", "main")
+			git(t, dir, "config", tt.key, tt.value)
+			writeFile(t, dir, ".gitattributes", "*.txt diff=hide\n")
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, tt.path)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, dir, tt.path, "token=WALKSECRET\n")
+			git(t, dir, "add", ".")
+			git(t, dir, "commit", "-q", "-m", "c1")
+
+			var paths []string
+			v := Visitor{
+				OnAddedLine: func(_ Commit, path string, _ int, line string) error {
+					if strings.Contains(line, "WALKSECRET") {
+						paths = append(paths, path)
+					}
+					return nil
+				},
+			}
+			if err := Walk(dir, "main", v); err != nil {
+				t.Fatalf("Walk: %v", err)
+			}
+			if len(paths) != 1 || paths[0] != tt.path {
+				t.Errorf("secret line reported under %q, want once under %q", paths, tt.path)
+			}
+		})
+	}
+}
+
+// TestWalkIgnoresSubmoduleDiffSetting: with diff.submodule=diff git log
+// prints a submodule's own changes for a gitlink bump, under this repo's
+// paths, though no commit here adds them.
+func TestWalkIgnoresSubmoduleDiffSetting(t *testing.T) {
+	sub := t.TempDir()
+	git(t, sub, "init", "-q", "-b", "main")
+	writeFile(t, sub, "f.txt", "one\n")
+	git(t, sub, "add", ".")
+	git(t, sub, "commit", "-q", "-m", "s1")
+
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	git(t, dir, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", sub, "sub")
+	git(t, dir, "commit", "-q", "-m", "c1 add sub")
+
+	subCheckout := filepath.Join(dir, "sub")
+	writeFile(t, subCheckout, "f.txt", "one\nSUBMODULESECRET\n")
+	git(t, subCheckout, "commit", "-q", "-am", "s2")
+	git(t, dir, "add", "sub")
+	git(t, dir, "commit", "-q", "-m", "c2 bump sub")
+	git(t, dir, "config", "diff.submodule", "diff")
+
+	v := Visitor{
+		OnAddedLine: func(_ Commit, path string, _ int, line string) error {
+			if strings.Contains(line, "SUBMODULESECRET") {
+				t.Errorf("walker reported submodule content under %q", path)
+			}
+			return nil
+		},
+	}
+	if err := Walk(dir, "main", v); err != nil {
+		t.Fatalf("Walk: %v", err)
+	}
+}
