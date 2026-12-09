@@ -1,13 +1,19 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/httpserve"
 	"github.com/mad01/thismoon/services/events/internal/server"
 	"github.com/mad01/thismoon/services/events/internal/store"
 )
@@ -16,6 +22,10 @@ var (
 	flagPerSourceCap int
 	flagGlobalCap    int
 )
+
+// shutdownTimeout is how long in-flight requests, such as an event being
+// appended, get to finish once serve is told to stop.
+const shutdownTimeout = 5 * time.Second
 
 var serveCmd = &cobra.Command{
 	Use:   "serve",
@@ -42,7 +52,12 @@ func runServe(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	handler := server.New(st, buildinfo.Get()).Handler()
+	srv := &http.Server{
+		Addr:    listenAddr(flagPort),
+		Handler: server.New(st, buildinfo.Get()).Handler(),
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	log.Printf(
 		"events: serving %s on http://localhost:%d (per-source cap %d, global cap %d)",
 		flagWorkdir,
@@ -50,7 +65,7 @@ func runServe(_ *cobra.Command, _ []string) error {
 		flagPerSourceCap,
 		flagGlobalCap,
 	)
-	return http.ListenAndServe(listenAddr(flagPort), handler)
+	return httpserve.UntilDone(ctx, srv, shutdownTimeout, srv.ListenAndServe)
 }
 
 // listenAddr pins the loopback interface: the event log is personal and nothing

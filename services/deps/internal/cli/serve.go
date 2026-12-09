@@ -5,12 +5,16 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/mad01/thismoon/buildinfo"
 	"github.com/mad01/thismoon/kit/confdir"
+	"github.com/mad01/thismoon/kit/httpserve"
 	"github.com/mad01/thismoon/services/deps/internal/alert"
 	"github.com/mad01/thismoon/services/deps/internal/config"
 	"github.com/mad01/thismoon/services/deps/internal/discover"
@@ -30,6 +34,10 @@ var flagInterval time.Duration
 // relative to the interval so a wake-from-sleep triggers a catch-up scan
 // promptly (a time.Ticker does not advance while the Mac is asleep).
 const heartbeat = 15 * time.Minute
+
+// shutdownTimeout is how long in-flight requests get to finish once serve is
+// told to stop.
+const shutdownTimeout = 5 * time.Second
 
 var serveCmd = &cobra.Command{
 	Use:   "serve",
@@ -112,16 +120,23 @@ func runServe(_ *cobra.Command, _ []string) error {
 	}
 	engine := buildEngine(st, osv.New(), alert.Osascript{})
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go runScanLoop(ctx, st, engine, flagInterval)
+	// The scan loop does not stop on the signal: a check cancelled in its
+	// registry pass saves the cut lookups as unanswered. The process exit
+	// ends it, and the last saved scan stays, since the store saves by rename.
+	go runScanLoop(context.Background(), st, engine, flagInterval)
 
-	handler := server.New(st, engine, buildinfo.Get()).Handler()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	srv := &http.Server{
+		Addr:    listenAddr(flagPort),
+		Handler: server.New(st, engine, buildinfo.Get()).Handler(),
+	}
 	log.Printf(
 		"deps: serving %s on http://localhost:%d (full scan when older than %s)",
 		flagWorkdir, flagPort, flagInterval,
 	)
-	return http.ListenAndServe(listenAddr(flagPort), handler)
+	return httpserve.UntilDone(ctx, srv, shutdownTimeout, srv.ListenAndServe)
 }
 
 // maxBackoff caps the offline retry delay. When a scan fails (typically OSV

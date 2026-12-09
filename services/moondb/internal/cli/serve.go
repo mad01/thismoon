@@ -27,7 +27,8 @@ import (
 )
 
 // Server timeouts. Shutdown is how long in-flight requests get once the
-// process is told to stop; the ingest loop stops with the same context.
+// process is told to stop; the ingest loop stops with the same context and
+// the store closes once it has returned.
 const (
 	readHeaderTimeout = 10 * time.Second
 	shutdownTimeout   = 5 * time.Second
@@ -77,14 +78,36 @@ func runServe(_ *cobra.Command, _ []string) error {
 		Logf:   log.Printf,
 		Prices: table,
 	}
-	go func() {
+	drain := func(ctx context.Context) {
 		if err := ing.Run(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("moondb: ingest stopped: %v", err)
 		}
-	}()
+	}
 
 	q := &query.Service{Store: st, Prices: table, Peers: scorecardPeers()}
-	return listen(ctx, server.New(st, q, buildinfo.Get()))
+	return whileServing(ctx, drain, func(ctx context.Context) error {
+		return listen(ctx, server.New(st, q, buildinfo.Get()))
+	})
+}
+
+// whileServing runs work on its own goroutine for as long as serve runs.
+// Once serve returns, on a stop or a bind error, it ends work's context and
+// waits for work to return, so the store the caller closes next is no
+// longer being written. The wait has no bound: cutting it short would close
+// the store under a write, and the service manager kills a stuck process.
+func whileServing(
+	ctx context.Context, work func(context.Context), serve func(context.Context) error,
+) error {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		work(ctx)
+	}()
+	err := serve(ctx)
+	cancel()
+	<-done
+	return err
 }
 
 // scorecardPeers points a scorecard at the events service on loopback,

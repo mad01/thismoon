@@ -16,6 +16,7 @@ import (
 	"github.com/mad01/thismoon/webkit"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/httpserve"
 	"github.com/mad01/thismoon/services/status/internal/discover"
 	"github.com/mad01/thismoon/services/status/internal/history"
 )
@@ -30,6 +31,10 @@ var shellHTML []byte
 
 //go:embed app.js
 var appJS []byte
+
+// shutdownTimeout is how long in-flight requests get to finish once serve is
+// told to stop.
+const shutdownTimeout = 5 * time.Second
 
 // Options configures Serve. Zero values get defaults.
 type Options struct {
@@ -116,17 +121,19 @@ func NewMux(m *Monitor, info buildinfo.Info) *http.ServeMux {
 }
 
 // Serve loads the history, starts the poller, and runs the HTTP server on
-// 127.0.0.1:<port>.
-func Serve(opts Options) error {
+// 127.0.0.1:<port> until ctx ends, then gives in-flight requests
+// shutdownTimeout to finish.
+func Serve(ctx context.Context, opts Options) error {
 	opts.defaults()
 	store, err := history.Load(filepath.Join(opts.Workdir, "history.json"))
 	if err != nil {
 		return fmt.Errorf("load history: %w", err)
 	}
 	m := newMonitor(opts, store)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go m.run(ctx)
+	// The poller does not stop with ctx: a probe cancelled mid-cycle reads
+	// as down and would be saved as an outage. The process exit ends it, and
+	// the last saved history stays, since Save writes by rename.
+	go m.run(context.Background())
 
 	mux := NewMux(m, opts.Info)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -140,5 +147,6 @@ func Serve(opts Options) error {
 		opts.Interval,
 		opts.Workdir,
 	)
-	return http.ListenAndServe(addr, handler)
+	srv := &http.Server{Addr: addr, Handler: handler}
+	return httpserve.UntilDone(ctx, srv, shutdownTimeout, srv.ListenAndServe)
 }

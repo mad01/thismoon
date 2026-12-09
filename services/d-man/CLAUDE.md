@@ -149,8 +149,9 @@ Two one-time sudos: `t-man --daemon add` (root daemon for `:80`/`:443` +
 block-page CA in the system keychain). After that, `serve` handles routine
 changes on its own:
 - route edits: it watches `routes.toml` (fsnotify) and re-syncs + reloads;
-- binary upgrades: it watches `os.Executable()` and `exit(0)`s on a change;
-  launchd KeepAlive relaunches the new build, so `ralph up` needs no sudo.
+- binary upgrades: it watches `os.Executable()`. On a change it stops the
+  way a stop signal does (in-flight requests finish) and exits 0. launchd
+  KeepAlive relaunches the new build, so `ralph up` needs no sudo.
 
 A bad `routes.toml` edit is logged and ignored; the previous good routes +
 `/etc/hosts` stay in place.

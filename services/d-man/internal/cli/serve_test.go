@@ -2,10 +2,12 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mad01/thismoon/services/d-man/internal/config"
 	"github.com/mad01/thismoon/services/d-man/internal/hosts"
@@ -137,6 +139,57 @@ port = 7425
 		t.Error("failed reload replaced the running handler")
 	}
 	assertCerts(t, ca, map[string]bool{"csl.this": true, "added.this": false})
+}
+
+// TestWatchLoopRestartsOnBinaryChange pins how serve stops for a new build:
+// a write to the watched binary calls restart, which runs the same shutdown
+// as a stop signal, and ends the loop instead of exiting the process under
+// in-flight requests (docs/adr/0035).
+func TestWatchLoopRestartsOnBinaryChange(t *testing.T) {
+	const waitLimit = 5 * time.Second
+	dir := t.TempDir()
+	setFlag(t, &flagConfig, filepath.Join(dir, "routes.toml"))
+	bin := filepath.Join(dir, "d-man")
+	if err := os.WriteFile(bin, []byte("old build"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The watch reports resolved paths, and the temp dir sits under a symlink
+	// on macOS; serve passes selfPath, which is resolved the same way.
+	bin = resolvePath(bin)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	restarted := make(chan struct{})
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		watchLoop(ctx, nil, bin, func() { close(restarted) })
+	}()
+
+	// The watch starts on the loop's goroutine, so one write can land before
+	// it. Rewrite the binary until the loop reacts, each write spaced past
+	// the debounce.
+	deadline := time.After(waitLimit)
+	tick := time.NewTicker(500 * time.Millisecond)
+	defer tick.Stop()
+	for waiting := true; waiting; {
+		if err := os.WriteFile(bin, []byte("new build"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-restarted:
+			waiting = false
+		case <-tick.C:
+		case <-deadline:
+			t.Fatal("restart was not called after the binary changed")
+		}
+	}
+
+	select {
+	case <-returned:
+	case <-time.After(waitLimit):
+		t.Fatal("watchLoop kept running after it called restart")
+	}
 }
 
 // writeRoutes writes body as the routes file and primes the scratch hosts file
