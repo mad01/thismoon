@@ -275,9 +275,9 @@ commit a00b5424b32d "oops add key" — Ada <ada@example.com>
 
 Without `--branch`, the walked ref is `origin/HEAD`, falling back to `main`, `master`, then `HEAD`.
 
-A text file that git shows as binary, because of a `-diff` or `binary` attribute, is read and checked by content, as the commit guard does. A file whose first 8000 bytes hold a NUL byte is binary and is not checked. Such a text file over 1 MiB is not read: the scan lists it on stderr with its commit and path. Each change to such a file costs one `git diff`.
+A text file that git shows as binary, because of a `-diff` or `binary` attribute, is read and checked by content, as the commit guard does. A file whose first 8000 bytes hold a NUL byte is binary and is not checked. Such a text file over 1 MiB is not read: the scan lists it on stderr with its commit and path. Each change to such a file costs one `git diff`. git reads the attributes from the work tree, so where the `.gitattributes` is missing it shows such a file as text, and the scan finds the same lines either way.
 
-With the guard enabled, a blocked name in the path of a file a commit adds, copies, renames or changes the type of is a finding too. It names the path and is marked `(file path)`.
+With the guard enabled, a blocked name in the path of a file a commit adds, copies, renames or changes the type of is a finding too. It names the path and is marked `(file path)`. The guard checks only the files `guard.file_patterns` select, as at commit time, and every commit message. The secret scan reads every file.
 
 ### Clean git history
 
@@ -303,7 +303,7 @@ The rewrite runs `git fast-export` through a stream transform into `git fast-imp
 - Refuses to run on a bare repo, a detached HEAD, or a dirty working tree.
 - Always writes a backup bundle to `.git/suspenders-backup-<timestamp>.bundle` first; `git clone <bundle>` restores the original history.
 - Asks for confirmation with the full blast radius (refs, replacements, redacted files) unless you pass `--yes`.
-- Binary blobs are never string-replaced; if one contains a flagged string you get a warning instead. A `--redact-file` glob does apply to binaries: the whole blob is redacted.
+- Binary blobs are never string-replaced; if one contains a flagged string you get a warning instead. A blob is binary when its first 8000 bytes hold a NUL byte, the rule `history scan` uses. A `--redact-file` glob does apply to binaries: the whole blob is redacted.
 - File paths are never rewritten. A blocked name in a path is listed and left for you to rename.
 
 Every commit hash changes from the first affected commit onward. Afterwards you must force-push rewritten branches, and collaborators must re-clone; their old clones still hold the removed strings. Stale commit signatures are dropped, since they signed the old content.

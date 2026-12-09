@@ -270,3 +270,70 @@ func TestHistory_scansTextGitShowsAsBinary(t *testing.T) {
 		t.Errorf("skipped = %v, want big.txt", results.skipped)
 	}
 }
+
+// TestHistory_honorsGuardFilePatterns: history scan checks blocked names only
+// in the files guard.file_patterns select, in their content and their paths,
+// as the staged guard does. A secret is found in any file, a commit message
+// is always checked, and clean does not collect a name found only in a file
+// the patterns leave out.
+func TestHistory_honorsGuardFilePatterns(t *testing.T) {
+	root := t.TempDir()
+	initTestRepo(t, root)
+	writeNestedFile(t, root, "a.go", "package a\n// the zorbl plan\n")
+	writeNestedFile(t, root, "notes.md", "quuxly notes\n"+
+		"token=ghp_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5\n")
+	writeNestedFile(t, root, "zorbl-notes.md", "plain\n")
+	gitCommitAll(t, root, "c1 add")
+	writeNestedFile(t, root, "notes.md", "zorbl again\n")
+	gitCommitAll(t, root, "c2 notes only")
+	writeNestedFile(t, root, "plain.txt", "plain\n")
+	gitCommitAll(t, root, "c3 zorbl in the message")
+	writeNestedFile(t, root, "lib/zorbl-x.go", "package lib\n")
+	gitCommitAll(t, root, "c4 go path")
+	cfg := &config.Config{Guard: config.GuardConfig{
+		Enabled:      true,
+		BlockedWords: []string{"zorbl", "quuxly"},
+		FilePatterns: []string{"*.go"},
+	}}
+
+	results, err := scanHistory(root, cfg, "HEAD")
+	if err != nil {
+		t.Fatalf("scanHistory: %v", err)
+	}
+	want := []string{
+		"c1 add secret notes.md:2",
+		"c1 add zorbl",
+		"c3 zorbl in the message zorbl",
+		"c4 go path path lib/zorbl-x.go",
+	}
+	if got := findingLines(results); !slices.Equal(got, want) {
+		t.Errorf("findings:\n got %q\nwant %q", got, want)
+	}
+
+	rw, err := buildRewriter(root, cfg)
+	if err != nil {
+		t.Fatalf("buildRewriter: %v", err)
+	}
+	if slices.Contains(rw.Replacements, "quuxly") {
+		t.Errorf("replacements = %v, want no quuxly, found only in notes.md", rw.Replacements)
+	}
+}
+
+// findingLines returns one sorted line per finding: the commit subject, then
+// the blocked name, the path with a blocked name, or the secret's location.
+func findingLines(results *historyFindings) []string {
+	var lines []string
+	for _, c := range results.commits {
+		for _, m := range results.blocked[c.Hash] {
+			lines = append(lines, c.Subject+" "+m)
+		}
+		for _, f := range results.blockedPaths[c.Hash] {
+			lines = append(lines, c.Subject+" path "+f.Path)
+		}
+		for _, f := range results.secrets[c.Hash] {
+			lines = append(lines, fmt.Sprintf("%s secret %s:%d", c.Subject, f.File, f.Line))
+		}
+	}
+	slices.Sort(lines)
+	return slices.Compact(lines) // one line can match several secret rules
+}

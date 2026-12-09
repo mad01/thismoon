@@ -29,10 +29,10 @@ note names its path:
 `skipped 1 file(s): <repo>/sub (submodule pointer, not scanned)`. A file
 that replaces a gitlink is scanned like an added file.
 
-A path, matched name, skip reason or matched line that holds a control
-character, an escape sequence or invalid UTF-8 prints in Go quoted form, such
-as `"docs/a\nb.md"`, so a crafted file name cannot redraw the output. Any
-other text, non-ASCII letters included, prints as written.
+A path, matched name, skip reason, matched line or error message that holds a
+control character, an escape sequence or invalid UTF-8 prints in Go quoted
+form, such as `"docs/a\nb.md"`, so a crafted file name cannot redraw the
+output. Any other text, non-ASCII letters included, prints as written.
 
 `{{.Bin}} scan --staged` runs the same checks outside git; `{{.Bin}} scan
 [path]` checks every tracked file in a working tree. A blocked commit exits 1;

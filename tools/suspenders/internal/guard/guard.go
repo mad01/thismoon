@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/mad01/thismoon/kit/repofind"
+	"github.com/mad01/thismoon/kit/secretscan"
 	"github.com/mad01/thismoon/tools/suspenders/internal/config"
 )
 
@@ -30,8 +31,8 @@ type Finding struct {
 }
 
 // SkippedFile records a tracked file CheckDir did not read, with the reason
-// (too large, unreadable). A skip is surfaced, never silent
-// (tools/suspenders/docs/adr/0001).
+// (too large, unreadable, a submodule pointer). A skip is surfaced, never
+// silent (tools/suspenders/docs/adr/0001).
 type SkippedFile struct {
 	Path   string
 	Reason string
@@ -52,14 +53,16 @@ func New(cfg config.GuardConfig) *Guard {
 }
 
 // reportSkip surfaces a file the guard did not read. It routes to OnSkip when
-// set, otherwise to stderr.
+// set, otherwise to stderr in TermSafe form: the path, and the OS error in an
+// unreadable file's reason, come from the repo.
 func (g *Guard) reportSkip(path, reason string) {
 	sk := SkippedFile{Path: path, Reason: reason}
 	if g.OnSkip != nil {
 		g.OnSkip(sk)
 		return
 	}
-	fmt.Fprintf(os.Stderr, "suspenders: skipped %s (%s)\n", path, reason)
+	fmt.Fprintf(os.Stderr, "suspenders: skipped %s (%s)\n",
+		secretscan.TermSafe(path), secretscan.TermSafe(reason))
 }
 
 // CollectNames discovers internal repo names from workspace directories and
@@ -357,7 +360,8 @@ const maxFileBytes = 1 << 20
 // CheckDir collects the blocked names and checks every tracked file in the
 // working tree of repoPath, its path and its content, honoring the configured
 // file patterns as git pathspecs. The content of a binary file or one larger
-// than maxFileBytes is skipped; its path is still checked.
+// than maxFileBytes is skipped, and so is a checked-out submodule; its path is
+// still checked.
 func (g *Guard) CheckDir(repoPath string) ([]Finding, error) {
 	matcher, err := g.NewMatcher()
 	if err != nil {
@@ -367,25 +371,26 @@ func (g *Guard) CheckDir(repoPath string) ([]Finding, error) {
 		return nil, nil
 	}
 
-	lsArgs := []string{"ls-files", "-z", "--"}
-	lsArgs = append(lsArgs, g.cfg.FilePatterns...)
-	out, err := gitOutput(repoPath, lsArgs...)
+	files, err := g.trackedFiles(repoPath)
 	if err != nil {
 		return nil, err
 	}
 
 	var findings []Finding
-	for rel := range strings.SplitSeq(string(out), "\000") {
-		if rel == "" {
-			continue
-		}
+	for _, f := range files {
 		// The path is published with the repo like the content, so it is
 		// checked even when the content is skipped below.
-		findings = append(findings, findingsInPath(matcher, rel)...)
-		abs := filepath.Join(repoPath, rel)
+		findings = append(findings, findingsInPath(matcher, f.rel)...)
+		abs := filepath.Join(repoPath, f.rel)
 		info, err := os.Stat(abs)
 		if err != nil {
 			g.reportSkip(abs, "unreadable: "+err.Error())
+			continue
+		}
+		// A checked-out submodule is a folder, which the read below fails
+		// on (tools/suspenders/docs/adr/0001).
+		if f.gitlink && !info.Mode().IsRegular() {
+			g.reportSkip(abs, "submodule pointer, not scanned")
 			continue
 		}
 		if info.Size() > maxFileBytes {
@@ -399,9 +404,43 @@ func (g *Guard) CheckDir(repoPath string) ([]Finding, error) {
 		if isBinary(content) {
 			continue
 		}
-		findings = append(findings, lineFindings(matcher, rel, content)...)
+		findings = append(findings, lineFindings(matcher, f.rel, content)...)
 	}
 	return findings, nil
+}
+
+// gitlinkMode is the index mode of a submodule pointer (a gitlink).
+const gitlinkMode = "160000"
+
+// trackedFile is a file CheckDir checks: its repo-relative path, and whether
+// the index holds it as a gitlink.
+type trackedFile struct {
+	rel     string
+	gitlink bool
+}
+
+// trackedFiles lists the tracked files the configured file patterns match,
+// from `git ls-files -z --stage`, whose "<mode> <oid> <stage>\t<path>"
+// records give the index mode that marks a gitlink.
+func (g *Guard) trackedFiles(repoPath string) ([]trackedFile, error) {
+	args := append([]string{"ls-files", "-z", "--stage", "--"}, g.cfg.FilePatterns...)
+	out, err := gitOutput(repoPath, args...)
+	if err != nil {
+		return nil, err
+	}
+	var files []trackedFile
+	for rec := range strings.SplitSeq(string(out), "\000") {
+		if rec == "" {
+			continue
+		}
+		meta, rel, ok := strings.Cut(rec, "\t")
+		if !ok || rel == "" {
+			return nil, fmt.Errorf("parse git ls-files --stage: unexpected record %q", rec)
+		}
+		mode, _, _ := strings.Cut(meta, " ")
+		files = append(files, trackedFile{rel: rel, gitlink: mode == gitlinkMode})
+	}
+	return files, nil
 }
 
 // lineFindings returns the blocked names in each line of a tracked file's

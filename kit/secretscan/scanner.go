@@ -82,14 +82,15 @@ type Scanner struct {
 }
 
 // reportSkip surfaces a file the scanner did not read. It routes to OnSkip
-// when set, otherwise to stderr.
+// when set, otherwise to stderr in TermSafe form: the path, and the OS error
+// in an unreadable file's reason, come from the repo.
 func (s *Scanner) reportSkip(path, reason string) {
 	sk := SkippedFile{Path: path, Reason: reason}
 	if s.OnSkip != nil {
 		s.OnSkip(sk)
 		return
 	}
-	fmt.Fprintf(os.Stderr, "suspenders: skipped %s (%s)\n", path, reason)
+	fmt.Fprintf(os.Stderr, "suspenders: skipped %s (%s)\n", TermSafe(path), TermSafe(reason))
 }
 
 // New returns a Scanner using the provided rules and the default file rules.
@@ -418,23 +419,24 @@ func (s *Scanner) CheckFileName(rel string) ([]Finding, error) {
 
 // ScanDir scans the files under root. Inside a git working tree it scans the
 // tracked files (`git ls-files`), so .gitignore is respected and untracked
-// files are skipped; anywhere else it walks the filesystem, so plain
-// directories can be scanned too.
+// files are skipped, and a checked-out submodule is skipped as a submodule
+// pointer; anywhere else it walks the filesystem, so plain directories can be
+// scanned too.
 func (s *Scanner) ScanDir(root string) ([]Finding, error) {
 	ic, err := s.loadIgnoreOnce()
 	if err != nil {
 		return nil, err
 	}
 
-	rels, err := scanPaths(root)
+	files, err := scanPaths(root)
 	if err != nil {
 		return nil, err
 	}
 
 	var findings []Finding
-	for _, rel := range rels {
-		abs := filepath.Join(root, rel)
-		findings = append(findings, s.checkFileRules(rel, abs, ic)...)
+	for _, f := range files {
+		abs := filepath.Join(root, f.rel)
+		findings = append(findings, s.checkFileRules(f.rel, abs, ic)...)
 
 		info, err := os.Lstat(abs)
 		if err != nil {
@@ -442,7 +444,7 @@ func (s *Scanner) ScanDir(root string) ([]Finding, error) {
 			continue
 		}
 		if !info.Mode().IsRegular() {
-			s.reportSkip(abs, "not a regular file")
+			s.reportSkip(abs, notRegularReason(f))
 			continue
 		}
 		if info.Size() > maxFileBytes {
@@ -462,29 +464,59 @@ func (s *Scanner) ScanDir(root string) ([]Finding, error) {
 	return findings, nil
 }
 
+// trackedFile is a file ScanDir visits: its root-relative path, and whether
+// the git index holds it as a submodule pointer (a gitlink).
+type trackedFile struct {
+	rel     string
+	gitlink bool
+}
+
+// notRegularReason is the skip reason for a file that is not a regular file.
+// A gitlink's folder is a checked-out submodule, named as the staged scan
+// names it (tools/suspenders/docs/adr/0001).
+func notRegularReason(f trackedFile) string {
+	if f.gitlink {
+		return gitlinkSkipReason
+	}
+	return "not a regular file"
+}
+
 // scanPaths lists the root-relative files ScanDir visits: git-tracked files
-// inside a working tree, every file under root otherwise.
-func scanPaths(root string) ([]string, error) {
+// inside a working tree, every file under root otherwise. --stage gives each
+// tracked file's index mode, which marks a gitlink.
+func scanPaths(root string) ([]trackedFile, error) {
 	if !repofind.InsideWorkTree(root) {
 		return walkPaths(root)
 	}
-	out, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
+	out, err := exec.Command("git", "-C", root, "ls-files", "-z", "--stage").Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files in %s: %w", root, err)
 	}
-	var rels []string
-	for rel := range strings.SplitSeq(string(out), "\000") {
-		if rel != "" {
-			rels = append(rels, rel)
+	return parseLsFilesStage(out)
+}
+
+// parseLsFilesStage parses `git ls-files -z --stage` output, one
+// "<mode> <oid> <stage>\t<path>" record per index entry.
+func parseLsFilesStage(out []byte) ([]trackedFile, error) {
+	var files []trackedFile
+	for rec := range strings.SplitSeq(string(out), "\000") {
+		if rec == "" {
+			continue
 		}
+		meta, rel, ok := strings.Cut(rec, "\t")
+		if !ok || rel == "" {
+			return nil, fmt.Errorf("parse git ls-files --stage: unexpected record %q", rec)
+		}
+		mode, _, _ := strings.Cut(meta, " ")
+		files = append(files, trackedFile{rel: rel, gitlink: mode == gitlinkMode})
 	}
-	return rels, nil
+	return files, nil
 }
 
 // walkPaths lists every file under root, skipping the .git directories of any
 // nested repositories.
-func walkPaths(root string) ([]string, error) {
-	var rels []string
+func walkPaths(root string) ([]trackedFile, error) {
+	var files []trackedFile
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -499,13 +531,13 @@ func walkPaths(root string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		rels = append(rels, rel)
+		files = append(files, trackedFile{rel: rel})
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("walk %s: %w", root, err)
 	}
-	return rels, nil
+	return files, nil
 }
 
 // ScanStaged scans the files currently staged in the git index at repoPath.

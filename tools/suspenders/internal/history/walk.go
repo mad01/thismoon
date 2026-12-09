@@ -7,6 +7,7 @@ package history
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -78,9 +79,16 @@ func refExists(repoPath, ref string) bool {
 	return err == nil
 }
 
+// gitOutput runs git in repoPath and returns its stdout. A failure carries
+// git's reason, such as a pathspec it rejects, which the exit status alone
+// does not name.
 func gitOutput(repoPath string, args ...string) (string, error) {
 	out, err := exec.Command("git", append([]string{"-C", repoPath}, args...)...).Output()
 	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
+			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exitErr.Stderr)))
+		}
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	return string(out), nil
@@ -221,16 +229,18 @@ func walkDiffs(repoPath, ref string, commits map[string]Commit, v Visitor) error
 	return blobs.close()
 }
 
+// walkedChanges picks the file changes the walk reads, for the patch and for
+// PathsMatching alike. first-parent diffs merge commits so
+// conflict-resolution content (which exists in neither parent) is visible;
+// without this, merge commits emit no diff at all. T catches symlink<->file
+// typechanges, which git splits into synthetic delete+add pairs.
+var walkedChanges = []string{"--diff-filter=ACMRT", "--diff-merges=first-parent"}
+
 // logPatchArgs are the arguments of the walk's `git log -p`.
 func logPatchArgs(repoPath, ref string) []string {
-	return []string{
-		"-C", repoPath, "log", ref,
-		"--reverse", "-p", "-U0", "--diff-filter=ACMRT", "--no-color",
-		// first-parent diffs merge commits so conflict-resolution content
-		// (which exists in neither parent) is visible; without this, merge
-		// commits emit no diff at all. T catches symlink<->file typechanges,
-		// which git splits into synthetic delete+add pairs.
-		"--diff-merges=first-parent",
+	args := []string{"-C", repoPath, "log", ref, "--reverse", "-p", "-U0", "--no-color"}
+	args = append(args, walkedChanges...)
+	return append(args,
 		// git's own patch, whatever the user's or repo's config says: git log
 		// runs textconv filters by default, diff.submodule=diff adds lines
 		// from another repository, and the path parsing below expects the
@@ -239,7 +249,28 @@ func logPatchArgs(repoPath, ref string) []string {
 		// Full blob ids, so a file shown only as binary can be read.
 		"--full-index",
 		"--format=%x01%H",
+	)
+}
+
+// PathsMatching returns the paths of the files the walk of ref reads that git
+// matches with pathspecs. The guard hands guard.file_patterns to git as
+// pathspecs, so the history scan asks git too rather than match them itself.
+// --full-history keeps every commit that changes a matching path, so a
+// merged branch whose files the merge leaves out is never skipped.
+func PathsMatching(repoPath, ref string, pathspecs []string) (map[string]bool, error) {
+	args := []string{"log", ref, "--full-history", "--format=", "--name-only", "-z"}
+	args = append(append(args, walkedChanges...), "--")
+	out, err := gitOutput(repoPath, append(args, pathspecs...)...)
+	if err != nil {
+		return nil, err
 	}
+	paths := make(map[string]bool)
+	for p := range strings.SplitSeq(out, "\x00") {
+		if p = strings.TrimPrefix(p, "\n"); p != "" {
+			paths[p] = true
+		}
+	}
+	return paths, nil
 }
 
 // streamGit runs git with args and hands its output to read as it comes.

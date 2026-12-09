@@ -70,7 +70,7 @@ kit/secretscan/              the scanner, at the repo root (shared package)
                              one cat-file --batch-check (sizes) and one --batch (content)
   entropy.go                 shannonEntropy: entropy gating for generic rules
   ignore.go                  Per-repo .suspenders.yaml suppression
-  result.go                  Finding type, Redact function, ErrFindingsFound
+  result.go                  Finding type, Redact and TermSafe functions, ErrFindingsFound
 ```
 
 The secret scanner lives in the shared

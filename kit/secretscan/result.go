@@ -1,6 +1,10 @@
 package secretscan
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
 
 // Finding represents a single secret detected in a file.
 type Finding struct {
@@ -30,4 +34,43 @@ func Redact(s string) string {
 		return s[:2] + strings.Repeat("*", len(s)-2)
 	}
 	return s[:4] + strings.Repeat("*", len(s)-8) + s[len(s)-4:]
+}
+
+// TermSafe returns s unchanged when a terminal draws it as written, and in Go
+// quoted form otherwise. A path, name, skip reason or error from a repo can
+// hold a newline, an escape sequence or invalid UTF-8 that would move the
+// cursor or redraw the output the user reads to judge a commit.
+func TermSafe(s string) string {
+	if drawsAsWritten(s, false) {
+		return s
+	}
+	return strconv.Quote(s)
+}
+
+// TermSafeLine is TermSafe for a line of file content, where a tab is
+// ordinary indentation, not a trick.
+func TermSafeLine(s string) string {
+	if drawsAsWritten(s, true) {
+		return s
+	}
+	return strconv.Quote(s)
+}
+
+// drawsAsWritten reports whether s is valid UTF-8 made only of runes
+// strconv.IsPrint accepts, plus tabs when allowTab is set. That rejects C0 and
+// C1 controls, DEL, and format runes such as bidi overrides, which reorder
+// what the terminal draws.
+func drawsAsWritten(s string, allowTab bool) bool {
+	if !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if r == '\t' && allowTab {
+			continue
+		}
+		if !strconv.IsPrint(r) {
+			return false
+		}
+	}
+	return true
 }

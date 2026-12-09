@@ -1,9 +1,12 @@
 package guard
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -534,6 +537,105 @@ func TestCheckDir_skipsBinary(t *testing.T) {
 	if len(findings) != 0 {
 		t.Errorf("expected no findings in binary file, got %v", findings)
 	}
+}
+
+// TestCheckDir_submoduleSurfacedAsSkip: a submodule is a folder git tracks
+// as a gitlink. CheckDir read it as a file and failed, so `scan` failed in any
+// repo with a submodule. It is now a skip named a submodule pointer, checked
+// out or not, and the files beside it are still checked.
+func TestCheckDir_submoduleSurfacedAsSkip(t *testing.T) {
+	for _, deinit := range []bool{false, true} {
+		sub := committedRepo(t)
+		addFile(t, sub, "inner.txt", []byte("acmecorp\n"))
+		runGit(t, sub, "commit", "-q", "-m", "inner")
+		repoPath := committedRepo(t)
+		runGit(t, repoPath, "-c", "protocol.file.allow=always",
+			"submodule", "--quiet", "add", sub, "sub")
+		runGit(t, repoPath, "commit", "-q", "-m", "add sub")
+		if deinit {
+			// What a clone without --recurse-submodules leaves: an empty folder.
+			runGit(t, repoPath, "submodule", "--quiet", "deinit", "-f", "sub")
+		}
+		addFile(t, repoPath, "beside.md", []byte("acmecorp\n"))
+
+		var skips []SkippedFile
+		g := New(config.GuardConfig{
+			Enabled:       true,
+			WorkspaceDirs: []string{t.TempDir()},
+			BlockedWords:  []string{"acmecorp"},
+		})
+		g.OnSkip = func(s SkippedFile) { skips = append(skips, s) }
+		findings, err := g.CheckDir(repoPath)
+		if err != nil {
+			t.Fatalf("deinit=%v: CheckDir: %v", deinit, err)
+		}
+		if len(findings) != 1 || findings[0].File != "beside.md" {
+			t.Errorf("deinit=%v: findings = %+v, want one in beside.md", deinit, findings)
+		}
+		want := []SkippedFile{
+			{Path: filepath.Join(repoPath, "sub"), Reason: "submodule pointer, not scanned"},
+		}
+		if !slices.Equal(skips, want) {
+			t.Errorf("deinit=%v: skips = %+v, want %+v", deinit, skips, want)
+		}
+	}
+}
+
+// TestCheckDir_skipOnStderrIsTermSafe: with no OnSkip a skip prints to
+// stderr. A path or reason with a newline or an escape sequence prints quoted,
+// so a crafted file name cannot redraw the terminal; an ordinary one prints as
+// is.
+func TestCheckDir_skipOnStderrIsTermSafe(t *testing.T) {
+	repoPath := t.TempDir()
+	initGitRepo(t, repoPath)
+	crafted, plain := "a\n\x1b[2Kb.txt", "plain.txt"
+	for _, name := range []string{crafted, plain} {
+		addFile(t, repoPath, name, []byte("x\n"))
+		if err := os.Remove(filepath.Join(repoPath, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := New(config.GuardConfig{
+		Enabled:       true,
+		WorkspaceDirs: []string{t.TempDir()},
+		BlockedWords:  []string{"acmecorp"},
+	})
+
+	got := captureStderr(t, func() {
+		if _, err := g.CheckDir(repoPath); err != nil {
+			t.Errorf("CheckDir: %v", err)
+		}
+	})
+	craftedAbs, plainAbs := filepath.Join(repoPath, crafted), filepath.Join(repoPath, plain)
+	want := "suspenders: skipped " + strconv.Quote(craftedAbs) + " (" +
+		strconv.Quote("unreadable: stat "+craftedAbs+": no such file or directory") + ")\n" +
+		"suspenders: skipped " + plainAbs +
+		" (unreadable: stat " + plainAbs + ": no such file or directory)\n"
+	if got != want {
+		t.Errorf("stderr = %q, want %q", got, want)
+	}
+}
+
+// captureStderr returns what fn writes to os.Stderr.
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stderr
+	t.Cleanup(func() { os.Stderr = orig })
+	os.Stderr = w
+	fn()
+	os.Stderr = orig
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 func TestStagedFiles(t *testing.T) {

@@ -438,13 +438,3 @@ func isInlineFileModify(line []byte) bool {
 	fields := bytes.SplitN(line, []byte(" "), 4)
 	return len(fields) == 4 && bytes.Equal(fields[2], []byte("inline"))
 }
-
-// isBinary reports whether content looks binary: a null byte in the first
-// 512 bytes, mirroring the scanner's detection.
-func isBinary(content []byte) bool {
-	header := content
-	if len(header) > 512 {
-		header = header[:512]
-	}
-	return bytes.IndexByte(header, 0) >= 0
-}
