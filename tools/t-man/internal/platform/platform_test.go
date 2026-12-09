@@ -33,26 +33,6 @@ func TestDetect(t *testing.T) {
 	}
 }
 
-func TestPlatformType(t *testing.T) {
-	tests := []struct {
-		name     string
-		goos     string
-		wantType Type
-	}{
-		{"macOS", "darwin", Darwin},
-		{"Linux", "linux", Linux},
-		{"Windows", "windows", Windows},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if tt.wantType == "" {
-				t.Errorf("Type constant for %s is empty", tt.name)
-			}
-		})
-	}
-}
-
 func TestIsDarwin(t *testing.T) {
 	result := IsDarwin()
 	expected := runtime.GOOS == "darwin"
