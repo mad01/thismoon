@@ -242,6 +242,8 @@ func (e *Engine) Pause(session string) Result {
 		e.mu.Unlock()
 		return Result{Message: "Nothing is playing."}
 	}
+	// The signal misses a player that already exited, but advance holds the
+	// next part while paused, so the pause still takes effect.
 	_ = e.playCmd.Process.Signal(syscall.SIGSTOP)
 	e.paused = true
 	pos, total, sid := e.currentIndex+1, e.total, e.sessionID
@@ -634,6 +636,8 @@ func (e *Engine) play(path string) bool {
 		_ = cmd.Process.Kill()
 	}
 
+	// Wait also fails when fullStop kills the player, so its error cannot
+	// tell a stop from a bad clip. The stopped flag read below decides.
 	_ = cmd.Wait()
 
 	e.mu.Lock()
@@ -794,6 +798,8 @@ func (e *Engine) writeLockOwner(session string) {
 		"session": session,
 		"ts":      time.Now().Unix(),
 	})
+	// The owner file only names the holder in a busy reply, and
+	// readLockOwner reads a missing one as "unknown".
 	_ = os.WriteFile(e.ownerPath(), info, 0o644)
 }
 
@@ -828,6 +834,9 @@ func busyResponse(owner string) string {
 	return fmt.Sprintf("BUSY | Playback locked by %s. Retry in %.1fs.", owner, retry)
 }
 
+// reapOldAudio deletes clips older than audioTTL. It is housekeeping and
+// reports no errors: the audio directory does not exist until writeClip
+// makes it, and a clip removed while the scan runs needs no reaping.
 func (e *Engine) reapOldAudio() {
 	entries, err := os.ReadDir(e.audioDir)
 	if err != nil {

@@ -131,6 +131,8 @@ func (e *extractor) tag(f *ast.Field) {
 	}
 	raw, err := strconv.Unquote(f.Tag.Value)
 	if err != nil {
+		// ParseFile already rejected a malformed tag literal, so a file
+		// that got this far does not fail here.
 		return
 	}
 	text, ok := reflect.StructTag(raw).Lookup("jsonschema")

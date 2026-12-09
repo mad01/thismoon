@@ -360,6 +360,8 @@ func (rw *Rewriter) scanMarks(data []byte) {
 				if !bytes.HasPrefix(arg, []byte("<<")) {
 					if size, parseErr := strconv.Atoi(string(arg)); parseErr == nil && size > 0 {
 						if _, discardErr := br.Discard(size); discardErr != nil {
+							// The block runs past the end of data. Transform reads
+							// the same block next and returns that error.
 							break
 						}
 					}
