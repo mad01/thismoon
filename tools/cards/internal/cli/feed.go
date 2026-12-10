@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -43,6 +44,9 @@ be a pipe: producer | cards feed.`,
 	addCardStyleFlag(c, &cfg.Style)
 	addNewestFlag(c, &cfg.Newest, "show the newest entry at the `END` of the feed")
 	addWrapLastFlag(c, &cfg.WrapLast)
+	// An unknown form is a flag error, so a usage error.
+	c.Flags().TextVar(&cfg.Clock, "clock", cfg.Clock,
+		"draw each entry's time in `FORM`: "+strings.Join(feedview.ClockNames(), ", "))
 	return c
 }
 

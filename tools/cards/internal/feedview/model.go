@@ -50,6 +50,8 @@ type Config struct {
 	// the entry's text, broken at a space, as render.Cells.WrapLast does. An
 	// entry whose lines fit draws as without it.
 	WrapLast bool
+	// Clock is the form of the time column. The zero value is ClockTime.
+	Clock Clock
 }
 
 // Model is the feed-mode state. Construct with New.
@@ -60,6 +62,7 @@ type Model struct {
 	style    render.CardStyle
 	newest   order.Newest
 	wrapLast bool
+	clock    Clock
 	// cells counts cells the way the renderer does; see render.Cells.
 	cells  render.Cells
 	status frame.Status
@@ -90,6 +93,7 @@ func New(cfg Config) *Model {
 		style:     cfg.Style,
 		newest:    cfg.Newest,
 		wrapLast:  cfg.WrapLast,
+		clock:     cfg.Clock,
 		following: true,
 	}
 	if m.now == nil {

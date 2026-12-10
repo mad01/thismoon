@@ -136,3 +136,31 @@ func TestWrapLastFlag(t *testing.T) {
 		}
 	}
 }
+
+func TestClockFlag(t *testing.T) {
+	flag := feedCmd().Flags().Lookup("clock")
+	if flag == nil || flag.DefValue != "time" {
+		t.Fatalf("feed --clock = %v, want a flag that defaults to time", flag)
+	}
+
+	c := feedCmd()
+	for _, form := range []string{"time", "date-time"} {
+		if err := c.ParseFlags([]string{"--clock", form}); err != nil {
+			t.Errorf("feed --clock %s error = %v", form, err)
+		}
+		if got := c.Flags().Lookup("clock").Value.String(); got != form {
+			t.Errorf("feed --clock %s set %s", form, got)
+		}
+	}
+
+	r := root()
+	r.SetArgs([]string{"feed", "--clock", "date"})
+	err := r.Execute()
+	if !errors.Is(err, ErrUsage) || !strings.Contains(err.Error(), `invalid argument "date"`) {
+		t.Errorf("feed --clock date error = %v, want a flag error wrapping ErrUsage", err)
+	}
+
+	if listCmd().Flags().Lookup("clock") != nil {
+		t.Error("list has --clock, want it in feed mode only")
+	}
+}

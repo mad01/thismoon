@@ -14,19 +14,12 @@ import (
 	"github.com/mad01/thismoon/tools/cards/internal/render"
 )
 
-const (
-	// clockLayout draws an entry's time, in the time.Format layout.
-	clockLayout = "15:04"
-	clockGap    = "  "
-	// clockWidth is the time column: the time and the gap after it.
-	clockWidth = len(clockLayout) + len(clockGap)
-	// textColumn is where an entry's text starts when the style takes no
-	// cells beside it: after the frame indent and the time column.
-	textColumn = len(frame.Indent) + clockWidth
-)
+// clockGap goes between an entry's time and its text.
+const clockGap = "  "
 
-// noClock fills the time column on an entry's later lines.
-var noClock = strings.Repeat(" ", len(clockLayout))
+// clockWidth returns the cells of the time column: the time in the model's
+// clock form and the gap after it.
+func (m *Model) clockWidth() int { return len(m.clock.layout()) + len(clockGap) }
 
 // layout stacks the visible entries into screen rows, each entry the rows
 // its style draws for its lines: the oldest on top, or the newest when
@@ -78,7 +71,7 @@ func (m *Model) layout() layout {
 
 // textWidth returns the cells an entry's text takes, after the time column.
 func (m *Model) textWidth() int {
-	return m.style.TextWidth(m.width-len(frame.Indent)) - clockWidth
+	return m.style.TextWidth(m.width-len(frame.Indent)) - m.clockWidth()
 }
 
 // textLines returns the rows of text card c draws: its lines, the last one
@@ -251,15 +244,18 @@ func (m *Model) entryRows(e feedstore.Entry) []string {
 	lines := m.textLines(e.Card)
 	bounds := render.CardBounds{
 		Width: m.width - len(frame.Indent),
-		Lead:  clockWidth,
+		Lead:  m.clockWidth(),
 		Lines: len(lines),
 	}
 	textWidth := m.textWidth()
+	form := m.clock.layout()
+	// noClock fills the time column on the later lines.
+	noClock := strings.Repeat(" ", len(form))
 	text := make([]string, len(lines))
 	for i, l := range lines {
 		clock := noClock
 		if i == 0 {
-			clock = render.Paint(e.Time().In(m.loc).Format(clockLayout), protocol.ColorDim, false)
+			clock = render.Paint(e.Time().In(m.loc).Format(form), protocol.ColorDim, false)
 		}
 		text[i] = clock + clockGap + m.cells.Line(l, e.Card.Tone, textWidth)
 	}

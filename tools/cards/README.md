@@ -60,7 +60,7 @@ with `docs`.
 | Mode | Keys | Flags |
 |------|------|-------|
 | `list` | arrows move, Space marks, Enter runs the enter action of the marked cards (or the cursor card), a letter with an action on a marked card runs it on the marked cards instead of typing, Esc clears the marks and then the filter | `--out FILE`, `--card-style` (default `space`), `--newest` (default `bottom`), `--esc-quits` (default off), `--wrap-last` (default off) |
-| `feed` | arrows, Page Up, Page Down and Home scroll and stop following, End follows again, and so does scrolling back to the newest entry; with `--newest top`, End scrolls and Home follows | `--max N` (default 1000), `--card-style` (default `none`), `--newest` (default `bottom`), `--wrap-last` (default off) |
+| `feed` | arrows, Page Up, Page Down and Home scroll and stop following, End follows again, and so does scrolling back to the newest entry; with `--newest top`, End scrolls and Home follows | `--max N` (default 1000), `--card-style` (default `none`), `--newest` (default `bottom`), `--wrap-last` (default off), `--clock` (default `time`) |
 
 `--card-style` takes `none`, `space`, `line` or `box`. `--newest` takes
 `bottom` or `top`. In list mode it says where a card with a new id goes; a
@@ -76,6 +76,10 @@ quits, so a list in a pane that stays open survives a stray Esc.
 for the card. The line breaks at a space, or inside a word that has none,
 and a second row that is still too wide ends in `…`. Other lines are cut
 as before, and a card that fits looks the same.
+
+`--clock date-time` draws each feed entry's time with its month and day,
+as `Dec  9 16:06`, instead of `16:06` alone. The text moves right to make
+room.
 
 ## The protocol in short
 

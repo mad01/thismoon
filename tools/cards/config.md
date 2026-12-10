@@ -36,6 +36,8 @@ between runs.
   `bottom` or `top`. With `top`, Home follows the newest entry and End
   goes to the oldest.
 - `--wrap-last` (bool, default `false`): as in list mode.
+- `--clock FORM` (default `time`): the form of each entry's time, in
+  local time: `time` (`16:06`) or `date-time` (`Dec  9 16:06`).
 
 `cards version -o json` prints the build metadata object instead of the
 bare version token. `docs` and `doctor` take no flags.
