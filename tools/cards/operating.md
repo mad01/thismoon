@@ -117,7 +117,7 @@ cells there, and the whole row to the pane width.
 
 ## feed mode
 
-    {{.Bin}} feed [--max N] [--card-style none|space|line|box] [--newest top|bottom] [--wrap-last]
+    {{.Bin}} feed [--max N] [--card-style none|space|line|box] [--newest top|bottom] [--wrap-last] [--clock time|date-time]
 
 Flags:
 
@@ -129,10 +129,13 @@ Flags:
   the oldest entries either way. Default `bottom`.
 - `--wrap-last`: as in list mode, for an entry's last line that is wider
   than the space after the time column. Default off.
+- `--clock`: the form of the time column. `time` draws `16:06`;
+  `date-time` draws the month and the day too, as `Dec  9 16:06`, and the
+  text starts further right. Default `time`.
 
-Each entry starts with a time column in `15:04` form and local time: the
-card's `at`, or the time its line arrived when `at` is missing. The newest
-entry is at the bottom, or at the top with `--newest top`.
+Each entry starts with a time column in local time, in the `--clock`
+form: the card's `at`, or the time its line arrived when `at` is missing.
+The newest entry is at the bottom, or at the top with `--newest top`.
 
 The feed follows its newest entry: the screen stays at the newest end as
 entries arrive. A scroll key that moves the screen off the newest end

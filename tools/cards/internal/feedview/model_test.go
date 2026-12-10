@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mad01/thismoon/tools/cards/internal/frame"
 	"github.com/mad01/thismoon/tools/cards/internal/input"
 	"github.com/mad01/thismoon/tools/cards/internal/render"
 )
@@ -101,7 +102,9 @@ func events(from, n int) []string {
 }
 
 // texts returns the entry text on each body row, the time column cut off.
+// The text starts there when the style takes no cells beside it.
 func texts(m *Model) []string {
+	textColumn := len(frame.Indent) + m.clockWidth()
 	var out []string
 	for _, r := range body(m) {
 		if len(r) > textColumn {

@@ -50,7 +50,7 @@ argvs and writes `emit` lines.
 
 CLI: `list [--out FILE] [--card-style STYLE] [--newest END]
 [--esc-quits] [--wrap-last]`, `feed [--max N] [--card-style STYLE]
-[--newest END] [--wrap-last]`,
+[--newest END] [--wrap-last] [--clock FORM]`,
 `docs`, `doctor`, and `version` (bare token, or the shared four-key build
 metadata object with `-o json`) via the shared
 `github.com/mad01/thismoon/buildinfo` package.
