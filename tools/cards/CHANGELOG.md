@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/mad01/thismoon/compare/cards/v0.2.1...cards/v0.3.0) (2026-12-10)
+
+
+### Features
+
+* **cards:** show the date before the time with feed --clock ([#658](https://github.com/mad01/thismoon/issues/658)) ([bbb64e9](https://github.com/mad01/thismoon/commit/bbb64e937098b23cfda6146172cf9cfe113299a9))
+
 ## [0.2.1](https://github.com/mad01/thismoon/compare/cards/v0.2.0...cards/v0.2.1) (2026-12-09)
 
 
