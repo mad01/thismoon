@@ -62,7 +62,7 @@ docs/CONTAINER-BUILDS.md package-manager build steps (npm, pip, gem) in a throwa
 
 ## Conventions
 
-- Single Go module: `github.com/mad01/thismoon`, go 1.27.4. No nested go.mod files (docs/adr/0002).
+- Single Go module: `github.com/mad01/thismoon`, go 1.27.5. No nested go.mod files (docs/adr/0002).
 - A component is a directory under `services/` or `tools/` with its own Makefile exposing `build`, `test`, and `install` targets. The root Makefile discovers and delegates to them.
 - Releases are per-component semver with `name/vX.Y.Z` tags, cut by release-please manifest mode on merge to main. Artifact builds are a plain CI matrix job (docs/adr/0003).
 - Build metadata is shared: a component Makefile sets `COMPONENT := <name>`, does `include ../../buildinfo.mk`, and links with `$(BUILDINFO_LDFLAGS)`. Every component then reports the same four-key object (`version`, `commit`, `tag`, `build_time`) from `GET /version` and `<binary> version -o json`, while plain `<binary> version` stays a bare token that status parses.

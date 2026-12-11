@@ -78,12 +78,12 @@ func waitRune(t *testing.T, s tcell.SimulationScreen, x, y int, want rune) tcell
 	t.Helper()
 	deadline := time.Now().Add(testTimeout)
 	for {
-		r, _, style, _ := s.GetContent(x, y)
-		if r == want {
+		str, style, _ := s.Get(x, y)
+		if str == string(want) {
 			return style
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("cell (%d,%d) holds %q, want %q", x, y, r, want)
+			t.Fatalf("cell (%d,%d) holds %q, want %q", x, y, str, want)
 			return style
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -362,7 +362,7 @@ func TestScrollKeepsCursorVisibleAfterResize(t *testing.T) {
 	p.draw()
 	// The cursor marker sits on the row of the selected item; with the
 	// cursor at the top of a 3-row window it is the top item row (y=0).
-	if r, _, _, _ := s.GetContent(0, 0); r != '>' {
+	if r, _, _ := s.Get(0, 0); r != ">" {
 		t.Errorf("cursor marker not drawn at the top row after resize; got %q", r)
 	}
 }
@@ -687,7 +687,7 @@ func TestSelectedRowBand(t *testing.T) {
 		s := newScreen(t)
 		p := newPicker(s, items, band)
 		p.draw()
-		_, _, style, _ := s.GetContent(dimCol, bottomItemRow)
+		_, style, _ := s.Get(dimCol, bottomItemRow)
 		if _, _, attr := style.Decompose(); attr&tcell.AttrReverse == 0 {
 			t.Errorf("selected row attrs %v lack reverse", attr)
 		}
@@ -703,9 +703,9 @@ func assertCell(
 	wantFg, wantBg tcell.Color,
 ) {
 	t.Helper()
-	r, _, style, _ := s.GetContent(x, y)
+	r, style, _ := s.Get(x, y)
 	fg, bg, _ := style.Decompose()
-	if r != wantRune || fg != wantFg || bg != wantBg {
+	if r != string(wantRune) || fg != wantFg || bg != wantBg {
 		t.Errorf(
 			"cell (%d,%d) = %q fg=%v bg=%v, want %q fg=%v bg=%v",
 			x,
