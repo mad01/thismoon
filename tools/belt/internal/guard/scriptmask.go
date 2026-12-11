@@ -344,7 +344,8 @@ func dataCat(cmd string, p wordPart, eof bool) (span, bool) {
 	if !ok || backtickBody(cmd, p.body) {
 		return body, ok
 	}
-	if !bash32Closes(cmd[p.body.from:p.body.to], p.quoted) && (!eof || !bash32Unclosed(cmd, p.body, p.quoted)) {
+	if !bash32Closes(cmd[p.body.from:p.body.to], p.quoted) &&
+		(!eof || !bash32Unclosed(cmd, p.body, p.quoted)) {
 		return span{}, false
 	}
 	return body, true
@@ -605,17 +606,21 @@ func scanPipedPrint(cmd string, patterns []deny) *Denial {
 }
 
 // readsScriptFromStdin reports whether a command is an interpreter with no
-// inline script, file argument or heredoc, so it runs what it reads.
+// inline script, file argument or heredoc, so it runs what it reads. A lone
+// - names standard input to any interpreter but a shell (dashOptions), even
+// one named by a path that may be a shell: reading more as a script scans
+// more.
 func readsScriptFromStdin(c shellCmd) bool {
 	tokens := stripWrappers(c.tokens())
 	if len(tokens) == 0 || len(c.docs) > 0 {
 		return false
 	}
-	flags, ok := isInterpreter(filepath.Base(tokens[0]))
+	head := filepath.Base(tokens[0])
+	flags, ok := isInterpreter(head)
 	if !ok {
 		return false
 	}
-	inline, file := parseInterpreterArgs(tokens[1:], flags)
+	inline, file := parseInterpreterArgs(tokens[1:], flags, dashOptions(head))
 	return !inline && file == ""
 }
 

@@ -130,7 +130,11 @@ func newDiscardGuard(cfg config.Config, f discardFixture, warned *[]string) *Git
 		if f.refspecsFail {
 			return fetchConfig{}, errors.New("git config failed")
 		}
-		return fetchConfig{refspecs: f.refspecs, prune: f.prunes, mirrorWorktrees: f.mirrorWorktrees}, nil
+		return fetchConfig{
+			refspecs:        f.refspecs,
+			prune:           f.prunes,
+			mirrorWorktrees: f.mirrorWorktrees,
+		}, nil
 	}
 	g.expiry = fakeExpiry
 	g.requireForce = func(_ context.Context, dir string) bool { return !f.unforced[dir] }
@@ -414,7 +418,10 @@ func TestGitDiscardResetCleanOptions(t *testing.T) {
 		{"git -c clean.requireForce=false clean -d", true},
 		{"git -c color.ui=never clean -d", true},
 		{"git --config-env=clean.requireForce=V clean", true},
-		{"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=clean.requireForce GIT_CONFIG_VALUE_0=false git clean -d", true},
+		{
+			"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=clean.requireForce GIT_CONFIG_VALUE_0=false git clean -d",
+			true,
+		},
 		{`export GIT_CONFIG_PARAMETERS="'clean.requireforce=false'"; git clean -d`, true},
 		{"git config clean.requireForce false && git clean -d", true},
 		{"git config --local clean.requireForce false; git clean", true},
@@ -753,6 +760,28 @@ func TestGitDiscardStashDrop(t *testing.T) {
 		{command: "git stash $(echo clear)", drops: true},
 		{command: "git stash d*", drops: true},
 		{command: "git stash dr{op,}", drops: true},
+		// A -h after `--` is an entry, a word the shell may turn into `--`
+		// may move it there, and a command in front of git may add one.
+		{command: "git stash drop -- -h", drops: true},
+		{command: "git stash clear -- --help", drops: true},
+		{command: "git stash drop $X -h", drops: true},
+		{command: "echo -- | xargs -I X git stash drop X -h", drops: true},
+		// A help flag: git prints the usage and runs nothing.
+		{command: "git stash drop -h"},
+		{command: "git stash drop --help"},
+		{command: "git stash drop -q -h"},
+		{command: "git stash drop -qh"},
+		{command: "git stash drop 'stash@{0}' -h"},
+		{command: "git stash clear -h"},
+		{command: "git stash clear --help"},
+		{command: "git -C /other stash drop -h"},
+		{command: "git stash pop -h"},
+		{command: "git stash -h"},
+		{command: "git stash --help"},
+		{command: "git stash -q -h"},
+		{command: "git stash push -h"},
+		{command: "git stash push -m wip --help"},
+		{command: "git stash save -h"},
 		// The subcommands that keep the entries' work.
 		{command: "git stash list"},
 		{command: "git stash show -p"},
@@ -779,6 +808,14 @@ func TestGitDiscardStashDrop(t *testing.T) {
 		{command: "echo f | xargs git stash push", pushes: true},
 		{command: "git stash dro", pushes: true},
 		{command: "git stash Drop", pushes: true},
+		// A help word that is an option's value or a pathspec: git pushes.
+		{command: "git stash -m -h", pushes: true},
+		{command: "git stash -mh", pushes: true},
+		{command: "git stash push --message --help", pushes: true},
+		{command: "git stash push --pathspec-from-file -h", pushes: true},
+		{command: "git stash -- -h", pushes: true},
+		{command: "git stash push -- --help", pushes: true},
+		{command: "echo f | xargs git stash push -h", pushes: true},
 		// A reflog or ref delete that reaches refs/stash, which holds the
 		// entries.
 		{command: "git reflog delete 'stash@{0}'", drops: true},
@@ -873,7 +910,9 @@ func TestGitDiscardStashDrop(t *testing.T) {
 		{command: `env sh -c "$(git -C . log -1 --pretty=format:%B)"`},
 		{command: `bash -c 'eval "$(git log -1 --format=%B)"'`},
 		{command: "python3 - <<'EOF'\nx = (\"a `git show HEAD:x` b\")\nEOF"},
-		{command: "python3 - <<'EOF'\nx = (\"a, an earlier `git config` write (`callSettings`).\"\n  \" b\")\nEOF"},
+		{
+			command: "python3 - <<'EOF'\nx = (\"a, an earlier `git config` write (`callSettings`).\"\n  \" b\")\nEOF",
+		},
 		{command: "git log -1 --format=%B"},
 		{command: "git log --oneline | head -5"},
 		{command: "git show HEAD:a.txt | wc -l"},
@@ -931,7 +970,10 @@ func TestGitDiscardFinalLoss(t *testing.T) {
 		// A reflog expire of now or all, in any form git reads.
 		{"git reflog expire --expire=now refs/heads/main", reflogFinalLoss},
 		{"git reflog expire --expire=all HEAD", reflogFinalLoss},
-		{"git reflog expire --expire=NOW HEAD", reflogFinalLoss}, // approxidate reads now in any case
+		{
+			"git reflog expire --expire=NOW HEAD",
+			reflogFinalLoss,
+		}, // approxidate reads now in any case
 		{"git reflog expire --expire now HEAD", reflogFinalLoss},
 		{"git reflog expire --expire='now' HEAD", reflogFinalLoss},
 		{"git reflog expire --expire-unreachable=now HEAD", reflogFinalLoss},
@@ -981,7 +1023,10 @@ func TestGitDiscardFinalLoss(t *testing.T) {
 		{"git reflog expire --expire=2099-01-01 HEAD", reflogFinalLoss},
 		{"git reflog expire --expire-unreachable=1.second.ago refs/heads/feat", reflogFinalLoss},
 		{"git reflog expire --expire-unreachable=29.days.ago HEAD", reflogFinalLoss},
-		{"git reflog expire --expire=91.days.ago --expire-unreachable=1.week.ago HEAD", reflogFinalLoss},
+		{
+			"git reflog expire --expire=91.days.ago --expire-unreachable=1.week.ago HEAD",
+			reflogFinalLoss,
+		},
 		// A reflog delete or drop of a branch or HEAD log.
 		{"git reflog delete HEAD@{1}", reflogDeleteFinalLoss},
 		{"git reflog delete refs/heads/feat@{0}", reflogDeleteFinalLoss},
@@ -1004,8 +1049,14 @@ func TestGitDiscardFinalLoss(t *testing.T) {
 		{"git repack -A -d --unpack-unreachable=now", repackFinalLoss},
 		{"git repack -Ad --unpack-unreachable 1.second.ago", repackFinalLoss},
 		{"git repack -a -d --unpack-unreachable=1.day.ago", repackFinalLoss},
-		{"git repack -a -d --unpack-unreachable=3.weeks.ago --no-unpack-unreachable", repackFinalLoss},
-		{"git repack -A -d --unpack-unreachable=", repackFinalLoss}, // an empty date is now to pack-objects
+		{
+			"git repack -a -d --unpack-unreachable=3.weeks.ago --no-unpack-unreachable",
+			repackFinalLoss,
+		},
+		{
+			"git repack -A -d --unpack-unreachable=",
+			repackFinalLoss,
+		}, // an empty date is now to pack-objects
 		{"git repack -a -d --frobnicate", repackFinalLoss},
 		{"xargs git repack", repackFinalLoss},
 		{"xargs git prune", pruneFinalLoss},
@@ -1014,7 +1065,10 @@ func TestGitDiscardFinalLoss(t *testing.T) {
 		{"git -c gc.pruneexpire=now gc --auto", callConfigFinalLoss},
 		{"git -c gc.reflogExpire=now gc", callConfigFinalLoss},
 		{"git -c gc.reflogExpireUnreachable=all gc", callConfigFinalLoss},
-		{"git -c 'gc.refs/heads/*.reflogExpire=now' reflog expire refs/heads/main", callConfigFinalLoss},
+		{
+			"git -c 'gc.refs/heads/*.reflogExpire=now' reflog expire refs/heads/main",
+			callConfigFinalLoss,
+		},
 		{"git -c gc.reflogExpire=now reflog expire HEAD", callConfigFinalLoss},
 		{"git -c gc.pruneExpire=now prune --expire=2.weeks.ago", callConfigFinalLoss},
 		{`git -c "gc.pruneExpire=$W" gc`, callConfigFinalLoss},
@@ -1037,20 +1091,44 @@ func TestGitDiscardFinalLoss(t *testing.T) {
 		{"echo -m x | xargs git -c gc.pruneExpire=now status", ""},
 		// The same settings from the environment, in front of git or exported
 		// before it.
-		{"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now git gc", callConfigFinalLoss},
-		{"env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now git gc", callConfigFinalLoss},
-		{"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.reflogExpire GIT_CONFIG_VALUE_0='now' git reflog expire HEAD", callConfigFinalLoss},
-		{"export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now; git commit -m x", callConfigFinalLoss},
-		{"export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now && git maintenance run --task=gc", callConfigFinalLoss},
-		{"GIT_CONFIG_KEY_3=gc.pruneExpire GIT_CONFIG_VALUE_3=1.week.ago git gc", callConfigFinalLoss},
-		{"GIT_CONFIG_KEY_0=gc.pruneExpire git gc", callConfigFinalLoss}, // the value may be exported
-		{"GIT_CONFIG_VALUE_0=now git gc", callConfigFinalLoss},          // the key may be exported
+		{
+			"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now git gc",
+			callConfigFinalLoss,
+		},
+		{
+			"env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now git gc",
+			callConfigFinalLoss,
+		},
+		{
+			"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.reflogExpire GIT_CONFIG_VALUE_0='now' git reflog expire HEAD",
+			callConfigFinalLoss,
+		},
+		{
+			"export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now; git commit -m x",
+			callConfigFinalLoss,
+		},
+		{
+			"export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now && git maintenance run --task=gc",
+			callConfigFinalLoss,
+		},
+		{
+			"GIT_CONFIG_KEY_3=gc.pruneExpire GIT_CONFIG_VALUE_3=1.week.ago git gc",
+			callConfigFinalLoss,
+		},
+		{
+			"GIT_CONFIG_KEY_0=gc.pruneExpire git gc",
+			callConfigFinalLoss,
+		}, // the value may be exported
+		{"GIT_CONFIG_VALUE_0=now git gc", callConfigFinalLoss}, // the key may be exported
 		{`GIT_CONFIG_KEY_0="$K" GIT_CONFIG_VALUE_0=now git gc`, callConfigFinalLoss},
 		{`GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0="$W" git gc`, callConfigFinalLoss},
 		{"GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0+=now git gc", callConfigFinalLoss},
 		{`GIT_CONFIG_PARAMETERS="'gc.pruneExpire'='now'" git gc`, callConfigFinalLoss},
 		{`GIT_CONFIG_PARAMETERS="'gc.pruneExpire=now'" git gc`, callConfigFinalLoss},
-		{`GIT_CONFIG_PARAMETERS="'core.pager'='less' 'gc.reflogExpire'='now'" git commit -m x`, callConfigFinalLoss},
+		{
+			`GIT_CONFIG_PARAMETERS="'core.pager'='less' 'gc.reflogExpire'='now'" git commit -m x`,
+			callConfigFinalLoss,
+		},
 		{`GIT_CONFIG_PARAMETERS="$P" git gc`, callConfigFinalLoss},
 		// A config write that sets one up for a later gc.
 		{"git config gc.pruneExpire now", configFinalLoss},
@@ -1138,7 +1216,10 @@ func TestGitDiscardFinalLoss(t *testing.T) {
 		{"git -c gc.reflogExpire=now reflog expire -n HEAD", ""},
 		{"git -c gc.pruneExpire=now prune -n", ""},
 		{"git -c gc.pruneExpire=now prune --dry-run --expire=3.weeks.ago", ""},
-		{"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now git status", ""},
+		{
+			"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=now git status",
+			"",
+		},
 		{"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gc.auto GIT_CONFIG_VALUE_0=0 git commit -m x", ""},
 		{"GIT_CONFIG_KEY_0=gc.pruneExpire GIT_CONFIG_VALUE_0=3.weeks.ago git gc", ""},
 		{`GIT_CONFIG_PARAMETERS="'core.pager'='less'" git commit -m x`, ""},
@@ -1201,7 +1282,10 @@ func TestGitDiscardFinalLoss(t *testing.T) {
 		})
 	}
 	if !strings.Contains(finalLossReason(gcFinalLoss), "`! <command>`") {
-		t.Errorf("final loss reason %q does not hand over `! <command>`", finalLossReason(gcFinalLoss))
+		t.Errorf(
+			"final loss reason %q does not hand over `! <command>`",
+			finalLossReason(gcFinalLoss),
+		)
 	}
 }
 
@@ -1242,7 +1326,10 @@ func TestGitDiscardForcedFetch(t *testing.T) {
 		{"git fetch -- origin +main:feat", "the branch `feat`"},
 		{"git fetch origin '+refs/heads/*:refs/heads/*'", "the branches `refs/heads/*`"},
 		{"git fetch origin '+refs/heads/*:refs/heads/fe*'", "the branches `refs/heads/fe*`"},
-		{"git fetch --refmap='+refs/heads/*:refs/heads/*' origin main", "the branches `refs/heads/*`"},
+		{
+			"git fetch --refmap='+refs/heads/*:refs/heads/*' origin main",
+			"the branches `refs/heads/*`",
+		},
 		{"git -C /other fetch -f origin main:feat", "the branch `feat`"},
 		{"cd /other && git fetch origin +main:feat", "the branch `feat`"},
 		{"sh -c 'git fetch origin +main:feat'", "the branch `feat`"},
@@ -1262,22 +1349,52 @@ func TestGitDiscardForcedFetch(t *testing.T) {
 		{"git pull --rebase origin +main:feat", "the branch `feat`"},
 		{"git pull -r --ff-only -j4 --log=3 origin +main:feat", "the branch `feat`"},
 		{"git pull origin '+refs/heads/*:refs/heads/*'", "the branches `refs/heads/*`"},
-		{"git pull --refmap='+refs/heads/*:refs/heads/*' origin main", "the branches `refs/heads/*`"},
+		{
+			"git pull --refmap='+refs/heads/*:refs/heads/*' origin main",
+			"the branches `refs/heads/*`",
+		},
 		{"git pull --frobnicate origin main", anyBranch.what},
 		{"echo +main:feat | xargs git pull origin", anyBranch.what},
 		// A remote.<name>.fetch setting is a refspec too, with refspecs on the
 		// command line or none.
-		{"git -c remote.origin.fetch=+refs/heads/*:refs/heads/* fetch origin", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' fetch --all", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' pull", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' fetch origin main", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' fetch -f origin", "the branches `refs/heads/*`"},
+		{
+			"git -c remote.origin.fetch=+refs/heads/*:refs/heads/* fetch origin",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' fetch --all",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' pull",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' fetch origin main",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' fetch -f origin",
+			"the branches `refs/heads/*`",
+		},
 		{"git -c Remote.Origin.Fetch=+main:feat fetch origin", "the branch `feat`"},
-		{"git -c 'remote.origin.fetch=+refs/*:refs/*' fetch origin", "every branch `refs/*` covers"},
+		{
+			"git -c 'remote.origin.fetch=+refs/*:refs/*' fetch origin",
+			"every branch `refs/*` covers",
+		},
 		{"git fetch origin '+refs/*:refs/*'", "every branch `refs/*` covers"},
-		{"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.fetch GIT_CONFIG_VALUE_0=+main:feat git fetch origin", "the branch `feat`"},
-		{"export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.fetch GIT_CONFIG_VALUE_0=+main:feat; git pull", "the branch `feat`"},
-		{`GIT_CONFIG_PARAMETERS="'remote.origin.fetch'='+main:feat'" git fetch origin`, "the branch `feat`"},
+		{
+			"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.fetch GIT_CONFIG_VALUE_0=+main:feat git fetch origin",
+			"the branch `feat`",
+		},
+		{
+			"export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.fetch GIT_CONFIG_VALUE_0=+main:feat; git pull",
+			"the branch `feat`",
+		},
+		{
+			`GIT_CONFIG_PARAMETERS="'remote.origin.fetch'='+main:feat'" git fetch origin`,
+			"the branch `feat`",
+		},
 		{"git --config-env=remote.origin.fetch=SPEC fetch origin", anyBranch.what},
 		{`git -c "remote.origin.fetch=$S" fetch`, anyBranch.what},
 		// Nothing forced into a branch, or nothing there to lose.
@@ -1312,7 +1429,10 @@ func TestGitDiscardForcedFetch(t *testing.T) {
 		{"git pull origin +main:fully-pushed", ""},
 		{"git pull origin +main:refs/remotes/origin/main", ""},
 		{"git -c remote.origin.fetch=+refs/heads/*:refs/remotes/origin/* fetch origin", ""},
-		{"git -c remote.origin.fetch=refs/heads/*:refs/heads/* fetch origin", ""}, // git refuses a non-fast-forward
+		{
+			"git -c remote.origin.fetch=refs/heads/*:refs/heads/* fetch origin",
+			"",
+		}, // git refuses a non-fast-forward
 		{"git -c remote.origin.url=/x fetch origin", ""},
 		{"git -c remote.origin.fetch=+main:fully-pushed pull", ""},
 		{"GIT_CONFIG_KEY_0=remote.origin.prune GIT_CONFIG_VALUE_0=true git fetch", ""},
@@ -1320,10 +1440,19 @@ func TestGitDiscardForcedFetch(t *testing.T) {
 		{"git commit -m 'git fetch -f origin main:feat'", ""},
 		// A remote update fetches with the settings and the repository's
 		// refspecs, as a fetch --all does.
-		{"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' remote update", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' remote update origin", "the branches `refs/heads/*`"},
+		{
+			"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' remote update",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' remote update origin",
+			"the branches `refs/heads/*`",
+		},
 		{"git -c 'remote.origin.fetch=+main:feat' remote -v update --prune", "the branch `feat`"},
-		{"GIT_CONFIG_PARAMETERS=\"'remote.origin.fetch'='+main:feat'\" git remote update", "the branch `feat`"},
+		{
+			"GIT_CONFIG_PARAMETERS=\"'remote.origin.fetch'='+main:feat'\" git remote update",
+			"the branch `feat`",
+		},
 		{`git -c "remote.origin.fetch=$S" remote update`, anyBranch.what},
 		{"git remote update", ""},
 		{"git remote update --prune", ""},
@@ -1333,17 +1462,38 @@ func TestGitDiscardForcedFetch(t *testing.T) {
 		{"git remote $X", ""},
 		{"git -c 'remote.origin.fetch=+main:fully-pushed' remote update", ""},
 		// A refspec an earlier step writes to a config file counts.
-		{"git config --add remote.origin.fetch '+refs/heads/*:refs/heads/*' && git fetch", "the branches `refs/heads/*`"},
-		{"git config --add remote.origin.fetch +refs/heads/*:refs/heads/* && git fetch", "the branches `refs/heads/*`"},
+		{
+			"git config --add remote.origin.fetch '+refs/heads/*:refs/heads/*' && git fetch",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git config --add remote.origin.fetch +refs/heads/*:refs/heads/* && git fetch",
+			"the branches `refs/heads/*`",
+		},
 		{"git config remote.origin.fetch +main:feat && git pull", "the branch `feat`"},
-		{"git config --replace-all remote.origin.fetch +main:feat && git fetch origin", "the branch `feat`"},
+		{
+			"git config --replace-all remote.origin.fetch +main:feat && git fetch origin",
+			"the branch `feat`",
+		},
 		{"git config set --append remote.origin.fetch +main:feat; git fetch", "the branch `feat`"},
-		{"git config --global --add remote.origin.fetch +main:feat && git remote update", "the branch `feat`"},
+		{
+			"git config --global --add remote.origin.fetch +main:feat && git remote update",
+			"the branch `feat`",
+		},
 		{"git config --add remote.origin.fetch \"$S\" && git fetch", anyBranch.what},
-		{"git remote add --mirror=fetch backup /x && git fetch backup", "every branch `refs/*` covers"},
+		{
+			"git remote add --mirror=fetch backup /x && git fetch backup",
+			"every branch `refs/*` covers",
+		},
 		{"git remote add --mirror backup /x && git fetch backup", "every branch `refs/*` covers"},
-		{"git remote add -t heads/feat --mirror=fetch backup /x && git fetch backup", "the branch `feat`"},
-		{"git remote add -t \"$B\" --mirror=fetch backup /x && git fetch backup", "every branch `refs/*` covers"},
+		{
+			"git remote add -t heads/feat --mirror=fetch backup /x && git fetch backup",
+			"the branch `feat`",
+		},
+		{
+			"git remote add -t \"$B\" --mirror=fetch backup /x && git fetch backup",
+			"every branch `refs/*` covers",
+		},
 		{"git remote add --mirror=push backup /x && git fetch backup", ""},
 		{"git remote add backup /x && git fetch backup", ""},
 		// A remote add -f fetches through the refspecs it writes.
@@ -1379,9 +1529,18 @@ func TestGitDiscardForcedFetch(t *testing.T) {
 			case tt.want == "":
 			case !strings.HasPrefix(d.Reason, "belt[git-discard]: this force-fetches into a local branch: "+
 				"it may move "+tt.want+" off commit "+tip[:shortOIDLen]):
-				t.Errorf("Check(%q) = %q, want it to name %s and the commit", tt.command, d.Reason, tt.want)
+				t.Errorf(
+					"Check(%q) = %q, want it to name %s and the commit",
+					tt.command,
+					d.Reason,
+					tt.want,
+				)
 			case !strings.Contains(d.Reason, "`git branch <name> "+tip[:shortOIDLen]+"`"):
-				t.Errorf("Check(%q) = %q, want the branch command that keeps the commit", tt.command, d.Reason)
+				t.Errorf(
+					"Check(%q) = %q, want the branch command that keeps the commit",
+					tt.command,
+					d.Reason,
+				)
 			}
 		})
 	}
@@ -1415,39 +1574,105 @@ func TestGitDiscardFetchPrune(t *testing.T) {
 		{"git fetch -p origin " + heads, "the branches `refs/heads/*`"},
 		{"git fetch -qp origin " + heads, "the branches `refs/heads/*`"},
 		{"git fetch --no-prune --prune origin " + heads, "the branches `refs/heads/*`"},
-		{"git fetch --prune origin 'refs/heads/fe*:refs/heads/fe*'", "the branches `refs/heads/fe*`"},
+		{
+			"git fetch --prune origin 'refs/heads/fe*:refs/heads/fe*'",
+			"the branches `refs/heads/fe*`",
+		},
 		{"git fetch --prune origin 'refs/*:refs/*'", "every branch `refs/*` covers"},
 		{"git fetch --prune --refmap=" + heads + " origin main", "the branches `refs/heads/*`"},
 		{"git pull --prune origin " + heads, "the branches `refs/heads/*`"},
 		{"git -c fetch.prune=true fetch origin " + heads, "the branches `refs/heads/*`"},
-		{"git -c fetch.prune fetch origin " + heads, "the branches `refs/heads/*`"}, // no value is true
+		{
+			"git -c fetch.prune fetch origin " + heads,
+			"the branches `refs/heads/*`",
+		}, // no value is true
 		{"git -c Fetch.Prune=1 pull origin " + heads, "the branches `refs/heads/*`"},
 		{"git -c remote.origin.prune=yes fetch origin " + heads, "the branches `refs/heads/*`"},
 		{`git -c "fetch.prune=$P" fetch origin ` + heads, "the branches `refs/heads/*`"},
 		{"git --config-env=fetch.prune=P fetch origin " + heads, "the branches `refs/heads/*`"},
-		{"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=fetch.prune GIT_CONFIG_VALUE_0=true git fetch origin " + heads, "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' fetch --prune", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' -c fetch.prune=true remote update", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote update --prune", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote update -p origin", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote update --frobnicate", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote $X", "the branches `refs/heads/*`"},
+		{
+			"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=fetch.prune GIT_CONFIG_VALUE_0=true git fetch origin " + heads,
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' fetch --prune",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' -c fetch.prune=true remote update",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote update --prune",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote update -p origin",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote update --frobnicate",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote $X",
+			"the branches `refs/heads/*`",
+		},
 		{"git config fetch.prune true && git fetch origin " + heads, "the branches `refs/heads/*`"},
-		{"git config --add remote.origin.fetch " + heads + " && git fetch --prune", "the branches `refs/heads/*`"},
-		{"git config remote.origin.prune true; git config --add remote.origin.fetch " + heads + "; git remote update", "the branches `refs/heads/*`"},
+		{
+			"git config --add remote.origin.fetch " + heads + " && git fetch --prune",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git config remote.origin.prune true; git config --add remote.origin.fetch " + heads + "; git remote update",
+			"the branches `refs/heads/*`",
+		},
 		// A remote prune deletes through the refspecs, a + one too, and
 		// through an exact one written into refs/heads/.
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune origin", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' remote prune origin", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=+refs/*:refs/*' remote prune origin", "every branch `refs/*` covers"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote -v prune origin upstream", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune --no-dry-run origin", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune -n --no-dry-run origin", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune --frobnicate origin", "the branches `refs/heads/*`"},
-		{"git -c 'remote.origin.fetch=main:refs/heads/feat' remote prune origin", "the branch `feat`"},
-		{"git -c 'remote.origin.fetch=+refs/heads/gone:refs/heads/feat' remote prune origin", "the branch `feat`"},
-		{"git config --add remote.origin.fetch " + heads + " && git remote prune origin", "the branches `refs/heads/*`"},
-		{"echo origin | xargs git -c remote.origin.fetch=" + heads + " remote prune -n", "the branches `refs/heads/*`"},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune origin",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=+refs/heads/*:refs/heads/*' remote prune origin",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=+refs/*:refs/*' remote prune origin",
+			"every branch `refs/*` covers",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote -v prune origin upstream",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune --no-dry-run origin",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune -n --no-dry-run origin",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune --frobnicate origin",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"git -c 'remote.origin.fetch=main:refs/heads/feat' remote prune origin",
+			"the branch `feat`",
+		},
+		{
+			"git -c 'remote.origin.fetch=+refs/heads/gone:refs/heads/feat' remote prune origin",
+			"the branch `feat`",
+		},
+		{
+			"git config --add remote.origin.fetch " + heads + " && git remote prune origin",
+			"the branches `refs/heads/*`",
+		},
+		{
+			"echo origin | xargs git -c remote.origin.fetch=" + heads + " remote prune -n",
+			"the branches `refs/heads/*`",
+		},
 		// A fetch that prunes nothing, or nothing in refs/heads.
 		{"git fetch --prune", ""},
 		{"git fetch -p origin", ""},
@@ -1463,7 +1688,10 @@ func TestGitDiscardFetchPrune(t *testing.T) {
 		{"git -c fetch.prunetags=true fetch origin " + heads, ""},
 		{"git fetch -P origin " + heads, ""}, // --prune-tags alone prunes nothing
 		{"git fetch --prune --prune-tags", ""},
-		{"git fetch --prune origin refs/heads/main:refs/heads/feat", ""}, // an exact refspec prunes nothing
+		{
+			"git fetch --prune origin refs/heads/main:refs/heads/feat",
+			"",
+		}, // an exact refspec prunes nothing
 		{"git fetch --prune origin 'refs/heads/*:refs/remotes/origin/*'", ""},
 		{"git fetch --prune origin 'refs/tags/*:refs/tags/*'", ""},
 		{"git fetch --prune origin 'refs/heads/*:refs/heads/pushed/*'", ""},
@@ -1477,9 +1705,15 @@ func TestGitDiscardFetchPrune(t *testing.T) {
 		{"git config fetch.prune false && git fetch origin " + heads, ""},
 		{"git remote prune origin", ""},
 		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune -n origin", ""},
-		{"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune --dry-run origin", ""},
+		{
+			"git -c 'remote.origin.fetch=refs/heads/*:refs/heads/*' remote prune --dry-run origin",
+			"",
+		},
 		{"git -c 'remote.origin.fetch=refs/heads/*:refs/remotes/origin/*' remote prune origin", ""},
-		{"git -c 'remote.origin.fetch=+main:feat' remote prune origin", ""}, // git compares refs/heads/feat with feat
+		{
+			"git -c 'remote.origin.fetch=+main:feat' remote prune origin",
+			"",
+		}, // git compares refs/heads/feat with feat
 		{"git -c 'remote.origin.fetch=refs/heads/main:heads/feat' remote prune origin", ""},
 	}
 	for _, tt := range tests {
@@ -1494,7 +1728,12 @@ func TestGitDiscardFetchPrune(t *testing.T) {
 				t.Fatalf("Check(%q) allowed, want a deny naming %s", tt.command, tt.want)
 			case tt.want == "":
 			case d.Reason != "belt[git-discard]: "+fetchLossReason(prunedReason(tt.want, tip)):
-				t.Errorf("Check(%q) = %q, want it to name %s and the commit", tt.command, d.Reason, tt.want)
+				t.Errorf(
+					"Check(%q) = %q, want it to name %s and the commit",
+					tt.command,
+					d.Reason,
+					tt.want,
+				)
 			}
 		})
 	}
@@ -1574,14 +1813,22 @@ func TestParseFetchConfig(t *testing.T) {
 		want    fetchConfig
 	}{
 		{
-			name:    "a mirror clone",
-			entries: []string{bare, "remote.origin.fetch\n+refs/*:refs/*", "remote.origin.mirror\ntrue"},
-			want:    fetchConfig{bareMirrors: mirrorSpec},
+			name: "a mirror clone",
+			entries: []string{
+				bare,
+				"remote.origin.fetch\n+refs/*:refs/*",
+				"remote.origin.mirror\ntrue",
+			},
+			want: fetchConfig{bareMirrors: mirrorSpec},
 		},
 		{
-			name:    "the mirror key first",
-			entries: []string{"remote.origin.mirror\ntrue", "remote.origin.fetch\n+refs/*:refs/*", bare},
-			want:    fetchConfig{bareMirrors: mirrorSpec},
+			name: "the mirror key first",
+			entries: []string{
+				"remote.origin.mirror\ntrue",
+				"remote.origin.fetch\n+refs/*:refs/*",
+				bare,
+			},
+			want: fetchConfig{bareMirrors: mirrorSpec},
 		},
 		{
 			name:    "a mirror key with no value",
@@ -1589,9 +1836,13 @@ func TestParseFetchConfig(t *testing.T) {
 			want:    fetchConfig{bareMirrors: mirrorSpec},
 		},
 		{
-			name:    "a core.bare key with no value",
-			entries: []string{"core.bare", "remote.origin.fetch\n+refs/*:refs/*", "remote.origin.mirror"},
-			want:    fetchConfig{bareMirrors: mirrorSpec},
+			name: "a core.bare key with no value",
+			entries: []string{
+				"core.bare",
+				"remote.origin.fetch\n+refs/*:refs/*",
+				"remote.origin.mirror",
+			},
+			want: fetchConfig{bareMirrors: mirrorSpec},
 		},
 		{
 			name:    "a remote name with a dot",
@@ -1606,9 +1857,13 @@ func TestParseFetchConfig(t *testing.T) {
 			want: fetchConfig{refspecs: mirrorSpec},
 		},
 		{
-			name:    "a mirror remote with a work tree",
-			entries: []string{"core.bare\nfalse", "remote.m.fetch\n+refs/*:refs/*", "remote.m.mirror\ntrue"},
-			want:    fetchConfig{refspecs: mirrorSpec},
+			name: "a mirror remote with a work tree",
+			entries: []string{
+				"core.bare\nfalse",
+				"remote.m.fetch\n+refs/*:refs/*",
+				"remote.m.mirror\ntrue",
+			},
+			want: fetchConfig{refspecs: mirrorSpec},
 		},
 		{
 			name:    "a mirror remote with no core.bare",
@@ -1616,9 +1871,14 @@ func TestParseFetchConfig(t *testing.T) {
 			want:    fetchConfig{refspecs: mirrorSpec},
 		},
 		{
-			name:    "a later false core.bare",
-			entries: []string{bare, "remote.m.fetch\n+refs/*:refs/*", "remote.m.mirror\ntrue", "core.bare\nno"},
-			want:    fetchConfig{refspecs: mirrorSpec},
+			name: "a later false core.bare",
+			entries: []string{
+				bare,
+				"remote.m.fetch\n+refs/*:refs/*",
+				"remote.m.mirror\ntrue",
+				"core.bare\nno",
+			},
+			want: fetchConfig{refspecs: mirrorSpec},
 		},
 		{
 			name: "a mirror beside a remote that is none",
@@ -1637,14 +1897,32 @@ func TestParseFetchConfig(t *testing.T) {
 			want:    fetchConfig{refspecs: []string{"+refs/heads/*:refs/heads/*"}},
 		},
 		{
-			name:    "git's default refspec",
-			entries: []string{"core.bare\nfalse", "remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*"},
-			want:    fetchConfig{refspecs: []string{"+refs/heads/*:refs/remotes/origin/*"}},
+			name: "git's default refspec",
+			entries: []string{
+				"core.bare\nfalse",
+				"remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*",
+			},
+			want: fetchConfig{refspecs: []string{"+refs/heads/*:refs/remotes/origin/*"}},
 		},
-		{name: "fetch.prune", entries: []string{"fetch.prune\ntrue"}, want: fetchConfig{prune: true}},
-		{name: "fetch.prune with no value", entries: []string{"fetch.prune"}, want: fetchConfig{prune: true}},
-		{name: "a later false fetch.prune", entries: []string{"fetch.prune\ntrue", "fetch.prune\nfalse"}},
-		{name: "remote.<name>.prune", entries: []string{"remote.origin.prune\n1"}, want: fetchConfig{prune: true}},
+		{
+			name:    "fetch.prune",
+			entries: []string{"fetch.prune\ntrue"},
+			want:    fetchConfig{prune: true},
+		},
+		{
+			name:    "fetch.prune with no value",
+			entries: []string{"fetch.prune"},
+			want:    fetchConfig{prune: true},
+		},
+		{
+			name:    "a later false fetch.prune",
+			entries: []string{"fetch.prune\ntrue", "fetch.prune\nfalse"},
+		},
+		{
+			name:    "remote.<name>.prune",
+			entries: []string{"remote.origin.prune\n1"},
+			want:    fetchConfig{prune: true},
+		},
 		{name: "a false remote.<name>.prune", entries: []string{"remote.origin.prune\noff"}},
 		{
 			name:    "a remote named x.fetch",
@@ -2006,7 +2284,10 @@ func TestGitDiscardDecision(t *testing.T) {
 			cfg: config.Config{Guards: map[string]config.Toggle{
 				GitDiscardID: {AllowRepos: []string{"github.com/mad01/*"}},
 			}},
-			fixture: discardFixture{repo: repo, unpushed: map[string]string{"refs/heads/feat": "85cb511"}},
+			fixture: discardFixture{
+				repo:     repo,
+				unpushed: map[string]string{"refs/heads/feat": "85cb511"},
+			},
 			command: "git fetch origin +main:feat", cwd: "/repo",
 		},
 		{
@@ -2014,7 +2295,10 @@ func TestGitDiscardDecision(t *testing.T) {
 			cfg: config.Config{Guards: map[string]config.Toggle{
 				GitDiscardID: {Mode: config.ModeSoft},
 			}},
-			fixture: discardFixture{repo: repo, unpushed: map[string]string{"refs/heads/feat": "85cb511"}},
+			fixture: discardFixture{
+				repo:     repo,
+				unpushed: map[string]string{"refs/heads/feat": "85cb511"},
+			},
 			command: "git fetch -f origin main:feat", cwd: "/repo", wantWarn: true,
 		},
 		{

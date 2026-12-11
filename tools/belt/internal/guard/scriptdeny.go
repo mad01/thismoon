@@ -99,10 +99,13 @@ var wrapperOptions = map[string]wrapperSpec{
 	"exec":      {short: "a:cl"},
 	"nohup":     {long: "help version"},
 	"setsid":    {short: "cfwhV", long: "ctty fork wait help version", async: true},
-	"time":      {short: "af:hlo:pqVv", long: "append format: output: portability quiet verbose help version"},
-	"timeout":   timeoutSpec,
-	"gtimeout":  timeoutSpec,
-	"nice":      {short: "n:0123456789", long: "adjustment: help version"},
+	"time": {
+		short: "af:hlo:pqVv",
+		long:  "append format: output: portability quiet verbose help version",
+	},
+	"timeout":  timeoutSpec,
+	"gtimeout": timeoutSpec,
+	"nice":     {short: "n:0123456789", long: "adjustment: help version"},
 	"ionice": {
 		short: "c:n:p:P:tu:hV",
 		long:  "class: classdata: pid: pgid: ignore uid: help version",
@@ -234,7 +237,8 @@ func (g *ScriptDenyList) check(in Input) *Denial {
 		}
 		return nil
 	}
-	if bash5 := maskDataBash5(in.Command, hooked); bash5 != cmd && g.scanMasked(in, bash5, patterns) == nil {
+	if bash5 := maskDataBash5(in.Command, hooked); bash5 != cmd &&
+		g.scanMasked(in, bash5, patterns) == nil {
 		return bash32Denial(d)
 	}
 	return d
@@ -297,7 +301,8 @@ func (g *ScriptDenyList) checkSegment(s scan, i int) *Denial {
 	fields := strings.Fields(seg.text)
 	tokens, kind := unwrapCommand(fields)
 	for _, word := range fields[:len(fields)-len(tokens)] {
-		if strings.ContainsRune(word, '/') && !strings.Contains(word, "=") && wrapperName(filepath.Base(word)) {
+		if strings.ContainsRune(word, '/') && !strings.Contains(word, "=") &&
+			wrapperName(filepath.Base(word)) {
 			if d := g.scanRunFile(s, word); d != nil {
 				return d
 			}
@@ -314,12 +319,11 @@ func (g *ScriptDenyList) checkSegment(s scan, i int) *Denial {
 		head = runner // "$SHELL" -c …, S=sh; … | $S
 	}
 	if flags, ok := isInterpreter(head); ok {
-		return g.checkInterpreter(s, i, head, tokens[1:], flags)
+		return g.checkInterpreter(s, i, tokens[0], head, tokens[1:], flags)
 	}
 	switch {
 	case head == "uv" && len(tokens) > 1 && tokens[1] == "run":
-		_, file := parseInterpreterArgs(tokens[2:], inlineC)
-		return g.scanTarget(s, file)
+		return g.checkUvRun(s, i, tokens[0], tokens[2:])
 	case head == "eval":
 		// The eval argument may span separator splits inside quotes; scan
 		// from this segment to the end of the command, like inline scripts.
@@ -350,15 +354,46 @@ func (g *ScriptDenyList) scanRunFile(s scan, path string) *Denial {
 	return nil
 }
 
-// checkInterpreter handles a segment whose head is an interpreter: an inline
-// script (-c/-e string or heredoc), a script file argument, a `< file` stdin
-// redirect, or a pipe feeding it from a producer segment. A shell's -c may
-// sit in a bundle (`bash -lc`, `sh -ec`; inlineScriptAt).
+// checkInterpreter handles a segment whose command word names an
+// interpreter (head): an inline script (-c/-e string or heredoc), a script
+// file argument, a `< file` stdin redirect, or a pipe feeding it from a
+// producer segment. A lone - may name standard input as the script
+// (stdinDash); when belt cannot read that input, the words after - are
+// scanned as before as well.
 func (g *ScriptDenyList) checkInterpreter(
-	s scan, i int, head string, args []string, inlineFlags map[string]bool,
+	s scan, i int, word, head string, args []string, inlineFlags map[string]bool,
+) *Denial {
+	dash, read := s.stdinDash(i, word, head, args)
+	if dash != nil && !read {
+		if d := g.scanInterpreter(s, i, head, args, inlineFlags, nil); d != nil {
+			return d
+		}
+	}
+	return g.scanInterpreter(s, i, head, args, inlineFlags, dash)
+}
+
+// checkUvRun scans the script `uv run` runs, read as checkInterpreter reads
+// an interpreter's words.
+func (g *ScriptDenyList) checkUvRun(s scan, i int, word string, args []string) *Denial {
+	dash, read := s.stdinDash(i, word, "uv", args)
+	if dash != nil && !read {
+		_, file := parseInterpreterArgs(args, inlineC, nil)
+		if d := g.scanTarget(s, file); d != nil {
+			return d
+		}
+	}
+	_, file := parseInterpreterArgs(args, inlineC, dash)
+	return g.scanTarget(s, file)
+}
+
+// scanInterpreter is one reading of checkInterpreter's segment, with dash
+// for parseInterpreterArgs. A shell's -c may sit in a bundle (`bash -lc`,
+// `sh -ec`; inlineScriptAt).
+func (g *ScriptDenyList) scanInterpreter(
+	s scan, i int, head string, args []string, inlineFlags map[string]bool, dash *wrapperSpec,
 ) *Denial {
 	seg := s.segs[i]
-	inline, file := parseInterpreterArgs(args, inlineFlags)
+	inline, file := parseInterpreterArgs(args, inlineFlags, dash)
 	if shellInterpreters[head] && inlineScriptAt(slices.Concat([]string{head}, args)) >= 0 {
 		inline, file = true, ""
 	}
@@ -856,7 +891,13 @@ func scanBash32Tail(cmd string, patterns []deny) *Denial {
 		return nil
 	}
 	tail := strings.ReplaceAll(cmd[at:], "#", " ")
-	return scanLines(tail, "the text after a $(cat <<'EOF' ... EOF) message", patterns, readShellNames(cmd), 0)
+	return scanLines(
+		tail,
+		"the text after a $(cat <<'EOF' ... EOF) message",
+		patterns,
+		readShellNames(cmd),
+		0,
+	)
 }
 
 // scanText checks every non-comment logical line against every pattern —
@@ -916,22 +957,28 @@ func scanLines(text, where string, patterns []deny, names shellNames, depth int)
 
 // parseInterpreterArgs walks the tokens after an interpreter and reports
 // whether it runs an inline script (a flag from inlineFlags), or which file
-// it runs — a positional argument or a `< file` stdin redirect. An inline
-// flag counts only before the file argument — in `python x.py -c foo` the -c
-// belongs to the script, and x.py must still be scanned.
-func parseInterpreterArgs(tokens []string, inlineFlags map[string]bool) (inline bool, file string) {
+// it runs — a positional argument or a `< file` stdin redirect, `0< file`
+// too. An inline flag counts only before the file argument — in `python
+// x.py -c foo` the -c belongs to the script, and x.py must still be scanned.
+// With dash (stdinDash), a lone - names standard input as the script, so the
+// words after it are the script's arguments and only a stdin redirect names
+// a file: `python3 - x <<'EOF'` runs the heredoc, not x. That holds for a -
+// before any option, or right after one dash lists as taking no value;
+// after any other option the - may be its value (`python3 -W - x.py` runs
+// x.py) and reads as before. With dash nil, - always reads as before, as a
+// shell reads it: the end of the options (`bash - x.sh` runs x.sh).
+func parseInterpreterArgs(
+	tokens []string,
+	inlineFlags map[string]bool,
+	dash *wrapperSpec,
+) (inline bool, file string) {
+	fromStdin, valued := false, false
 	for i := 0; i < len(tokens); i++ {
 		tok := tokens[i]
+		if strings.HasPrefix(tok, "0<") {
+			tok = tok[1:] // 0< redirects standard input as < does
+		}
 		switch {
-		case inlineFlags[tok]:
-			return true, ""
-		case tok == "--":
-			if i+1 < len(tokens) {
-				return false, tokens[i+1]
-			}
-			return false, ""
-		case tok == "-m":
-			return false, "" // python -m runs a module, not a file
 		case tok == "<<" || tok == "<<-":
 			i++ // heredoc: skip the delimiter token, the body is scanned via the segment text
 		case strings.HasPrefix(tok, "<<"):
@@ -943,8 +990,21 @@ func parseInterpreterArgs(tokens []string, inlineFlags map[string]bool) (inline 
 			return false, ""
 		case strings.HasPrefix(tok, "<"):
 			return false, tok[1:] // attached stdin redirect: <x.sh
+		case fromStdin:
+			continue // an argument of the script standard input holds
+		case dash != nil && tok == "-" && !valued:
+			fromStdin = true
+		case inlineFlags[tok]:
+			return true, ""
+		case tok == "--":
+			if i+1 < len(tokens) {
+				return false, tokens[i+1]
+			}
+			return false, ""
+		case tok == "-m":
+			return false, "" // python -m runs a module, not a file
 		case strings.HasPrefix(tok, "-"):
-			continue
+			valued = dash == nil || !dash.takesNoValue(tok)
 		default:
 			return false, tok
 		}

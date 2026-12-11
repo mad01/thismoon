@@ -167,7 +167,10 @@ func TestDirectDenyListKeepsFrozenVerdicts(t *testing.T) {
 	g, groups, root := directFrozenCorpus(t)
 	frozen := readFrozenVerdicts(t, directFrozenVerdicts)
 	if got := frozenPrint([]string{strings.Join(uniquePatterns(trancheEntries), "\n")}); got != frozen.patterns {
-		t.Fatalf("the tranche deny list changed since the verdicts were frozen (fingerprint %s)", got)
+		t.Fatalf(
+			"the tranche deny list changed since the verdicts were frozen (fingerprint %s)",
+			got,
+		)
 	}
 	passes := map[string]bool{}
 	for _, b := range directBlocks {
@@ -186,7 +189,12 @@ func TestDirectDenyListKeepsFrozenVerdicts(t *testing.T) {
 			t.Fatalf("group %s has no frozen verdicts", group.name)
 		}
 		if len(group.inputs) < len(want) {
-			t.Fatalf("group %s has %d inputs, the frozen verdicts %d", group.name, len(group.inputs), len(want))
+			t.Fatalf(
+				"group %s has %d inputs, the frozen verdicts %d",
+				group.name,
+				len(group.inputs),
+				len(want),
+			)
 		}
 		if got := groupPrint(group.inputs[:len(want)], root); got != frozen.prints[group.name] {
 			t.Fatalf("group %s changed since the verdicts were frozen (fingerprint %s); "+
@@ -195,7 +203,16 @@ func TestDirectDenyListKeepsFrozenVerdicts(t *testing.T) {
 		for i, e := range group.inputs {
 			now := g.Check(Input{Event: EventBash, Command: e.command, Cwd: e.cwd}) != nil
 			inputs++
-			checkFrozen(t, e, now, i < len(want) && want[i], i < len(want), passes, tightened)
+			checkFrozen(
+				t,
+				e,
+				now,
+				i < len(want) && want[i],
+				i < len(want),
+				false,
+				passes,
+				tightened,
+			)
 			if i < len(want) && want[i] {
 				frozenDenies++
 			}

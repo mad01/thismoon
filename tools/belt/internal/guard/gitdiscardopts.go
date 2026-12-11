@@ -236,6 +236,33 @@ var switchOptions = []gitOpt{
 	{long: "ignore-other-worktrees", negates: true},
 }
 
+// stashSaveOptions are the options of `git stash save -h` (git 2.55).
+var stashSaveOptions = []gitOpt{
+	{long: "keep-index", short: 'k', negates: true},
+	{long: "staged", short: 'S', negates: true},
+	{long: "patch", short: 'p', negates: true},
+	{long: "auto-advance", negates: true},
+	{long: "unified", short: 'U', arg: argNeeded},
+	{long: "inter-hunk-context", arg: argNeeded},
+	{long: "quiet", short: 'q', negates: true},
+	{long: "include-untracked", short: 'u', negates: true},
+	{long: "all", short: 'a', negates: true},
+	{long: "message", short: 'm', arg: argNeeded, negates: true},
+}
+
+// stashPushOptions are the options of `git stash push -h` (git 2.55): those
+// of save and the pathspec file ones.
+var stashPushOptions = slices.Concat(stashSaveOptions, []gitOpt{
+	{long: "pathspec-from-file", arg: argNeeded, negates: true},
+	{long: "pathspec-file-nul", negates: true},
+})
+
+// stashDropOptions are the options of `git stash drop` (git 2.55, its
+// manual). `git stash clear` takes none.
+var stashDropOptions = []gitOpt{
+	{long: "quiet", short: 'q', negates: true},
+}
+
 // reflogDeleteOptions are the options of `git reflog delete -h` (git 2.55).
 var reflogDeleteOptions = []gitOpt{
 	{long: "dry-run", short: 'n', negates: true},

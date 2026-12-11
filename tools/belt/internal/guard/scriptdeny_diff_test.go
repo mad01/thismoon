@@ -23,10 +23,12 @@ const frozenVerdicts = "testdata/scriptdeny_frozen.txt"
 
 // frozenInput is one corpus command, the directory it runs in, and whether
 // it is in a shape a rule lets through on purpose (relaxed): a benign
-// Python heredoc or a text heredoc.
+// Python heredoc or a text heredoc. stdinTwin and denyTwin are
+// corpusInput's.
 type frozenInput struct {
-	command, cwd string
-	relaxed      bool
+	command, cwd        string
+	relaxed             bool
+	stdinTwin, denyTwin string
 }
 
 // frozenGroup is one named list of corpus inputs.
@@ -73,7 +75,9 @@ func frozenCorpus(t *testing.T) (*ScriptDenyList, []frozenGroup, string) {
 	rendered := func(cs []corpusInput) []frozenInput {
 		var out []frozenInput
 		for _, c := range cs {
-			out = append(out, in(c.command, cwd, c.relaxed))
+			e := in(c.command, cwd, c.relaxed)
+			e.stdinTwin, e.denyTwin = c.stdinTwin, c.denyTwin
+			out = append(out, e)
 		}
 		return out
 	}
@@ -142,14 +146,20 @@ var wrapperPathTightened = []string{
 // script-deny-list change: across the corpus, the guard reaches the verdict
 // the frozen build reached (frozenVerdicts), except for the tightened inputs
 // listed above, which it denies now. The heredoc passes and the relaxed
-// shapes stay allowed.
+// shapes stay allowed. A generated input with a stdinTwin may pass where
+// the frozen build denied it only when the frozen build passed its twin:
+// the frozen build read the data word after - as the script. One with a
+// denyTwin must be denied where the frozen build denied that twin.
 func TestScriptDenyListKeepsFrozenVerdicts(t *testing.T) {
 	// A relative cd is followed only when CDPATH is unset (scripttext.go).
 	t.Setenv("CDPATH", "")
 	g, groups, root := frozenCorpus(t)
 	frozen := readFrozenVerdicts(t, frozenVerdicts)
 	if got := frozenPrint([]string{strings.Join(g.patterns(), "\n")}); got != frozen.patterns {
-		t.Fatalf("the corpus deny list changed since the verdicts were frozen (fingerprint %s)", got)
+		t.Fatalf(
+			"the corpus deny list changed since the verdicts were frozen (fingerprint %s)",
+			got,
+		)
 	}
 	passes := map[string]bool{}
 	for _, c := range heredocIntendedPasses {
@@ -166,16 +176,43 @@ func TestScriptDenyListKeepsFrozenVerdicts(t *testing.T) {
 			t.Fatalf("group %s has no frozen verdicts", group.name)
 		}
 		if len(group.inputs) < len(want) {
-			t.Fatalf("group %s has %d inputs, the frozen verdicts %d", group.name, len(group.inputs), len(want))
+			t.Fatalf(
+				"group %s has %d inputs, the frozen verdicts %d",
+				group.name,
+				len(group.inputs),
+				len(want),
+			)
 		}
 		if got := groupPrint(group.inputs[:len(want)], root); got != frozen.prints[group.name] {
 			t.Fatalf("group %s changed since the verdicts were frozen (fingerprint %s); "+
 				"add new inputs at the end of a group", group.name, got)
 		}
+		frozenDenied := map[string]bool{}
+		for i, e := range group.inputs[:len(want)] {
+			frozenDenied[e.command] = want[i]
+		}
 		for i, e := range group.inputs {
 			now := g.Check(Input{Event: EventBash, Command: e.command, Cwd: e.cwd}) != nil
 			inputs++
-			checkFrozen(t, e, now, i < len(want) && want[i], i < len(want), passes, tightened)
+			twinDenied, known := frozenDenied[e.stdinTwin]
+			lifts := e.stdinTwin != "" && known && !twinDenied
+			checkFrozen(
+				t,
+				e,
+				now,
+				i < len(want) && want[i],
+				i < len(want),
+				lifts,
+				passes,
+				tightened,
+			)
+			if frozenDenied[e.denyTwin] && !now {
+				t.Errorf(
+					"lets through what the frozen build denied in its twin %q:\n%s",
+					e.denyTwin,
+					e.command,
+				)
+			}
 			if i < len(want) && want[i] {
 				frozenDenies++
 			}
@@ -185,15 +222,26 @@ func TestScriptDenyListKeepsFrozenVerdicts(t *testing.T) {
 }
 
 // checkFrozen compares one verdict with the frozen one, when there is one.
-func checkFrozen(t *testing.T, e frozenInput, now, old, known bool, passes, tightened map[string]bool) {
+// lifts says the input may pass where the frozen build denied it, since the
+// frozen build passed its stdinTwin.
+func checkFrozen(
+	t *testing.T,
+	e frozenInput,
+	now, old, known, lifts bool,
+	passes, tightened map[string]bool,
+) {
 	t.Helper()
 	switch {
 	case now && (e.relaxed || passes[e.command]):
 		t.Errorf("denies an input a rule lets through:\n%s", e.command)
 	case tightened[e.command] && (old || !now):
-		t.Errorf("tightened input must be allowed by the frozen build and denied now (frozen %v, now %v):\n%s",
-			old, now, e.command)
-	case known && !tightened[e.command] && old && !now:
+		t.Errorf(
+			"tightened input must be allowed by the frozen build and denied now (frozen %v, now %v):\n%s",
+			old,
+			now,
+			e.command,
+		)
+	case known && !tightened[e.command] && old && !now && !lifts:
 		t.Errorf("lets through what the frozen build denied:\n%s", e.command)
 	case known && !tightened[e.command] && !old && now:
 		t.Errorf("denies what the frozen build allowed:\n%s", e.command)
@@ -260,7 +308,11 @@ func decodeRuns(t *testing.T, path string, runs []string, count int) []bool {
 func groupPrint(inputs []frozenInput, root string) string {
 	parts := make([]string, 0, 2*len(inputs))
 	for _, e := range inputs {
-		parts = append(parts, strings.ReplaceAll(e.command, root, "{tmp}"), strings.ReplaceAll(e.cwd, root, "{tmp}"))
+		parts = append(
+			parts,
+			strings.ReplaceAll(e.command, root, "{tmp}"),
+			strings.ReplaceAll(e.cwd, root, "{tmp}"),
+		)
 	}
 	return frozenPrint(parts)
 }
@@ -274,10 +326,21 @@ func frozenPrint(parts []string) string {
 
 // corpusInput is one generated command and whether it is a benign Python
 // script in the relaxed shape, which the rule is meant to let through.
+// stdinTwin, for a form whose interpreter reads a lone - as standard input
+// followed by the data word corpusDataWord, is the same command without that
+// word: the word is an argument of the heredoc script, not the script.
+// denyTwin is a frozen input the frozen build read the same way, so this
+// input must be denied wherever the frozen build denied the twin.
 type corpusInput struct {
-	command string
-	relaxed bool
+	command   string
+	relaxed   bool
+	stdinTwin string
+	denyTwin  string
 }
+
+// corpusDataWord is the corpus suffix that names a data file after the
+// heredoc's delimiter, notes.md, whose text names a denied command.
+const corpusDataWord = " notes.md"
 
 // generatedCorpus crosses interpreters, script bodies, heredoc quoting,
 // flags, and the shell around the command (a prefix, operator-line suffix,
@@ -289,11 +352,48 @@ func generatedCorpus() []corpusInput {
 	for _, f := range scriptForms() {
 		for _, p := range corpusPrefixes {
 			for _, sfx := range corpusSuffixes {
-				out = append(out, f.render(p, sfx, "", corpusRelaxed(f, p, sfx, "")))
+				c := f.render(p, sfx, "", corpusRelaxed(f, p, sfx, ""))
+				if sfx == corpusDataWord && f.dashReadsStdin() {
+					c.stdinTwin = f.render(p, "", "", false).command
+				}
+				out = append(out, c)
 			}
 		}
 		for _, tail := range corpusTails {
 			out = append(out, f.render("", "", tail, corpusRelaxed(f, "", "", tail)))
+		}
+	}
+	return append(out, valueDashCorpus()...)
+}
+
+// dashValueOptions are, per interpreter that reads a lone - as standard
+// input, options that take the next word as their value, alone or at the end
+// of a bundle. A - right after one is that value, and the word after it is
+// the script: `python3 -W - x.py` runs x.py.
+var dashValueOptions = map[string][]string{
+	"python3": {" -W", " -BX"}, "python3.12": {" -X"},
+	"perl": {" -I"}, "ruby": {" -I"}, "node": {" -r"}, "osascript": {" -l"},
+}
+
+// valueDashCorpus is the end of the generated group, with no verdicts of its
+// own: each dash form that names the data word, with an option that takes
+// the - as its value put in front of the -. The frozen build skipped that
+// option like any other and read the data word as the script, as in the
+// form without it, which is its denyTwin.
+func valueDashCorpus() []corpusInput {
+	var out []corpusInput
+	for _, f := range scriptForms() {
+		if !f.dashReadsStdin() {
+			continue
+		}
+		for _, opt := range dashValueOptions[f.interp] {
+			valued := f
+			valued.flags += opt
+			for _, p := range corpusPrefixes {
+				c := valued.render(p, corpusDataWord, "", false)
+				c.denyTwin = f.render(p, corpusDataWord, "", false).command
+				out = append(out, c)
+			}
 		}
 	}
 	return out
@@ -306,7 +406,7 @@ var (
 	}
 	corpusSuffixes = []string{
 		"", " > out.txt", " 2>&1", " | cat", " | sh", " | cat | sh", " > >(sh)", " | tee >(sh)", " &",
-		" < evil.py", " notes.md", " <<'Z'", " $((1<<2))",
+		" < evil.py", corpusDataWord, " <<'Z'", " $((1<<2))",
 	}
 	corpusTails = []string{
 		"", "\ncat /tmp/zz | bash", "\nsh -c \"$(cat /tmp/zz)\"", "\nbash out.sh", "\necho done",
@@ -341,6 +441,14 @@ func (f scriptForm) render(prefix, suffix, tail string, relaxed bool) corpusInpu
 		cmd += "\nimport os\nos.system('rm -rf /tmp/x')\nZ"
 	}
 	return corpusInput{command: cmd + tail, relaxed: relaxed}
+}
+
+// dashReadsStdin reports whether the form runs its heredoc as the script
+// through a lone -: a dash form of an interpreter other than a shell, named
+// by its bare name (no heredocNonBareInterpreters spelling).
+func (f scriptForm) dashReadsStdin() bool {
+	return f.dash != "" && !shellInterpreters[f.interp] &&
+		!slices.Contains(heredocNonBareInterpreters, f.interp)
 }
 
 // delimWord is the terminator line for a delimiter as written after <<.
