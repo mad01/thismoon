@@ -1,0 +1,218 @@
+// Package boardconfig loads and checks the file of cards board: one split of
+// two panels, side by side or stacked, each a cards list or feed fed by its
+// own input. The loader applies every default, so a caller reads final
+// values. It starts nothing: it records the file's directory, where the
+// caller starts the panels' commands.
+package boardconfig
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/mad01/thismoon/tools/cards/internal/feedview"
+	"github.com/mad01/thismoon/tools/cards/internal/order"
+	"github.com/mad01/thismoon/tools/cards/internal/render"
+)
+
+// ErrInvalid marks a board file cards cannot use: not YAML, an unknown key,
+// a missing or wrong value. Its message names the line and the keys at
+// fault, as in "line 12: panels.events.input: set one of run and follow".
+var ErrInvalid = errors.New("boardconfig: invalid board file")
+
+// Config is a board file, checked, with every default applied.
+type Config struct {
+	// Title is the board's title, sanitized for drawing; empty when the
+	// file sets none.
+	Title string
+	// Split is how the two panels share the screen.
+	Split Split
+	// First is the share of the split the first panel takes, in whole
+	// percent from 10 to 90. The file's default is 50.
+	First int
+	// Panels holds the two panels in layout order: left then right for
+	// Columns, top then bottom for Rows.
+	Panels [2]Panel
+	// Dir is the absolute directory the file is in. The panels' commands
+	// start there, and a relative follow path is already resolved against it.
+	Dir string
+}
+
+// Split is the direction of a board's split.
+type Split int
+
+const (
+	// Columns puts the panels side by side, the first on the left.
+	Columns Split = iota
+	// Rows stacks the panels, the first on top.
+	Rows
+)
+
+// String returns the layout key that sets the split: columns or rows.
+func (s Split) String() string {
+	if s == Rows {
+		return "rows"
+	}
+	return "columns"
+}
+
+// Panel is one panel of a board: a view of the cards its input sends.
+type Panel struct {
+	// Name is the panel's key under panels, as written. It is not
+	// sanitized: draw Title.
+	Name string
+	// Title is the panel's title, sanitized for drawing: the file's title,
+	// or the name when the file sets none.
+	Title string
+	// Show is the view the panel draws.
+	Show Show
+	// Style is how the panel draws its cards, every field final.
+	Style Style
+	// Max is how many entries a feed panel keeps, at least 1; the file's
+	// default is feedstore.DefaultMax. It is 0 for a list panel.
+	Max int
+	// Input is where the panel's cards come from.
+	Input Input
+}
+
+// Show is the view a panel draws. The zero Show is ShowList.
+type Show int
+
+const (
+	// ShowList draws the cards as cards list does: a picker.
+	ShowList Show = iota
+	// ShowFeed draws them as cards feed does: a log that follows its newest
+	// entry.
+	ShowFeed
+)
+
+var showNames = [...]string{ShowList: "list", ShowFeed: "feed"}
+
+// String returns the name the file uses. A Show outside the constants is
+// list.
+func (s Show) String() string {
+	if s == ShowFeed {
+		return showNames[ShowFeed]
+	}
+	return showNames[ShowList]
+}
+
+// UnmarshalText sets s from its name, and leaves s as it was on an error.
+func (s *Show) UnmarshalText(text []byte) error {
+	i := slices.Index(showNames[:], string(text))
+	if i < 0 {
+		return fmt.Errorf("boardconfig: show %q is not one of %s",
+			text, strings.Join(showNames[:], ", "))
+	}
+	*s = Show(i)
+	return nil
+}
+
+// Style is how a panel draws its cards.
+type Style struct {
+	// Card sets the cards apart. The file's default is that of the mode
+	// the panel shows: render.CardSpace for a list, render.CardNone for a
+	// feed.
+	Card render.CardStyle
+	// Newest is the end new cards go to.
+	Newest order.Newest
+	// WrapLast gives a card's last line a second row when it is too wide.
+	WrapLast bool
+	// Rank shows the best match first while the filter holds text. A list
+	// panel only.
+	Rank bool
+	// Clock is the form of a feed panel's time column. A feed panel only.
+	Clock feedview.Clock
+	// Border is the frame drawn around the panel. The file's default is
+	// BorderLine.
+	Border Border
+}
+
+// Border is the frame drawn around a panel. The zero Border is BorderNone.
+type Border int
+
+const (
+	// BorderNone draws no frame.
+	BorderNone Border = iota
+	// BorderLine draws a frame of straight lines with square corners.
+	BorderLine
+	// BorderRounded draws a frame of straight lines with rounded corners.
+	BorderRounded
+)
+
+var borderNames = [...]string{BorderNone: "none", BorderLine: "line", BorderRounded: "rounded"}
+
+// String returns the name the file uses. A Border outside the constants is
+// none.
+func (b Border) String() string {
+	if b < 0 || int(b) >= len(borderNames) {
+		return borderNames[BorderNone]
+	}
+	return borderNames[b]
+}
+
+// UnmarshalText sets b from its name, and leaves b as it was on an error.
+func (b *Border) UnmarshalText(text []byte) error {
+	i := slices.Index(borderNames[:], string(text))
+	if i < 0 {
+		return fmt.Errorf("boardconfig: border %q is not one of %s",
+			text, strings.Join(borderNames[:], ", "))
+	}
+	*b = Border(i)
+	return nil
+}
+
+// Input is where a panel's cards come from. Exactly one of Run and Follow
+// is set.
+type Input struct {
+	// Run is the command whose stdout feeds the panel.
+	Run *Command
+	// Follow is the file whose lines feed the panel.
+	Follow *Follow
+}
+
+// Follow is a file a panel tails.
+type Follow struct {
+	// Path is the file's absolute path.
+	Path string
+	// Last is how many lines of the existing file to start with; the file's
+	// default is 0, the new lines only.
+	Last int
+	// Through is the command the followed lines are piped through before
+	// they reach the panel; nil pipes them straight in.
+	Through *Command
+}
+
+// Load reads and checks the board file at path. A file that cannot be read
+// returns the read error; a file cards cannot use returns an error that
+// wraps ErrInvalid and names the file.
+func Load(path string) (Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("boardconfig: %w", err)
+	}
+	dir, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return Config{}, fmt.Errorf("boardconfig: %w", err)
+	}
+	cfg, err := parse(data, dir)
+	if err != nil {
+		return Config{}, fmt.Errorf("%w: %s: %w", ErrInvalid, path, err)
+	}
+	return cfg, nil
+}
+
+// Parse checks the board file data as if it were in dir, which should be
+// absolute: relative follow paths resolve against it, and it becomes
+// Config.Dir. A leading ~/ in a follow path expands to the home directory.
+// Every error wraps ErrInvalid.
+func Parse(data []byte, dir string) (Config, error) {
+	cfg, err := parse(data, dir)
+	if err != nil {
+		return Config{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	return cfg, nil
+}

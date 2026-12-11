@@ -29,11 +29,17 @@ cards/
   embed.go facts.go  operating doc embed + agentdoc.Facts
   operating.md       protocol reference, modes, failure modes (`cards docs`)
   internal/
-    cli/             cobra commands: list, feed, version, docs, doctor;
-                     tui.go opens /dev/tty and runs the bubbletea program
+    cli/             cobra commands: list, feed, board, version, docs,
+                     doctor; tui.go opens /dev/tty and runs the program
     protocol/        Decode: one JSON line to a typed Message, all rules
                      and control-character sanitizing live here
     input/           reads stdin lines, sends them to the program
+    source/          a board panel's input: runs a command or follows a
+                     file, and sends its lines through input.Read
+    boardconfig/     the board file: YAML to a checked Config (no I/O
+                     past reading the file)
+    board/           board-mode model: two list or feed models in one
+                     split, framed, keys to the focused one (no I/O)
     liststore/       list-mode state: cards, filter, cursor, marks (no I/O)
     listview/        list-mode bubbletea model, view and actions (run, emit)
     feedstore/       feed-mode state: entries, replace by id, --max (no I/O)
@@ -100,6 +106,14 @@ argv, writing an `emit` line).
   the first card of a scope comes or the last one goes. Keep the other
   cards on the one-card path so `TestManySingleCardsApplyFast` holds.
   `feedstore` parses on every read, since it rebuilds Visible anyway.
+- **The board joins panel rows with `render.Cells`, never Lip Gloss.**
+  Lip Gloss joins, borders and `Width` count by grapheme cluster whatever
+  the terminal does, so a framed row could be wider for the renderer than
+  for the board. `board` cuts and pads each panel row itself and draws its
+  frames by hand.
+- **Only the board ends a board.** It drops the commands its panels
+  return and takes Ctrl+C itself. `tea.View.WindowTitle` is left unset:
+  with it set, Bubble Tea 2.1.2 drew nothing in a pseudo terminal.
 - **Run actions have no shell.** The argv starts in its own session with
   its output discarded, and cards does not wait for it.
 - **Version probe convention.** `cards version -o json` returns the shared

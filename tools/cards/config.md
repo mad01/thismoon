@@ -2,9 +2,13 @@
 
 ## Where config lives
 
-cards has no configuration file. Each run takes its settings from flags,
-its cards from stdin, and its keys from /dev/tty. Nothing is saved
-between runs.
+cards has no configuration file of its own. Each run takes its settings
+from flags, its cards from stdin, and its keys from /dev/tty. Nothing is
+saved between runs.
+
+`cards board FILE` is the one command that reads a file: a board file
+you write and pass by path. It sets the two panels, their style and
+their inputs. `cards docs` describes every key under "board mode".
 
 ## Flags
 

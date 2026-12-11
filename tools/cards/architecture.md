@@ -15,6 +15,9 @@ cmd/cards/          entrypoint
 internal/cli/       cobra commands; tui.go opens /dev/tty and runs the program
 internal/protocol/  Decode: one JSON line to a typed Message, with every rule
 internal/input/     stdin lines to program messages
+internal/source/    a board panel's input: a command's output or a followed file
+internal/boardconfig/ the board file: YAML to a checked Config
+internal/board/     board-mode model: two list or feed panels in one split
 internal/liststore/ list-mode state: cards, filter, cursor, marks
 internal/listview/  list-mode model and view, plus run and emit actions
 internal/feedstore/ feed-mode state: entries, replace by id, the --max limit
@@ -25,9 +28,16 @@ internal/order/     the --newest end: where new cards go in both modes
 internal/render/    spans to styled text, cut to a width in cells
 ```
 
-The stores and the views do no I/O. The side effects sit at two edges:
-`internal/cli` owns the terminal, and `listview/action.go` starts `run`
-argvs and writes `emit` lines.
+The stores and the views do no I/O. The side effects sit at three edges:
+`internal/cli` owns the terminal, `listview/action.go` starts `run`
+argvs and writes `emit` lines, and `internal/source` starts a board
+panel's command or follows its file.
+
+Board mode puts the list and feed models inside one parent model,
+unchanged. The parent tells each its part of the screen with a
+`tea.WindowSizeMsg`, draws a frame around what it draws, and sends keys
+only to the panel with the focus. Each panel's input reaches it as a
+`board.PanelMsg`, so two inputs stay apart.
 
 ## Data flow
 

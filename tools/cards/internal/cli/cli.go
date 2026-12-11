@@ -41,6 +41,7 @@ func root() *cobra.Command {
 	c.AddCommand(
 		listCmd(),
 		feedCmd(),
+		boardCmd(),
 		versionCmd(),
 		agentcli.DocsCommand(cards.OperatingDoc, cards.Facts()),
 		doctorCmd(),

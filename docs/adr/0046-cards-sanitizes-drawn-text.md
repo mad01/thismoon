@@ -4,7 +4,8 @@
 **Status:** Accepted, amended 2026-12-11
 
 **Scope:** `tools/cards`: `internal/protocol` (Decode and Sanitize),
-`internal/frame`, `internal/feedview`, `internal/listview`. Recorded from
+`internal/frame`, `internal/feedview`, `internal/listview`,
+`internal/boardconfig` (the board and panel titles). Recorded from
 the code on 2026-12-06; the decision is older.
 
 ## Context

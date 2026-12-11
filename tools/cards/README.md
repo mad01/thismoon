@@ -9,6 +9,10 @@ into it and it draws the cards in whatever pane it runs in.
 - `cards feed` is a live log. The newest entry is at the bottom, or at the
   top with `--newest top`, and a re-sent event replaces its old entry
   instead of adding a second one.
+- `cards board FILE` shows two panels side by side or stacked, each a
+  list or a feed. A YAML file names them and their inputs (a command to
+  run, or a file to follow), and cards starts the inputs itself. Tab
+  moves between the panels. `cards docs` has the file format.
 
 The producer can be a shell loop, jq, a script or an agent. It writes one
 small JSON message per line, and cards reads the keys from the terminal,

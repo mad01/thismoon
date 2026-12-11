@@ -5,13 +5,17 @@ whatever pane it runs in. A producer (a shell loop, jq, a script, an agent)
 writes one message per line; cards draws them and reads keys from the
 terminal. Two modes: `{{.Bin}} list` is a picker you filter, mark and act
 on, and `{{.Bin}} feed` is a log that follows its newest entry.
+`{{.Bin}} board FILE` shows two panels, each a list or a feed, as a YAML
+file sets them, and starts their inputs itself.
 
 ## how it runs
 
 There is no serve process, no store and no config file. Each run reads
 card messages from stdin and keys from /dev/tty, and draws on /dev/tty, so
 stdin must be a pipe or a file: `producer | {{.Bin}} list`. Cards live in
-memory and are gone when the run ends.
+memory and are gone when the run ends. Board mode is the exception: it
+reads a board file, takes nothing from stdin, and starts each panel's
+input itself (see board mode).
 
 The UI stays open after stdin ends, and the footer says `input ended`.
 Ctrl+C cancels the run. Esc quits in list mode with `--esc-quits`, once
@@ -20,13 +24,14 @@ there is nothing left for it to clear.
 Exit status:
 
 - 0 after Esc quits with `--esc-quits`.
-- 130 after Ctrl+C, or an interrupt signal, in both modes. It is the
+- 130 after Ctrl+C, or an interrupt signal, in every mode. It is the
   status a shell reports for a command Ctrl+C ended, so a script can tell
   a cancel from a popup closed with Esc. cards prints nothing for it.
 - 2 for a usage error: an unknown flag, a flag value that is not one of
-  its choices (`--newest middle`), stdin is a terminal, `--max` below 1.
-- 1 for anything else, such as no terminal to open or an `--out` file
-  that cannot be opened.
+  its choices (`--newest middle`), stdin is a terminal, `--max` below 1,
+  a board file cards cannot use.
+- 1 for anything else, such as no terminal to open, an `--out` file
+  that cannot be opened, or a board file that cannot be read.
 
 ## list mode
 
@@ -170,6 +175,83 @@ the set the filter shows from, after the names of the scopes it selects.
 A card whose id is already in the feed replaces that entry in place. The
 entry keeps its place and its arrival time, so an event sent again does
 not show twice. A card with no id always adds an entry.
+
+## board mode
+
+    {{.Bin}} board FILE
+
+A board is two panels in one split, drawn by one cards process. Each
+panel is a list or a feed, exactly as the two modes above draw them, with
+a title, a frame, and an input cards starts. FILE is a YAML file:
+
+    title: pr-inbox                 # optional; shown in the last row
+    layout:
+      columns: [needs, events]      # side by side; or rows: [a, b], stacked
+      first: 40%                    # share of the first panel, 10% to 90%
+    panels:
+      needs:
+        title: NEEDS REVIEW         # default: the panel's name
+        show: list                  # list or feed
+        style:
+          card: line                # none, space, line, box
+          newest: top               # top or bottom
+          wrap-last: true
+          rank: true                # list only
+          border: rounded           # none, line, rounded
+        input:
+          run: [./list.sh, --cards] # a list starts as it is, with no shell
+      events:
+        show: feed
+        max: 200                    # feed only
+        style: {clock: date-time}   # clock is feed only
+        input:
+          follow: events.jsonl      # read as tail -F reads it
+          last: 50                  # lines of the file to start with
+          through: "jq -c -f card.jq"   # a string runs through sh -c
+
+The layout names exactly two panels, and both must be under `panels`.
+`first` defaults to 50%. The `style` keys mean what the flags of the same
+name mean in list and feed mode and have the same defaults: `card` is
+`space` for a list and `none` for a feed, `newest` is `bottom`, `clock` is
+`time`, `max` is 1000. `border` defaults to `line`, a frame with square
+corners; `rounded` rounds them, and `none` draws the title alone. A key
+cards does not know, a key set twice, or a key that does not fit the
+panel's `show` is an error that names the line and the key, and cards
+exits with status 2:
+
+    board.yaml: line 12: panels.events.input: set one of run and follow
+
+An input is one of two things:
+
+- `run`: a command whose output is the panel's card messages, one JSON
+  line each, as on stdin in the other modes. It runs once. When it ends,
+  the panel's footer says `input ended`; when it fails, the footer shows
+  the command, its exit status and the last line it wrote to stderr.
+- `follow`: a file whose lines are the card messages. cards reads the
+  last `last` lines (default 0) and then every line appended, without
+  polling. A file that does not exist yet is picked up when it appears,
+  and a file that is replaced or cut short is read again from its start.
+  With `through`, the lines are piped through that command first, so a
+  log that is not card messages can be turned into them.
+
+A command is a YAML list, started as it is with no shell, or a string,
+started as `sh -c STRING`. Commands start in the board file's folder, and
+a relative `follow` path starts there too; `~/` is the home folder. cards
+stops the commands it started when the board ends.
+
+Keys:
+
+- Tab, Shift+Tab: move the keys to the other panel. Its frame and title
+  turn cyan; the other panel's are dim.
+- Ctrl+C: cancels the board, with exit status 130.
+- Every other key goes to the panel with the focus and works as in its
+  mode: typing filters, Esc clears, the arrows move or scroll, and in a
+  list Space marks and Enter or a letter acts. Each panel keeps its own
+  filter, cursor and marks.
+
+Limits for now: `run` does not start again on its own, an `emit` action
+has no file to write to and fails with a footer error, and a board has
+one split.
 
 ## the filter
 
