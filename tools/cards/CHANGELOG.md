@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/mad01/thismoon/compare/cards/v0.3.0...cards/v0.4.0) (2026-12-11)
+
+
+### Features
+
+* **cards:** keep the cursor on the card Space marks ([#660](https://github.com/mad01/thismoon/issues/660)) ([d5e1367](https://github.com/mad01/thismoon/commit/d5e1367ac25a49a3b88a0fe4df92d60eac575701))
+
 ## [0.3.0](https://github.com/mad01/thismoon/compare/cards/v0.2.1...cards/v0.3.0) (2026-12-10)
 
 
