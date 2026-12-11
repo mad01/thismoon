@@ -9,6 +9,7 @@
       "~/.config/catalog/registry.yaml",
       "~/code/src",
       "~/code/pkg/mod",
+      "~/code/pkg/sumdb",
       "~/Library/Application Support/go/env",
       "~/.config/mise/mise.lock",
       "~/.local/share/mise/installs"
@@ -16,6 +17,7 @@
     "allowWrite": [
       "~/.local/share/deps",
       "~/code/pkg/mod",
+      "~/code/pkg/sumdb",
       "/private/tmp",
       "/private/var/folders"
     ],
