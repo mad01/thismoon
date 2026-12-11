@@ -259,3 +259,189 @@ func TestScriptDenyListPythonHeredocHint(t *testing.T) {
 		t.Fatalf("want a shell heredoc denial without the Python hint, got %+v", d)
 	}
 }
+
+// TestScriptDenyListStdinDash pins how a lone - reads after an interpreter.
+// To python, perl, ruby, node, osascript and uv run it names standard input
+// as the script, so a word after it is an argument and is not scanned when
+// belt reads that input: a heredoc or here-string with nothing the shell
+// expands, or a stdin redirect from a plain file. From anywhere else, or
+// with none, the word after - is scanned as before too. A - that may be an
+// option's value, and a name the command may give another meaning, keep the
+// old reading. A shell reads - as the end of its options, so the word after
+// it is the script. cwd holds data.txt and the evil scripts, which run a
+// denied command, and clean.py, which does not.
+func TestScriptDenyListStdinDash(t *testing.T) {
+	cwd := t.TempDir()
+	writeScript(t, cwd, "data.txt", "rm -rf /tmp/x\n")
+	for _, name := range []string{"evil.py", "evil.sh", "evil.pl", "evil.rb", "evil.js", "evil.scpt"} {
+		writeScript(t, cwd, name, "rm -rf /tmp/x\n")
+	}
+	writeScript(t, cwd, "clean.py", "print(1)\n")
+	const readsArg = "import sys\nprint(open(sys.argv[1]).read())\n"
+	tests := []scriptDenyCase{
+		{
+			"python dash with a data argument",
+			"python3 -I - data.txt <<'EOF'\n" + readsArg + "EOF",
+			cwd,
+			false,
+		},
+		{
+			"python dash with an attached delimiter",
+			"python3 - data.txt <<EOF\n" + readsArg + "EOF",
+			cwd,
+			false,
+		},
+		{
+			"python dash with options after it",
+			"python3 - -c --x data.txt <<'EOF'\nprint(1)\nEOF",
+			cwd,
+			false,
+		},
+		{
+			"python dash after a flag bundle",
+			"python3 -IB - data.txt <<'EOF'\nprint(1)\nEOF",
+			cwd,
+			false,
+		},
+		{
+			"python dash after an assignment of .",
+			"PYTHONPATH=. python3 -I - data.txt <<'EOF'\nprint(1)\nEOF",
+			cwd,
+			false,
+		},
+		{"python dash with a here-string", "python3 - data.txt <<< 'print(1)'", cwd, false},
+		{"python dash with a clean redirect", "python3 - data.txt < clean.py", cwd, false},
+		{"python dash with a clean 0< redirect", "python3 - data.txt 0<clean.py", cwd, false},
+		{"node dash", "node - data.txt <<'EOF'\nconsole.log(1)\nEOF", cwd, false},
+		{"perl dash", "perl - data.txt <<'EOF'\nprint 1;\nEOF", cwd, false},
+		{"ruby dash", "ruby - data.txt <<'EOF'\nputs 1\nEOF", cwd, false},
+		{"osascript dash", "osascript - data.txt <<'EOF'\nreturn 1\nEOF", cwd, false},
+		{"uv run dash", "uv run - data.txt <<'EOF'\nprint(1)\nEOF", cwd, false},
+		{
+			"uv run dash after flags",
+			"uv run --no-project -q - data.txt <<'EOF'\nprint(1)\nEOF",
+			cwd,
+			false,
+		},
+		// Standard input may come from around the command (exec <x, { …; } <x).
+		{"python dash with no script", "python3 - data.txt", cwd, true},
+		{"python script file", "python3 data.txt", cwd, true},
+		{"python dash heredoc runs the command", "python3 -I - data.txt <<'EOF'\nimport os\n" +
+			"os.system('rm -rf /tmp/x')\nEOF", cwd, true},
+		{
+			"node dash heredoc runs the command",
+			"node - data.txt <<'EOF'\nrm -rf /tmp/x\nEOF",
+			cwd,
+			true,
+		},
+		{"python dash then a stdin redirect", "python3 - data.txt < evil.py", cwd, true},
+		{"python dash then an attached redirect", "python3 - data.txt <evil.py", cwd, true},
+		{"file piped into python dash", "cat evil.py | python3 - data.txt", cwd, true},
+		{"print piped into python dash", "echo 'rm -rf /tmp/x' | python3 - data.txt", cwd, true},
+		{"bash dash ends the options", "bash - data.txt", cwd, true},
+		{"sh dash ends the options", "sh - data.txt <<'EOF'\necho hi\nEOF", cwd, true},
+		// A path may link to a shell, which runs the word after - as the script.
+		{"relative interpreter path", "./python3 - data.txt <<'EOF'\nprint(1)\nEOF", cwd, true},
+		{
+			"absolute interpreter path",
+			"/usr/bin/python3 - data.txt <<'EOF'\nprint(1)\nEOF",
+			cwd,
+			true,
+		},
+		{
+			"file piped into python dash, clean argument",
+			"cat evil.py | python3 - clean.py",
+			cwd,
+			true,
+		},
+		// A - right after an option that takes a value is that value.
+		{"python -W value", "python3 -W - evil.py", cwd, true},
+		{"python -X value", "python3 -X - evil.py", cwd, true},
+		{"python bundle ending in a value", "python3 -IW - evil.py", cwd, true},
+		{"python -W value with a heredoc", "python3 -W - evil.py <<'Z'\nprint(1)\nZ", cwd, true},
+		{"python -W value behind env", "env python3 -W - evil.py", cwd, true},
+		{"python -W value behind sudo", "sudo python3 -W - evil.py", cwd, true},
+		{"python -W value behind time", "time python3 -W - evil.py", cwd, true},
+		{"python -W value behind nohup", "nohup python3 -W - evil.py", cwd, true},
+		{"perl -I value", "perl -I - evil.pl", cwd, true},
+		{"ruby -I value", "ruby -I - evil.rb", cwd, true},
+		{"node -r value", "node -r - evil.js", cwd, true},
+		{"node -C value", "node -C - evil.js", cwd, true},
+		{"node --title value", "node --title - evil.js", cwd, true},
+		{"node --require value", "node --require - evil.js", cwd, true},
+		{"osascript -l value", "osascript -l - evil.scpt", cwd, true},
+		{"uv run --with value", "uv run --with - evil.py", cwd, true},
+		// The command may give the bare name another meaning.
+		{"function shadows python", `python3() { bash "$@"; }; python3 - evil.sh`, cwd, true},
+		{
+			"spaced function shadows python",
+			`python3 () { bash "$@"; }; python3 - evil.sh`,
+			cwd,
+			true,
+		},
+		{
+			"function keyword shadows python",
+			`function python3 { bash "$@"; }; python3 - evil.sh`,
+			cwd,
+			true,
+		},
+		{"alias shadows python", "alias python3=bash; python3 - evil.sh", cwd, true},
+		{"sourced file may shadow python", "source defs.sh; python3 - evil.sh", cwd, true},
+		{"dot-sourced file may shadow python", ". ./defs.sh; python3 - evil.sh", cwd, true},
+		{"hash entry shadows python", "hash -p /bin/bash python3; python3 - evil.sh", cwd, true},
+		{"search path changed", "PATH=.:$PATH python3 - evil.sh", cwd, true},
+		{"link named python", "ln -s /bin/bash python3 && python3 - evil.sh", cwd, true},
+		// Standard input belt cannot read, or reads apart from the shell.
+		{"python dash with a 0< redirect", "python3 - clean.py 0<evil.py", cwd, true},
+		{"python dash with a spaced 0< redirect", "python3 - clean.py 0< evil.py", cwd, true},
+		{
+			"python dash with a 0< redirect and the argument",
+			"python3 - evil.py 0<evil.py",
+			cwd,
+			true,
+		},
+		{
+			"python dash with a here-string that runs the command",
+			`python3 - clean.py <<< 'import os; os.system("rm -rf /tmp/x")'`, cwd, true,
+		},
+		{
+			"python dash with a substituted here-string",
+			`python3 - evil.py <<< "$(cat evil.py)"`,
+			cwd,
+			true,
+		},
+		{
+			"python dash with a process substitution",
+			"python3 - evil.py < <(cat evil.py)",
+			cwd,
+			true,
+		},
+		{"python dash with a descriptor", "python3 - evil.py <&3", cwd, true},
+		{"python dash with a variable redirect", `python3 - evil.py < "$F"`, cwd, true},
+		{
+			"python dash with an expanding heredoc",
+			"python3 - evil.py <<EOF\n$(cat evil.py)\nEOF",
+			cwd,
+			true,
+		},
+		{"python dash with two redirects", "python3 - evil.py < clean.py < evil.py", cwd, true},
+		{"python dash with a read-write redirect", "python3 - evil.py <>evil.py", cwd, true},
+		{"python dash after exec redirects stdin", "exec <evil.py; python3 - evil.py", cwd, true},
+		{"python dash in a redirected group", "{ python3 - evil.py; } <evil.py", cwd, true},
+		{
+			"python dash after an unread producer",
+			"sed s/a/a/ evil.py | python3 - evil.py",
+			cwd,
+			true,
+		},
+	}
+	g := NewScriptDenyList(scriptDenyConfig(heredocDeny, heredocExtra))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: tt.cwd})
+			if got := d != nil; got != tt.deny {
+				t.Fatalf("deny = %v, want %v (denial: %+v)", got, tt.deny, d)
+			}
+		})
+	}
+}

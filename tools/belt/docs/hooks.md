@@ -1012,9 +1012,9 @@ then run the file" bypass.
   `ruby`, `node`, `osascript`, `uv run`, `./x.sh`, extensionless `./deploy`
   when the file starts with a shebang, `source x.sh`, interpreter `-c`/`-e`
   strings (a shell's `-c` in a bundle too, as in `bash -lc`), heredocs,
-  `bash < x.sh` stdin redirects, `cat x.sh | bash` pipes, and a heredoc or
-  here-string passed through `cat`, `head`, `tail` or `tee` into an
-  interpreter (`cat <<EOF | sh`). Wrappers (`sudo`, `doas`, `env`,
+  `bash < x.sh` stdin redirects (`0<` too), `cat x.sh | bash` pipes, and a
+  heredoc or here-string passed through `cat`, `head`, `tail` or `tee` into
+  an interpreter (`cat <<EOF | sh`). Wrappers (`sudo`, `doas`, `env`,
   `command`, `builtin`, `nohup`, `setsid`, `nice`, `ionice`, `stdbuf`,
   `caffeinate`, `chronic`, `arch`, `flock`, `timeout`, `gtimeout`, …) are
   read past first with their options, and so are the runners `watch`,
@@ -1024,6 +1024,33 @@ then run the file" bypass.
   `$ZSH_NAME`, any name that ends in `SHELL`, and a variable the command
   sets to an interpreter (`S=sh`, `B=/bin/bash`). A command word in
   `$'…'` reads as its value, so `$'bash' -c` is bash.
+- **A lone `-` names standard input as the script** to `python`, `perl`,
+  `ruby`, `node`, `osascript` and `uv run`. The words after it are the
+  script's arguments, not files, so `python3 -I - data.txt <<'EOF'` scans
+  the heredoc and not data.txt. belt takes that reading only where it can
+  prove it, and otherwise scans the word after `-` as the script, as
+  before:
+  - The `-` must not be an option's value. It may come first, or right
+    after options the interpreter's help lists as taking no value
+    (`stdinDashOptions`; a bundle such as `-IB` counts when every letter
+    does). After any other option it may be the value: `python3 -W - x.py`
+    and `perl -I - x.pl` run x.py and x.pl, so belt scans them.
+  - The command word must be the bare name, and the command must not give
+    that name another meaning. A path such as `./python3` may link to a
+    shell, and so may a name the command defines (an alias, a function),
+    names anywhere else (`ln -s /bin/bash python3`, `hash -p`), or looks
+    up differently (`source`, `.`, `eval`, `autoload`, `PATH=`, `env -P`,
+    `BASH_ENV`).
+  - belt must read what standard input holds: the command's one stdin
+    redirect is a plain file (`< s.py`, `0< s.py`), or a heredoc or
+    here-string with nothing the shell expands. With a pipe, a
+    substitution (`<<< "$(cat x.py)"`, `< <(…)`), a descriptor (`<&3`), a
+    variable, two redirects, or none (standard input may come from around
+    the command, as in `exec <x.py` or `{ …; } <x.py`), belt scans the word
+    after `-` as well as the pipe.
+
+  A shell reads `-` as the end of its options, so `bash - x.sh` runs and
+  scans x.sh.
 - **Indirection heads are scanned too**: the command after `eval`, `xargs`,
   and `find -exec`/`-execdir`/`-ok` runs through the same patterns — those
   are the routes a prefix matcher never sees.
@@ -1038,7 +1065,10 @@ then run the file" bypass.
   delete pod x"` pass. A runner word in quotes or behind a backslash is
   not read as a runner, so `"bash" -c 'kubectl delete pod x'` and `\bash
   -c …` pass. SQL on stdin is not read: `psql <<'EOF'` with `DROP TABLE t`
-  in the body passes, and so does `echo 'DROP TABLE t' | psql`.
+  in the body passes, and so does `echo 'DROP TABLE t' | psql`. A value
+  in the word after an interpreter option is read as the script:
+  `python3 -X utf8 x.py` reads utf8 as the script, so x.py is not
+  scanned.
 - **A file written and run in one command** (`echo '…' > s.sh && bash
   s.sh`, `tee` included) gets the whole command text scanned. At check time
   the file does not exist yet, so the command line is where its future
@@ -1745,7 +1775,12 @@ Blocks git commands that throw away uncommitted work.
   shell may still rewrite (`$X`, `$(...)`, a glob or brace) counts, and so
   does a bare `xargs git stash`, which may get the subcommand from its
   input. A comment or a heredoc body no shell runs does not count. `pop`
-  and `branch` pass, since the work comes back into the tree. The reason
+  and `branch` pass, since the work comes back into the tree. A help flag
+  passes any stash call, a drop or clear included: git prints the usage
+  and runs nothing for `-h` or `--help` among the subcommand's options
+  (`git stash drop -h`, `git stash clear --help`, `git stash -q -h`). A
+  `-h` that is an option's value (`git stash -m -h` pushes) or comes after
+  `--` (`git stash drop -- -h`) is no help flag. The reason
   points to `git stash list` to see the entries, and to a WIP commit to set
   work aside.
 - **Denies a reflog or ref delete of `refs/stash` the same way.** The

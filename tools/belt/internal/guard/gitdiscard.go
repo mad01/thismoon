@@ -352,14 +352,19 @@ func (g *GitDiscard) checkFetch(c gitInvocation, settings []callSetting, fed boo
 		repo, f.anyRef = cfg, err != nil
 	}
 	if repo.mirrorWorktrees && f.prunes(settings, repo.prune) {
-		return g.denyAnyTree(c, "would prune branches in a bare mirror that has linked worktrees", mirrorWorktreesReason)
+		return g.denyAnyTree(
+			c,
+			"would prune branches in a bare mirror that has linked worktrees",
+			mirrorWorktreesReason,
+		)
 	}
 	targets := fetchTargets(f, settings, repo)
 	if len(targets) == 0 || g.exempt(c) {
 		return nil
 	}
 	why := g.judgeFetch(ctx, c.dir, targets)
-	if why == nil || g.warnSoft(c, "would move or delete a local branch that holds unpushed commits") {
+	if why == nil ||
+		g.warnSoft(c, "would move or delete a local branch that holds unpushed commits") {
 		return nil
 	}
 	return Reasonf(GitDiscardID, "%s", fetchLossReason(why))
@@ -538,7 +543,7 @@ func statusExtra(c gitInvocation) []string {
 func discards(c gitInvocation, fed bool) bool {
 	switch c.sub {
 	case "stash":
-		return stashDiscards(c.args)
+		return stashDiscards(c.args, fed)
 	case "reset":
 		return fed || resetDiscards(c.args)
 	case "checkout":
@@ -594,12 +599,59 @@ var stashKeeps = []string{
 }
 
 // stashDiscards: a bare `git stash`, a flag-led one (`git stash -u`), and
-// the push/save subcommands all move worktree changes off the tree.
-func stashDiscards(args []string) bool {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+// the push/save subcommands all move worktree changes off the tree, unless
+// git only prints their usage (stashHelp). fed says a command in front of
+// git may hand it words.
+func stashDiscards(args []string, fed bool) bool {
+	switch {
+	case stashHelp(args, fed):
+		return false
+	case len(args) == 0 || strings.HasPrefix(args[0], "-"):
 		return true
 	}
 	return !slices.Contains(stashKeeps, args[0])
+}
+
+// helpOption is how git's parse-options reads -h and --help in any
+// subcommand's options: it prints the usage and runs nothing. An option
+// git does not know, a prefix of --help among them, runs nothing either.
+var helpOption = gitOpt{long: "help", short: 'h'}
+
+// stashHelp reports whether git prints the usage of a stash call instead
+// of running it: the words of the subcommand git runs, read against its
+// option table (stashOptions, readGitWords), hold -h or --help, alone or in
+// a bundle, before any `--`. An option's value is no help (`git stash -m -h`
+// pushes), and neither is a word after `--` (`git stash drop -- -h`). A
+// word belt cannot read, a subcommand with no table here and words a
+// command in front of git may add (fed, `xargs -I`) count as no help.
+func stashHelp(args []string, fed bool) bool {
+	table, words, ok := stashOptions(args)
+	if !ok || fed {
+		return false
+	}
+	w, err := readGitWords(words, append(slices.Clip(table), helpOption))
+	return err == nil && w.sets(helpOption.long)
+}
+
+// stashOptions returns the option table of the stash subcommand git runs
+// for these words, and the words it reads against it. A bare or flag-led
+// stash is a push, which reads every word. ok is false for the subcommands
+// belt passes anyway and for a first word git takes as no subcommand.
+func stashOptions(args []string) (table []gitOpt, words []string, ok bool) {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return stashPushOptions, args, true
+	}
+	switch args[0] {
+	case "push":
+		return stashPushOptions, args[1:], true
+	case "save":
+		return stashSaveOptions, args[1:], true
+	case "drop":
+		return stashDropOptions, args[1:], true
+	case "clear":
+		return nil, args[1:], true
+	}
+	return nil, nil, false
 }
 
 // stashDrops reports whether a git invocation may delete stash entries: a
@@ -623,17 +675,18 @@ func stashDrops(c gitInvocation, fed bool) bool {
 // first word alone, matched exactly; an option there makes the stash a push,
 // where a later `drop` is a pathspec or an error (git 2.55 fails `git stash
 // -q drop`). Every drop or clear git runs deletes, so the words after the
-// subcommand change nothing. A first word the shell may still rewrite
-// (asWritten) may be either, and so may a missing one a command in front of
-// git may hand over (fed, `xargs git stash`). pop and branch drop an entry
-// only once its work is back in the tree, so they pass.
+// subcommand change nothing, unless git only prints its usage (stashHelp).
+// A first word the shell may still rewrite (asWritten) may be either, and
+// so may a missing one a command in front of git may hand over (fed, `xargs
+// git stash`). pop and branch drop an entry only once its work is back in
+// the tree, so they pass.
 func stashCommandDrops(args []string, fed bool) bool {
 	if len(args) == 0 {
 		return fed
 	}
 	switch first := args[0]; {
 	case first == "drop" || first == "clear":
-		return true
+		return !stashHelp(args, fed)
 	case strings.HasPrefix(first, "-"):
 		return false // no shell rewrite drops the leading -
 	default:
@@ -786,7 +839,8 @@ func changesWorkTree(s walkStep) bool {
 	if !ok || c.sub != "config" {
 		return false
 	}
-	return namesWorkTree(configWriteSettings(c.args, fedOperands(s.tokens))) || dropsWorkTree(c.args)
+	return namesWorkTree(configWriteSettings(c.args, fedOperands(s.tokens))) ||
+		dropsWorkTree(c.args)
 }
 
 // dropsWorkTree reports whether a git config call may remove a
@@ -853,7 +907,10 @@ func gitConfigReads(args, names []string) bool {
 	if len(names) > 0 && (names[0] == "get" || names[0] == "list") {
 		return true
 	}
-	return slices.ContainsFunc(args, func(a string) bool { return gitConfigReadFlags[unquoteWord(a)] })
+	return slices.ContainsFunc(
+		args,
+		func(a string) bool { return gitConfigReadFlags[unquoteWord(a)] },
+	)
 }
 
 // cleanRequiresForce reports whether git in dir refuses a clean without -f
