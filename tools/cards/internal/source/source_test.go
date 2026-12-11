@@ -189,6 +189,8 @@ func describe(msgs []tea.Msg) string {
 			parts[i] = fmt.Sprintf("line %d: %v %v", m.Line, m.Message, m.Err)
 		case input.EndMsg:
 			parts[i] = fmt.Sprintf("end: %v", m.Err)
+		case input.FailMsg:
+			parts[i] = fmt.Sprintf("fail: %v", m.Err)
 		default:
 			parts[i] = fmt.Sprintf("%T", m)
 		}

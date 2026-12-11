@@ -34,8 +34,9 @@ cards/
     protocol/        Decode: one JSON line to a typed Message, all rules
                      and control-character sanitizing live here
     input/           reads stdin lines, sends them to the program
-    source/          a board panel's input: runs a command or follows a
-                     file, and sends its lines through input.Read
+    source/          a board panel's input: runs a command (once, again
+                     on triggers, or restarted) or follows a file, and
+                     sends its lines through input.Read
     boardconfig/     the board file: YAML to a checked Config (no I/O
                      past reading the file)
     board/           board-mode model: two list or feed models in one

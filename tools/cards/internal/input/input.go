@@ -31,6 +31,12 @@ type EndMsg struct {
 	Err error
 }
 
+// FailMsg reports a failure that does not end the input, such as one run of
+// a command a board panel starts again later. No reader of stdin sends it.
+type FailMsg struct {
+	Err error
+}
+
 // maxLineBytes caps one input line, its line ending ("\n" or "\r\n") not
 // counted.
 const maxLineBytes = 16 << 20

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -53,20 +54,38 @@ type process struct {
 // done it stops c's process group.
 func (c command) run(ctx context.Context, send func(tea.Msg)) error {
 	name := commandName(c.argv)
-	p, err := c.start()
+	end, err := c.runReading(ctx, func(r io.Reader) error { return readLines(r, send) })
 	if err != nil {
 		return fmt.Errorf("source: start %s: %w", name, err)
+	}
+	return exitError(name, end)
+}
+
+// exit is how a started command ended.
+type exit struct {
+	waitErr    error  // what Wait returned
+	readErr    error  // why reading its standard output failed
+	stderrLine string // the last line of its stderr with text in it
+}
+
+// runReading starts c, hands its standard output to read and returns how c
+// ended once it has exited. The error is set only when c did not start.
+// When ctx is done it stops c's process group.
+func (c command) runReading(ctx context.Context, read func(io.Reader) error) (exit, error) {
+	p, err := c.start()
+	if err != nil {
+		return exit{}, err
 	}
 	waited := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Go(func() { p.stopOnDone(ctx, waited) })
 
-	readErr := readLines(p.stdout, send)
+	readErr := read(p.stdout)
 	_ = p.stdout.Close()
 	waitErr := p.cmd.Wait()
 	close(waited)
 	wg.Wait()
-	return exitError(name, waitErr, readErr, p.stderr.lastLine())
+	return exit{waitErr: waitErr, readErr: readErr, stderrLine: p.stderr.lastLine()}, nil
 }
 
 // start starts c in a process group of its own, so a stop reaches every
@@ -122,19 +141,28 @@ func (p *process) stopOnDone(ctx context.Context, waited <-chan struct{}) {
 
 // exitError says how the command called name ended, or returns nil for a
 // clean exit.
-func exitError(name string, waitErr, readErr error, stderrLine string) error {
-	// ErrWaitDelay means the command exited cleanly and something it left
-	// running held its stderr open: only the stderr tail is lost.
-	if waitErr != nil && !errors.Is(waitErr, exec.ErrWaitDelay) {
-		if stderrLine == "" {
-			return fmt.Errorf("source: %s: %w", name, waitErr)
-		}
-		return fmt.Errorf("source: %s: %w: %s", name, waitErr, stderrLine)
+func exitError(name string, end exit) error {
+	if cause := end.failure(); cause != nil {
+		return fmt.Errorf("source: %s: %w", name, cause)
 	}
-	if readErr != nil {
-		return fmt.Errorf("source: read %s: %w", name, readErr)
+	if end.readErr != nil {
+		return fmt.Errorf("source: read %s: %w", name, end.readErr)
 	}
 	return nil
+}
+
+// failure is why the command exited with a failure: the Wait error, then
+// the last line of its stderr when it wrote one. It is nil for a clean exit.
+func (e exit) failure() error {
+	// ErrWaitDelay means the command exited cleanly and something it left
+	// running held its stderr open: only the stderr tail is lost.
+	if e.waitErr == nil || errors.Is(e.waitErr, exec.ErrWaitDelay) {
+		return nil
+	}
+	if e.stderrLine == "" {
+		return e.waitErr
+	}
+	return fmt.Errorf("%w: %s", e.waitErr, e.stderrLine)
 }
 
 // commandName names argv in an error: its words joined by spaces, a word

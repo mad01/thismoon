@@ -127,6 +127,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setQuery(m.query + protocol.Sanitize(msg.Content))
 	case input.LineMsg:
 		m.input(msg)
+	case input.FailMsg:
+		m.status.Fail(msg.Err)
 	case input.EndMsg:
 		m.status.End(msg.Err)
 	}

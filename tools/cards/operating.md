@@ -200,6 +200,11 @@ a title, a frame, and an input cards starts. FILE is a YAML file:
           border: rounded           # none, line, rounded
         input:
           run: [./list.sh, --cards] # a list starts as it is, with no shell
+          refresh:                  # optional: when to run it again
+            - changed: [inbox.json, state/]
+            - stream: [./gh-events.sh]
+            - every: 5m
+          settle: 200ms             # a burst of triggers gives one run
       events:
         show: feed
         max: 200                    # feed only
@@ -219,20 +224,49 @@ cards does not know, a key set twice, or a key that does not fit the
 panel's `show` is an error that names the line and the key, and cards
 exits with status 2:
 
-    board.yaml: line 12: panels.events.input: set one of run and follow
+    board.yaml: line 12: panels.events.input: set one of run, follow and stream
 
-An input is one of two things:
+An input is one of three things:
 
 - `run`: a command whose output is the panel's card messages, one JSON
-  line each, as on stdin in the other modes. It runs once. When it ends,
-  the panel's footer says `input ended`; when it fails, the footer shows
-  the command, its exit status and the last line it wrote to stderr.
+  line each, as on stdin in the other modes. Without `refresh` it runs
+  once. When it ends, the panel's footer says `input ended`; when it
+  fails, the footer shows the command, its exit status and the last line
+  it wrote to stderr.
+- `stream`: a command that keeps running, each line it prints a card
+  message. With `restart: 5s` (at least `1s`) cards starts it again that
+  long after it ends, and a failed run shows in the footer; without
+  `restart` it is a `run` by another name.
 - `follow`: a file whose lines are the card messages. cards reads the
   last `last` lines (default 0) and then every line appended, without
   polling. A file that does not exist yet is picked up when it appears,
   and a file that is replaced or cut short is read again from its start.
   With `through`, the lines are piped through that command first, so a
   log that is not card messages can be turned into them.
+
+`refresh` goes with `run` and lists what makes cards run the command
+again. cards waits for these and does not poll:
+
+- `changed`: a path or a list of paths. A file triggers when it is
+  written, made, removed or replaced, also when it did not exist at the
+  start. A folder triggers on anything directly in it, not in folders
+  under it. The folder that holds each path must exist at the start.
+- `stream`: a command that keeps running. Each line it prints is a
+  trigger; the text is not read. When it ends, the footer says so and
+  cards starts it again after 5 seconds.
+- `every`: a timer, at least `1s`, as a safety net.
+
+A burst of triggers gives one run: cards waits until no trigger came for
+`settle` (default `200ms`, from `0s` to `10s`), and at most ten times
+that. A trigger that comes while the command runs does not stop it; the
+command runs once more when it ends. Two runs never overlap. A run that
+fails shows in the footer, and the next trigger runs the command again.
+Times are written with a unit: `200ms`, `5s`, `5m`.
+
+Each run adds to the panel, as more lines on stdin would. For a list,
+have the command send a `snapshot` message so each run replaces the
+cards. For a feed, give the cards ids so a run replaces its entries and
+does not add them again.
 
 A command is a YAML list, started as it is with no shell, or a string,
 started as `sh -c STRING`. Commands start in the board file's folder, and
@@ -249,9 +283,8 @@ Keys:
   list Space marks and Enter or a letter acts. Each panel keeps its own
   filter, cursor and marks.
 
-Limits for now: `run` does not start again on its own, an `emit` action
-has no file to write to and fails with a footer error, and a board has
-one split.
+Limits for now: an `emit` action has no file to write to and fails with
+a footer error, and a board has one split.
 
 ## the filter
 

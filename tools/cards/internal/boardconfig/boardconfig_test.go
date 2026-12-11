@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mad01/thismoon/tools/cards/internal/feedstore"
 	"github.com/mad01/thismoon/tools/cards/internal/feedview"
@@ -61,6 +62,30 @@ panels:
     show: feed
     input:
       follow: /var/log/cards.jsonl
+`
+
+// triggersExample sets every key of a run input that refreshes, with
+// several triggers of each kind, and of a stream input.
+const triggersExample = `layout:
+  columns: [inbox, events]
+panels:
+  inbox:
+    show: list
+    input:
+      run: [list.sh, --cards]
+      refresh:
+        - changed: [inbox.json, state/]
+        - stream: [gh-events, --follow]
+        - every: 5m
+        - changed: inbox.json
+        - stream: "tail -F log"
+        - every: 1m
+      settle: 50ms
+  events:
+    show: feed
+    input:
+      stream: "gh-events --follow --cards"
+      restart: 5s
 `
 
 func mustParse(t *testing.T, data string) Config {
@@ -135,6 +160,29 @@ func TestParseMinimalAppliesDefaults(t *testing.T) {
 	}
 	if got := mustParse(t, minimal); !reflect.DeepEqual(got, want) {
 		t.Errorf("Parse =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+func TestParseTriggersExample(t *testing.T) {
+	cfg := mustParse(t, triggersExample)
+	wantInbox := Input{
+		Run: &Command{Args: []string{"list.sh", "--cards"}},
+		Refresh: &Refresh{
+			Changed: []string{"/boards/inbox.json", "/boards/state"},
+			Streams: []Command{{Args: []string{"gh-events", "--follow"}}, {Line: "tail -F log"}},
+			Every:   time.Minute,
+			Settle:  50 * time.Millisecond,
+		},
+	}
+	if got := cfg.Panels[0].Input; !reflect.DeepEqual(got, wantInbox) {
+		t.Errorf("inbox Input =\n%+v\nwant\n%+v", got, wantInbox)
+	}
+	wantEvents := Input{Stream: &Stream{
+		Command: Command{Line: "gh-events --follow --cards"},
+		Restart: 5 * time.Second,
+	}}
+	if got := cfg.Panels[1].Input; !reflect.DeepEqual(got, wantEvents) {
+		t.Errorf("events Input =\n%+v\nwant\n%+v", got, wantEvents)
 	}
 }
 
@@ -233,6 +281,70 @@ func TestParseValues(t *testing.T) {
 			"leading document marker", "---\n" + minimal,
 			func(c Config) any { return c.Split }, Rows,
 		},
+		{
+			"run without refresh runs once", board("", "", ""),
+			func(c Config) any { return c.Panels[0].Input.Refresh }, (*Refresh)(nil),
+		},
+		{
+			"null refresh is not set", board("", "input: {run: ls, refresh: ~}", ""),
+			func(c Config) any { return c.Panels[0].Input.Refresh }, (*Refresh)(nil),
+		},
+		{
+			"refresh defaults", board("", "input: {run: ls, refresh: [{every: 5m}]}", ""),
+			func(c Config) any { return *c.Panels[0].Input.Refresh },
+			Refresh{Every: 5 * time.Minute, Settle: 200 * time.Millisecond},
+		},
+		{
+			"changed alone sets no timer",
+			board("", "input: {run: ls, refresh: [{changed: inbox.json}]}", ""),
+			func(c Config) any { return *c.Panels[0].Input.Refresh },
+			Refresh{Changed: []string{"/boards/inbox.json"}, Settle: 200 * time.Millisecond},
+		},
+		{
+			"changed items merge without duplicates",
+			board("", "input: {run: ls, refresh: [{changed: [a, b/]}, {every: 5m}, "+
+				"{changed: [b, ./a, c]}]}", ""),
+			func(c Config) any { return c.Panels[0].Input.Refresh.Changed },
+			[]string{"/boards/a", "/boards/b", "/boards/c"},
+		},
+		{
+			"each stream trigger counts",
+			board(
+				"",
+				"input: {run: ls, refresh: [{stream: x}, {stream: x}, {stream: [y, -f]}]}",
+				"",
+			),
+			func(c Config) any { return c.Panels[0].Input.Refresh.Streams },
+			[]Command{{Line: "x"}, {Line: "x"}, {Args: []string{"y", "-f"}}},
+		},
+		{
+			"smallest every wins",
+			board("", "input: {run: ls, refresh: [{every: 1h30m}, {every: 1s}, {every: 2m}]}", ""),
+			func(c Config) any { return c.Panels[0].Input.Refresh.Every }, time.Second,
+		},
+		{
+			"settle 0s", board("", "input: {run: ls, refresh: [{every: 5m}], settle: 0s}", ""),
+			func(c Config) any { return c.Panels[0].Input.Refresh.Settle }, time.Duration(0),
+		},
+		{
+			"settle 10s", board("", "input: {run: ls, refresh: [{every: 5m}], settle: 10s}", ""),
+			func(c Config) any { return c.Panels[0].Input.Refresh.Settle }, 10 * time.Second,
+		},
+		{
+			"stream as a string", board("", "", "input: {stream: 'gh-events --follow'}"),
+			func(c Config) any { return *c.Panels[1].Input.Stream },
+			Stream{Command: Command{Line: "gh-events --follow"}},
+		},
+		{
+			"stream as a list with restart", board("", "", "input: {stream: [tail, -F, x], restart: 1s}"),
+			func(c Config) any { return *c.Panels[1].Input.Stream },
+			Stream{Command: Command{Args: []string{"tail", "-F", "x"}}, Restart: time.Second},
+		},
+		{
+			"stream sets no run or follow", board("", "", "input: {stream: x}"),
+			func(c Config) any { return c.Panels[1].Input.Run == nil && c.Panels[1].Input.Follow == nil },
+			true,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -269,7 +381,8 @@ func TestParseErrors(t *testing.T) {
 		},
 		{
 			"unknown input key", board("", "input: {run: ls, cwd: /}", ""),
-			"panels.a.input.cwd: unknown key; want one of run, follow, last, through",
+			"panels.a.input.cwd: unknown key; " +
+				"want one of run, refresh, settle, follow, last, through, stream, restart",
 		},
 		{
 			"key set twice", "layout: {columns: [a, b]}\npanels:\n" +
@@ -401,15 +514,15 @@ func TestParseErrors(t *testing.T) {
 		},
 		{
 			"missing input", strings.Replace(board("", "", ""), ", input: {run: ls}", "", 1),
-			"panels.a.input: missing; set run or follow",
+			"panels.a.input: missing; set run, follow or stream",
 		},
 		{
 			"input sets neither", board("", "", "input: {last: 3}"),
-			"panels.b.input: set one of run and follow",
+			"panels.b.input: set one of run, follow and stream",
 		},
 		{
 			"input sets both", board("", "input: {run: ls, follow: f}", ""),
-			"panels.a.input: set one of run and follow, not both",
+			"panels.a.input: set only one of run, follow and stream; got run and follow",
 		},
 		{
 			"last with run", board("", "input: {run: ls, last: 3}", ""),
@@ -459,6 +572,168 @@ func TestParseErrors(t *testing.T) {
 			"follow a list", board("", "", "input: {follow: [f]}"),
 			"panels.b.input.follow: want text; got a list",
 		},
+		{
+			"input sets run and stream", board("", "input: {run: ls, stream: x}", ""),
+			"panels.a.input: set only one of run, follow and stream; got run and stream",
+		},
+		{
+			"input sets all three", board("", "input: {run: ls, follow: f, stream: x}", ""),
+			"panels.a.input: set only one of run, follow and stream; got run, follow and stream",
+		},
+		{
+			"refresh with follow", board("", "", "input: {follow: f, refresh: [{every: 5m}]}"),
+			"panels.b.input.refresh: only run takes refresh, not follow",
+		},
+		{
+			"refresh with stream", board("", "", "input: {stream: x, refresh: [{every: 5m}]}"),
+			"panels.b.input.refresh: only run takes refresh, not stream",
+		},
+		{
+			"settle with follow", board("", "", "input: {follow: f, settle: 1s}"),
+			"panels.b.input.settle: only run takes settle, not follow",
+		},
+		{
+			"settle with stream", board("", "", "input: {stream: x, settle: 1s}"),
+			"panels.b.input.settle: only run takes settle, not stream",
+		},
+		{
+			"settle without refresh", board("", "input: {run: ls, settle: 1s}", ""),
+			"panels.a.input.settle: goes with refresh; set refresh or drop settle",
+		},
+		{
+			"restart with run", board("", "input: {run: ls, restart: 5s}", ""),
+			"panels.a.input.restart: only stream takes restart, not run",
+		},
+		{
+			"restart with follow", board("", "", "input: {follow: f, restart: 5s}"),
+			"panels.b.input.restart: only stream takes restart, not follow",
+		},
+		{
+			"last with stream", board("", "", "input: {stream: x, last: 3}"),
+			"panels.b.input.last: only follow takes last, not stream",
+		},
+		{
+			"through with stream", board("", "", "input: {stream: x, through: cat}"),
+			"panels.b.input.through: only follow takes through, not stream",
+		},
+		{
+			"refresh a mapping", board("", "input: {run: ls, refresh: {every: 5m}}", ""),
+			`panels.a.input.refresh: want a list of triggers, such as "- every: 5m"; got a mapping`,
+		},
+		{
+			"refresh empty", board("", "input: {run: ls, refresh: []}", ""),
+			"panels.a.input.refresh: want at least one trigger out of changed, stream, every; " +
+				"got an empty list",
+		},
+		{
+			"trigger not a mapping", board("", "input: {run: ls, refresh: [{every: 5m}, 5m]}", ""),
+			"panels.a.input.refresh: item 2: want a mapping with one key out of " +
+				`changed, stream, every; got "5m"`,
+		},
+		{
+			"trigger with two keys",
+			board("", "input: {run: ls, refresh: [{every: 5m, changed: f}]}", ""),
+			"panels.a.input.refresh: item 1: want one key out of changed, stream, every; got 2",
+		},
+		{
+			"trigger with no key", board("", "input: {run: ls, refresh: [{}]}", ""),
+			"panels.a.input.refresh: item 1: want one key out of changed, stream, every; got 0",
+		},
+		{
+			"unknown trigger", board("", "input: {run: ls, refresh: [{when: 5m}]}", ""),
+			"panels.a.input.refresh.when: unknown key; want one of changed, stream, every",
+		},
+		{
+			"trigger key twice", board("", "input: {run: ls, refresh: [{every: 5m, every: 1m}]}", ""),
+			"panels.a.input.refresh.every: set twice",
+		},
+		{
+			"changed empty string", board("", "input: {run: ls, refresh: [{changed: ''}]}", ""),
+			"panels.a.input.refresh.changed: want a file or folder path; got an empty string",
+		},
+		{
+			"changed list with an empty path",
+			board("", "input: {run: ls, refresh: [{changed: [a, '']}]}", ""),
+			"panels.a.input.refresh.changed: item 2: want a file or folder path; got an empty string",
+		},
+		{
+			"changed empty list", board("", "input: {run: ls, refresh: [{changed: []}]}", ""),
+			"panels.a.input.refresh.changed: want at least one path; got an empty list",
+		},
+		{
+			"changed nothing", board("", "input: {run: ls, refresh: [{changed: ~}]}", ""),
+			"panels.a.input.refresh.changed: want a path or a list of paths; got nothing",
+		},
+		{
+			"changed a mapping", board("", "input: {run: ls, refresh: [{changed: {a: b}}]}", ""),
+			"panels.a.input.refresh.changed: want a path or a list of paths; got a mapping",
+		},
+		{
+			"changed item not text", board("", "input: {run: ls, refresh: [{changed: [[a]]}]}", ""),
+			"panels.a.input.refresh.changed: item 1: want text; got a list",
+		},
+		{
+			"refresh stream empty", board("", "input: {run: ls, refresh: [{stream: ''}]}", ""),
+			"panels.a.input.refresh.stream: want a shell line; got an empty string",
+		},
+		{
+			"every without a unit", board("", "input: {run: ls, refresh: [{every: 5}]}", ""),
+			`panels.a.input.refresh.every: add a unit to "5", such as ms, s or m`,
+		},
+		{
+			"every a fraction without a unit",
+			board("", "input: {run: ls, refresh: [{every: 1.5}]}", ""),
+			`panels.a.input.refresh.every: add a unit to "1.5", such as ms, s or m`,
+		},
+		{
+			"every below 1s", board("", "input: {run: ls, refresh: [{every: 500ms}]}", ""),
+			`panels.a.input.refresh.every: want a duration of at least 1s; got "500ms"`,
+		},
+		{
+			"every below zero", board("", "input: {run: ls, refresh: [{every: -5s}]}", ""),
+			`panels.a.input.refresh.every: want a duration of at least 1s; got "-5s"`,
+		},
+		{
+			"every not a duration", board("", "input: {run: ls, refresh: [{every: soon}]}", ""),
+			`panels.a.input.refresh.every: want a duration such as 200ms, 5s or 5m; got "soon"`,
+		},
+		{
+			"every a list", board("", "input: {run: ls, refresh: [{every: [5m]}]}", ""),
+			"panels.a.input.refresh.every: want a duration such as 200ms, 5s or 5m; got a list",
+		},
+		{
+			"every nothing", board("", "input: {run: ls, refresh: [{every: ~}]}", ""),
+			"panels.a.input.refresh.every: want a duration such as 200ms, 5s or 5m; got nothing",
+		},
+		{
+			"settle 0 without a unit",
+			board("", "input: {run: ls, refresh: [{every: 5m}], settle: 0}", ""),
+			`panels.a.input.settle: add a unit to "0", such as ms, s or m`,
+		},
+		{
+			"settle above 10s", board("", "input: {run: ls, refresh: [{every: 5m}], settle: 11s}", ""),
+			`panels.a.input.settle: want a duration from 0s to 10s; got "11s"`,
+		},
+		{
+			"settle below zero", board("", "input: {run: ls, refresh: [{every: 5m}], settle: -1ms}", ""),
+			`panels.a.input.settle: want a duration from 0s to 10s; got "-1ms"`,
+		},
+		{
+			"empty stream", board("", "", "input: {stream: ''}"),
+			"panels.b.input.stream: want a shell line; got an empty string",
+		},
+		{
+			"stream a mapping", board("", "", "input: {stream: {cmd: x}}"),
+			"panels.b.input.stream: want a shell line or an argv list; got a mapping",
+		},
+		{
+			"restart below 1s", board("", "", "input: {stream: x, restart: 500ms}"),
+			`panels.b.input.restart: want a duration of at least 1s; got "500ms"`,
+		},
+		{
+			"restart without a unit", board("", "", "input: {stream: x, restart: 5}"),
+			`panels.b.input.restart: add a unit to "5", such as ms, s or m`,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -483,9 +758,39 @@ func TestParseErrorNamesLineAndKeys(t *testing.T) {
 		1,
 	)
 	_, err := Parse([]byte(data), dir)
-	want := "boardconfig: invalid board file: line 10: panels.c.input: set one of run and follow"
+	want := "boardconfig: invalid board file: line 10: panels.c.input: set one of run, follow and stream"
 	if err == nil || err.Error() != want {
 		t.Errorf("Parse error =\n%v\nwant\n%s", err, want)
+	}
+}
+
+func TestParseTriggerErrorNamesItsLine(t *testing.T) {
+	head := "layout:\n  rows: [a, b]\npanels:\n  a:\n    show: list\n    input:\n" +
+		"      run: ls\n      refresh:\n        - every: 5m\n"
+	tail := "  b:\n    show: feed\n    input:\n      stream: x\n"
+	tests := []struct {
+		name string
+		item string
+		want string
+	}{
+		{
+			"bad value", "        - every: 5\n",
+			`line 10: panels.a.input.refresh.every: add a unit to "5", such as ms, s or m`,
+		},
+		{
+			"bad item", "        - 5m\n",
+			"line 10: panels.a.input.refresh: item 2: want a mapping with one key out of " +
+				`changed, stream, every; got "5m"`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse([]byte(head+tc.item+tail), dir)
+			want := "boardconfig: invalid board file: " + tc.want
+			if err == nil || err.Error() != want {
+				t.Errorf("Parse error =\n%v\nwant\n%s", err, want)
+			}
+		})
 	}
 }
 
@@ -585,6 +890,34 @@ func TestParseFollowPath(t *testing.T) {
 	}
 }
 
+func TestParseChangedPaths(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	tests := []struct {
+		changed string
+		want    []string
+	}{
+		{"inbox.json", []string{"/boards/inbox.json"}},
+		{"state/", []string{"/boards/state"}},
+		{"../shared/", []string{"/shared"}},
+		{"/var/run/cards/", []string{"/var/run/cards"}},
+		{"'~/inbox/'", []string{filepath.Join(home, "inbox")}},
+		{"[a, ./a, a/, b]", []string{"/boards/a", "/boards/b"}},
+		{"['/', '~/']", []string{"/", home}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.changed, func(t *testing.T) {
+			cfg := mustParse(
+				t,
+				board("", "input: {run: ls, refresh: [{changed: "+tc.changed+"}]}", ""),
+			)
+			if got := cfg.Panels[0].Input.Refresh.Changed; !slices.Equal(got, tc.want) {
+				t.Errorf("Changed = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func writeBoard(t *testing.T, data string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "board.yaml")
@@ -606,6 +939,19 @@ func TestLoadRecordsDirAndResolvesAgainstIt(t *testing.T) {
 	}
 	if got, want := cfg.Panels[1].Input.Follow.Path, filepath.Join(wantDir, "events.jsonl"); got != want {
 		t.Errorf("follow Path = %q, want %q", got, want)
+	}
+}
+
+func TestLoadResolvesChangedAgainstDir(t *testing.T) {
+	path := writeBoard(t, triggersExample)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	d := filepath.Dir(path)
+	want := []string{filepath.Join(d, "inbox.json"), filepath.Join(d, "state")}
+	if got := cfg.Panels[0].Input.Refresh.Changed; !slices.Equal(got, want) {
+		t.Errorf("Changed = %q, want %q", got, want)
 	}
 }
 

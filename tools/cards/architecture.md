@@ -15,7 +15,7 @@ cmd/cards/          entrypoint
 internal/cli/       cobra commands; tui.go opens /dev/tty and runs the program
 internal/protocol/  Decode: one JSON line to a typed Message, with every rule
 internal/input/     stdin lines to program messages
-internal/source/    a board panel's input: a command's output or a followed file
+internal/source/    a board panel's input: a command's output (rerun on triggers) or a followed file
 internal/boardconfig/ the board file: YAML to a checked Config
 internal/board/     board-mode model: two list or feed panels in one split
 internal/liststore/ list-mode state: cards, filter, cursor, marks

@@ -41,17 +41,14 @@ var errSinkGone = errors.New("source: lines no longer read")
 func follow(ctx context.Context, spec Spec, send func(tea.Msg)) error {
 	path := filepath.Clean(spec.Follow)
 	dir := filepath.Dir(path)
-	watcher, err := fsnotify.NewWatcher()
-	if err != nil {
-		return fmt.Errorf("source: watch %s: %w", dir, err)
-	}
-	defer func() { _ = watcher.Close() }()
 	// The directory, not the file: the file may not exist yet, or be
 	// replaced. The watch starts before the first read, so no write falls
 	// between them.
-	if err := watcher.Add(dir); err != nil {
-		return fmt.Errorf("source: watch %s: %w", dir, err)
+	watcher, err := watchDirs(dir)
+	if err != nil {
+		return err
 	}
+	defer func() { _ = watcher.Close() }()
 	r, w, err := os.Pipe()
 	if err != nil {
 		return fmt.Errorf("source: follow %s: %w", path, err)
@@ -120,7 +117,7 @@ func (t *tailer) run(ctx context.Context, watcher *fsnotify.Watcher, last int) e
 			return nil
 		case ev, ok := <-watcher.Events:
 			if !ok {
-				return fmt.Errorf("source: watch %s: closed", dir)
+				return watchClosed(dir)
 			}
 			if !t.concerns(ev) {
 				continue
@@ -129,12 +126,9 @@ func (t *tailer) run(ctx context.Context, watcher *fsnotify.Watcher, last int) e
 				recheck = time.After(recheckDelay)
 			}
 		case err, ok := <-watcher.Errors:
-			if !ok {
-				return fmt.Errorf("source: watch %s: closed", dir)
-			}
 			// An overflow lost events, not lines: a sync catches up.
-			if !errors.Is(err, fsnotify.ErrEventOverflow) {
-				return fmt.Errorf("source: watch %s: %w", dir, err)
+			if err := watchFailed(dir, err, ok); err != nil {
+				return err
 			}
 		case <-recheck:
 			recheck = nil

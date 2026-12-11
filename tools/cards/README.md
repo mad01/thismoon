@@ -11,7 +11,9 @@ into it and it draws the cards in whatever pane it runs in.
   instead of adding a second one.
 - `cards board FILE` shows two panels side by side or stacked, each a
   list or a feed. A YAML file names them and their inputs (a command to
-  run, or a file to follow), and cards starts the inputs itself. Tab
+  run, a stream, or a file to follow), and cards starts the inputs
+  itself. A command can run again when a file changes, when a trigger
+  command prints a line, or on a timer. Tab
   moves between the panels. `cards docs` has the file format.
 
 The producer can be a shell loop, jq, a script or an agent. It writes one
