@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.10](https://github.com/mad01/thismoon/compare/suspenders/v0.12.9...suspenders/v0.12.10) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** bump zoekt, glob, the k8s client, esbuild and typescript ([#668](https://github.com/mad01/thismoon/issues/668)) ([8212734](https://github.com/mad01/thismoon/commit/82127340f2b75843e3f73e3f15b01bb4e6663ca4))
+
 ## [0.12.9](https://github.com/mad01/thismoon/compare/suspenders/v0.12.8...suspenders/v0.12.9) (2026-12-11)
 
 
