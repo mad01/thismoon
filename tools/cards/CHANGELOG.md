@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/mad01/thismoon/compare/cards/v0.4.0...cards/v0.5.0) (2026-12-11)
+
+
+### Features
+
+* **cards:** mark filter matches, span links, rank and a cancel exit status ([#662](https://github.com/mad01/thismoon/issues/662)) ([12bf182](https://github.com/mad01/thismoon/commit/12bf1824c8e2690a02dac717746c3f3232c536dd))
+
 ## [0.4.0](https://github.com/mad01/thismoon/compare/cards/v0.3.0...cards/v0.4.0) (2026-12-11)
 
 
