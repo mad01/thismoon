@@ -30,9 +30,15 @@ var (
 var reports = []tea.ModeReportMsg{{}, {Mode: ansi.ModeUnicodeCore, Value: ansi.ModeSet}}
 
 // newModel returns a model sized width by height.
-func newModel(width, height int) *Model {
+// topRow is the empty row a pane of three rows or more keeps above its
+// body.
+const topRow = 1
+
+// newModel returns a model sized width cells by rows rows of body and
+// footer, with the empty top row above them.
+func newModel(width, rows int) *Model {
 	m := New()
-	m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+	m.Update(tea.WindowSizeMsg{Width: width, Height: rows + topRow})
 	return m
 }
 
@@ -53,7 +59,7 @@ func screen(m *Model) []string { return strings.Split(ansi.Strip(m.View().Conten
 func body(m *Model) []string {
 	rows := screen(m)
 	out := make([]string, 0, len(rows))
-	for _, r := range rows[:len(rows)-1] {
+	for _, r := range rows[m.topRows() : len(rows)-1] {
 		out = append(out, strings.TrimRight(strings.TrimPrefix(r, frame.Indent), " "))
 	}
 	return out
@@ -91,8 +97,9 @@ func TestATextReplacesTheLastAndScrollsToTheTop(t *testing.T) {
 	show(m, "fresh\ntext\n")
 	assertBody(t, m, "fresh", "text", "", "", "")
 	assertFooter(t, m, "1-2/2")
-	if rows := screen(m); !strings.HasPrefix(rows[0], frame.Indent+"fresh") {
-		t.Errorf("first row = %q, want the text after the frame indent", rows[0])
+	rows := screen(m)
+	if rows[0] != "" || !strings.HasPrefix(rows[topRow], frame.Indent+"fresh") {
+		t.Errorf("rows = %q, want an empty top row, then the text after the frame indent", rows[:2])
 	}
 }
 
@@ -211,14 +218,20 @@ func TestNoRowIsWiderThanThePaneWithAZWJEmoji(t *testing.T) {
 			m := newModel(width, 6)
 			m.Update(report)
 			show(m, text)
-			assertContract(t, m, fmt.Sprintf("method %d %dx6", m.cells.Method, width), width, 6)
+			assertContract(
+				t,
+				m,
+				fmt.Sprintf("method %d %dx6", m.cells.Method, width),
+				width,
+				6+topRow,
+			)
 			press(m, keyEnd)
 			assertContract(
 				t,
 				m,
 				fmt.Sprintf("method %d %dx6 at end", m.cells.Method, width),
 				width,
-				6,
+				6+topRow,
 			)
 		}
 	}
@@ -316,7 +329,7 @@ func TestResizeKeepsTheTopLine(t *testing.T) {
 	show(m, strings.Join(lines, "\n"))
 	press(m, keyDown, keyDown, keyDown, keyDown)
 
-	m.Update(tea.WindowSizeMsg{Width: 16, Height: 6}) // 14 cells of text
+	m.Update(tea.WindowSizeMsg{Width: 16, Height: 6 + topRow}) // 14 cells of text
 	assertBody(t, m, "line 5 with", "some words", "line 6 with", "some words", "line 7 with")
 	assertFooter(t, m, "9-13/40")
 
@@ -358,6 +371,25 @@ func TestViewIsEmptyBeforeASize(t *testing.T) {
 		t.Errorf("View = content %q, alt screen %v; want empty and true", v.Content, v.AltScreen)
 	}
 
-	m.Update(tea.WindowSizeMsg{Width: 40, Height: 4})
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 4 + topRow})
 	assertBody(t, m, "line 1", "line 2", "line 3")
+}
+
+func TestAPaneTooShortForTheTopRowHasNone(t *testing.T) {
+	for height, want := range map[int][]string{
+		1: {"  1-1/3"},
+		2: {"  line 1", "  1-1/3"},
+		3: {"", "  line 1", "  1-1/3"},
+	} {
+		m := New()
+		m.Update(tea.WindowSizeMsg{Width: 40, Height: height})
+		show(m, numbered(3))
+		got := screen(m)
+		for i := range got {
+			got[i] = strings.TrimRight(got[i], " ")
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("height %d: rows = %q, want %q", height, got, want)
+		}
+	}
 }
