@@ -58,6 +58,16 @@ verify: |
 
 The release step runs `ralph notes fill <component> <version>`, which writes the version into every note that reads `<component> unreleased`. It fills only the notes the release commit held, so a note merged after it waits for the next release. Then `ralph notes generate` rebuilds this page, also when no note was filled, so a `main only` note reaches it too. From a checkout, `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` and `make notes-generate` do the same with the pinned ralph.
 
+## 2026-12-11 cards: Ctrl+C exits with status 130
+
+Change: thismoon #662. `cards list` and `cards feed` exit with status 130 after Ctrl+C or an interrupt signal. They exited 0 before. Esc with `--esc-quits` still exits 0, and usage errors still exit 2. cards prints nothing on a cancel.
+
+Run: only where a script checks the exit status of `cards list` or `cards feed`: a script under `set -e`, one that tests `$?`, or one that chains with `&&`. No step for anyone else. With ralph: `ralph up` builds the new cards. Then, in each such script, let 130 through where a cancel is fine. Before: `cards list < "$in"`. After: `cards list < "$in" || [ $? -eq 130 ]`. A script that ends with the cards command and has no `set -e` needs no edit: it now ends with 130 after Ctrl+C, and a pane or popup closes the same way.
+
+Verify: `printf '%s\n' '{"type":"card","id":"a","lines":["x"]}' | cards list; echo $?` prints `130` after you press Ctrl+C.
+
+Since: cards 0.5.0.
+
 ## 2026-12-09 belt: the subagent-silent hint needs a SubagentStop entry
 
 Change: thismoon #646. belt has a new hint, subagent-silent, on a new entrypoint, `belt hint subagent-stop`. When a subagent ends its turn while a background command it started is still running, the hint keeps it running one more turn and asks it to wait for the command and send its report last. It runs only where the Claude settings wire it on SubagentStop. `belt record subagent-stop` is unchanged.

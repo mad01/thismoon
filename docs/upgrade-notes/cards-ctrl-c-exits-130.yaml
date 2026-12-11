@@ -1,7 +1,7 @@
 id: cards-ctrl-c-exits-130
 date: 2026-12-11
 components: [cards]
-since: [cards unreleased]
+since: [cards 0.5.0]
 title: Ctrl+C exits with status 130
 change: |
   thismoon #662. `cards list` and `cards feed` exit with status 130 after Ctrl+C or an interrupt signal. They exited 0 before. Esc with `--esc-quits` still exits 0, and usage errors still exit 2. cards prints nothing on a cancel.
