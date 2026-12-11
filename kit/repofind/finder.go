@@ -244,8 +244,8 @@ func readRemote(repoPath string) (string, error) {
 	return "", fmt.Errorf("no remote origin in %s/.git/config", repoPath)
 }
 
-func compileGlobs(patterns []string) ([]glob.Glob, error) {
-	compiled := make([]glob.Glob, 0, len(patterns))
+func compileGlobs(patterns []string) ([]*glob.Pattern, error) {
+	compiled := make([]*glob.Pattern, 0, len(patterns))
 	for _, p := range patterns {
 		g, err := glob.Compile(p, '/')
 		if err != nil {
@@ -256,7 +256,7 @@ func compileGlobs(patterns []string) ([]glob.Glob, error) {
 	return compiled, nil
 }
 
-func matchesAny(name string, patterns []glob.Glob) bool {
+func matchesAny(name string, patterns []*glob.Pattern) bool {
 	for _, g := range patterns {
 		if g.Match(name) {
 			return true

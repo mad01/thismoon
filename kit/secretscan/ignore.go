@@ -94,7 +94,7 @@ func (ic *IgnoreConfig) ShouldIgnore(f Finding) bool {
 // "tools/foo". Prefixing "./" provides that component without changing the
 // path's meaning, making the glob behave like .gitignore's "**/" which
 // matches at any depth including the root.
-func matchPath(g glob.Glob, path string) bool {
+func matchPath(g *glob.Pattern, path string) bool {
 	if g.Match(path) {
 		return true
 	}

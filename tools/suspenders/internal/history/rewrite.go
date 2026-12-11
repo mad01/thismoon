@@ -102,7 +102,7 @@ type Rewriter struct {
 	sortedTableKeys []string        // computed once, longest-first
 	protectedMarks  map[string]bool // marks referencing protected files
 	redactMarks     map[string]bool // marks referencing redacted files
-	redactGlobs     []glob.Glob     // compiled RedactPaths
+	redactGlobs     []*glob.Pattern // compiled RedactPaths
 }
 
 // Transform streams the fast-export data from r to w. It is a pure stream
