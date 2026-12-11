@@ -23,7 +23,9 @@ spec:
     # api.osv.dev for the advisory checks. proxy.golang.org because go list
     # downloads a module the cache lacks (a fresh dependency bump), as it
     # does unsandboxed; repos commit go.sum, so the checksum database is not
-    # consulted. data.jsdelivr.com because discovery looks up each vendored
+    # consulted for a module. It is consulted for a Go toolchain, which go
+    # list fetches when a repo's go.mod asks for a newer Go than the machine
+    # has; that lookup goes through proxy.golang.org too. data.jsdelivr.com because discovery looks up each vendored
     # JavaScript file by its sha256 to learn its npm name and version.
     # github.com for the ref lists that resolve a tag- or branch-pinned
     # GitHub Action to its commit (a plain HTTPS GET of <repo>.git/info/refs,
@@ -55,6 +57,9 @@ spec:
       # friends). The mise Go toolchain the launcher resolves is in the
       # installs directory below.
       - ~/code/pkg/mod
+      # The checksum database cache beside it (GOPATH/pkg/sumdb), which go
+      # reads and updates when it verifies a downloaded toolchain.
+      - ~/code/pkg/sumdb
       - ~/Library/Application Support/go/env
       # The installed mise tools scanned beside the repos: the lock that pins
       # their versions, and the whole installs directory. A tool declared by
@@ -66,10 +71,11 @@ spec:
       # adds the target to its expansion layer.
       - ~/.config/mise/mise.lock
       - ~/.local/share/mise/installs
-    # The module cache takes downloads, as above. The build cache go list
+    # The module cache takes downloads, as above, and the checksum database
+    # cache takes the tree head go saves after a lookup. The build cache go list
     # needs is a private one in the workdir (GOCACHE, set by the recipe), so
     # the sandbox never writes the build cache other go builds trust.
-    writes: [workdir, ~/code/pkg/mod, temp]
+    writes: [workdir, ~/code/pkg/mod, ~/code/pkg/sumdb, temp]
     tls: true
     deny:
       - ~/code/src/**/.env
