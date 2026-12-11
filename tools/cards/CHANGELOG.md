@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/mad01/thismoon/compare/cards/v0.5.0...cards/v0.6.0) (2026-12-11)
+
+
+### Features
+
+* **cards:** add board, two panels set from a YAML file ([#666](https://github.com/mad01/thismoon/issues/666)) ([b0197ee](https://github.com/mad01/thismoon/commit/b0197ee4fa3d368808547c6aeaec18b642b3a90a))
+
 ## [0.5.0](https://github.com/mad01/thismoon/compare/cards/v0.4.0...cards/v0.5.0) (2026-12-11)
 
 
