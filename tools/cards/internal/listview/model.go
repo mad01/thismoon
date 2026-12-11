@@ -59,7 +59,8 @@ type Config struct {
 	// order.Bottom. With order.Top, the cursor stays on the newest card
 	// until the first key or paste.
 	Newest order.Newest
-	// EscQuits makes Esc quit, as Ctrl+C does, when it has nothing to clear:
+	// EscQuits makes Esc quit, with no cancel reported, when it has nothing
+	// to clear:
 	// no marks, hidden ones included, and an empty filter. Each Esc before
 	// that still clears the marks, then the filter.
 	EscQuits bool
@@ -67,6 +68,9 @@ type Config struct {
 	// the card's text, broken at a space, as render.Cells.WrapLast does. A
 	// card whose lines fit draws as without it.
 	WrapLast bool
+	// Rank shows the best match first while the filter holds text, as
+	// liststore.Config.Rank does.
+	Rank bool
 }
 
 // Model is the list-mode state. Construct with New.
@@ -90,7 +94,7 @@ type Model struct {
 // New returns a Model with no cards, waiting for its first WindowSizeMsg.
 func New(cfg Config) *Model {
 	return &Model{
-		store:    liststore.NewAt(cfg.Newest),
+		store:    liststore.NewWith(liststore.Config{Newest: cfg.Newest, Rank: cfg.Rank}),
 		starter:  cfg.Starter,
 		emitter:  cfg.Emitter,
 		style:    cfg.Style,
@@ -102,8 +106,9 @@ func New(cfg Config) *Model {
 // Init starts nothing: input arrives from input.Read through the program.
 func (m *Model) Init() tea.Cmd { return nil }
 
-// Update applies one message and returns the model, with tea.Quit on a key
-// that quits.
+// Update applies one message and returns the model, with tea.Interrupt on
+// Ctrl+C, which the command reports as a cancel, and tea.Quit on an Esc that
+// quits.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -111,6 +116,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.ModeReportMsg:
 		m.cells = m.cells.Report(msg.Mode, msg.Value)
 	case tea.KeyPressMsg:
+		if msg.Keystroke() == "ctrl+c" {
+			return m, tea.Interrupt
+		}
 		if m.quits(msg) {
 			return m, tea.Quit
 		}
@@ -181,17 +189,10 @@ func (m *Model) paste(text string) {
 	m.setQuery(m.query + strings.Join(strings.Fields(protocol.Sanitize(text)), ""))
 }
 
-// quits reports whether key k quits: Ctrl+C always, and Esc with EscQuits
-// set once there is nothing for escape to clear.
+// quits reports whether key k is an Esc that quits: with EscQuits set, once
+// there is nothing for escape to clear.
 func (m *Model) quits(k tea.KeyPressMsg) bool {
-	switch k.Keystroke() {
-	case "ctrl+c":
-		return true
-	case "esc":
-		return m.escQuits && !m.store.HasMarks() && m.query == ""
-	default:
-		return false
-	}
+	return k.Keystroke() == "esc" && m.escQuits && !m.store.HasMarks() && m.query == ""
 }
 
 // escape clears the marks when there are any, hidden ones included, else the

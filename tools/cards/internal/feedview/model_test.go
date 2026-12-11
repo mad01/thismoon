@@ -403,7 +403,7 @@ func TestResizeReflows(t *testing.T) {
 	assertTexts(t, m, "event-05", "event-06", "event-07", "event-08", "event-09", "acme/api#12 fi…")
 }
 
-func TestEnterDoesNothingAndCtrlCQuits(t *testing.T) {
+func TestEnterDoesNothingAndCtrlCInterrupts(t *testing.T) {
 	m := newModel(60, 6, 100)
 	feed(m, `{"type":"card","id":"a","lines":["one"],"actions":{"enter":{"run":["true"]}}}`)
 	before := m.View().Content
@@ -413,10 +413,10 @@ func TestEnterDoesNothingAndCtrlCQuits(t *testing.T) {
 	}
 	_, cmd := m.Update(keyCtrlC)
 	if cmd == nil {
-		t.Fatal("ctrl+c returned no command, want tea.Quit")
+		t.Fatal("ctrl+c returned no command, want tea.Interrupt")
 	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Errorf("ctrl+c command = %T, want tea.QuitMsg", cmd())
+	if _, ok := cmd().(tea.InterruptMsg); !ok {
+		t.Errorf("ctrl+c command = %T, want tea.InterruptMsg", cmd())
 	}
 }
 

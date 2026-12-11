@@ -26,8 +26,10 @@ func listCmd() *cobra.Command {
 
 Type to filter, space to mark, enter to run the enter action of the marked
 cards (or of the cursor card when none is marked), esc to clear the marks and
-then the filter, ctrl+c to quit. With --esc-quits, esc also quits once there
-are no marks and no filter left to clear, as in a popup. Keys come from the
+then the filter, ctrl+c to cancel, which exits with status 130. With
+--esc-quits, esc quits with status 0 once there are no marks and no filter
+left to clear, as in a popup. The letters the filter matches are underlined.
+With --rank, the best match comes first while the filter holds text. Keys come from the
 terminal, so stdin must be a pipe: producer | cards list.
 
 A card with a new id goes at the bottom, or at the top with --newest top. A
@@ -47,6 +49,8 @@ A run action starts its argv directly, with no shell. An emit action appends
 	c.Flags().BoolVar(&cfg.EscQuits, "esc-quits", false,
 		"quit on esc when there are no marks and no filter to clear")
 	addWrapLastFlag(c, &cfg.WrapLast)
+	c.Flags().BoolVar(&cfg.Rank, "rank", false,
+		"while the filter holds text, show the best match first")
 	return c
 }
 

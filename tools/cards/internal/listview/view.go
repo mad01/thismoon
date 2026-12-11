@@ -226,10 +226,12 @@ func (m *Model) gridRow(g grid, r int) []string {
 // column of g, gutter included. The gutter bars run down every row of the
 // card itself, its box included: the focus bar for the cursor card, the mark
 // bar for a marked card. The cursor card's first line is bold, on both rows
-// when it wraps.
+// when it wraps. The text the filter matches is marked where the drawn lines
+// hold it: a card with match text of its own may match on text it does not
+// draw, and then shows fewer marks or none.
 func (m *Model) cell(g grid, c protocol.Card, isCursor bool, lines int) []string {
 	bounds := render.CardBounds{Width: g.cellWidth - gutterWidth, Lines: lines}
-	source := c.Lines
+	source := render.Mark(c.Lines, m.store.Query().Positions(c.Text()))
 	if isCursor && len(source) > 0 {
 		source = slices.Clone(source)
 		source[0] = render.Bold(source[0])

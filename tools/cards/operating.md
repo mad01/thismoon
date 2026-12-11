@@ -14,12 +14,15 @@ stdin must be a pipe or a file: `producer | {{.Bin}} list`. Cards live in
 memory and are gone when the run ends.
 
 The UI stays open after stdin ends, and the footer says `input ended`.
-Ctrl+C quits. Esc quits too in list mode with `--esc-quits`, once there is
-nothing left for it to clear.
+Ctrl+C cancels the run. Esc quits in list mode with `--esc-quits`, once
+there is nothing left for it to clear.
 
 Exit status:
 
-- 0 after Ctrl+C, or after Esc quits with `--esc-quits`.
+- 0 after Esc quits with `--esc-quits`.
+- 130 after Ctrl+C, or an interrupt signal, in both modes. It is the
+  status a shell reports for a command Ctrl+C ended, so a script can tell
+  a cancel from a popup closed with Esc. cards prints nothing for it.
 - 2 for a usage error: an unknown flag, a flag value that is not one of
   its choices (`--newest middle`), stdin is a terminal, `--max` below 1.
 - 1 for anything else, such as no terminal to open or an `--out` file
@@ -27,7 +30,7 @@ Exit status:
 
 ## list mode
 
-    {{.Bin}} list [--out FILE] [--card-style none|space|line|box] [--newest top|bottom] [--esc-quits] [--wrap-last]
+    {{.Bin}} list [--out FILE] [--card-style none|space|line|box] [--newest top|bottom] [--esc-quits] [--wrap-last] [--rank]
 
 Flags:
 
@@ -45,8 +48,8 @@ Flags:
   there. After that the cursor stays on the card you moved it to, and
   Enter never lands on a card you did not pick. The filter applies to a
   new card as to any other.
-- `--esc-quits`: Esc quits, as Ctrl+C does, when there are no marks and
-  the filter is empty. Before that each Esc still clears one thing, marks
+- `--esc-quits`: Esc quits, with exit status 0, when there are no marks
+  and the filter is empty. Before that each Esc still clears one thing, marks
   first and then the filter, so marks and a filter take three presses.
   Use it for a popup that should close on Esc the way fzf does. Leave it
   off in a pane that stays open, so a stray Esc does not quit it. Default
@@ -178,6 +181,22 @@ letter ignores case, and one with a capital letter matches case exactly.
 The filter runs against the card's `match` text, or else every line's text
 joined with spaces.
 
+List mode underlines the letters the filter matched, in bold, on every
+card it shows. A word is marked where it stands as one run, at the start
+of a word when it can, and else letter by letter from the left. The marks
+go on the lines the card draws. A card with `match` text of its own can
+match on text it does not draw, and then shows fewer marks or none. Feed
+mode does not mark.
+
+With `--rank`, list mode shows the best match first while the filter
+holds text. The filter word scores 3 when it stands in the match text as
+one run at the start of a word, 2 as one run elsewhere, and 1 when its
+letters only appear in order. Cards with the same score keep the order
+they have without the flag, so `--newest` still decides among them. Each
+change to the filter text puts the cursor on the first card, the best
+match. An empty filter, or a scope prefix alone, shows the usual order.
+Default off, so a list keeps the producer's order while you filter.
+
 ### scopes
 
 A card may carry a `scope`, the name of a set such as `ignored`. The
@@ -268,9 +287,18 @@ card is the newest entry.
 A LINE is a JSON string, or an array of spans. A string is one span with
 no color. Any other JSON value, null included, is a bad line.
 
-A span is `{"text": STRING, "color": COLOR, "bold": BOOL}`. Every field is
-optional. A span whose color is `default` or missing takes the card's
-tone.
+A span is `{"text": STRING, "color": COLOR, "bold": BOOL, "link": URL}`.
+Every field is optional. A span whose color is `default` or missing takes
+the card's tone.
+
+A span with a `link` is a hyperlink in a terminal that knows them
+(Operating System Command 8, OSC 8): the text opens the URL on a click,
+or on the terminal's own key for links. Other terminals show the text as
+without it. The URL must start with `http://` or `https://` and name a
+host; any other link is invalid. A link takes no cells, and both modes
+and the header draw it.
+
+    {"type":"card","id":"12","lines":[[{"text":"acme/api#12","link":"https://example.com/acme/api/pull/12"},{"text":" Fix login"}]]}
 
 A COLOR is one of `default`, `red`, `green`, `yellow`, `blue`, `magenta`,
 `cyan`, `white` and `dim`. They are the terminal's own colors, so the
@@ -295,7 +323,7 @@ two; the footer cuts a label to 16 cells.
 Card text often comes from places the producer does not control, such as
 pull request titles and commit messages. cards replaces every control
 character with a space in each string it keeps for drawing: span text,
-`match`, emit names and action labels. The control characters are U+0000 to U+001F (tab,
+span links, `match`, emit names and action labels. The control characters are U+0000 to U+001F (tab,
 CR, LF and ESC among them), U+007F, and U+0080 to U+009F. So no producer
 can send a terminal escape sequence. Text typed or pasted into the filter
 gets the same replacement.

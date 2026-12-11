@@ -10,6 +10,9 @@ import (
 
 func main() {
 	if err := cli.Execute(); err != nil {
+		if errors.Is(err, cli.ErrCanceled) {
+			os.Exit(cli.ExitCanceled)
+		}
 		fmt.Fprintln(os.Stderr, "cards:", err)
 		if errors.Is(err, cli.ErrUsage) {
 			os.Exit(2)

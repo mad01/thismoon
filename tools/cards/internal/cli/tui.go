@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -26,7 +27,8 @@ func checkPipe(stdin io.Reader, mode string) error {
 }
 
 // runTUI shows model on the terminal, feeding it the lines of stdin, until
-// the user quits.
+// the user quits. It returns ErrCanceled when Ctrl+C or an interrupt signal
+// ended it.
 func runTUI(stdin io.Reader, model tea.Model) error {
 	tty, err := os.OpenFile(ttyPath, os.O_RDWR, 0)
 	if err != nil {
@@ -38,7 +40,9 @@ func runTUI(stdin io.Reader, model tea.Model) error {
 	// Read returns at the end of stdin; when the user quits first, the
 	// process exits with it still blocked on the pipe.
 	go input.Read(stdin, p.Send)
-	_, err = p.Run()
+	if _, err = p.Run(); errors.Is(err, tea.ErrInterrupted) {
+		return ErrCanceled
+	}
 	return err
 }
 

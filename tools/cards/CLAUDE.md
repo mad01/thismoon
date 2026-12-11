@@ -24,7 +24,8 @@ printf '%s\n' '{"type":"card","id":"a","lines":["hello"]}' | ./cards list
 
 ```
 cards/
-  cmd/cards/         entrypoint; exits 2 on cli.ErrUsage, 1 on other errors
+  cmd/cards/         entrypoint; exits 2 on cli.ErrUsage, 130 on
+                     cli.ErrCanceled (Ctrl+C), 1 on other errors
   embed.go facts.go  operating doc embed + agentdoc.Facts
   operating.md       protocol reference, modes, failure modes (`cards docs`)
   internal/
@@ -72,6 +73,13 @@ argv, writing an `emit` line).
   `protocol.Sanitize`.
   An id and a `run` argv are never drawn and pass verbatim: an id is a key,
   and emit writes it back as sent.
+- **A span link is http or https only.** It goes to the terminal inside
+  an escape sequence, so Decode cleans it and rejects any other scheme
+  (docs/adr/0059). Draw a link only through `render.Cells.Line`.
+- **Filter marks are spans, set before wrap and cut.** `listview` asks
+  `match.Query.Positions` for the hits in the card's drawn text and
+  `render.Mark` splits the spans, so `WrapLast` and `Cut` carry the marks
+  like any style. Do not paint marks into a rendered string.
 - **Count cells with the model's `render.Cells`.** Bubble Tea's renderer
   counts by wcwidth until the terminal reports mode 2027, then by grapheme
   cluster, and each model follows the switch. A view that calls

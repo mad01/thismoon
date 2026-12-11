@@ -60,6 +60,13 @@ type Store struct {
 	// visible holds the indexes into cards of the cards that match query, in
 	// rising order; slot maps an index into Visible to one into visible.
 	visible []int
+	// rank is set by Config.Rank. While it is and the query holds filter
+	// text, ranked holds the indexes into visible in Visible's order, best
+	// match first, and place the index into Visible of each visible card.
+	// Both are nil otherwise.
+	rank   bool
+	ranked []int
+	place  []int
 	// cursor indexes Visible; -1 exactly when visible is empty.
 	cursor int
 	// untouched is true from NewAt(order.Top) until Touch. While it is, every
@@ -76,9 +83,29 @@ type entry struct {
 	text match.Text
 }
 
+// Config sets up a Store. The zero Config is the Store New returns.
+type Config struct {
+	// Newest is the end of Visible a card with a new id goes to.
+	Newest order.Newest
+	// Rank shows the best match first while the filter holds text, as
+	// match.Query.Score counts it, with equal scores in the usual order. A
+	// change to the filter text then puts the cursor on the first card, and
+	// every card or remove that comes in costs a sort of the visible cards.
+	// Without filter text, and without Rank, the order is the usual one.
+	Rank bool
+}
+
 // New returns an empty Store that puts a card with a new id below the
 // others: NewAt(order.Bottom).
 func New() *Store { return NewAt(order.Bottom) }
+
+// NewWith returns an empty Store set up by cfg, otherwise as NewAt returns
+// it for cfg.Newest.
+func NewWith(cfg Config) *Store {
+	s := NewAt(cfg.Newest)
+	s.rank = cfg.Rank
+	return s
+}
 
 // NewAt returns an empty Store with no header, no filter and no cursor, that
 // puts a card with a new id at the newest end of Visible. With order.Top,
@@ -136,14 +163,21 @@ func (s *Store) Header() protocol.Line { return s.header }
 func (s *Store) SetQuery(query string) {
 	s.raw = query
 	s.keepCursor(s.reparse)
+	if s.ranked != nil {
+		s.cursor = 0
+	}
 }
+
+// Query returns the filter as parsed against the scopes the cards have.
+func (s *Store) Query() match.Query { return s.query }
 
 // Scopes returns the scopes the filter selects, sorted, or nil while it
 // shows the default set.
 func (s *Store) Scopes() []string { return s.query.Scopes() }
 
 // Visible returns the cards that match the filter, in screen order: the
-// producer's order, with each card that had a new id at the newest end.
+// producer's order, with each card that had a new id at the newest end, or
+// best match first while Config.Rank applies.
 func (s *Store) Visible() []protocol.Card {
 	if len(s.visible) == 0 {
 		return nil
@@ -284,6 +318,7 @@ func (s *Store) keepCursor(edit func()) {
 	}
 
 	edit()
+	s.sortRanked()
 
 	switch i, ok := s.visibleIndex(prevID); {
 	case len(s.visible) == 0:
@@ -308,17 +343,50 @@ func (s *Store) visibleIndex(id string) (int, bool) {
 	if !ok {
 		return 0, false
 	}
-	return s.slot(k), true
+	if s.ranked != nil {
+		return s.place[k], true
+	}
+	return s.unranked(k), true
 }
 
-// slot returns the index into visible of the card at index i of Visible,
-// and the other way round: i itself when cards is in screen order, else i
-// counted from the end.
+// slot returns the index into visible of the card at index i of Visible:
+// the ranked one while the filter ranks, else the unranked one.
 func (s *Store) slot(i int) int {
+	if s.ranked != nil {
+		return s.ranked[i]
+	}
+	return s.unranked(i)
+}
+
+// unranked returns the index into visible of the card at index i of Visible
+// in the usual order, and the other way round: i itself when cards is in
+// screen order, else i counted from the end.
+func (s *Store) unranked(i int) int {
 	if s.newest == order.Top {
 		return len(s.visible) - 1 - i
 	}
 	return i
+}
+
+// sortRanked rebuilds ranked and place from visible and the query, or clears
+// them when the filter does not rank: Rank is off or the query holds no
+// filter text. Cards with the same score keep the usual order.
+func (s *Store) sortRanked() {
+	s.ranked, s.place = s.ranked[:0], s.place[:0]
+	if !s.rank || !s.query.Filters() {
+		s.ranked, s.place = nil, nil
+		return
+	}
+	scores := make([]int, len(s.visible))
+	for k, i := range s.visible {
+		scores[k] = s.query.Score(s.cards[i].text)
+		s.ranked = append(s.ranked, s.unranked(k))
+	}
+	slices.SortStableFunc(s.ranked, func(a, b int) int { return scores[b] - scores[a] })
+	s.place = slices.Grow(s.place, len(s.ranked))[:len(s.ranked)]
+	for i, k := range s.ranked {
+		s.place[k] = i
+	}
 }
 
 // reparse parses the filter again against the scopes the cards have, then

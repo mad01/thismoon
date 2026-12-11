@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -241,6 +242,7 @@ type wireSpan struct {
 	Text  string `json:"text"`
 	Color string `json:"color"`
 	Bold  bool   `json:"bold"`
+	Link  string `json:"link"`
 }
 
 // UnmarshalJSON accepts a JSON string or an array of spans. Anything else,
@@ -272,9 +274,31 @@ func (l wireLine) line() (Line, error) {
 		if err != nil {
 			return nil, fmt.Errorf("span %d: %w", i+1, err)
 		}
-		line[i] = Span{Text: Sanitize(s.Text), Color: c, Bold: s.Bold}
+		link, err := parseLink(s.Link)
+		if err != nil {
+			return nil, fmt.Errorf("span %d: link: %w", i+1, err)
+		}
+		line[i] = Span{Text: Sanitize(s.Text), Color: c, Bold: s.Bold, Link: link}
 	}
 	return line, nil
+}
+
+// parseLink cleans a span's link as Sanitize cleans drawn text, since the
+// link goes to the terminal inside an escape sequence, and accepts an
+// omitted link or an http or https URL with a host (docs/adr/0059).
+func parseLink(s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	link := Sanitize(s)
+	u, err := url.Parse(link)
+	if err != nil {
+		return "", errors.New("not a URL")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return "", errors.New("want an http or https URL")
+	}
+	return link, nil
 }
 
 // parseColor maps an omitted or empty color to ColorDefault and rejects a

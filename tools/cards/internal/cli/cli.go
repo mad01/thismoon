@@ -17,6 +17,14 @@ import (
 // nothing piped to stdin. main exits 2 on it, and 1 on any other error.
 var ErrUsage = errors.New("usage")
 
+// ErrCanceled marks a mode the user ended with Ctrl+C, or that an interrupt
+// signal ended. main exits with ExitCanceled on it and prints nothing.
+var ErrCanceled = errors.New("canceled")
+
+// ExitCanceled is the exit status of a canceled mode: 128 plus the number of
+// the interrupt signal, as a shell reports a command Ctrl+C ended.
+const ExitCanceled = 130
+
 func Execute() error { return root().Execute() }
 
 func root() *cobra.Command {

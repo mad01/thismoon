@@ -1,7 +1,7 @@
 # ADR-0046: cards replaces each control character in the text it draws with a space
 
 **Date:** 2026-11-21
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-11
 
 **Scope:** `tools/cards`: `internal/protocol` (Decode and Sanitize),
 `internal/frame`, `internal/feedview`, `internal/listview`. Recorded from
@@ -44,3 +44,10 @@ The alternatives were not recorded.
   text becomes a space too, and list mode then drops every space from a
   paste, since its filter is one word.
 - What would make the decision worth revisiting was not recorded.
+
+## Amendment (2026-12-11)
+
+A span's `link` is free text Decode keeps, so it goes through
+`protocol.Sanitize` too. It is not drawn: `internal/render` writes it
+inside a hyperlink escape sequence, which is why it also has a scheme
+rule (ADR-0059).
