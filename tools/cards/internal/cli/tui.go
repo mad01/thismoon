@@ -30,6 +30,19 @@ func checkPipe(stdin io.Reader, mode string) error {
 // the user quits. It returns ErrCanceled when Ctrl+C or an interrupt signal
 // ended it.
 func runTUI(stdin io.Reader, model tea.Model) error {
+	return runProgram(model, func(send func(tea.Msg)) (stop func()) {
+		// Read returns at the end of stdin; when the user quits first, the
+		// process exits with it still blocked on the pipe.
+		go input.Read(stdin, send)
+		return func() {}
+	})
+}
+
+// runProgram shows model on the terminal until the user quits. feed starts
+// whatever sends the model its input, and the stop it returns runs once the
+// program has ended. It returns ErrCanceled when Ctrl+C or an interrupt
+// signal ended the program.
+func runProgram(model tea.Model, feed func(send func(tea.Msg)) (stop func())) error {
 	tty, err := os.OpenFile(ttyPath, os.O_RDWR, 0)
 	if err != nil {
 		return fmt.Errorf("open terminal: %w", err)
@@ -37,9 +50,8 @@ func runTUI(stdin io.Reader, model tea.Model) error {
 	defer tty.Close()
 
 	p := tea.NewProgram(model, tea.WithInput(tty), tea.WithOutput(tty))
-	// Read returns at the end of stdin; when the user quits first, the
-	// process exits with it still blocked on the pipe.
-	go input.Read(stdin, p.Send)
+	stop := feed(p.Send)
+	defer stop()
 	if _, err = p.Run(); errors.Is(err, tea.ErrInterrupted) {
 		return ErrCanceled
 	}
