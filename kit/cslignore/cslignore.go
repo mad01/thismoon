@@ -20,7 +20,7 @@ import (
 // directory, and a leading `/` anchors the pattern to the repo root
 // (unanchored patterns match at any depth).
 type Matcher struct {
-	globs []glob.Glob
+	globs []*glob.Pattern
 }
 
 // Load reads root/.cslignore and compiles its patterns. Returns nil when the

@@ -52,7 +52,7 @@ const maxFileBytes = 1 << 20
 type Allowance struct {
 	Match       string
 	Description string
-	Paths       []glob.Glob
+	Paths       []*glob.Pattern
 }
 
 // SkippedFile records a tracked or staged file that was not content-scanned,

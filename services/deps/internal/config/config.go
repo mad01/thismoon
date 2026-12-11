@@ -54,8 +54,8 @@ type Config struct {
 	// Mise locates the installed mise tools scanned beside the repos.
 	Mise Mise `toml:"mise"`
 
-	repoGlobs []glob.Glob
-	pathGlobs []glob.Glob
+	repoGlobs []*glob.Pattern
+	pathGlobs []*glob.Pattern
 }
 
 // Mise holds the paths of the mise files discovery reads, each with a leading
@@ -145,7 +145,7 @@ func (c Config) PathExcluded(relPath string) bool {
 // trailing segment runs. Patterns never match across a "/", so a suffix has to
 // line up segment for segment — which is what keeps "mad01/*" from reaching
 // past the org directory it names.
-func matchSuffixes(globs []glob.Glob, path string) bool {
+func matchSuffixes(globs []*glob.Pattern, path string) bool {
 	if len(globs) == 0 {
 		return false
 	}
@@ -172,11 +172,11 @@ func dropLeadingSegment(path string) string {
 // compile turns one key's patterns into matchers, failing on the first that
 // does not compile and naming it. A bad pattern that only disabled itself
 // would scan a repo the operator asked to skip.
-func compile(path, key string, patterns []string) ([]glob.Glob, error) {
+func compile(path, key string, patterns []string) ([]*glob.Pattern, error) {
 	if len(patterns) == 0 {
 		return nil, nil
 	}
-	globs := make([]glob.Glob, 0, len(patterns))
+	globs := make([]*glob.Pattern, 0, len(patterns))
 	for _, p := range patterns {
 		g, err := glob.Compile(p, '/')
 		if err != nil {
