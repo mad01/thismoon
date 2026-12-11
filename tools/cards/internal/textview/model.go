@@ -117,8 +117,22 @@ func (m *Model) scroll(key string) {
 // textWidth returns the cells a row of text takes, after the frame indent.
 func (m *Model) textWidth() int { return m.width - len(frame.Indent) }
 
-// bodyHeight is the screen rows above the footer.
-func (m *Model) bodyHeight() int { return max(m.height-1, 0) }
+// minHeightForTopRow is the lowest pane that keeps the empty top row: one
+// row each for it, the body and the footer.
+const minHeightForTopRow = 3
+
+// topRows is the empty rows above the body: one, where the list and the
+// feed draw their header, so the text of a board's text panel starts on
+// the row of the first card beside it. A pane too short for it has none.
+func (m *Model) topRows() int {
+	if m.height < minHeightForTopRow {
+		return 0
+	}
+	return 1
+}
+
+// bodyHeight is the screen rows between the top row and the footer.
+func (m *Model) bodyHeight() int { return max(m.height-1-m.topRows(), 0) }
 
 // page is the rows a page key moves and the end of the scroll range
 // reserves: the body, and at least one row, so the footer of a pane too

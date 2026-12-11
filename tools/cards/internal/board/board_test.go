@@ -474,3 +474,21 @@ func TestTheTextPanelShowsTheOutputItIsSent(t *testing.T) {
 		}
 	}
 }
+
+func TestTheTextStartsOnTheRowOfTheFirstCard(t *testing.T) {
+	m, _ := newTextBoard(t)
+	feed(m, 0, card("a", "FIRSTCARD"))
+	m.Update(PanelMsg{Panel: 1, Msg: input.TextMsg{Text: "FIRSTTEXT"}})
+	cardRow, textRow := -1, -2
+	for y, row := range screen(m) {
+		if strings.Contains(row, "FIRSTCARD") {
+			cardRow = y
+		}
+		if strings.Contains(row, "FIRSTTEXT") {
+			textRow = y
+		}
+	}
+	if cardRow != textRow {
+		t.Errorf("the card is on row %d and the text on row %d, want the same row", cardRow, textRow)
+	}
+}

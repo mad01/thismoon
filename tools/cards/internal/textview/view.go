@@ -21,13 +21,15 @@ func (m *Model) View() tea.View {
 	return v
 }
 
-// screen draws the body and the footer, exactly height rows, every row cut
-// to the pane width. It is empty until the first WindowSizeMsg.
+// screen draws the empty top row, the body and the footer, exactly height
+// rows, every row cut to the pane width. It is empty until the first
+// WindowSizeMsg.
 func (m *Model) screen() string {
 	if m.width <= 0 || m.height <= 0 {
 		return ""
 	}
-	rows := append(m.body(), m.footerRow())
+	rows := make([]string, m.topRows(), m.height)
+	rows = append(append(rows, m.body()...), m.footerRow())
 	for i, r := range rows {
 		rows[i] = m.cells.Cut(r, m.width)
 	}
