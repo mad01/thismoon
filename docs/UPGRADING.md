@@ -68,6 +68,16 @@ Verify: `printf '%s\n' '{"type":"card","id":"a","lines":["x"]}' | cards list; ec
 
 Since: cards 0.5.0.
 
+## 2026-12-11 every Go component: rebuild on Go 1.27.5 and the bumped modules
+
+Change: thismoon #665. `go.mod` now requires Go 1.27.5, which carries security fixes to `encoding/json`, `mime` and `net/http`. The same change bumps the Go modules, with fixes for advisories in `golang.org/x/net` and `golang.org/x/crypto`. A machine with an older Go downloads the 1.27.5 toolchain for the build, so this change and the consuming repo's Go pin can land in either order. A plain `ralph up` rebuilds only the components whose own directory changed, so most binaries would keep the old Go and the old modules.
+
+Run: everyone. With ralph, in order: `ralph up --reset-builds`, so every component rebuilds. Then start new Claude Code sessions: a running session keeps its MCP servers on the old binaries. Without ralph: run `make build` and install each component again. A machine that skips this keeps binaries built on Go 1.27.4 with the old modules.
+
+Verify: `go version -m ~/code/bin/csl | head -1` prints `go1.27.5`, and so does any other thismoon binary.
+
+Since: main only.
+
 ## 2026-12-09 belt: the subagent-silent hint needs a SubagentStop entry
 
 Change: thismoon #646. belt has a new hint, subagent-silent, on a new entrypoint, `belt hint subagent-stop`. When a subagent ends its turn while a background command it started is still running, the hint keeps it running one more turn and asks it to wait for the command and send its report last. It runs only where the Claude settings wire it on SubagentStop. `belt record subagent-stop` is unchanged.
