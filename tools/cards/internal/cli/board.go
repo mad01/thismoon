@@ -21,7 +21,9 @@ func boardCmd() *cobra.Command {
 		Short: "Show two panels of cards side by side or stacked, as a YAML file sets them",
 		Long: `Read a board file and show its two panels in one split. Each panel is a
 list or a feed, as cards list and cards feed draw them, with a title, a
-frame and an input of its own: a command cards runs, or a file it follows.
+frame and an input of its own: a command cards runs, a stream, or a file
+it follows. A command can run again when a file changes, when a trigger
+command prints a line, or on a timer (refresh).
 Nothing is piped in.
 
 Tab moves the keys to the other panel, and each panel keeps its own filter
@@ -40,6 +42,8 @@ A board file:
       style: {card: line, border: rounded}
       input:
         run: [./todo-cards.sh]            # a list runs as it is
+        refresh:                          # run it again on a change
+          - changed: [todo.json]
     log:
       show: feed
       input:
@@ -104,13 +108,35 @@ func startSources(cfg boardconfig.Config, send func(tea.Msg)) (stop func()) {
 // with dir as the folder commands start in.
 func sourceSpec(in boardconfig.Input, dir string) source.Spec {
 	spec := source.Spec{Dir: dir}
-	if in.Run != nil {
+	switch {
+	case in.Run != nil:
 		spec.Run = in.Run.Argv()
-		return spec
-	}
-	spec.Follow, spec.Last = in.Follow.Path, in.Follow.Last
-	if in.Follow.Through != nil {
-		spec.Through = in.Follow.Through.Argv()
+		spec.Refresh = refreshSpec(in.Refresh)
+	case in.Stream != nil:
+		spec.Run = in.Stream.Command.Argv()
+		spec.Restart = in.Stream.Restart
+	default:
+		spec.Follow, spec.Last = in.Follow.Path, in.Follow.Last
+		if in.Follow.Through != nil {
+			spec.Through = in.Follow.Through.Argv()
+		}
 	}
 	return spec
+}
+
+// refreshSpec maps the triggers of a run input, nil when it has none.
+func refreshSpec(r *boardconfig.Refresh) *source.Refresh {
+	if r == nil {
+		return nil
+	}
+	streams := make([][]string, 0, len(r.Streams))
+	for _, c := range r.Streams {
+		streams = append(streams, c.Argv())
+	}
+	return &source.Refresh{
+		Changed: r.Changed,
+		Streams: streams,
+		Every:   r.Every,
+		Settle:  r.Settle,
+	}
 }

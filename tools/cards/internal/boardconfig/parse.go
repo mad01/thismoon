@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -34,7 +35,31 @@ const (
 	// feed (listStyle and feedStyle in internal/cli).
 	listCard = render.CardSpace
 	feedCard = render.CardNone
+	// defaultSettle is how long a burst of refresh triggers is gathered
+	// into one run when the file sets none; maxSettle is the most it takes.
+	defaultSettle = 200 * time.Millisecond
+	maxSettle     = 10 * time.Second
+	// minEvery and minRestart are the least time between timed runs and
+	// before an ended stream starts again, so neither spins.
+	minEvery   = time.Second
+	minRestart = time.Second
 )
+
+// inputKind is a kind of input: its key and the keys that go with it alone.
+type inputKind struct {
+	name string
+	keys []string
+}
+
+// inputKinds are the kinds of input, in the order errors name them.
+var inputKinds = []inputKind{
+	{"run", []string{"refresh", "settle"}},
+	{"follow", []string{"last", "through"}},
+	{"stream", []string{"restart"}},
+}
+
+// triggerKeys are the kinds of refresh trigger, one per item of the list.
+var triggerKeys = []string{"changed", "stream", "every"}
 
 // layout is the layout mapping of a file, checked.
 type layout struct {
@@ -224,7 +249,7 @@ func parsePanel(name string, v field, dir string) (Panel, error) {
 	if p.Max, err = parseMax(m, p.Show); err != nil {
 		return Panel{}, err
 	}
-	in, err := m.require("input", "set run or follow")
+	in, err := m.require("input", "set run, follow or stream")
 	if err != nil {
 		return Panel{}, err
 	}
@@ -294,38 +319,222 @@ func parseMax(m mapping, show Show) (int, error) {
 	return n, nil
 }
 
-// parseInput reads a panel's input: a command to run or a file to follow.
+// parseInput reads a panel's input: a command to run, a file to follow or
+// a command to stream. Relative paths resolve against dir.
 func parseInput(v field, dir string) (Input, error) {
-	m, err := v.fields("run", "follow", "last", "through")
+	var known []string
+	for _, k := range inputKinds {
+		known = append(append(known, k.name), k.keys...)
+	}
+	m, err := v.fields(known...)
 	if err != nil {
 		return Input{}, err
 	}
-	run, hasRun := m.values["run"]
-	follow, hasFollow := m.values["follow"]
-	switch {
-	case hasRun && hasFollow:
-		return Input{}, v.at.errorf("set one of run and follow, not both")
-	case hasRun:
-		return parseRun(run, m)
-	case hasFollow:
-		return parseFollow(follow, m, dir)
+	kind, err := pickKind(v, m)
+	if err != nil {
+		return Input{}, err
 	}
-	return Input{}, v.at.errorf("set one of run and follow")
+	for _, other := range inputKinds {
+		for _, key := range other.keys {
+			why := "only " + other.name + " takes " + key + ", not " + kind
+			if err := m.only(key, other.name == kind, why); err != nil {
+				return Input{}, err
+			}
+		}
+	}
+	src := m.values[kind]
+	switch kind {
+	case "run":
+		return parseRun(src, m, dir)
+	case "follow":
+		return parseFollow(src, m, dir)
+	}
+	return parseStream(src, m)
+}
+
+// pickKind returns the name of the one kind of input the input mapping m,
+// held by v, sets.
+func pickKind(v field, m mapping) (string, error) {
+	var names, set []string
+	for _, k := range inputKinds {
+		names = append(names, k.name)
+		if _, ok := m.values[k.name]; ok {
+			set = append(set, k.name)
+		}
+	}
+	switch len(set) {
+	case 1:
+		return set[0], nil
+	case 0:
+		return "", v.at.errorf("set one of %s", andList(names))
+	}
+	return "", v.at.errorf("set only one of %s; got %s", andList(names), andList(set))
+}
+
+// andList joins words as a sentence lists them: a, b and c.
+func andList(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
 }
 
 // parseRun reads an input that runs the command v holds, from the input
-// mapping m.
-func parseRun(v field, m mapping) (Input, error) {
-	for _, key := range []string{"last", "through"} {
-		if err := m.only(key, false, "only follow takes "+key+", not run"); err != nil {
-			return Input{}, err
-		}
-	}
+// mapping m: once, or again on the triggers of its refresh.
+func parseRun(v field, m mapping, dir string) (Input, error) {
 	c, err := v.command()
 	if err != nil {
 		return Input{}, err
 	}
-	return Input{Run: c}, nil
+	in := Input{Run: c}
+	r, ok := m.values["refresh"]
+	if !ok {
+		if err := m.only("settle", false, "goes with refresh; set refresh or drop settle"); err != nil {
+			return Input{}, err
+		}
+		return in, nil
+	}
+	if in.Refresh, err = parseRefresh(r, dir); err != nil {
+		return Input{}, err
+	}
+	if s, ok := m.values["settle"]; ok {
+		if in.Refresh.Settle, err = s.duration(0, maxSettle); err != nil {
+			return Input{}, err
+		}
+	}
+	return in, nil
+}
+
+// parseRefresh reads the refresh list v holds: at least one trigger, each
+// an item with one key out of triggerKeys. Changed paths resolve against
+// dir.
+func parseRefresh(v field, dir string) (*Refresh, error) {
+	if v.node.Kind != yaml.SequenceNode {
+		return nil, v.at.errorf("want a list of triggers, such as \"- every: 5m\"; got %s",
+			describe(v.node))
+	}
+	if len(v.node.Content) == 0 {
+		return nil, v.at.errorf("want at least one trigger out of %s; got an empty list",
+			strings.Join(triggerKeys, ", "))
+	}
+	r := &Refresh{Settle: defaultSettle}
+	for i, n := range v.node.Content {
+		n = deref(n)
+		e, err := trigger(field{at: at{path: v.at.path, line: n.Line}, node: n}, i+1)
+		if err != nil {
+			return nil, err
+		}
+		if err := r.add(e, dir); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+// trigger returns the one key of item, the n-th of a refresh list, and its
+// value.
+func trigger(item field, n int) (entry, error) {
+	keys := strings.Join(triggerKeys, ", ")
+	if item.node.Kind != yaml.MappingNode {
+		return entry{}, item.at.errorf("item %d: want a mapping with one key out of %s; got %s",
+			n, keys, describe(item.node))
+	}
+	es, err := item.entries()
+	if err != nil {
+		return entry{}, err
+	}
+	for _, e := range es {
+		if !slices.Contains(triggerKeys, e.key) {
+			return entry{}, e.at.errorf("unknown key; want one of %s", keys)
+		}
+	}
+	if len(es) != 1 {
+		return entry{}, item.at.errorf("item %d: want one key out of %s; got %d", n, keys, len(es))
+	}
+	return es[0], nil
+}
+
+// add adds the trigger e to r: changed paths merge into Changed, a stream
+// joins Streams, and of several every the smallest wins.
+func (r *Refresh) add(e entry, dir string) error {
+	switch e.key {
+	case "changed":
+		paths, err := parseChanged(e.field, dir)
+		if err != nil {
+			return err
+		}
+		for _, p := range paths {
+			if !slices.Contains(r.Changed, p) {
+				r.Changed = append(r.Changed, p)
+			}
+		}
+	case "stream":
+		c, err := e.command()
+		if err != nil {
+			return err
+		}
+		r.Streams = append(r.Streams, *c)
+	case "every":
+		d, err := e.duration(minEvery, noMost)
+		if err != nil {
+			return err
+		}
+		if r.Every == 0 || d < r.Every {
+			r.Every = d
+		}
+	}
+	return nil
+}
+
+// parseChanged returns the absolute paths the changed trigger v names: one
+// path or a list of them, each a file or a folder, resolved against dir as
+// a follow path is. A trailing slash is dropped.
+func parseChanged(v field, dir string) ([]string, error) {
+	s, single := scalar(v.node)
+	ps := []string{s}
+	if !single {
+		if v.node.Kind != yaml.SequenceNode {
+			return nil, v.at.errorf("want a path or a list of paths; got %s", describe(v.node))
+		}
+		var err error
+		if ps, err = v.texts(); err != nil {
+			return nil, err
+		}
+		if len(ps) == 0 {
+			return nil, v.at.errorf("want at least one path; got an empty list")
+		}
+	}
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		if p == "" {
+			item := ""
+			if !single {
+				item = fmt.Sprintf("item %d: ", i+1)
+			}
+			return nil, v.at.errorf("%swant a file or folder path; got an empty string", item)
+		}
+		var err error
+		if out[i], err = resolvePath(p, dir); err != nil {
+			return nil, v.at.wrap(err)
+		}
+	}
+	return out, nil
+}
+
+// parseStream reads an input that streams the command v holds, from the
+// input mapping m.
+func parseStream(v field, m mapping) (Input, error) {
+	c, err := v.command()
+	if err != nil {
+		return Input{}, err
+	}
+	s := &Stream{Command: *c}
+	if r, ok := m.values["restart"]; ok {
+		if s.Restart, err = r.duration(minRestart, noMost); err != nil {
+			return Input{}, err
+		}
+	}
+	return Input{Stream: s}, nil
 }
 
 // parseFollow reads an input that follows the file v names, from the input

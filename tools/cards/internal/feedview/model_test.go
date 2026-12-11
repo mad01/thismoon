@@ -1,6 +1,7 @@
 package feedview
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -517,4 +518,16 @@ func TestPinFallingBackPastTheLastEntryStaysPut(t *testing.T) {
 			strings.Join(rows, "\n"), strings.Join(pinned, "\n"))
 	}
 	assertFooter(t, m, "scrolled, End follows")
+}
+
+func TestAFailMsgShowsInTheFooterAndTheInputGoesOn(t *testing.T) {
+	m := newModel(80, 6, 100)
+	m.Update(input.FailMsg{Err: errors.New("tail.sh: exit status 1")})
+	f := ansi.Strip(m.View().Content)
+	if !strings.Contains(f, "1 error") || !strings.Contains(f, "tail.sh: exit status 1") {
+		t.Errorf("screen = %q, want the failure counted and shown", f)
+	}
+	if strings.Contains(f, "input ended") {
+		t.Errorf("screen = %q, want the input not ended", f)
+	}
 }

@@ -3,11 +3,17 @@ package boardconfig
 import (
 	"encoding"
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
+
+// noMost is the most a duration may be when only its least is bounded.
+const noMost = time.Duration(math.MaxInt64)
 
 // The file is read as a tree of yaml.Node and walked by hand, not decoded
 // into structs, so every error can name the keys at fault as a user wrote
@@ -179,6 +185,34 @@ func (v field) enum(dst encoding.TextUnmarshaler, names []string) error {
 		return v.at.errorf("want one of %s; got %s", strings.Join(names, ", "), describe(v.node))
 	}
 	return nil
+}
+
+// duration returns the duration v holds, from least to most, written as
+// time.ParseDuration reads it: 200ms, 5s, 5m. A bare number is an error
+// that asks for a unit.
+func (v field) duration(least, most time.Duration) (time.Duration, error) {
+	s, ok := scalar(v.node)
+	if ok && bareNumber(s) {
+		return 0, v.at.errorf("add a unit to %q, such as ms, s or m", s)
+	}
+	d, err := time.ParseDuration(s)
+	if !ok || err != nil {
+		return 0, v.at.errorf("want a duration such as 200ms, 5s or 5m; got %s", describe(v.node))
+	}
+	if d < least || d > most {
+		bound := fmt.Sprintf("from %s to %s", least, most)
+		if most == noMost {
+			bound = "of at least " + least.String()
+		}
+		return 0, v.at.errorf("want a duration %s; got %q", bound, s)
+	}
+	return d, nil
+}
+
+// bareNumber reports whether s is a number with no unit, such as 5 or 0.5.
+func bareNumber(s string) bool {
+	_, err := strconv.ParseFloat(s, 64)
+	return err == nil && strings.ContainsAny(s, "0123456789")
 }
 
 // command returns the command v holds.

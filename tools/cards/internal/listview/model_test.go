@@ -561,3 +561,18 @@ func TestEmojiFitsTheGridByTheRendererMethod(t *testing.T) {
 		}
 	}
 }
+
+func TestAFailMsgShowsInTheFooterAndTheInputGoesOn(t *testing.T) {
+	m, _ := newModel(80, 10)
+	feed(m, cardLine("a", "card-a"))
+	m.Update(input.FailMsg{Err: errors.New("list.sh: exit status 1")})
+	f := footer(m)
+	if !strings.Contains(f, "1 error") || !strings.Contains(f, "list.sh: exit status 1") {
+		t.Errorf("footer = %q, want the failure counted and shown", f)
+	}
+	m2, _ := newModel(80, 10)
+	m2.Update(input.FailMsg{Err: errors.New("x")})
+	if strings.Contains(footer(m2), "input ended") {
+		t.Errorf("footer = %q, want the input not ended", footer(m2))
+	}
+}

@@ -1,8 +1,10 @@
 // Package boardconfig loads and checks the file of cards board: one split of
 // two panels, side by side or stacked, each a cards list or feed fed by its
-// own input. The loader applies every default, so a caller reads final
-// values. It starts nothing: it records the file's directory, where the
-// caller starts the panels' commands.
+// own input. An input runs a command, once or again on its refresh
+// triggers; follows a file; or streams a command that keeps running. The
+// loader applies every default, so a caller reads final values. It starts
+// nothing: it records the file's directory, where the caller starts the
+// panels' commands.
 package boardconfig
 
 import (
@@ -12,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mad01/thismoon/tools/cards/internal/feedview"
 	"github.com/mad01/thismoon/tools/cards/internal/order"
@@ -20,7 +23,8 @@ import (
 
 // ErrInvalid marks a board file cards cannot use: not YAML, an unknown key,
 // a missing or wrong value. Its message names the line and the keys at
-// fault, as in "line 12: panels.events.input: set one of run and follow".
+// fault, as in "line 12: panels.events.input: set one of run, follow and
+// stream".
 var ErrInvalid = errors.New("boardconfig: invalid board file")
 
 // Config is a board file, checked, with every default applied.
@@ -37,7 +41,8 @@ type Config struct {
 	// Columns, top then bottom for Rows.
 	Panels [2]Panel
 	// Dir is the absolute directory the file is in. The panels' commands
-	// start there, and a relative follow path is already resolved against it.
+	// start there, and a relative follow or changed path is already resolved
+	// against it.
 	Dir string
 }
 
@@ -165,13 +170,46 @@ func (b *Border) UnmarshalText(text []byte) error {
 	return nil
 }
 
-// Input is where a panel's cards come from. Exactly one of Run and Follow
-// is set.
+// Input is where a panel's cards come from. Exactly one of Run, Follow and
+// Stream is set.
 type Input struct {
 	// Run is the command whose stdout feeds the panel.
 	Run *Command
+	// Refresh is when to run Run again; nil runs it once. It is set only
+	// with Run.
+	Refresh *Refresh
 	// Follow is the file whose lines feed the panel.
 	Follow *Follow
+	// Stream is the command that keeps running, each line it prints a card
+	// message for the panel.
+	Stream *Stream
+}
+
+// Refresh is when a run input runs its command again: on any of its
+// triggers, a burst of them within Settle giving one run. It holds at least
+// one trigger.
+type Refresh struct {
+	// Changed are the absolute paths of the files and folders whose changes
+	// trigger a run, in file order without duplicates.
+	Changed []string
+	// Streams are commands that keep running, each line one prints a
+	// trigger.
+	Streams []Command
+	// Every is the time between timed runs; 0 sets no timer.
+	Every time.Duration
+	// Settle is how long a burst of triggers is gathered into one run, from
+	// 0 to 10s. The file's default is 200ms.
+	Settle time.Duration
+}
+
+// Stream is a command a panel keeps running, each line it prints a card
+// message.
+type Stream struct {
+	// Command is the command to start.
+	Command Command
+	// Restart is how long after the command ends to start it again; 0
+	// leaves it ended.
+	Restart time.Duration
 }
 
 // Follow is a file a panel tails.
@@ -206,8 +244,9 @@ func Load(path string) (Config, error) {
 }
 
 // Parse checks the board file data as if it were in dir, which should be
-// absolute: relative follow paths resolve against it, and it becomes
-// Config.Dir. A leading ~/ in a follow path expands to the home directory.
+// absolute: relative follow and changed paths resolve against it, and it
+// becomes Config.Dir. A leading ~/ in such a path expands to the home
+// directory.
 // Every error wraps ErrInvalid.
 func Parse(data []byte, dir string) (Config, error) {
 	cfg, err := parse(data, dir)
