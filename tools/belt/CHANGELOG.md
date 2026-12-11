@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.31.1](https://github.com/mad01/thismoon/compare/belt/v2.31.0...belt/v2.31.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **belt:** read a script from stdin after a lone dash, pass stash help ([#672](https://github.com/mad01/thismoon/issues/672)) ([359fd4f](https://github.com/mad01/thismoon/commit/359fd4f0e67d643bdef08d361578f499d6e61f09))
+
 ## [2.31.0](https://github.com/mad01/thismoon/compare/belt/v2.30.2...belt/v2.31.0) (2026-12-09)
 
 
