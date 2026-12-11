@@ -9,6 +9,11 @@
 // ends the program: Ctrl+C interrupts, which the command reports as a
 // cancel, and a command a panel returns is dropped.
 //
+// An emit action on a card names an event under the panel's on key in the
+// board file. The board hands a run event to its Launcher at once, and has
+// the program open a popup event with the terminal handed over, one popup
+// at a time; the board draws again when it ends.
+//
 // Every width is counted by render.Cells, the way the Bubble Tea renderer
 // counts it, and the board cuts and pads each panel row itself. Lip Gloss
 // joins and borders measure by grapheme cluster whatever the terminal
@@ -29,8 +34,8 @@ import (
 	"github.com/mad01/thismoon/tools/cards/internal/render"
 )
 
-// PanelMsg carries a message for one panel: an input.LineMsg or an
-// input.EndMsg from that panel's input. Panel indexes the board file's
+// PanelMsg carries a message for one panel: an input.LineMsg, an
+// input.FailMsg or an input.EndMsg from that panel's input. Panel indexes the board file's
 // layout, 0 or 1.
 type PanelMsg struct {
 	Panel int
@@ -65,21 +70,26 @@ type Model struct {
 	cells  render.Cells
 	width  int
 	height int
+	// launcher starts run actions and events.
+	launcher Launcher
+	// popups are the popup events the last update queued; see openPopups.
+	popups []popup
 }
 
 // New returns the board cfg describes, with no cards, the focus on the first
-// panel, waiting for its first WindowSizeMsg. starter starts the run actions
-// of the list panels.
-func New(cfg boardconfig.Config, starter listview.Starter) *Model {
-	m := &Model{title: cfg.Title, split: cfg.Split, first: cfg.First}
+// panel, waiting for its first WindowSizeMsg. launcher starts the run
+// actions and the events of the list panels.
+func New(cfg boardconfig.Config, launcher Launcher) *Model {
+	m := &Model{title: cfg.Title, split: cfg.Split, first: cfg.First, launcher: launcher}
 	for i, p := range cfg.Panels {
-		m.panels[i] = panel{title: p.Title, border: p.Style.Border, model: newView(p, starter)}
+		m.panels[i] = panel{title: p.Title, border: p.Style.Border, model: m.newView(i, p)}
 	}
 	return m
 }
 
-// newView returns the list or feed model p asks for.
-func newView(p boardconfig.Panel, starter listview.Starter) tea.Model {
+// newView returns the list or feed model panel i asks for with p. A list
+// panel always gets an emitter, so an emit action with no event says so.
+func (m *Model) newView(i int, p boardconfig.Panel) tea.Model {
 	if p.Show == boardconfig.ShowFeed {
 		return feedview.New(feedview.Config{
 			Max:      p.Max,
@@ -90,7 +100,8 @@ func newView(p boardconfig.Panel, starter listview.Starter) tea.Model {
 		})
 	}
 	return listview.New(listview.Config{
-		Starter:  starter,
+		Starter:  m.launcher,
+		Emitter:  &emitter{board: m, panel: i, on: p.On},
 		Style:    p.Style.Card,
 		Newest:   p.Style.Newest,
 		WrapLast: p.Style.WrapLast,
@@ -102,8 +113,9 @@ func newView(p boardconfig.Panel, starter listview.Starter) tea.Model {
 func (m *Model) Init() tea.Cmd { return nil }
 
 // Update applies one message and returns the model, with tea.Interrupt on
-// Ctrl+C. A key or a paste goes to the panel with the focus, a PanelMsg to
-// its panel, and a mode report to both.
+// Ctrl+C and else the command that opens the popups the message asked for.
+// A key or a paste goes to the panel with the focus, a PanelMsg to its
+// panel, and a mode report to both.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -129,7 +141,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.send(msg.Panel, msg.Msg)
 		}
 	}
-	return m, nil
+	return m, m.openPopups()
 }
 
 // send applies msg to panel i. The command the panel returns is dropped: a
@@ -158,7 +170,8 @@ func (m *Model) View() tea.View {
 }
 
 // screen draws the two panels and under them the last row, with the
-// board's title and the key hint, every row cut to the pane width. It is empty until the first WindowSizeMsg.
+// board's title and the key hint, every row cut to the pane width. It is
+// empty until the first WindowSizeMsg.
 func (m *Model) screen() string {
 	if m.width <= 0 || m.height <= 0 {
 		return ""

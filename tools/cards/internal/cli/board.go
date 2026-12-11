@@ -11,7 +11,6 @@ import (
 
 	"github.com/mad01/thismoon/tools/cards/internal/board"
 	"github.com/mad01/thismoon/tools/cards/internal/boardconfig"
-	"github.com/mad01/thismoon/tools/cards/internal/listview"
 	"github.com/mad01/thismoon/tools/cards/internal/source"
 )
 
@@ -73,7 +72,7 @@ func runBoard(path string) error {
 	if err != nil {
 		return fmt.Errorf("board: %w", err)
 	}
-	model := board.New(cfg, listview.ProcessStarter{})
+	model := board.New(cfg, launcher{dir: cfg.Dir})
 	if err := runProgram(model, func(send func(tea.Msg)) func() { return startSources(cfg, send) }); err != nil {
 		return fmt.Errorf("board: %w", err)
 	}

@@ -40,7 +40,9 @@ cards/
     boardconfig/     the board file: YAML to a checked Config (no I/O
                      past reading the file)
     board/           board-mode model: two list or feed models in one
-                     split, framed, keys to the focused one (no I/O)
+                     split, framed, keys to the focused one; maps emit
+                     actions to the board file's events (no I/O: a
+                     Launcher from cli starts them)
     liststore/       list-mode state: cards, filter, cursor, marks (no I/O)
     listview/        list-mode bubbletea model, view and actions (run, emit)
     feedstore/       feed-mode state: entries, replace by id, --max (no I/O)
@@ -115,6 +117,10 @@ argv, writing an `emit` line).
 - **Only the board ends a board.** It drops the commands its panels
   return and takes Ctrl+C itself. `tea.View.WindowTitle` is left unset:
   with it set, Bubble Tea 2.1.2 drew nothing in a pseudo terminal.
+- **A card id is never pasted into a shell line.** A board event written
+  as a string gets the id as `$1` and in `CARDS_ID`; only an argv list
+  has `{id}` replaced. Card text is untrusted, so a rewrite of the shell
+  line would let a card run commands.
 - **Run actions have no shell.** The argv starts in its own session with
   its output discarded, and cards does not wait for it.
 - **Version probe convention.** `cards version -o json` returns the shared

@@ -31,7 +31,9 @@ internal/render/    spans to styled text, cut to a width in cells
 The stores and the views do no I/O. The side effects sit at three edges:
 `internal/cli` owns the terminal, `listview/action.go` starts `run`
 argvs and writes `emit` lines, and `internal/source` starts a board
-panel's command or follows its file.
+panel's command or follows its file. In board mode an `emit` action
+starts an event of the board file instead: `board` looks it up, and the
+launcher in `internal/cli` starts it, a popup through `tea.ExecProcess`.
 
 Board mode puts the list and feed models inside one parent model,
 unchanged. The parent tells each its part of the screen with a
