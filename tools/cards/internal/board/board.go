@@ -3,6 +3,8 @@
 // panels are the models of list mode and feed mode as they are; the board
 // gives each its part of the screen, draws a title and a frame around it,
 // and sends keys to the one panel that has the focus. Tab moves the focus.
+// A third kind of panel, a text panel, shows the output of a command for
+// the card under the other panel's cursor.
 //
 // The board does no I/O of its own. A panel's input arrives as a PanelMsg
 // that wraps what input.Read sends, so two inputs stay apart. Only the board
@@ -32,10 +34,12 @@ import (
 	"github.com/mad01/thismoon/tools/cards/internal/listview"
 	"github.com/mad01/thismoon/tools/cards/internal/protocol"
 	"github.com/mad01/thismoon/tools/cards/internal/render"
+	"github.com/mad01/thismoon/tools/cards/internal/textview"
 )
 
 // PanelMsg carries a message for one panel: an input.LineMsg, an
-// input.FailMsg or an input.EndMsg from that panel's input. Panel indexes the board file's
+// input.FailMsg or an input.EndMsg from that panel's input, or an
+// input.TextMsg for a text panel. Panel indexes the board file's
 // layout, 0 or 1.
 type PanelMsg struct {
 	Panel int
@@ -56,6 +60,8 @@ type panel struct {
 	title  string
 	border boardconfig.Border
 	model  tea.Model
+	// preview is set on a list panel a text panel follows; see follow.
+	preview *preview
 }
 
 // Model is the board-mode state. Construct with New.
@@ -84,12 +90,21 @@ func New(cfg boardconfig.Config, launcher Launcher) *Model {
 	for i, p := range cfg.Panels {
 		m.panels[i] = panel{title: p.Title, border: p.Style.Border, model: m.newView(i, p)}
 	}
+	for i, p := range cfg.Panels {
+		if c := p.Input.Cursor; c != nil {
+			m.panels[c.Panel].preview = &preview{panel: i, command: *p.Input.Run}
+		}
+	}
 	return m
 }
 
-// newView returns the list or feed model panel i asks for with p. A list
-// panel always gets an emitter, so an emit action with no event says so.
+// newView returns the list, feed or text model panel i asks for with p. A
+// list panel always gets an emitter, so an emit action with no event says
+// so.
 func (m *Model) newView(i int, p boardconfig.Panel) tea.Model {
+	if p.Show == boardconfig.ShowText {
+		return textview.New()
+	}
 	if p.Show == boardconfig.ShowFeed {
 		return feedview.New(feedview.Config{
 			Max:      p.Max,
@@ -144,10 +159,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, m.openPopups()
 }
 
-// send applies msg to panel i. The command the panel returns is dropped: a
-// panel never ends the board.
+// send applies msg to panel i, then has the text panel that follows it
+// show the card now under its cursor. The command the panel returns is
+// dropped: a panel never ends the board.
 func (m *Model) send(i int, msg tea.Msg) {
 	m.panels[i].model, _ = m.panels[i].model.Update(msg)
+	m.follow(i)
 }
 
 // resize tells each panel the size of its part of the screen, frame left

@@ -27,7 +27,10 @@ type fakeStarter struct {
 	started [][]string
 	ran     []Event
 	popups  []Event
-	runErr  error
+	// previews is each Preview as "panel:id" and each ClearPreview as
+	// "panel:clear".
+	previews []string
+	runErr   error
 }
 
 func (f *fakeStarter) Start(argv []string) error {
@@ -38,6 +41,14 @@ func (f *fakeStarter) Start(argv []string) error {
 func (f *fakeStarter) Run(ev Event) error {
 	f.ran = append(f.ran, ev)
 	return f.runErr
+}
+
+func (f *fakeStarter) Preview(panel int, ev Event) {
+	f.previews = append(f.previews, fmt.Sprintf("%d:%s", panel, ev.ID))
+}
+
+func (f *fakeStarter) ClearPreview(panel int) {
+	f.previews = append(f.previews, fmt.Sprintf("%d:clear", panel))
 }
 
 func (f *fakeStarter) Popup(ev Event) *exec.Cmd {
@@ -401,5 +412,65 @@ func TestAFailedPopupShowsInItsPanel(t *testing.T) {
 	m.Update(popupResult(p)(errors.New("exit status 1")))
 	if got := strings.Join(screen(m), "\n"); !strings.Contains(got, "popup view: exit status 1") {
 		t.Errorf("screen = %q, want the popup failure in the list panel", got)
+	}
+}
+
+// textBoard is a board of a list panel and a text panel that follows it.
+const textBoard = `
+layout: {columns: [todo, detail]}
+panels:
+  todo: {show: list, input: {run: [true]}}
+  detail:
+    show: text
+    input: {run: [show.sh, "{id}"], cursor: todo}
+`
+
+func newTextBoard(t *testing.T) (*Model, *fakeStarter) {
+	t.Helper()
+	cfg, err := boardconfig.Parse([]byte(textBoard), t.TempDir())
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	starter := &fakeStarter{}
+	m := New(cfg, starter)
+	m.Update(tea.WindowSizeMsg{Width: 81, Height: 12})
+	return m, starter
+}
+
+func TestTheTextPanelFollowsTheListCursor(t *testing.T) {
+	m, starter := newTextBoard(t)
+	if len(starter.previews) != 0 {
+		t.Fatalf("previews before any card = %v, want none", starter.previews)
+	}
+	feed(m, 0, card("a", "alpha"), card("b", "beta"))
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if len(starter.previews) != 3 || starter.previews[0] == starter.previews[1] ||
+		starter.previews[0] != starter.previews[2] {
+		t.Fatalf("previews = %v, want one per cursor move: first, second, first", starter.previews)
+	}
+	m.Update(keyTab)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if len(starter.previews) != 3 {
+		t.Errorf("previews after keys in the text panel = %v, want no new one", starter.previews)
+	}
+	m.Update(keyTab)
+	typeText(m, "zzz")
+	if last := starter.previews[len(starter.previews)-1]; last != "1:clear" {
+		t.Errorf("last preview = %q with no card shown, want 1:clear", last)
+	}
+}
+
+func TestTheTextPanelShowsTheOutputItIsSent(t *testing.T) {
+	m, _ := newTextBoard(t)
+	m.Update(PanelMsg{Panel: 1, Msg: input.TextMsg{Text: "line one\nline two"}})
+	if got := strings.Join(screen(m), "\n"); !strings.Contains(got, "line one") ||
+		!strings.Contains(got, "line two") {
+		t.Errorf("screen = %q, want the text in the text panel", got)
+	}
+	for y, row := range screen(m) {
+		if w := ansi.StringWidth(row); w > 81 {
+			t.Errorf("row %d is %d cells wide, want at most 81", y, w)
+		}
 	}
 }

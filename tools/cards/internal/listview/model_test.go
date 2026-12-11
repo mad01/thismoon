@@ -576,3 +576,23 @@ func TestAFailMsgShowsInTheFooterAndTheInputGoesOn(t *testing.T) {
 		t.Errorf("footer = %q, want the input not ended", footer(m2))
 	}
 }
+
+func TestCursorIDFollowsTheCursorAndTheFilter(t *testing.T) {
+	m, _ := newModel(80, 10)
+	if id, ok := m.CursorID(); ok {
+		t.Errorf("CursorID with no cards = %q, true; want false", id)
+	}
+	feed(m, cardLine("a", "alpha"), cardLine("b", "beta"))
+	first, _ := m.CursorID()
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	second, ok := m.CursorID()
+	if !ok || first == second || first+second != "ab" && first+second != "ba" {
+		t.Errorf("CursorID = %q then %q, want the two cards in turn", first, second)
+	}
+	for _, r := range "zzz" {
+		m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	if id, ok := m.CursorID(); ok {
+		t.Errorf("CursorID with no card shown = %q, true; want false", id)
+	}
+}

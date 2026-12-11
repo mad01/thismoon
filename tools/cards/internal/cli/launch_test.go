@@ -50,7 +50,7 @@ func TestEventArgv(t *testing.T) {
 
 func TestLauncherRunStartsInTheBoardFolderWithTheIDSet(t *testing.T) {
 	dir := t.TempDir()
-	l := launcher{dir: dir}
+	l := &launcher{dir: dir}
 	ev := board.Event{
 		Command: boardconfig.Command{Line: `echo "$1 $CARDS_ID $CARDS_ACTION" > out.txt`},
 		Action:  "ignore",
@@ -74,7 +74,7 @@ func TestLauncherRunStartsInTheBoardFolderWithTheIDSet(t *testing.T) {
 }
 
 func TestLauncherRunReportsACommandItCannotStart(t *testing.T) {
-	l := launcher{dir: t.TempDir()}
+	l := &launcher{dir: t.TempDir()}
 	err := l.Run(board.Event{Command: boardconfig.Command{Args: []string{"no-such-program-xyz"}}})
 	if err == nil || !strings.Contains(err.Error(), "no-such-program-xyz") {
 		t.Errorf("Run = %v, want an error that names the program", err)
@@ -83,7 +83,7 @@ func TestLauncherRunReportsACommandItCannotStart(t *testing.T) {
 
 func TestLauncherPopupLeavesTheTerminalToTheProgram(t *testing.T) {
 	dir := t.TempDir()
-	cmd := launcher{dir: dir}.Popup(board.Event{
+	cmd := (&launcher{dir: dir}).Popup(board.Event{
 		Command: boardconfig.Command{Args: []string{"less", "{id}"}},
 		Action:  "view",
 		ID:      "notes.md",

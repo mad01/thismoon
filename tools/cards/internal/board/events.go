@@ -31,6 +31,46 @@ type Launcher interface {
 	// Popup returns the command of a popup event, not started. The board
 	// has the program run it with the terminal handed over.
 	Popup(ev Event) *exec.Cmd
+	// Preview runs ev's command for text panel panel and sends its output
+	// there as an input.TextMsg in a PanelMsg, without waiting for it. A
+	// newer call replaces one still running. ev.Action is empty.
+	Preview(panel int, ev Event)
+	// ClearPreview empties text panel panel: no card is under the cursor.
+	ClearPreview(panel int)
+}
+
+// preview is what a list panel knows about the text panel that follows its
+// cursor: which panel, its command, and the card it last asked for.
+type preview struct {
+	panel   int
+	command boardconfig.Command
+	// id is the card last asked for, and shown whether one was.
+	id    string
+	shown bool
+}
+
+// follow has the text panel that follows panel i show the card under its
+// cursor, when that card is not the one it last asked for. A card whose
+// text changes under the same id is not run again.
+func (m *Model) follow(i int) {
+	p := m.panels[i].preview
+	if p == nil {
+		return
+	}
+	list, ok := m.panels[i].model.(*listview.Model)
+	if !ok {
+		return
+	}
+	id, shown := list.CursorID()
+	if shown == p.shown && id == p.id {
+		return
+	}
+	p.id, p.shown = id, shown
+	if !shown {
+		m.launcher.ClearPreview(p.panel)
+		return
+	}
+	m.launcher.Preview(p.panel, Event{Command: p.command, ID: id})
 }
 
 // popupDoneMsg reports a popup that ended cleanly. Nothing reads it; the

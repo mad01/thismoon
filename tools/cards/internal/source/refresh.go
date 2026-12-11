@@ -132,17 +132,15 @@ func (r *refresher) loop(ctx context.Context) error {
 // Otherwise it returns a channel that gets a value when they are due, or
 // nil when no trigger is pending or a run is going.
 func (r *refresher) next(ctx context.Context, timer *time.Timer) <-chan time.Time {
-	at, pending := r.settle.dueAt()
-	if !pending || r.running {
+	if r.running {
 		return nil
 	}
-	if wait := time.Until(at); wait > 0 {
-		timer.Reset(wait)
-		return timer.C
+	wait, now := r.settle.due(timer)
+	if now {
+		r.settle.clear()
+		r.startRun(ctx)
 	}
-	r.settle.clear()
-	r.startRun(ctx)
-	return nil
+	return wait
 }
 
 // startRun starts a run of the command on a goroutine of its own. A run
@@ -200,6 +198,21 @@ func (s *settler) dueAt() (time.Time, bool) {
 		return latest, true
 	}
 	return quiet, true
+}
+
+// due reports true when the pending triggers are due now. When they are
+// due later it resets timer to fire then and returns its channel; with none
+// pending it returns nil.
+func (s *settler) due(timer *time.Timer) (<-chan time.Time, bool) {
+	at, pending := s.dueAt()
+	if !pending {
+		return nil, false
+	}
+	if wait := time.Until(at); wait > 0 {
+		timer.Reset(wait)
+		return timer.C, false
+	}
+	return nil, true
 }
 
 // clear forgets the pending triggers, once the run they gave has started.

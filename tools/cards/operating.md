@@ -5,8 +5,8 @@ whatever pane it runs in. A producer (a shell loop, jq, a script, an agent)
 writes one message per line; cards draws them and reads keys from the
 terminal. Two modes: `{{.Bin}} list` is a picker you filter, mark and act
 on, and `{{.Bin}} feed` is a log that follows its newest entry.
-`{{.Bin}} board FILE` shows two panels, each a list or a feed, as a YAML
-file sets them, and starts their inputs itself.
+`{{.Bin}} board FILE` shows two panels, each a list, a feed or a text
+view, as a YAML file sets them, and starts their inputs itself.
 
 ## how it runs
 
@@ -181,8 +181,9 @@ not show twice. A card with no id always adds an entry.
     {{.Bin}} board FILE
 
 A board is two panels in one split, drawn by one cards process. Each
-panel is a list or a feed, exactly as the two modes above draw them, with
-a title, a frame, and an input cards starts. FILE is a YAML file:
+panel is a list or a feed, exactly as the two modes above draw them, or a
+text panel, with a title, a frame, and an input cards starts. FILE is a
+YAML file:
 
     title: pr-inbox                 # optional; shown in the last row
     layout:
@@ -191,7 +192,7 @@ a title, a frame, and an input cards starts. FILE is a YAML file:
     panels:
       needs:
         title: NEEDS REVIEW         # default: the panel's name
-        show: list                  # list or feed
+        show: list                  # list, feed or text
         style:
           card: line                # none, space, line, box
           newest: top               # top or bottom
@@ -292,6 +293,29 @@ and in both, the environment has `CARDS_ID` and `CARDS_ACTION`. An
 `emit` action with no event of its name under `on` fails with a footer
 error. To show the result of an event, let it change a file a `refresh`
 trigger watches.
+
+A text panel (`show: text`) shows the output of a command for the card
+under the cursor of the other panel, which must be a list:
+
+    detail:
+      show: text
+      input:
+        run: [gh, pr, view, "{id}"]
+        cursor: needs               # the list panel it follows
+
+cards runs the command when the cursor lands on another card, a moment
+after the cursor stops, and stops a run still going for the card before.
+The command gets the card's id as an event does: `{id}` in a list, `$1`
+in a string, and `CARDS_ID` in both. The panel shows what it writes to
+standard output as plain text, wrapped to the panel; colour codes are
+dropped. A failed command shows its error in the footer, above what it
+did write. A run is stopped after 30 seconds, and output past 1 MiB or
+5000 lines is cut. With the focus on the text panel, the arrows, Page
+Up, Page Down, Home and End scroll it. It takes `title` and
+`style.border` and no other style key.
+
+The text does not run again while the cursor stays on a card, also when
+that card's own text changes.
 
 A command is a YAML list, started as it is with no shell, or a string,
 started as `sh -c STRING`. Commands start in the board file's folder, and

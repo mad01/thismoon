@@ -17,11 +17,12 @@ internal/protocol/  Decode: one JSON line to a typed Message, with every rule
 internal/input/     stdin lines to program messages
 internal/source/    a board panel's input: a command's output (rerun on triggers) or a followed file
 internal/boardconfig/ the board file: YAML to a checked Config
-internal/board/     board-mode model: two list or feed panels in one split
+internal/board/     board-mode model: two panels (list, feed or text) in one split
 internal/liststore/ list-mode state: cards, filter, cursor, marks
 internal/listview/  list-mode model and view, plus run and emit actions
 internal/feedstore/ feed-mode state: entries, replace by id, the --max limit
 internal/feedview/  feed-mode model and view
+internal/textview/  a board's text panel: scrolling plain text
 internal/frame/     the header and footer rows both modes share
 internal/match/     the smart-case subsequence filter and scope prefixes
 internal/order/     the --newest end: where new cards go in both modes

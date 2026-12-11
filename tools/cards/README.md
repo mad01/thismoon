@@ -10,7 +10,8 @@ into it and it draws the cards in whatever pane it runs in.
   top with `--newest top`, and a re-sent event replaces its old entry
   instead of adding a second one.
 - `cards board FILE` shows two panels side by side or stacked, each a
-  list or a feed. A YAML file names them and their inputs (a command to
+  list, a feed, or a text view that shows a command's output for the card
+  under the other panel's cursor. A YAML file names them and their inputs (a command to
   run, a stream, or a file to follow), and cards starts the inputs
   itself. A command can run again when a file changes, when a trigger
   command prints a line, or on a timer. A key on a card can open a full

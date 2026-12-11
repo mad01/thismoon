@@ -1,12 +1,14 @@
 // Package boardconfig loads and checks the file of cards board: one split of
-// two panels, side by side or stacked, each a cards list or feed fed by its
-// own input. An input runs a command, once or again on its refresh
-// triggers; follows a file; or streams a command that keeps running. A list
-// panel may also name events, which the emit actions of its cards call for:
-// each starts a command in the background or as a full-screen popup. The
-// loader applies every default, so a caller reads final values. It starts
-// nothing: it records the file's directory, where the caller starts the
-// panels' commands.
+// two panels, side by side or stacked. A list or feed panel shows the cards
+// its own input sends. Such an input runs a command, once or again on its
+// refresh triggers; follows a file; or streams a command that keeps running.
+// A text panel shows the output of a command run for the card under the
+// cursor of the list panel beside it, and run again when that cursor moves.
+// A list panel may also name events, which the emit actions of its cards
+// call for: each starts a command in the background or as a full-screen
+// popup. The loader applies every default, so a caller reads final values.
+// It starts nothing: it records the file's directory, where the caller
+// starts the panels' commands.
 package boardconfig
 
 import (
@@ -66,7 +68,8 @@ func (s Split) String() string {
 	return "columns"
 }
 
-// Panel is one panel of a board: a view of the cards its input sends.
+// Panel is one panel of a board: a view of the cards its input sends, or for
+// a text panel, of the output of its command.
 type Panel struct {
 	// Name is the panel's key under panels, as written. It is not
 	// sanitized: draw Title.
@@ -79,12 +82,13 @@ type Panel struct {
 	// Style is how the panel draws its cards, every field final.
 	Style Style
 	// Max is how many entries a feed panel keeps, at least 1; the file's
-	// default is feedstore.DefaultMax. It is 0 for a list panel.
+	// default is feedstore.DefaultMax. It is 0 for a list or text panel.
 	Max int
-	// Input is where the panel's cards come from.
+	// Input is where the panel's cards or text come from.
 	Input Input
 	// On holds the panel's events by name, the name a card's emit action
-	// gives. It is nil when the file sets none, and always for a feed panel.
+	// gives. It is nil when the file sets none, and always for a feed or
+	// text panel.
 	On map[string]Event
 }
 
@@ -108,17 +112,21 @@ const (
 	// ShowFeed draws them as cards feed does: a log that follows its newest
 	// entry.
 	ShowFeed
+	// ShowText draws the output of a command run for the card under the
+	// cursor of the list panel beside it, and run again when that cursor
+	// moves.
+	ShowText
 )
 
-var showNames = [...]string{ShowList: "list", ShowFeed: "feed"}
+var showNames = [...]string{ShowList: "list", ShowFeed: "feed", ShowText: "text"}
 
 // String returns the name the file uses. A Show outside the constants is
 // list.
 func (s Show) String() string {
-	if s == ShowFeed {
-		return showNames[ShowFeed]
+	if s < 0 || int(s) >= len(showNames) {
+		return showNames[ShowList]
 	}
-	return showNames[ShowList]
+	return showNames[s]
 }
 
 // UnmarshalText sets s from its name, and leaves s as it was on an error.
@@ -132,7 +140,8 @@ func (s *Show) UnmarshalText(text []byte) error {
 	return nil
 }
 
-// Style is how a panel draws its cards.
+// Style is how a panel draws its cards. A text panel takes Border only; its
+// other fields hold their zero values.
 type Style struct {
 	// Card sets the cards apart. The file's default is that of the mode
 	// the panel shows: render.CardSpace for a list, render.CardNone for a
@@ -186,11 +195,17 @@ func (b *Border) UnmarshalText(text []byte) error {
 	return nil
 }
 
-// Input is where a panel's cards come from. Exactly one of Run, Follow and
-// Stream is set.
+// Input is where a panel's cards or text come from. For a list or feed
+// panel, exactly one of Run, Follow and Stream is set. For a text panel, Run
+// and Cursor are set and nothing else.
 type Input struct {
-	// Run is the command whose stdout feeds the panel.
+	// Run is the command whose stdout feeds the panel. For a text panel it
+	// runs for the card under the cursor of the panel Cursor names, and
+	// again when that cursor moves.
 	Run *Command
+	// Cursor is the list panel whose cursor card a text panel shows. It is
+	// nil unless the panel is a text panel.
+	Cursor *Cursor
 	// Refresh is when to run Run again; nil runs it once. It is set only
 	// with Run.
 	Refresh *Refresh
@@ -199,6 +214,14 @@ type Input struct {
 	// Stream is the command that keeps running, each line it prints a card
 	// message for the panel.
 	Stream *Stream
+}
+
+// Cursor is the panel a text panel follows: the panel shows the card under
+// that panel's cursor.
+type Cursor struct {
+	// Panel is the index in Config.Panels of the list panel whose cursor
+	// card the text panel shows.
+	Panel int
 }
 
 // Refresh is when a run input runs its command again: on any of its

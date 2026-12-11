@@ -5,9 +5,12 @@
 // trigger fires (Refresh): a changed file or folder, a line from a command
 // that keeps running, or a timer. The lines go through input.Read, so a
 // panel gets the same input.LineMsg and input.EndMsg messages stdin gives,
-// plus an input.FailMsg for a failure the input outlives. The package is an
-// I/O edge: it starts processes, reads files and watches folders, and knows
-// nothing of panels or drawing.
+// plus an input.FailMsg for a failure the input outlives. A Preview starts
+// the input of a text panel instead: a command run for the card under
+// another panel's cursor, once that cursor has settled, its whole output
+// sent as one input.TextMsg; a newer card stops the run for the old one.
+// The package is an I/O edge: it starts processes, reads files and watches
+// folders, and knows nothing of panels or drawing.
 package source
 
 import (

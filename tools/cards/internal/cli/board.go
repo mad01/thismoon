@@ -19,8 +19,9 @@ func boardCmd() *cobra.Command {
 		Use:   "board FILE",
 		Short: "Show two panels of cards side by side or stacked, as a YAML file sets them",
 		Long: `Read a board file and show its two panels in one split. Each panel is a
-list or a feed, as cards list and cards feed draw them, with a title, a
-frame and an input of its own: a command cards runs, a stream, or a file
+list or a feed, as cards list and cards feed draw them, or a text panel
+that shows a command's output for the card under the other panel's
+cursor. Each has a title, a frame and an input of its own: a command cards runs, a stream, or a file
 it follows. A command can run again when a file changes, when a trigger
 command prints a line, or on a timer (refresh).
 Nothing is piped in.
@@ -72,20 +73,33 @@ func runBoard(path string) error {
 	if err != nil {
 		return fmt.Errorf("board: %w", err)
 	}
-	model := board.New(cfg, launcher{dir: cfg.Dir})
-	if err := runProgram(model, func(send func(tea.Msg)) func() { return startSources(cfg, send) }); err != nil {
+	l := &launcher{dir: cfg.Dir}
+	model := board.New(cfg, l)
+	feed := func(send func(tea.Msg)) func() {
+		closePreviews := l.attach(cfg, send)
+		stopSources := startSources(cfg, send)
+		return func() {
+			stopSources()
+			closePreviews()
+		}
+	}
+	if err := runProgram(model, feed); err != nil {
 		return fmt.Errorf("board: %w", err)
 	}
 	return nil
 }
 
-// startSources starts the input of each panel of cfg, each sending to its
-// panel through send. The stop it returns ends the inputs and waits for
+// startSources starts the input of each list and feed panel of cfg, each
+// sending to its panel through send. A text panel has no input to start:
+// its command runs when the cursor it follows moves. The stop it returns ends the inputs and waits for
 // them, so no command a panel started outlives the board.
 func startSources(cfg boardconfig.Config, send func(tea.Msg)) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	for i, p := range cfg.Panels {
+		if p.Input.Cursor != nil {
+			continue
+		}
 		spec := sourceSpec(p.Input, cfg.Dir)
 		wg.Go(func() {
 			// Start reports its error in the input.EndMsg it sends last,
