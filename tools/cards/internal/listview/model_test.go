@@ -202,8 +202,15 @@ func TestCursorAndMarkGutters(t *testing.T) {
 
 	press(m, keySpace)
 	rows = screen(m)
+	if rows[1] != "▌▌card-a" || rows[2] != "▌▌alice" || rows[4] != "  card-b" {
+		t.Errorf("rows after space = %q, want both bars down card-a and the cursor kept on it",
+			rows[1:5])
+	}
+
+	press(m, keyRight)
+	rows = screen(m)
 	if rows[1] != " ▌card-a" || rows[2] != " ▌alice" || rows[4] != "▌ card-b" {
-		t.Errorf("rows after space = %q, want the mark bar down card-a and the focus bar on card-b",
+		t.Errorf("rows after right = %q, want the mark bar down card-a and the focus bar on card-b",
 			rows[1:5])
 	}
 	if f := footer(m); !strings.Contains(f, "1 marked") {
@@ -289,7 +296,7 @@ func TestEnterRunsEachTargetAndClearsMarks(t *testing.T) {
 	m, starter := newModel(80, 20)
 	feed(m, runCard("a", "open", "acme/api#12"), runCard("b", "open", "acme/api#13"),
 		runCard("c", "open", "acme/web#7"))
-	press(m, keySpace, keyRight, keySpace, keyEnter)
+	press(m, keySpace, keyRight, keyRight, keySpace, keyEnter)
 
 	want := [][]string{{"open", "acme/api#12"}, {"open", "acme/web#7"}}
 	if !slices.EqualFunc(starter.started, want, slices.Equal) {
@@ -321,7 +328,7 @@ func TestEnterSummary(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 20})
 	feed(m, runCard("a", "open"), emitCard("b", "approve"), runCard("c", "open"),
 		cardLine("d", "no action"))
-	press(m, keySpace, keySpace, keySpace, keySpace, keyEnter)
+	press(m, keySpace, keyRight, keySpace, keyRight, keySpace, keyRight, keySpace, keyEnter)
 
 	if got := footer(m); !strings.HasSuffix(got, "ran 2, emitted 1, 1 without an action") {
 		t.Errorf("footer = %q, want it to end in the summary", got)
