@@ -69,7 +69,7 @@ Keys:
   Backspace deletes the last character of the filter.
 - Up and Down: move the cursor one row of cards. Left and Right: one card.
   Page Up and Page Down: one screen.
-- Space: marks or unmarks the cursor card, then moves to the next card.
+- Space: marks or unmarks the cursor card. The cursor stays on it.
 - Enter: runs the enter action of every marked card that the filter shows,
   in screen order. With no mark it acts on the cursor card. Then it clears
   every mark. The footer reports the result, such as

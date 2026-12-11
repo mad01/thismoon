@@ -155,7 +155,6 @@ func (m *Model) key(k tea.KeyPressMsg) {
 		m.moveRows(m.pageRows())
 	case "space":
 		m.store.ToggleMark()
-		m.store.MoveCursor(1)
 	case "enter":
 		m.enter()
 	case "esc":

@@ -26,7 +26,7 @@ func TestTopInsertKeepsCursorAndMarks(t *testing.T) {
 		t.Fatalf("rows = %q, want card-b on top with the cursor, before any key", rows[1:4])
 	}
 
-	press(m, keySpace) // mark card-b; the cursor moves on to card-a
+	press(m, keySpace, keyRight) // mark card-b, then move on to card-a
 	feed(m, cardLine("c", "card-c"))
 	rows := screen(m)
 	if rows[1] != "  card-c" || rows[3] != " ▌card-b" || rows[5] != "▌ card-a" {
@@ -112,7 +112,7 @@ func TestTopAnyKeyKeepsCursorOnItsCard(t *testing.T) {
 	}{
 		{"up", func(m *Model) { press(m, keyUp) }, "card-2"},
 		{"down", func(m *Model) { press(m, keyDown) }, "card-1"},
-		{"space", func(m *Model) { press(m, keySpace) }, "card-1"},
+		{"space", func(m *Model) { press(m, keySpace) }, "card-2"},
 		{"enter", func(m *Model) { press(m, keyEnter) }, "card-2"},
 		{"esc", func(m *Model) { press(m, keyEsc) }, "card-2"},
 		{"letter", func(m *Model) { typeText(m, "c") }, "card-2"},

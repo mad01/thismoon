@@ -39,7 +39,7 @@ func TestLetterRunsOnMarkedShownCardsThatHaveIt(t *testing.T) {
 	// c, so the marked cards it shows are a, b and d, and the cursor sits on
 	// d.
 	press(m, keyDown, keyDown, keyDown, keySpace, keyUp, keyUp, keyUp, keyUp,
-		keySpace, keySpace, keySpace)
+		keySpace, keyRight, keySpace, keyRight, keySpace, keyRight)
 	typeText(m, "log")
 	if f := footer(m); !strings.Contains(f, "> log  4/5  3 marked") {
 		t.Fatalf("footer = %q, want the filter, 4/5 and 3 marked", f)
@@ -139,7 +139,7 @@ func TestEnterIgnoresLetterActions(t *testing.T) {
 		t.Errorf("footer = %q, want the enter summary unchanged", f)
 	}
 
-	press(m, keySpace, keySpace, keyEnter)
+	press(m, keySpace, keyRight, keySpace, keyEnter)
 	want = append(want, []string{"open", "acme/api#12"})
 	if !slices.EqualFunc(starter.started, want, slices.Equal) {
 		t.Errorf("enter on both marked cards started %q, want only the enter action %q",
@@ -197,6 +197,9 @@ func TestFooterHintNamesTheMarkedCardsKeys(t *testing.T) {
 		{keySpace, "3 marked  enter open  a run  x ignore"},
 	}
 	for i, s := range steps {
+		if i > 0 {
+			press(m, keyRight)
+		}
 		press(m, s.key)
 		if f := footer(m); !strings.Contains(f, s.want) {
 			t.Errorf("step %d: footer = %q, want %q", i+1, f, s.want)
@@ -204,7 +207,7 @@ func TestFooterHintNamesTheMarkedCardsKeys(t *testing.T) {
 	}
 
 	// Only d is marked: it has no action, so there is nothing to hint.
-	press(m, keyEsc, keySpace)
+	press(m, keyEsc, keyRight, keySpace)
 	if f := footer(m); !strings.Contains(f, "1 marked  input ended") {
 		t.Errorf("footer with only d marked = %q, want no key hint", f)
 	}
