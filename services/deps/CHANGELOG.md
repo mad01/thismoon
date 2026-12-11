@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.2](https://github.com/mad01/thismoon/compare/deps/v0.20.1...deps/v0.20.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** bump zoekt, glob, the k8s client, esbuild and typescript ([#668](https://github.com/mad01/thismoon/issues/668)) ([8212734](https://github.com/mad01/thismoon/commit/82127340f2b75843e3f73e3f15b01bb4e6663ca4))
+* **deps:** let the sandbox use the Go checksum database cache ([#670](https://github.com/mad01/thismoon/issues/670)) ([f146a22](https://github.com/mad01/thismoon/commit/f146a22dd246fcc0d390cd4b18ca78f52a6f35ef))
+
 ## [0.20.1](https://github.com/mad01/thismoon/compare/deps/v0.20.0...deps/v0.20.1) (2026-12-09)
 
 
