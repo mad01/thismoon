@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0](https://github.com/mad01/thismoon/compare/cards/v0.6.0...cards/v0.7.0) (2026-12-11)
+
+
+### Features
+
+* **cards:** add a text panel that follows a list's cursor in a board ([#677](https://github.com/mad01/thismoon/issues/677)) ([a42bb3d](https://github.com/mad01/thismoon/commit/a42bb3df277399a6bb7c540a31348497aba4771a))
+* **cards:** run a board input again on triggers, add stream inputs ([#673](https://github.com/mad01/thismoon/issues/673)) ([34bd458](https://github.com/mad01/thismoon/commit/34bd458ccba2f56992ba516013e5000e1273854b))
+* **cards:** start a popup or a command from a card in a board ([#676](https://github.com/mad01/thismoon/issues/676)) ([91d8051](https://github.com/mad01/thismoon/commit/91d80516bb3f2ff664e368d424ac74db0379cff7))
+
 ## [0.6.0](https://github.com/mad01/thismoon/compare/cards/v0.5.0...cards/v0.6.0) (2026-12-11)
 
 
