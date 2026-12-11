@@ -39,7 +39,7 @@ cards/
                      sends its lines through input.Read
     boardconfig/     the board file: YAML to a checked Config (no I/O
                      past reading the file)
-    board/           board-mode model: two list or feed models in one
+    board/           board-mode model: two panels (list, feed, text) in one
                      split, framed, keys to the focused one; maps emit
                      actions to the board file's events (no I/O: a
                      Launcher from cli starts them)
@@ -47,6 +47,7 @@ cards/
     listview/        list-mode bubbletea model, view and actions (run, emit)
     feedstore/       feed-mode state: entries, replace by id, --max (no I/O)
     feedview/        feed-mode bubbletea model and view
+    textview/        a board's text panel: scrolling plain text (no I/O)
     frame/           header and footer rows both modes share
     match/           smart-case subsequence filter and scope prefixes
     order/           the --newest end (bottom or top) both modes take

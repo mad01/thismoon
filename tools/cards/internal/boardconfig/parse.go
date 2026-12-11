@@ -75,6 +75,14 @@ type layout struct {
 	at at
 }
 
+// cursorRef is the cursor key of a text panel's input as written: the panel
+// name it holds and its place. parsePanels resolves it to a Cursor once both
+// panels are read.
+type cursorRef struct {
+	name string
+	at   at
+}
+
 // parse checks data and builds the Config, with dir as its directory. Its
 // errors name the line and keys at fault, and do not wrap ErrInvalid.
 func parse(data []byte, dir string) (Config, error) {
@@ -200,7 +208,8 @@ func parseFirst(v field) (int, error) {
 }
 
 // parsePanels reads the panels mapping, which must define the two panels
-// l names and no other, and returns them in l's order.
+// l names and no other, and returns them in l's order. A text panel's
+// cursor must name the other panel, a list.
 func parsePanels(v field, l layout, dir string) ([2]Panel, error) {
 	var out [2]Panel
 	es, err := v.entries()
@@ -208,12 +217,13 @@ func parsePanels(v field, l layout, dir string) ([2]Panel, error) {
 		return out, err
 	}
 	var defined [2]bool
+	var cursors [2]cursorRef
 	for _, e := range es {
 		i := slices.Index(l.names[:], e.key)
 		if i < 0 {
 			return out, e.at.errorf("not in %s, which places the board's two panels", l.at.path)
 		}
-		if out[i], err = parsePanel(e.key, e.field, dir); err != nil {
+		if out[i], cursors[i], err = parsePanel(e.key, e.field, dir); err != nil {
 			return out, err
 		}
 		defined[i] = true
@@ -223,54 +233,100 @@ func parsePanels(v field, l layout, dir string) ([2]Panel, error) {
 			return out, l.at.errorf("panel %q is not defined under panels", name)
 		}
 	}
+	for i := range out {
+		if out[i].Show != ShowText {
+			continue
+		}
+		j, err := resolveCursor(cursors[i], i, out, l)
+		if err != nil {
+			return out, err
+		}
+		out[i].Input.Cursor = &Cursor{Panel: j}
+	}
 	return out, nil
 }
 
-// parsePanel reads the panel named name from v.
-func parsePanel(name string, v field, dir string) (Panel, error) {
+// resolveCursor returns the index of the panel that c, the cursor of text
+// panel i, follows: the other panel, which must be a list. It checks the
+// other panel's show before the name c holds, since no name fits when that
+// panel is no list.
+func resolveCursor(c cursorRef, i int, panels [2]Panel, l layout) (int, error) {
+	j := 1 - i
+	other := panels[j]
+	switch {
+	case other.Show == ShowText:
+		return 0, c.at.errorf("panel %q shows text too; a text panel follows the cursor of "+
+			"a list panel, so at most one panel shows text", other.Name)
+	case other.Show != ShowList:
+		return 0, c.at.errorf("panel %q beside this one shows %s; a text panel follows the "+
+			"cursor of a list panel", other.Name, other.Show)
+	case c.name == l.names[i]:
+		return 0, c.at.errorf("names this panel; want %q, the list panel beside it", other.Name)
+	case c.name != other.Name:
+		return 0, c.at.errorf("panel %q is not in %s; want %q, the list panel beside this one",
+			c.name, l.at.path, other.Name)
+	}
+	return j, nil
+}
+
+// parsePanel reads the panel named name from v. For a text panel it also
+// returns the cursor key as written, for parsePanels to resolve.
+func parsePanel(name string, v field, dir string) (Panel, cursorRef, error) {
 	m, err := v.fields("title", "show", "style", "max", "input", "on")
 	if err != nil {
-		return Panel{}, err
+		return Panel{}, cursorRef{}, err
 	}
 	p := Panel{Name: name}
-	show, err := m.require("show", "set list or feed")
+	show, err := m.require("show", "set "+orList(showNames[:]))
 	if err != nil {
-		return Panel{}, err
+		return Panel{}, cursorRef{}, err
 	}
 	if err := show.enum(&p.Show, showNames[:]); err != nil {
-		return Panel{}, err
+		return Panel{}, cursorRef{}, err
 	}
 	title := ""
 	if t, ok := m.values["title"]; ok {
 		if title, err = t.text(); err != nil {
-			return Panel{}, err
+			return Panel{}, cursorRef{}, err
 		}
 	}
 	p.Title = protocol.Sanitize(cmp.Or(title, name))
 	if p.Style, err = parseStyle(m, p.Show); err != nil {
-		return Panel{}, err
+		return Panel{}, cursorRef{}, err
 	}
 	if p.Max, err = parseMax(m, p.Show); err != nil {
-		return Panel{}, err
+		return Panel{}, cursorRef{}, err
 	}
-	in, err := m.require("input", "set run, follow or stream")
-	if err != nil {
-		return Panel{}, err
-	}
-	if p.Input, err = parseInput(in, dir); err != nil {
-		return Panel{}, err
+	var cursor cursorRef
+	if p.Input, cursor, err = parseInput(m, p.Show, dir); err != nil {
+		return Panel{}, cursorRef{}, err
 	}
 	if p.On, err = parseOn(m, p.Show); err != nil {
-		return Panel{}, err
+		return Panel{}, cursorRef{}, err
 	}
-	return p, nil
+	return p, cursor, nil
+}
+
+// onlyFor returns an error when m holds key and show is not one of takers,
+// the shows whose panels take key.
+func onlyFor(m mapping, key string, show Show, takers ...Show) error {
+	names := make([]string, len(takers))
+	for i, t := range takers {
+		names[i] = t.String()
+	}
+	why := fmt.Sprintf("only a %s panel takes %s, not a %s panel", orList(names), key, show)
+	return m.only(key, slices.Contains(takers, show), why)
 }
 
 // parseStyle reads the style of a panel that shows show from the panel
-// mapping m, starting from the defaults of its mode.
+// mapping m, starting from the defaults of its mode. A text panel takes
+// border only.
 func parseStyle(m mapping, show Show) (Style, error) {
-	s := Style{Card: listCard, Border: BorderLine}
-	if show == ShowFeed {
+	s := Style{Border: BorderLine}
+	switch show {
+	case ShowList:
+		s.Card = listCard
+	case ShowFeed:
 		s.Card = feedCard
 	}
 	v, ok := m.values["style"]
@@ -281,24 +337,29 @@ func parseStyle(m mapping, show Show) (Style, error) {
 	if err != nil {
 		return Style{}, err
 	}
-	if err := sm.only("rank", show == ShowList, "only a list panel takes rank, not a feed"); err != nil {
-		return Style{}, err
-	}
-	if err := sm.only("clock", show == ShowFeed, "only a feed panel takes clock, not a list"); err != nil {
-		return Style{}, err
-	}
+	listOrFeed := []Show{ShowList, ShowFeed}
 	sets := []struct {
-		key string
-		set func(field) error
+		key   string
+		shows []Show // the shows whose panels take key
+		set   func(field) error
 	}{
-		{"card", func(v field) error { return v.enum(&s.Card, render.CardStyleNames()) }},
-		{"newest", func(v field) error { return v.enum(&s.Newest, order.Names()) }},
-		{"wrap-last", func(v field) error { return v.boolean(&s.WrapLast) }},
-		{"rank", func(v field) error { return v.boolean(&s.Rank) }},
-		{"clock", func(v field) error { return v.enum(&s.Clock, feedview.ClockNames()) }},
-		{"border", func(v field) error { return v.enum(&s.Border, borderNames[:]) }},
+		{"card", listOrFeed, func(v field) error {
+			return v.enum(&s.Card, render.CardStyleNames())
+		}},
+		{"newest", listOrFeed, func(v field) error { return v.enum(&s.Newest, order.Names()) }},
+		{"wrap-last", listOrFeed, func(v field) error { return v.boolean(&s.WrapLast) }},
+		{"rank", []Show{ShowList}, func(v field) error { return v.boolean(&s.Rank) }},
+		{"clock", []Show{ShowFeed}, func(v field) error {
+			return v.enum(&s.Clock, feedview.ClockNames())
+		}},
+		{"border", []Show{ShowList, ShowFeed, ShowText}, func(v field) error {
+			return v.enum(&s.Border, borderNames[:])
+		}},
 	}
 	for _, k := range sets {
+		if err := onlyFor(sm, k.key, show, k.shows...); err != nil {
+			return Style{}, err
+		}
 		if v, ok := sm.values[k.key]; ok {
 			if err := k.set(v); err != nil {
 				return Style{}, err
@@ -309,9 +370,10 @@ func parseStyle(m mapping, show Show) (Style, error) {
 }
 
 // parseMax reads how many entries a panel that shows show keeps, from the
-// panel mapping m: feedstore.DefaultMax unless set, and 0 for a list.
+// panel mapping m: feedstore.DefaultMax unless set, and 0 for a list or text
+// panel.
 func parseMax(m mapping, show Show) (int, error) {
-	if err := m.only("max", show == ShowFeed, "only a feed panel takes max, not a list"); err != nil {
+	if err := onlyFor(m, "max", show, ShowFeed); err != nil {
 		return 0, err
 	}
 	if show != ShowFeed {
@@ -330,7 +392,7 @@ func parseMax(m mapping, show Show) (int, error) {
 // mapping m: a mapping from an event name to an event. It returns nil when
 // the panel sets none.
 func parseOn(m mapping, show Show) (map[string]Event, error) {
-	if err := m.only("on", show == ShowList, "only a list panel takes on, not a feed"); err != nil {
+	if err := onlyFor(m, "on", show, ShowList); err != nil {
 		return nil, err
 	}
 	v, ok := m.values["on"]
@@ -378,17 +440,82 @@ func parseEvent(v field) (Event, error) {
 	return Event{Run: c}, nil
 }
 
-// parseInput reads a panel's input: a command to run, a file to follow or
-// a command to stream. Relative paths resolve against dir.
-func parseInput(v field, dir string) (Input, error) {
-	var names, known []string
-	for _, k := range inputKinds {
-		names = append(names, k.name)
-		known = append(append(known, k.name), k.keys...)
+// parseInput reads the input of a panel that shows show, from the panel
+// mapping pm. For a text panel it also returns the cursor key as written.
+// Relative paths resolve against dir.
+func parseInput(pm mapping, show Show, dir string) (Input, cursorRef, error) {
+	hint := "set run, follow or stream"
+	if show == ShowText {
+		hint = "set run and cursor"
 	}
-	m, err := v.fields(known...)
+	v, err := pm.require("input", hint)
 	if err != nil {
-		return Input{}, err
+		return Input{}, cursorRef{}, err
+	}
+	m, err := v.fields(inputKeys()...)
+	if err != nil {
+		return Input{}, cursorRef{}, err
+	}
+	if show == ShowText {
+		return parseTextInput(m)
+	}
+	if err := onlyFor(m, "cursor", show, ShowText); err != nil {
+		return Input{}, cursorRef{}, err
+	}
+	in, err := parseKind(v, m, dir)
+	return in, cursorRef{}, err
+}
+
+// inputKeys returns the keys of an input mapping: each kind of input and the
+// keys that go with it alone, then cursor, which a text panel's input takes.
+func inputKeys() []string {
+	var keys []string
+	for _, k := range inputKinds {
+		keys = append(append(keys, k.name), k.keys...)
+	}
+	return append(keys, "cursor")
+}
+
+// parseTextInput reads a text panel's input from the input mapping m: the
+// command to run for the cursor card, and the cursor key as written.
+func parseTextInput(m mapping) (Input, cursorRef, error) {
+	for _, key := range inputKeys() {
+		if key == "run" || key == "cursor" {
+			continue
+		}
+		if err := onlyFor(m, key, ShowText, ShowList, ShowFeed); err != nil {
+			return Input{}, cursorRef{}, err
+		}
+	}
+	run, err := m.require("run", "set the command whose output this panel shows")
+	if err != nil {
+		return Input{}, cursorRef{}, err
+	}
+	c, err := run.command()
+	if err != nil {
+		return Input{}, cursorRef{}, err
+	}
+	cursor, err := m.require("cursor", "set the name of the list panel whose cursor card this "+
+		"panel shows")
+	if err != nil {
+		return Input{}, cursorRef{}, err
+	}
+	name, err := cursor.text()
+	if err != nil {
+		return Input{}, cursorRef{}, err
+	}
+	if name == "" {
+		return Input{}, cursorRef{}, cursor.at.errorf("want a panel name; got an empty string")
+	}
+	return Input{Run: c}, cursorRef{name: name, at: cursor.at}, nil
+}
+
+// parseKind reads the input of a list or feed panel from the input mapping
+// m, held by v: a command to run, a file to follow or a command to stream.
+func parseKind(v field, m mapping, dir string) (Input, error) {
+	names := make([]string, len(inputKinds))
+	for i, k := range inputKinds {
+		names[i] = k.name
 	}
 	kind, err := pickOne(v, m, names)
 	if err != nil {
@@ -433,11 +560,17 @@ func pickOne(v field, m mapping, names []string) (string, error) {
 }
 
 // andList joins words as a sentence lists them: a, b and c.
-func andList(words []string) string {
+func andList(words []string) string { return joinWords(words, "and") }
+
+// orList joins words as a sentence offers them: a, b or c.
+func orList(words []string) string { return joinWords(words, "or") }
+
+// joinWords joins words with commas, and with conj before the last.
+func joinWords(words []string, conj string) string {
 	if len(words) < 2 {
 		return strings.Join(words, "")
 	}
-	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+	return strings.Join(words[:len(words)-1], ", ") + " " + conj + " " + words[len(words)-1]
 }
 
 // parseRun reads an input that runs the command v holds, from the input

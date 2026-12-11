@@ -35,6 +35,9 @@ const maxNameBytes = 60
 type command struct {
 	argv []string
 	dir  string
+	// env is added to this process's environment for the command. Nil
+	// leaves the command this process's environment as it is.
+	env []string
 	// stdin, when set, is the command's standard input. It is closed in this
 	// process once the command has started or failed to, so a write to its
 	// other end fails once the command is gone. Nil means /dev/null.
@@ -56,9 +59,14 @@ func (c command) run(ctx context.Context, send func(tea.Msg)) error {
 	name := commandName(c.argv)
 	end, err := c.runReading(ctx, func(r io.Reader) error { return readLines(r, send) })
 	if err != nil {
-		return fmt.Errorf("source: start %s: %w", name, err)
+		return startError(name, err)
 	}
 	return exitError(name, end)
+}
+
+// startError says the command called name did not start, and why.
+func startError(name string, err error) error {
+	return fmt.Errorf("source: start %s: %w", name, err)
 }
 
 // exit is how a started command ended.
@@ -102,6 +110,9 @@ func (c command) start() (*process, error) {
 
 	cmd := exec.Command(c.argv[0], c.argv[1:]...)
 	cmd.Dir = c.dir
+	if c.env != nil {
+		cmd.Env = append(os.Environ(), c.env...)
+	}
 	if c.stdin != nil {
 		cmd.Stdin = c.stdin
 	}

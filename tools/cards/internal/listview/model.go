@@ -334,3 +334,12 @@ func (r result) summary(missing string) string {
 	}
 	return strings.Join(parts, ", ")
 }
+
+// CursorID returns the id of the card under the cursor, and false when no
+// card is shown. A board reads it to show that card in a text panel.
+func (m *Model) CursorID() (string, bool) {
+	if m.store.VisibleLen() == 0 {
+		return "", false
+	}
+	return m.store.VisibleCard(m.store.Cursor()).ID, true
+}

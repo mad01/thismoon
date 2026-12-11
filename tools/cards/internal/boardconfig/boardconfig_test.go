@@ -225,21 +225,142 @@ func TestParseEventsExample(t *testing.T) {
 	}
 }
 
+// textSecond places a text panel beside the list it follows, its command an
+// argv.
+const textSecond = `layout: {columns: [needs, detail]}
+panels:
+  needs:
+    show: list
+    input: {run: [./list.sh]}
+  detail:
+    show: text
+    style: {border: rounded}
+    input:
+      run: [gh, pr, view, "{id}"]
+      cursor: needs
+`
+
+// textFirst places a text panel above the list it follows, its command a
+// shell line, and defines the panels in the other order than the layout.
+const textFirst = `layout:
+  rows: [detail, needs]
+panels:
+  needs:
+    show: list
+    input: {run: ./list.sh}
+  detail:
+    title: PR
+    show: text
+    input:
+      run: 'gh pr view "$1"'
+      cursor: needs
+`
+
+func TestParseTextPanel(t *testing.T) {
+	needs := func(run Command) Panel {
+		return Panel{
+			Name:  "needs",
+			Title: "needs",
+			Show:  ShowList,
+			Style: Style{Card: render.CardSpace, Border: BorderLine},
+			Input: Input{Run: &run},
+		}
+	}
+	tests := []struct {
+		name  string
+		data  string
+		split Split
+		want  [2]Panel
+	}{
+		{"text second, argv", textSecond, Columns, [2]Panel{
+			needs(Command{Args: []string{"./list.sh"}}),
+			{
+				Name:  "detail",
+				Title: "detail",
+				Show:  ShowText,
+				Style: Style{Border: BorderRounded},
+				Input: Input{
+					Run:    &Command{Args: []string{"gh", "pr", "view", "{id}"}},
+					Cursor: &Cursor{Panel: 0},
+				},
+			},
+		}},
+		{"text first, shell line", textFirst, Rows, [2]Panel{
+			{
+				Name:  "detail",
+				Title: "PR",
+				Show:  ShowText,
+				Style: Style{Border: BorderLine},
+				Input: Input{Run: &Command{Line: `gh pr view "$1"`}, Cursor: &Cursor{Panel: 1}},
+			},
+			needs(Command{Line: "./list.sh"}),
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			want := Config{Split: tc.split, First: 50, Dir: dir, Panels: tc.want}
+			if got := mustParse(t, tc.data); !reflect.DeepEqual(got, want) {
+				t.Errorf("Parse =\n%+v\nwant\n%+v", got, want)
+			}
+		})
+	}
+}
+
+func TestShowNames(t *testing.T) {
+	for _, s := range []Show{ShowList, ShowFeed, ShowText} {
+		var got Show
+		if err := got.UnmarshalText([]byte(s.String())); err != nil || got != s {
+			t.Errorf("UnmarshalText(%q) = %d, %v; want %d", s, got, err, s)
+		}
+	}
+	if got := ShowText.String(); got != "text" {
+		t.Errorf("ShowText.String() = %q, want text", got)
+	}
+	if got := Show(99).String(); got != "list" {
+		t.Errorf("Show(99).String() = %q, want list", got)
+	}
+}
+
+// joinEntries joins the flow-mapping entries that are not empty.
+func joinEntries(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), ", ")
+}
+
+// pair returns a board file of the panels a and b side by side, each the
+// flow mapping of its entries.
+func pair(a, b string) string {
+	return "layout: {columns: [a, b]}\npanels:\n  a: {" + a + "}\n  b: {" + b + "}\n"
+}
+
+const (
+	// listA is a list panel that runs ls.
+	listA = "show: list, input: {run: ls}"
+	// feedA is a feed panel that follows f.
+	feedA = "show: feed, input: {follow: f}"
+	// textB is a text panel that runs cat for the cursor card of panel a.
+	textB = "show: text, input: {run: cat, cursor: a}"
+)
+
+// textBoard returns a board file of the list panel a and the text panel b
+// that runs cat for its cursor card, with the flow-mapping entries in panel
+// added to b and those in input added to b's input.
+func textBoard(panel, input string) string {
+	return pair(listA, joinEntries("show: text", panel,
+		"input: {"+joinEntries("run: cat", "cursor: a", input)+"}"))
+}
+
 // board returns a board file whose panel a is a list and panel b a feed,
 // with the flow-mapping entries in a and b added to each panel and
 // layoutExtra added to the layout. A panel whose entries set no input runs
 // ls (a) or follows f (b).
 func board(layoutExtra, a, b string) string {
-	join := func(parts ...string) string {
-		return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), ", ")
-	}
 	panel := func(show, input, extra string) string {
 		if strings.Contains(extra, "input:") {
 			input = ""
 		}
-		return "{" + join("show: "+show, input, extra) + "}"
+		return "{" + joinEntries("show: "+show, input, extra) + "}"
 	}
-	return "layout: {" + join("columns: [a, b]", layoutExtra) + "}\n" +
+	return "layout: {" + joinEntries("columns: [a, b]", layoutExtra) + "}\n" +
 		"panels:\n" +
 		"  a: " + panel("list", "input: {run: ls}", a) + "\n" +
 		"  b: " + panel("feed", "input: {follow: f}", b) + "\n"
@@ -415,6 +536,40 @@ func TestParseValues(t *testing.T) {
 			"null on on a feed is not set", board("", "", "on: ~"),
 			func(c Config) any { return c.Panels[1].On }, map[string]Event(nil),
 		},
+		{
+			"list and feed have no cursor", board("", "", ""),
+			func(c Config) any { return []*Cursor{c.Panels[0].Input.Cursor, c.Panels[1].Input.Cursor} },
+			[]*Cursor{nil, nil},
+		},
+		{
+			"null cursor on a list is not set", board("", "input: {run: ls, cursor: ~}", ""),
+			func(c Config) any { return c.Panels[0].Input.Cursor }, (*Cursor)(nil),
+		},
+		{
+			"text style defaults to a line border", pair(listA, textB),
+			func(c Config) any { return c.Panels[1].Style },
+			Style{Border: BorderLine},
+		},
+		{
+			"empty style on text keeps defaults", textBoard("style: {}", ""),
+			func(c Config) any { return c.Panels[1].Style },
+			Style{Border: BorderLine},
+		},
+		{
+			"border none on text", textBoard("style: {border: none}", ""),
+			func(c Config) any { return c.Panels[1].Style },
+			Style{Border: BorderNone},
+		},
+		{
+			"text has no max or events", pair(listA, textB),
+			func(c Config) any { return c.Panels[1].Max == 0 && c.Panels[1].On == nil }, true,
+		},
+		{
+			"null keys on text are not set",
+			textBoard("max: ~, on: ~, style: {card: ~}", "follow: ~, refresh: ~"),
+			func(c Config) any { return c.Panels[1].Input },
+			Input{Run: &Command{Line: "cat"}, Cursor: &Cursor{Panel: 0}},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -452,7 +607,7 @@ func TestParseErrors(t *testing.T) {
 		{
 			"unknown input key", board("", "input: {run: ls, cwd: /}", ""),
 			"panels.a.input.cwd: unknown key; " +
-				"want one of run, refresh, settle, follow, last, through, stream, restart",
+				"want one of run, refresh, settle, follow, last, through, stream, restart, cursor",
 		},
 		{
 			"key set twice", "layout: {columns: [a, b]}\npanels:\n" +
@@ -528,11 +683,11 @@ func TestParseErrors(t *testing.T) {
 		},
 		{
 			"missing show", strings.Replace(board("", "", ""), "show: list, ", "", 1),
-			"panels.a.show: missing; set list or feed",
+			"panels.a.show: missing; set list, feed or text",
 		},
 		{
 			"unknown show", strings.Replace(board("", "", ""), "show: list", "show: grid", 1),
-			`panels.a.show: want one of list, feed; got "grid"`,
+			`panels.a.show: want one of list, feed, text; got "grid"`,
 		},
 		{
 			"unknown card", board("", "style: {card: lines}", ""),
@@ -560,15 +715,15 @@ func TestParseErrors(t *testing.T) {
 		},
 		{
 			"rank on a feed", board("", "", "style: {rank: true}"),
-			"panels.b.style.rank: only a list panel takes rank, not a feed",
+			"panels.b.style.rank: only a list panel takes rank, not a feed panel",
 		},
 		{
 			"clock on a list", board("", "style: {clock: time}", ""),
-			"panels.a.style.clock: only a feed panel takes clock, not a list",
+			"panels.a.style.clock: only a feed panel takes clock, not a list panel",
 		},
 		{
 			"max on a list", board("", "max: 10", ""),
-			"panels.a.max: only a feed panel takes max, not a list",
+			"panels.a.max: only a feed panel takes max, not a list panel",
 		},
 		{
 			"max zero", board("", "", "max: 0"),
@@ -806,11 +961,11 @@ func TestParseErrors(t *testing.T) {
 		},
 		{
 			"on on a feed", board("", "", "on: {open: {run: x}}"),
-			"panels.b.on: only a list panel takes on, not a feed",
+			"panels.b.on: only a list panel takes on, not a feed panel",
 		},
 		{
 			"empty on on a feed", board("", "", "on: {}"),
-			"panels.b.on: only a list panel takes on, not a feed",
+			"panels.b.on: only a list panel takes on, not a feed panel",
 		},
 		{"on a list", board("", "on: [open]", ""), "panels.a.on: want a mapping; got a list"},
 		{"on text", board("", "on: open", ""), `panels.a.on: want a mapping; got "open"`},
@@ -838,15 +993,196 @@ func TestParseErrors(t *testing.T) {
 			"popup a mapping", board("", "on: {open: {popup: {cmd: x}}}", ""),
 			"panels.a.on.open.popup: want a shell line or an argv list; got a mapping",
 		},
+		{
+			"cursor on a list", board("", "input: {run: ls, cursor: b}", ""),
+			"panels.a.input.cursor: only a text panel takes cursor, not a list panel",
+		},
+		{
+			"cursor alone on a list", board("", "input: {cursor: b}", ""),
+			"panels.a.input.cursor: only a text panel takes cursor, not a list panel",
+		},
+		{
+			"cursor on a feed", board("", "", "input: {follow: f, cursor: a}"),
+			"panels.b.input.cursor: only a text panel takes cursor, not a feed panel",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) { checkParseError(t, tc.data, tc.want) })
+	}
+}
+
+// checkParseError checks that Parse fails on data with an error that wraps
+// ErrInvalid and contains want.
+func checkParseError(t *testing.T, data, want string) {
+	t.Helper()
+	_, err := Parse([]byte(data), dir)
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Parse error = %v, want one that wraps ErrInvalid", err)
+	}
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("Parse error =\n%v\nwant it to contain\n%s", err, want)
+	}
+}
+
+func TestParseTextPanelErrors(t *testing.T) {
+	notText := func(key, takers string) string {
+		return "only a " + takers + " panel takes " + key + ", not a text panel"
+	}
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{"missing input", pair(listA, "show: text"), "panels.b.input: missing; set run and cursor"},
+		{
+			"missing cursor", pair(listA, "show: text, input: {run: cat}"),
+			"panels.b.input.cursor: missing; " +
+				"set the name of the list panel whose cursor card this panel shows",
+		},
+		{
+			"null cursor", pair(listA, "show: text, input: {run: cat, cursor: ~}"),
+			"panels.b.input.cursor: missing",
+		},
+		{
+			"missing run", pair(listA, "show: text, input: {cursor: a}"),
+			"panels.b.input.run: missing; set the command whose output this panel shows",
+		},
+		{
+			"empty run", pair(listA, "show: text, input: {run: '', cursor: a}"),
+			"panels.b.input.run: want a shell line; got an empty string",
+		},
+		{
+			"unknown input key", textBoard("", "cwd: /"),
+			"panels.b.input.cwd: unknown key; " +
+				"want one of run, refresh, settle, follow, last, through, stream, restart, cursor",
+		},
+		{
+			"follow instead of run", pair(listA, "show: text, input: {follow: f, cursor: a}"),
+			"panels.b.input.follow: " + notText("follow", "list or feed"),
+		},
+		{
+			"stream instead of run", pair(listA, "show: text, input: {stream: x, cursor: a}"),
+			"panels.b.input.stream: " + notText("stream", "list or feed"),
+		},
+		{
+			"refresh", textBoard("", "refresh: [{every: 5m}]"),
+			"panels.b.input.refresh: " + notText("refresh", "list or feed"),
+		},
+		{
+			"settle",
+			textBoard("", "settle: 1s"),
+			"panels.b.input.settle: " + notText("settle", "list or feed"),
+		},
+		{
+			"restart", textBoard("", "restart: 5s"),
+			"panels.b.input.restart: " + notText("restart", "list or feed"),
+		},
+		{
+			"last",
+			textBoard("", "last: 3"),
+			"panels.b.input.last: " + notText("last", "list or feed"),
+		},
+		{
+			"through", textBoard("", "through: cat"),
+			"panels.b.input.through: " + notText("through", "list or feed"),
+		},
+		{
+			"empty cursor", pair(listA, "show: text, input: {run: cat, cursor: ''}"),
+			"panels.b.input.cursor: want a panel name; got an empty string",
+		},
+		{
+			"cursor a list", pair(listA, "show: text, input: {run: cat, cursor: [a]}"),
+			"panels.b.input.cursor: want text; got a list",
+		},
+		{
+			"cursor names no panel", pair(listA, "show: text, input: {run: cat, cursor: c}"),
+			`panels.b.input.cursor: panel "c" is not in layout.columns; ` +
+				`want "a", the list panel beside this one`,
+		},
+		{
+			"cursor names its own panel", pair(listA, "show: text, input: {run: cat, cursor: b}"),
+			`panels.b.input.cursor: names this panel; want "a", the list panel beside it`,
+		},
+		{
+			"cursor names a feed", pair(feedA, textB),
+			`panels.b.input.cursor: panel "a" beside this one shows feed; ` +
+				"a text panel follows the cursor of a list panel",
+		},
+		{
+			"cursor beside a feed names no panel", pair(feedA, "show: text, input: {run: cat, cursor: c}"),
+			`panels.b.input.cursor: panel "a" beside this one shows feed`,
+		},
+		{
+			"two text panels", pair("show: text, input: {run: cat, cursor: b}", textB),
+			`panels.a.input.cursor: panel "b" shows text too; ` +
+				"a text panel follows the cursor of a list panel, so at most one panel shows text",
+		},
+		{
+			"two text panels, one naming itself", pair("show: text, input: {run: cat, cursor: a}", textB),
+			`panels.a.input.cursor: panel "b" shows text too`,
+		},
+		{
+			"card",
+			textBoard("style: {card: line}", ""),
+			"panels.b.style.card: " + notText("card", "list or feed"),
+		},
+		{
+			"newest", textBoard("style: {newest: top}", ""),
+			"panels.b.style.newest: " + notText("newest", "list or feed"),
+		},
+		{
+			"wrap-last", textBoard("style: {wrap-last: true}", ""),
+			"panels.b.style.wrap-last: " + notText("wrap-last", "list or feed"),
+		},
+		{
+			"rank",
+			textBoard("style: {rank: true}", ""),
+			"panels.b.style.rank: " + notText("rank", "list"),
+		},
+		{
+			"clock",
+			textBoard("style: {clock: time}", ""),
+			"panels.b.style.clock: " + notText("clock", "feed"),
+		},
+		{"max", textBoard("max: 10", ""), "panels.b.max: " + notText("max", "feed")},
+		{"on", textBoard("on: {open: {run: x}}", ""), "panels.b.on: " + notText("on", "list")},
+		{
+			"unknown border", textBoard("style: {border: double}", ""),
+			`panels.b.style.border: want one of none, line, rounded; got "double"`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) { checkParseError(t, tc.data, tc.want) })
+	}
+}
+
+func TestParseCursorErrorNamesLineAndKeys(t *testing.T) {
+	head := "layout:\n  columns: [needs, detail]\npanels:\n  needs:\n"
+	tests := []struct {
+		name   string
+		needs  string
+		detail string
+		want   string
+	}{
+		{
+			"beside a feed", "    show: feed\n    input: {follow: f}\n",
+			"    show: text\n    input:\n      run: cat\n      cursor: needs\n",
+			`line 11: panels.detail.input.cursor: panel "needs" beside this one shows feed; ` +
+				"a text panel follows the cursor of a list panel",
+		},
+		{
+			"missing cursor", "    show: list\n    input: {run: ls}\n",
+			"    show: text\n    input:\n      run: cat\n",
+			"line 9: panels.detail.input.cursor: missing; " +
+				"set the name of the list panel whose cursor card this panel shows",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := Parse([]byte(tc.data), dir)
-			if !errors.Is(err, ErrInvalid) {
-				t.Fatalf("Parse error = %v, want one that wraps ErrInvalid", err)
-			}
-			if !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("Parse error =\n%v\nwant it to contain\n%s", err, tc.want)
+			_, err := Parse([]byte(head+tc.needs+"  detail:\n"+tc.detail), dir)
+			want := "boardconfig: invalid board file: " + tc.want
+			if err == nil || err.Error() != want {
+				t.Errorf("Parse error =\n%v\nwant\n%s", err, want)
 			}
 		})
 	}

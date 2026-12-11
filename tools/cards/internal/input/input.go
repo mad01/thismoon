@@ -37,6 +37,15 @@ type FailMsg struct {
 	Err error
 }
 
+// TextMsg is the whole output of one run of a command, for a board's text
+// panel: it replaces what the panel shows. Err is set when the run failed;
+// Text then holds what the command wrote before it did. No reader of stdin
+// sends it.
+type TextMsg struct {
+	Text string
+	Err  error
+}
+
 // maxLineBytes caps one input line, its line ending ("\n" or "\r\n") not
 // counted.
 const maxLineBytes = 16 << 20
