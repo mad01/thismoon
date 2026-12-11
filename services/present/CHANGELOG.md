@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.2](https://github.com/mad01/thismoon/compare/present/v1.29.1...present/v1.29.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** bump Go to 1.27.5, Go modules and action pins ([#665](https://github.com/mad01/thismoon/issues/665)) ([7993210](https://github.com/mad01/thismoon/commit/7993210c73380613bdede5d4d4d2a731d331363f))
+
 ## [1.29.1](https://github.com/mad01/thismoon/compare/present/v1.29.0...present/v1.29.1) (2026-12-09)
 
 

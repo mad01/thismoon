@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.9](https://github.com/mad01/thismoon/compare/suspenders/v0.12.8...suspenders/v0.12.9) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** bump Go to 1.27.5, Go modules and action pins ([#665](https://github.com/mad01/thismoon/issues/665)) ([7993210](https://github.com/mad01/thismoon/commit/7993210c73380613bdede5d4d4d2a731d331363f))
+
 ## [0.12.8](https://github.com/mad01/thismoon/compare/suspenders/v0.12.7...suspenders/v0.12.8) (2026-12-09)
 
 
