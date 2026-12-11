@@ -11,6 +11,7 @@ package render
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -68,16 +69,16 @@ func (c Cells) Report(mode ansi.Mode, value ansi.ModeSetting) Cells {
 func (c Cells) Width(s string) int { return c.Method.StringWidth(s) }
 
 // Line renders l as one row at most width cells wide. A span in ColorDefault
-// takes tone; a span with a color of its own keeps it. A line wider than
-// width is cut and ends in Ellipsis.
+// takes tone; a span with a color of its own keeps it. A span with a link
+// is a terminal hyperlink, and text the filter matched is underlined and
+// bold. A line wider than width is cut and ends in Ellipsis.
 func (c Cells) Line(l protocol.Line, tone protocol.Color, width int) string {
 	var b strings.Builder
 	for _, s := range l {
-		color := s.Color
-		if color == protocol.ColorDefault {
-			color = tone
+		if s.Color == protocol.ColorDefault {
+			s.Color = tone
 		}
-		b.WriteString(Paint(s.Text, color, s.Bold))
+		b.WriteString(paint(s))
 	}
 	return c.Cut(b.String(), width)
 }
@@ -85,16 +86,29 @@ func (c Cells) Line(l protocol.Line, tone protocol.Color, width int) string {
 // Paint styles text in color c, bold when bold is set. ColorDefault leaves
 // the color to the terminal; ColorDim makes the text faint.
 func Paint(text string, c protocol.Color, bold bool) string {
-	if text == "" {
+	return paint(protocol.Span{Text: text, Color: c, Bold: bold})
+}
+
+// paint styles s's text: its color as Paint reads it, bold, the underline
+// and bold of a filter hit, and its link as an Operating System Command 8
+// (OSC 8) hyperlink, which a terminal without them shows as plain text.
+func paint(s protocol.Span) string {
+	if s.Text == "" {
 		return ""
 	}
-	style := lipgloss.NewStyle().Bold(bold)
-	if c == protocol.ColorDim {
+	style := lipgloss.NewStyle().Bold(s.Bold || s.Hit)
+	if s.Hit {
+		style = style.Underline(true)
+	}
+	if s.Color == protocol.ColorDim {
 		style = style.Faint(true)
-	} else if hue, ok := hues[c]; ok {
+	} else if hue, ok := hues[s.Color]; ok {
 		style = style.Foreground(hue)
 	}
-	return style.Render(text)
+	if s.Link != "" {
+		style = style.Hyperlink(s.Link)
+	}
+	return style.Render(s.Text)
 }
 
 // Cut shortens s, which may hold escape codes, to at most width cells. A cut
@@ -147,4 +161,48 @@ func Plain(l protocol.Line) bool {
 		}
 	}
 	return true
+}
+
+// Mark returns lines with Hit set on the text at hits: rising byte offsets
+// into the lines' texts joined with single spaces, as protocol.Card.Text
+// joins them, each the start of a rune. A span that holds hits is split, and
+// its parts keep its style. With no hits, lines comes back as it is. Mark
+// never changes lines.
+func Mark(lines []protocol.Line, hits []int) []protocol.Line {
+	if len(hits) == 0 {
+		return lines
+	}
+	out := make([]protocol.Line, len(lines))
+	base := 0
+	for i, l := range lines {
+		out[i], base = markLine(l, hits, base), base+len(lineText(l))+1
+	}
+	return out
+}
+
+// markLine returns l, whose text starts at byte base of the joined text,
+// with each span split where a run of hits starts or ends.
+func markLine(l protocol.Line, hits []int, base int) protocol.Line {
+	out := make(protocol.Line, 0, len(l))
+	for _, s := range l {
+		text, start := s.Text, 0
+		for i := range text {
+			_, hit := slices.BinarySearch(hits, base+i)
+			if hit == s.Hit {
+				continue
+			}
+			if i > start {
+				s.Text = text[start:i]
+				out = append(out, s)
+			}
+			s.Hit, start = hit, i
+		}
+		if start < len(text) {
+			s.Text = text[start:]
+			out = append(out, s)
+		}
+		s.Hit = false
+		base += len(text)
+	}
+	return out
 }

@@ -108,7 +108,8 @@ func New(cfg Config) *Model {
 // Init starts nothing: input arrives from input.Read through the program.
 func (m *Model) Init() tea.Cmd { return nil }
 
-// Update applies one message and returns the model, with tea.Quit on Ctrl+C.
+// Update applies one message and returns the model, with tea.Interrupt on
+// Ctrl+C, which the command reports as a cancel.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -117,7 +118,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cells = m.cells.Report(msg.Mode, msg.Value)
 	case tea.KeyPressMsg:
 		if msg.Keystroke() == "ctrl+c" {
-			return m, tea.Quit
+			return m, tea.Interrupt
 		}
 		m.key(msg)
 	case tea.PasteMsg:

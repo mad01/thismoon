@@ -46,7 +46,9 @@ tail -f app.log \
 ```
 
 Keys in both modes: type to filter, Backspace to delete a character, Esc
-to clear, Ctrl+C to quit. In list mode Space marks, so the filter is one
+to clear, Ctrl+C to cancel, which exits with status 130. List mode
+underlines the letters the filter matched, and with `--rank` shows the
+best match first. In list mode Space marks, so the filter is one
 word. In feed mode the filter takes spaces, and every word must match.
 The UI stays open after the input ends, so you can keep filtering.
 
@@ -94,7 +96,9 @@ Five message types, one JSON object per line:
 | `clear` | Drops every card and keeps the header |
 
 A card has 1 to 3 `lines`. A line is a string, or a list of spans
-(`{"text","color","bold"}`) in the 16 terminal colors by name. A card can
+(`{"text","color","bold","link"}`) in the 16 terminal colors by name. A
+`link` is an http or https URL the span opens in a terminal that knows
+hyperlinks. A card can
 also carry `tone`, `match`, `at`, `scope` and `actions`: one for Enter
 and one for each lowercase letter `a` to `z` it offers. An action runs an argv
 (`run`) or writes a name to the `--out` file (`emit`), and may carry a

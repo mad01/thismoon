@@ -1,0 +1,11 @@
+id: cards-ctrl-c-exits-130
+date: 2026-12-11
+components: [cards]
+since: [cards unreleased]
+title: Ctrl+C exits with status 130
+change: |
+  thismoon #662. `cards list` and `cards feed` exit with status 130 after Ctrl+C or an interrupt signal. They exited 0 before. Esc with `--esc-quits` still exits 0, and usage errors still exit 2. cards prints nothing on a cancel.
+run: |
+  only where a script checks the exit status of `cards list` or `cards feed`: a script under `set -e`, one that tests `$?`, or one that chains with `&&`. No step for anyone else. With ralph: `ralph up` builds the new cards. Then, in each such script, let 130 through where a cancel is fine. Before: `cards list < "$in"`. After: `cards list < "$in" || [ $? -eq 130 ]`. A script that ends with the cards command and has no `set -e` needs no edit: it now ends with 130 after Ctrl+C, and a pane or popup closes the same way.
+verify: |
+  `printf '%s\n' '{"type":"card","id":"a","lines":["x"]}' | cards list; echo $?` prints `130` after you press Ctrl+C.

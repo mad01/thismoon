@@ -43,8 +43,10 @@ argvs and writes `emit` lines.
    actions. A letter key runs its action on the marked cards when one of
    them has it, and types into the filter otherwise.
 5. At the end of stdin the footer says `input ended` and the UI stays up.
-   Ctrl+C quits. In list mode with `--esc-quits`, so does Esc once there
-   are no marks and no filter left to clear.
+   Ctrl+C cancels: the model returns Bubble Tea's interrupt, and the
+   command exits with status 130. In list mode with `--esc-quits`, Esc
+   quits with status 0 once there are no marks and no filter left to
+   clear.
 
 ## Interfaces
 

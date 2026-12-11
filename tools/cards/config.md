@@ -26,6 +26,9 @@ between runs.
 - `--wrap-last` (bool, default `false`): a card's last line that is wider
   than the card takes a second row, broken at a space, instead of being
   cut. A card whose lines fit looks the same.
+- `--rank` (bool, default `false`): while the filter holds text, show the
+  best match first and put the cursor on it. Cards that match equally
+  well keep their order. Without filter text the order is the usual one.
 
 `cards feed`:
 

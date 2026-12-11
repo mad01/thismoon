@@ -447,14 +447,16 @@ func TestBadInputKeepsGoing(t *testing.T) {
 	}
 }
 
-func TestCtrlCQuits(t *testing.T) {
+// Ctrl+C interrupts, which the command reports as a cancel, where an Esc
+// that quits gives tea.Quit (TestEscQuits).
+func TestCtrlCInterrupts(t *testing.T) {
 	m, _ := newModel(80, 10)
 	_, cmd := m.Update(keyCtrlC)
 	if cmd == nil {
-		t.Fatal("ctrl+c returned no command, want tea.Quit")
+		t.Fatal("ctrl+c returned no command, want tea.Interrupt")
 	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Errorf("ctrl+c command gave %T, want tea.QuitMsg", cmd())
+	if _, ok := cmd().(tea.InterruptMsg); !ok {
+		t.Errorf("ctrl+c command gave %T, want tea.InterruptMsg", cmd())
 	}
 }
 

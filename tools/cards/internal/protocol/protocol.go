@@ -86,6 +86,12 @@ type Span struct {
 	// Color is never empty: an omitted color is ColorDefault.
 	Color Color
 	Bold  bool
+	// Link is the http or https URL the span opens in a terminal that knows
+	// hyperlinks; empty when it has none (docs/adr/0059).
+	Link string
+	// Hit marks text the filter matched. Decode never sets it: list mode
+	// does, on the copy of a line it draws.
+	Hit bool
 }
 
 // Color names one of the 16 terminal colors, so the user's terminal theme
@@ -125,11 +131,17 @@ func (l Line) Text() string {
 }
 
 // MatchText returns the text the filter runs against: Match when set, else
-// every line's text joined with spaces.
+// Text.
 func (c Card) MatchText() string {
 	if c.Match != "" {
 		return c.Match
 	}
+	return c.Text()
+}
+
+// Text returns every line's text joined with single spaces: the text the
+// card draws, as one string.
+func (c Card) Text() string {
 	texts := make([]string, len(c.Lines))
 	for i, l := range c.Lines {
 		texts[i] = l.Text()
