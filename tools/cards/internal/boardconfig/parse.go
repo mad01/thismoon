@@ -61,6 +61,10 @@ var inputKinds = []inputKind{
 // triggerKeys are the kinds of refresh trigger, one per item of the list.
 var triggerKeys = []string{"changed", "stream", "every"}
 
+// eventKinds are the keys of an event, one of which it sets, in the order
+// errors name them.
+var eventKinds = []string{"run", "popup"}
+
 // layout is the layout mapping of a file, checked.
 type layout struct {
 	split Split
@@ -224,7 +228,7 @@ func parsePanels(v field, l layout, dir string) ([2]Panel, error) {
 
 // parsePanel reads the panel named name from v.
 func parsePanel(name string, v field, dir string) (Panel, error) {
-	m, err := v.fields("title", "show", "style", "max", "input")
+	m, err := v.fields("title", "show", "style", "max", "input", "on")
 	if err != nil {
 		return Panel{}, err
 	}
@@ -254,6 +258,9 @@ func parsePanel(name string, v field, dir string) (Panel, error) {
 		return Panel{}, err
 	}
 	if p.Input, err = parseInput(in, dir); err != nil {
+		return Panel{}, err
+	}
+	if p.On, err = parseOn(m, p.Show); err != nil {
 		return Panel{}, err
 	}
 	return p, nil
@@ -319,18 +326,71 @@ func parseMax(m mapping, show Show) (int, error) {
 	return n, nil
 }
 
+// parseOn reads the events of a panel that shows show, from the panel
+// mapping m: a mapping from an event name to an event. It returns nil when
+// the panel sets none.
+func parseOn(m mapping, show Show) (map[string]Event, error) {
+	if err := m.only("on", show == ShowList, "only a list panel takes on, not a feed"); err != nil {
+		return nil, err
+	}
+	v, ok := m.values["on"]
+	if !ok {
+		return nil, nil
+	}
+	es, err := v.entries()
+	if err != nil {
+		return nil, err
+	}
+	if len(es) == 0 {
+		return nil, nil
+	}
+	on := make(map[string]Event, len(es))
+	for _, e := range es {
+		if e.key == "" {
+			return nil, at{path: v.at.path, line: e.at.line}.errorf(
+				"want an event name; got an empty one")
+		}
+		if on[e.key], err = parseEvent(e.field); err != nil {
+			return nil, err
+		}
+	}
+	return on, nil
+}
+
+// parseEvent reads the event v holds: a command to run in the background or
+// to start as a popup.
+func parseEvent(v field) (Event, error) {
+	m, err := v.fields(eventKinds...)
+	if err != nil {
+		return Event{}, err
+	}
+	kind, err := pickOne(v, m, eventKinds)
+	if err != nil {
+		return Event{}, err
+	}
+	c, err := m.values[kind].command()
+	if err != nil {
+		return Event{}, err
+	}
+	if kind == "popup" {
+		return Event{Popup: c}, nil
+	}
+	return Event{Run: c}, nil
+}
+
 // parseInput reads a panel's input: a command to run, a file to follow or
 // a command to stream. Relative paths resolve against dir.
 func parseInput(v field, dir string) (Input, error) {
-	var known []string
+	var names, known []string
 	for _, k := range inputKinds {
+		names = append(names, k.name)
 		known = append(append(known, k.name), k.keys...)
 	}
 	m, err := v.fields(known...)
 	if err != nil {
 		return Input{}, err
 	}
-	kind, err := pickKind(v, m)
+	kind, err := pickOne(v, m, names)
 	if err != nil {
 		return Input{}, err
 	}
@@ -352,21 +412,22 @@ func parseInput(v field, dir string) (Input, error) {
 	return parseStream(src, m)
 }
 
-// pickKind returns the name of the one kind of input the input mapping m,
-// held by v, sets.
-func pickKind(v field, m mapping) (string, error) {
-	var names, set []string
-	for _, k := range inputKinds {
-		names = append(names, k.name)
-		if _, ok := m.values[k.name]; ok {
-			set = append(set, k.name)
+// pickOne returns the one key out of names that the mapping m, held by v,
+// sets.
+func pickOne(v field, m mapping, names []string) (string, error) {
+	var set []string
+	for _, name := range names {
+		if _, ok := m.values[name]; ok {
+			set = append(set, name)
 		}
 	}
-	switch len(set) {
-	case 1:
+	switch {
+	case len(set) == 1:
 		return set[0], nil
-	case 0:
+	case len(set) == 0:
 		return "", v.at.errorf("set one of %s", andList(names))
+	case len(names) == 2:
+		return "", v.at.errorf("set one of %s, not both", andList(names))
 	}
 	return "", v.at.errorf("set only one of %s; got %s", andList(names), andList(set))
 }

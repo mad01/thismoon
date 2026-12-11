@@ -1,7 +1,9 @@
 // Package boardconfig loads and checks the file of cards board: one split of
 // two panels, side by side or stacked, each a cards list or feed fed by its
 // own input. An input runs a command, once or again on its refresh
-// triggers; follows a file; or streams a command that keeps running. The
+// triggers; follows a file; or streams a command that keeps running. A list
+// panel may also name events, which the emit actions of its cards call for:
+// each starts a command in the background or as a full-screen popup. The
 // loader applies every default, so a caller reads final values. It starts
 // nothing: it records the file's directory, where the caller starts the
 // panels' commands.
@@ -81,6 +83,20 @@ type Panel struct {
 	Max int
 	// Input is where the panel's cards come from.
 	Input Input
+	// On holds the panel's events by name, the name a card's emit action
+	// gives. It is nil when the file sets none, and always for a feed panel.
+	On map[string]Event
+}
+
+// Event is what a list panel starts when a card's emit action names it.
+// Exactly one of Run and Popup is set.
+type Event struct {
+	// Run is the command started in the background, the board staying on
+	// screen.
+	Run *Command
+	// Popup is the command given the full screen; the board comes back when
+	// it ends.
+	Popup *Command
 }
 
 // Show is the view a panel draws. The zero Show is ShowList.

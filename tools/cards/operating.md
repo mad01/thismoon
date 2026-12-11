@@ -205,6 +205,11 @@ a title, a frame, and an input cards starts. FILE is a YAML file:
             - stream: [./gh-events.sh]
             - every: 5m
           settle: 200ms             # a burst of triggers gives one run
+        on:                         # list only: what an emit action starts
+          view:
+            popup: [gh, pr, view, "{id}"]   # full screen, then the board
+          ignore:
+            run: "./ignore.sh \"$1\""       # in the background
       events:
         show: feed
         max: 200                    # feed only
@@ -268,6 +273,26 @@ have the command send a `snapshot` message so each run replaces the
 cards. For a feed, give the cards ids so a run replaces its entries and
 does not add them again.
 
+`on` goes with a list panel and gives a command to each `emit` action
+its cards carry. A card says `"actions": {"enter": {"emit": "view"}}`,
+and the board file says what `view` starts:
+
+- `popup`: the command takes over the whole terminal, with the keys, and
+  the board comes back when it ends. The inputs keep running meanwhile.
+  A popup that fails shows in the panel's footer.
+- `run`: the command starts in the background, as a card's own `run`
+  action does: cards does not wait for it, and its output is dropped. A
+  command that cannot start shows in the footer.
+
+The command runs once for each marked card, or for the cursor card when
+none is marked; popups open one after the other. It gets the card's id
+three ways: in a list, every `{id}` is replaced by it; in a string it is
+`$1`, and the string itself is never rewritten, so quote it as `"$1"`;
+and in both, the environment has `CARDS_ID` and `CARDS_ACTION`. An
+`emit` action with no event of its name under `on` fails with a footer
+error. To show the result of an event, let it change a file a `refresh`
+trigger watches.
+
 A command is a YAML list, started as it is with no shell, or a string,
 started as `sh -c STRING`. Commands start in the board file's folder, and
 a relative `follow` path starts there too; `~/` is the home folder. cards
@@ -283,8 +308,7 @@ Keys:
   list Space marks and Enter or a letter acts. Each panel keeps its own
   filter, cursor and marks.
 
-Limits for now: an `emit` action has no file to write to and fails with
-a footer error, and a board has one split.
+Limit for now: a board has one split.
 
 ## the filter
 

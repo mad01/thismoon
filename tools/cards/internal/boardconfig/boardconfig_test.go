@@ -88,6 +88,26 @@ panels:
       restart: 5s
 `
 
+// eventsExample gives a list panel one event of each kind, the popup an
+// argv and the run a shell line.
+const eventsExample = `layout:
+  columns: [needs, events]
+panels:
+  needs:
+    show: list
+    input:
+      run: [list.sh, --cards, needs]
+    on:
+      open:
+        popup: [gh, pr, view, "{id}"]
+      ignore:
+        run: "./ignore.sh \"$1\""
+  events:
+    show: feed
+    input:
+      follow: events.jsonl
+`
+
 func mustParse(t *testing.T, data string) Config {
 	t.Helper()
 	cfg, err := Parse([]byte(data), dir)
@@ -183,6 +203,25 @@ func TestParseTriggersExample(t *testing.T) {
 	}}
 	if got := cfg.Panels[1].Input; !reflect.DeepEqual(got, wantEvents) {
 		t.Errorf("events Input =\n%+v\nwant\n%+v", got, wantEvents)
+	}
+	for i, p := range cfg.Panels {
+		if p.On != nil {
+			t.Errorf("panel %d On = %+v, want nil", i+1, p.On)
+		}
+	}
+}
+
+func TestParseEventsExample(t *testing.T) {
+	cfg := mustParse(t, eventsExample)
+	want := map[string]Event{
+		"open":   {Popup: &Command{Args: []string{"gh", "pr", "view", "{id}"}}},
+		"ignore": {Run: &Command{Line: `./ignore.sh "$1"`}},
+	}
+	if got := cfg.Panels[0].On; !reflect.DeepEqual(got, want) {
+		t.Errorf("needs On =\n%+v\nwant\n%+v", got, want)
+	}
+	if got := cfg.Panels[1].On; got != nil {
+		t.Errorf("events On = %+v, want nil", got)
 	}
 }
 
@@ -345,6 +384,37 @@ func TestParseValues(t *testing.T) {
 			func(c Config) any { return c.Panels[1].Input.Run == nil && c.Panels[1].Input.Follow == nil },
 			true,
 		},
+		{
+			"popup as a shell line", board("", "on: {open: {popup: 'gh pr view \"$1\"'}}", ""),
+			func(c Config) any { return c.Panels[0].On },
+			map[string]Event{"open": {Popup: &Command{Line: `gh pr view "$1"`}}},
+		},
+		{
+			"run as a list", board("", "on: {ignore: {run: [./ignore.sh, '{id}']}}", ""),
+			func(c Config) any { return c.Panels[0].On },
+			map[string]Event{"ignore": {Run: &Command{Args: []string{"./ignore.sh", "{id}"}}}},
+		},
+		{
+			"null run beside popup is not set", board("", "on: {open: {run: ~, popup: x}}", ""),
+			func(c Config) any { return c.Panels[0].On },
+			map[string]Event{"open": {Popup: &Command{Line: "x"}}},
+		},
+		{
+			"no on sets no events", board("", "", ""),
+			func(c Config) any { return c.Panels[0].On }, map[string]Event(nil),
+		},
+		{
+			"empty on sets no events", board("", "on: {}", ""),
+			func(c Config) any { return c.Panels[0].On }, map[string]Event(nil),
+		},
+		{
+			"null on is not set", board("", "on: ~", ""),
+			func(c Config) any { return c.Panels[0].On }, map[string]Event(nil),
+		},
+		{
+			"null on on a feed is not set", board("", "", "on: ~"),
+			func(c Config) any { return c.Panels[1].On }, map[string]Event(nil),
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -454,7 +524,7 @@ func TestParseErrors(t *testing.T) {
 		{
 			"panel not a mapping", strings.Replace(board("", "", ""),
 				"{show: list, input: {run: ls}}", "list", 1),
-			`panels.a: want a mapping with the keys title, show, style, max, input; got "list"`,
+			`panels.a: want a mapping with the keys title, show, style, max, input, on; got "list"`,
 		},
 		{
 			"missing show", strings.Replace(board("", "", ""), "show: list, ", "", 1),
@@ -734,6 +804,40 @@ func TestParseErrors(t *testing.T) {
 			"restart without a unit", board("", "", "input: {stream: x, restart: 5}"),
 			`panels.b.input.restart: add a unit to "5", such as ms, s or m`,
 		},
+		{
+			"on on a feed", board("", "", "on: {open: {run: x}}"),
+			"panels.b.on: only a list panel takes on, not a feed",
+		},
+		{
+			"empty on on a feed", board("", "", "on: {}"),
+			"panels.b.on: only a list panel takes on, not a feed",
+		},
+		{"on a list", board("", "on: [open]", ""), "panels.a.on: want a mapping; got a list"},
+		{"on text", board("", "on: open", ""), `panels.a.on: want a mapping; got "open"`},
+		{
+			"event a command", board("", "on: {open: [gh, pr]}", ""),
+			"panels.a.on.open: want a mapping with the keys run, popup; got a list",
+		},
+		{
+			"event nothing", board("", "on: {open: ~}", ""),
+			"panels.a.on.open: want a mapping with the keys run, popup; got nothing",
+		},
+		{
+			"event run nothing", board("", "on: {open: {run: ~}}", ""),
+			"panels.a.on.open: set one of run and popup",
+		},
+		{
+			"empty popup string", board("", "on: {open: {popup: ''}}", ""),
+			"panels.a.on.open.popup: want a shell line; got an empty string",
+		},
+		{
+			"empty event run list", board("", "on: {open: {run: []}}", ""),
+			"panels.a.on.open.run: want an argv list that starts with a program name",
+		},
+		{
+			"popup a mapping", board("", "on: {open: {popup: {cmd: x}}}", ""),
+			"panels.a.on.open.popup: want a shell line or an argv list; got a mapping",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -786,6 +890,47 @@ func TestParseTriggerErrorNamesItsLine(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Parse([]byte(head+tc.item+tail), dir)
+			want := "boardconfig: invalid board file: " + tc.want
+			if err == nil || err.Error() != want {
+				t.Errorf("Parse error =\n%v\nwant\n%s", err, want)
+			}
+		})
+	}
+}
+
+func TestParseEventErrorNamesLineAndKeys(t *testing.T) {
+	head := "layout:\n  rows: [a, b]\npanels:\n  a:\n    show: list\n    input: {run: ls}\n" +
+		"    on:\n"
+	tail := "  b:\n    show: feed\n    input: {follow: f}\n"
+	tests := []struct {
+		name string
+		on   string
+		want string
+	}{
+		{
+			"sets neither", "      open: {}\n",
+			"line 8: panels.a.on.open: set one of run and popup",
+		},
+		{
+			"sets both", "      open: {run: x, popup: y}\n",
+			"line 8: panels.a.on.open: set one of run and popup, not both",
+		},
+		{
+			"unknown key", "      open:\n        popup: x\n        cwd: /\n",
+			"line 10: panels.a.on.open.cwd: unknown key; want one of run, popup",
+		},
+		{
+			"empty name", "      open: {run: x}\n      '': {popup: y}\n",
+			"line 9: panels.a.on: want an event name; got an empty one",
+		},
+		{
+			"name set twice", "      open: {run: x}\n      open: {popup: y}\n",
+			"line 9: panels.a.on.open: set twice, first on line 8",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse([]byte(head+tc.on+tail), dir)
 			want := "boardconfig: invalid board file: " + tc.want
 			if err == nil || err.Error() != want {
 				t.Errorf("Parse error =\n%v\nwant\n%s", err, want)

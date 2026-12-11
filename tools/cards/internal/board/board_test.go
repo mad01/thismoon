@@ -1,6 +1,10 @@
 package board
 
 import (
+	"errors"
+	"fmt"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,12 +21,28 @@ var (
 	keyEsc   = tea.KeyPressMsg{Code: tea.KeyEscape}
 )
 
-// fakeStarter records each argv instead of starting a process.
-type fakeStarter struct{ started [][]string }
+// fakeStarter records each argv and each event instead of starting a
+// process. runErr is what Run returns.
+type fakeStarter struct {
+	started [][]string
+	ran     []Event
+	popups  []Event
+	runErr  error
+}
 
 func (f *fakeStarter) Start(argv []string) error {
 	f.started = append(f.started, argv)
 	return nil
+}
+
+func (f *fakeStarter) Run(ev Event) error {
+	f.ran = append(f.ran, ev)
+	return f.runErr
+}
+
+func (f *fakeStarter) Popup(ev Event) *exec.Cmd {
+	f.popups = append(f.popups, ev)
+	return exec.Command("true")
 }
 
 // boardFile is a board of a list panel and a feed panel; layout and style
@@ -37,6 +57,9 @@ panels:
     show: list
     style: {border: %s}
     input: {run: [true]}
+    on:
+      ignore: {run: [ignore.sh, "{id}"]}
+      view: {popup: "less $1"}
   log:
     show: feed
     style: {border: %s}
@@ -301,5 +324,82 @@ func TestATinyPaneDoesNotPanic(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// emitCard is a card whose Enter emits enter and whose x key emits x.
+func emitCard(id, enter, x string) string {
+	return fmt.Sprintf(
+		`{"type":"card","id":%q,"lines":[%q],"actions":{"enter":{"emit":%q},"x":{"emit":%q}}}`,
+		id, id, enter, x,
+	)
+}
+
+func TestAnEmitActionStartsItsRunEvent(t *testing.T) {
+	m, starter := newBoard(t, "columns: [todo, log]", "line", 81, 12)
+	feed(m, 0, emitCard("a", "ignore", "view"))
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd != nil {
+		t.Errorf("a run event returned a command, want none")
+	}
+	if len(starter.ran) != 1 || starter.ran[0].ID != "a" || starter.ran[0].Action != "ignore" ||
+		strings.Join(starter.ran[0].Command.Args, " ") != "ignore.sh {id}" {
+		t.Errorf("ran = %+v, want the ignore event of card a", starter.ran)
+	}
+	if len(starter.popups) != 0 {
+		t.Errorf("popups = %+v, want none", starter.popups)
+	}
+}
+
+func TestAnEmitActionOpensItsPopupOncePerMarkedCard(t *testing.T) {
+	m, starter := newBoard(t, "columns: [todo, log]", "line", 81, 12)
+	feed(m, 0, emitCard("a", "view", "ignore"), emitCard("b", "view", "ignore"))
+	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("a popup event returned no command")
+	}
+	ids := []string{}
+	for _, ev := range starter.popups {
+		ids = append(ids, ev.ID+":"+ev.Command.Line)
+	}
+	slices.Sort(ids)
+	if want := []string{"a:less $1", "b:less $1"}; !slices.Equal(ids, want) {
+		t.Errorf("popups = %v, want %v", ids, want)
+	}
+	if _, cmd := m.Update(keyTab); cmd != nil {
+		t.Errorf("the next update returned a command, want the popups opened once")
+	}
+}
+
+func TestAFailedRunEventAndAnUnknownEventShowInThePanel(t *testing.T) {
+	m, starter := newBoard(t, "rows: [todo, log]", "line", 200, 14)
+	starter.runErr = errors.New("start ignore.sh: not found")
+	feed(m, 0, emitCard("a", "ignore", "nope"))
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got := strings.Join(screen(m), "\n"); !strings.Contains(got, "start ignore.sh: not found") {
+		t.Errorf("screen = %q, want the start failure", got)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+	if got := strings.Join(screen(m), "\n"); !strings.Contains(
+		got,
+		"emit nope: the panel has no event",
+	) {
+		t.Errorf("screen = %q, want the unknown event named", got)
+	}
+}
+
+func TestAFailedPopupShowsInItsPanel(t *testing.T) {
+	m, _ := newBoard(t, "columns: [todo, log]", "line", 120, 12)
+	p := popup{panel: 0, event: Event{Action: "view", ID: "a"}}
+	if msg := popupResult(p)(nil); msg != (popupDoneMsg{}) {
+		t.Errorf("a clean popup reported %v, want popupDoneMsg", msg)
+	}
+	m.Update(popupResult(p)(errors.New("exit status 1")))
+	if got := strings.Join(screen(m), "\n"); !strings.Contains(got, "popup view: exit status 1") {
+		t.Errorf("screen = %q, want the popup failure in the list panel", got)
 	}
 }

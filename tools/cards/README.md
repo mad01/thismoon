@@ -13,7 +13,8 @@ into it and it draws the cards in whatever pane it runs in.
   list or a feed. A YAML file names them and their inputs (a command to
   run, a stream, or a file to follow), and cards starts the inputs
   itself. A command can run again when a file changes, when a trigger
-  command prints a line, or on a timer. Tab
+  command prints a line, or on a timer. A key on a card can open a full
+  screen popup or start a command in the background. Tab
   moves between the panels. `cards docs` has the file format.
 
 The producer can be a shell loop, jq, a script or an agent. It writes one
