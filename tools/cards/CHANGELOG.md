@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/mad01/thismoon/compare/cards/v0.7.0...cards/v0.7.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **cards:** start a board's text panel on the row of the first card ([#678](https://github.com/mad01/thismoon/issues/678)) ([4b8dec0](https://github.com/mad01/thismoon/commit/4b8dec0b3b0e5d800f5ac4715b0298a3fd77bea1))
+
 ## [0.7.0](https://github.com/mad01/thismoon/compare/cards/v0.6.0...cards/v0.7.0) (2026-12-11)
 
 
