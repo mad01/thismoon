@@ -18,7 +18,10 @@ go run ./evals/ask -arms haiku55 -reps 3 -split train        # one tuning round
 go run ./evals/ask -arms haiku55,sonnet55                    # one matrix, both splits
 go run ./evals/ask -via claude -arms opus55-low              # one arm through the claude CLI
 go run ./evals/ask -regrade evals/ask/runs/<ts>              # rescore stored answers, no network
+go run ./evals/ask -out evals/ask/runs/<ts>                  # resume a run and retry its errors: same flags, same -out
 ```
+
+`-workers` sets how many calls run at once: 4 by default, at most 8.
 
 Both offline commands still run `csl search` to resolve each case's corpus,
 so csl must be on PATH with the repo indexed. The corpus files are read from
@@ -31,6 +34,59 @@ records the arms, the reps, the prompt hash and every case's resolved
 corpus. `traces/` keeps every reply with the provider's usage. Git ignores
 `runs/`. When a run settles a decision, copy its `summary.md` into
 `results/` under a dated name.
+
+## Resuming a run
+
+A job is one case on one arm at one rep, and a round is one try at a job.
+The jobs run as a `kit/evalbatch` batch, which keeps each round as a
+durable run of `kit/workflow` in the run directory's `state/`. The paid
+call is the round's one step. The step saves what the
+call returned the moment it lands: the answer, the tokens, the latency, the
+served model and the attempts. A call that got a response is saved even
+when the stop lands as it returns.
+
+A run that is stopped (Ctrl-C, a kill, a crash) loses only the calls in
+flight. On Ctrl-C it still writes the rows it has and says how many jobs
+are done. The same command with the same `-out` resumes it and retries the
+jobs that ended in an error, up to `-max-rounds`. It reports how many jobs
+are done, how many it retries and how many are at the cap. Then it asks
+only those left and writes every file again with all the rows.
+
+The grade is not saved. Each time the rows are written, every saved answer
+is graded with the cases as they are now, the way `-regrade` grades them.
+So a resume keeps what a `-regrade` gave, and the flow "edit a pattern,
+regrade, add reps" works on one run directory.
+
+The first run of a job is round 1. A rerun gives each job whose latest
+round ended in an error row a new round, one per rerun, until the job has
+had `-max-rounds` (3 by default: the first run and two reruns). A job with
+a row is never asked again, and a job at the cap keeps its last error row.
+A round a stop cut short is the same round on the next rerun, not a new
+one. Earlier rounds stay in `state/` and `traces/`. `results.jsonl` and
+`errors.jsonl` hold one line per job: the row if a round gave one, else the
+last error row, whose `rounds` field counts the rounds the job finished.
+With `-max-rounds 1` a rerun retries nothing. `-max-rounds` may change
+between reruns.
+
+`batch.json` records what the saved jobs were sent: the prompt hash, the
+backend, each case's message (its question and each corpus file, by hash)
+and each arm's model and effort. It also keeps when the first invocation
+started, which `run.json` reports as `started`; a resume adds `resumed`.
+
+A resume may add jobs, through more `-reps`, another arm, or a wider
+`-filter` or `-split`. A pattern, budget or split edit is fine too, since
+no call depends on them. A resume refuses any change to what was sent. It
+says what changed: a case's question, a corpus file, the files a search
+returned, the prompt, the backend, or an arm. It also refuses a selection
+that drops a case, an arm or a rep. A saved answer holds only for what it
+was sent, so start a new `-out` then. A `batch.json` from before message
+hashes resumes while its cases are unchanged. Once a case changes, it
+cannot tell the message from the grading, so it refuses.
+
+One process at a time works in a run directory. The first takes a lock on
+`batch.lock` in it. A second invocation on the same `-out` fails at once
+and names the directory, so it never pays again for the first one's calls
+in flight.
 
 ## Backends
 

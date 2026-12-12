@@ -10,6 +10,7 @@
 //	go run ./evals/ask -via openrouter          # the full matrix, forced onto OpenRouter (paid)
 //	go run ./evals/ask                          # the full matrix on the auto-picked backend
 //	go run ./evals/ask -regrade evals/ask/runs/<ts>   # re-grade a run after a pattern edit, no network
+//	go run ./evals/ask -out evals/ask/runs/<ts>       # resume a run: ask the jobs left, retry the errors
 package main
 
 import (
@@ -17,6 +18,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/mad01/thismoon/kit/evalbatch"
 	"github.com/mad01/thismoon/kit/progstatus"
 )
 
@@ -29,13 +31,26 @@ func main() {
 			"auto",
 			"backend: auto (litellm, then claude, then openrouter), litellm, claude, or openrouter",
 		)
-		reps    = flag.Int("reps", 3, "repetitions per case and arm")
-		outDir  = flag.String("out", "", "run directory (default: evals/ask/runs/<timestamp>)")
-		workers = flag.Int("workers", 4, "concurrent requests")
-		filter  = flag.String("filter", "", "only cases whose id contains this substring")
-		split   = flag.String("split", "all", "only cases in this split: train, test, or all")
-		list    = flag.Bool("list", false, "print the sign-off document and exit")
-		oracle  = flag.Bool(
+		reps   = flag.Int("reps", 3, "repetitions per case and arm")
+		outDir = flag.String(
+			"out",
+			"",
+			"run directory (default: evals/ask/runs/<timestamp>); an existing one resumes",
+		)
+		workers = flag.Int(
+			"workers",
+			4,
+			fmt.Sprintf("concurrent requests, 1 to %d", maxWorkers),
+		)
+		maxRounds = flag.Int(
+			"max-rounds",
+			evalbatch.DefaultMaxRounds,
+			"rounds a job that ends in an error gets; a rerun into the same -out starts the next",
+		)
+		filter = flag.String("filter", "", "only cases whose id contains this substring")
+		split  = flag.String("split", "all", "only cases in this split: train, test, or all")
+		list   = flag.Bool("list", false, "print the sign-off document and exit")
+		oracle = flag.Bool(
 			"oracle",
 			false,
 			"run the grading gates (oracle, empty, dump) and exit",
@@ -51,8 +66,8 @@ func main() {
 	status := progstatus.New("csl-ask-eval")
 	err := run(runOptions{
 		casesDir: *casesDir, armIDs: *armIDs, via: *via, reps: *reps, outDir: *outDir, workers: *workers,
-		filter: *filter, split: *split, list: *list, oracle: *oracle, report: *report,
-		regrade: *regrade,
+		maxRounds: *maxRounds, filter: *filter, split: *split, list: *list, oracle: *oracle,
+		report: *report, regrade: *regrade,
 	}, status)
 	if err != nil {
 		status.Error(err.Error())
