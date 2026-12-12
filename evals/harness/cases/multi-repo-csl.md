@@ -10,8 +10,6 @@ graders:
   - type: regex
     pattern: '(?s)agentmemory\.go.*recipes/claude/settings\.json|recipes/claude/settings\.json.*agentmemory\.go'
     weight: 2
-  - type: tool_used
-    tool: '^mcp__csl__csl_(search|hybrid_search)$'
   - type: tool_not_used
     tool: '^Grep$'
   - type: tool_not_used

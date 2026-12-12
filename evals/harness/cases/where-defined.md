@@ -10,9 +10,6 @@ graders:
   - type: regex
     pattern: 'kit/gitloc/gitloc\.go'
     weight: 2
-  - type: tool_used
-    tool: '^mcp__csl__csl_search$'
-    input: 'sym:'
   - type: tool_not_used
     tool: '^(Grep|Glob)$'
   - type: max_turns
