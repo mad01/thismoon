@@ -215,10 +215,14 @@ func TestPullRepo_HungStatusFailsTheRepo(t *testing.T) {
 		t.Fatalf("find git: %v", err)
 	}
 	bin := t.TempDir()
+	standIn := filepath.Join(bin, "git")
 	body := "#!/bin/sh\n[ \"$1\" = status ] && exec sleep 60\nexec '" + realGit + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(body), 0o755); err != nil {
+	if err := os.WriteFile(standIn, []byte(body), 0o755); err != nil {
 		t.Fatalf("write stand-in git: %v", err)
 	}
+	// The branch lookup is the stand-in's first launch; warm it untimed so
+	// only the hung status can reach the 1s bound.
+	firstlaunchtest.Warm(t, standIn, []string{"version"}, nil)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	setPullTimeout(t, time.Second)
 
@@ -227,12 +231,19 @@ func TestPullRepo_HungStatusFailsTheRepo(t *testing.T) {
 	elapsed := time.Since(start)
 
 	if r.Status != "fail" || r.Message != "cannot read the working tree state" {
-		t.Errorf("got status %q message %q, want fail / cannot read the working tree state", r.Status, r.Message)
+		t.Errorf(
+			"got status %q message %q, want fail / cannot read the working tree state",
+			r.Status,
+			r.Message,
+		)
 	}
 	if elapsed > 6*time.Second {
 		t.Errorf("pullRepo took %s, want it bounded by the 1s timeout", elapsed)
 	}
 	if n := len(ssh.pids(t)); n != 0 {
-		t.Errorf("fake ssh ran %d times, want 0: a repo whose state is unknown must not be pulled", n)
+		t.Errorf(
+			"fake ssh ran %d times, want 0: a repo whose state is unknown must not be pulled",
+			n,
+		)
 	}
 }
