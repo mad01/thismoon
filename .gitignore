@@ -18,6 +18,7 @@ services/csl/csl
 services/d-man/d-man
 services/deps/deps
 services/events/events
+services/flows/flows
 services/pr/pr
 services/present/present
 services/speak/speak

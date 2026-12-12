@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flows</title>
+<script src="/webkit/boot.js"></script>
+<link href="/webkit/webkit.css" rel="stylesheet">
+<style>
+/* Palette, header chrome, page header, card, badge, table, key/value, callout
+   and empty visuals come from /webkit/webkit.css. Only the flows layout lives
+   here. */
+.flows { line-height: 1.6; }
+.num { font-variant-numeric: tabular-nums; }
+.zero, .muted, .sub { color: var(--text-3); }
+.sub { display: block; font-size: 0.8125rem; }
+.wrap-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
+
+/* The one-line state under the title: a badge, then plain words. */
+wk-subtitle .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; }
+wk-subtitle .line + .line { margin-top: 0.35rem; }
+#problem wk-callout { margin: 0 0 1.5rem; }
+#problem .title { font-weight: 600; }
+
+#top { margin-bottom: 2.75rem; }
+.parts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+.chip { background: var(--chip-bg); color: var(--text-2); padding: 0.05rem 0.5rem; border-radius: 3px; }
+.chip b { color: var(--text-1); font-weight: 600; }
+
+/* Tables: a larger face and sentence-case headings than the house default,
+   for a reader who scans numbers. Counts sit right, so digits line up. */
+.flows wk-table table { font-size: 0.9375rem; margin: 0; }
+.flows wk-table th { text-transform: none; letter-spacing: 0; font-size: 0.8125rem; }
+.flows wk-table th, .flows wk-table td { padding: 0.6rem 0.75rem; vertical-align: top; }
+.flows wk-table .num { text-align: right; }
+.flows wk-table .name { font-weight: 600; overflow-wrap: anywhere; }
+.flows tr.mark-held td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
+.flows tr.mark-full td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+
+/* Needs a look: one webkit disclosure per run, framed like a panel, with
+   a bar in its state's colour. The summary row opens the run; its Open and
+   Close words stand in for webkit's chevron. */
+.cards { display: flex; flex-direction: column; gap: 0.6rem; }
+details.run { margin: 0; padding: 0; border-left-width: 3px; }
+details.run.failed { border-left-color: var(--red); }
+details.run.held { border-left-color: var(--amber); }
+details.run.waiting { border-left-color: var(--blue); }
+details.run > summary { padding: 0.75rem 1rem 0.75rem 1.25rem; }
+details.run > summary::before { display: none; }
+details.run[open] > summary { margin-bottom: 0; }
+details.run > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.run-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; }
+.run-id { font-family: var(--mono); font-size: 0.875rem; font-weight: 600; color: var(--text-1); overflow-wrap: anywhere; }
+.toggle { margin-left: auto; font-size: 0.8125rem; font-weight: 600; color: var(--primary); }
+.toggle::before { content: "Open"; }
+details[open] .toggle::before { content: "Close"; }
+.run-detail { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin-top: 0.4rem; font-size: 0.9375rem; }
+.pair { display: inline-flex; gap: 0.4rem; min-width: 0; max-width: 100%; }
+.pair .k { color: var(--text-3); flex: none; }
+.pair .v { color: var(--text-1); min-width: 0; overflow-wrap: anywhere; }
+.pair.grow { flex: 1 1 16rem; }
+.pair.grow .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.run > .run-body { padding: 0 1rem 1rem 1.25rem; margin-bottom: 0; }
+.run-body .label { font-size: 0.8125rem; font-weight: 600; color: var(--text-2); margin: 0.85rem 0 0.35rem; }
+pre.run-json {
+  margin: 0; padding: 0.75rem 1rem; max-height: 28rem; overflow: auto;
+  font-family: var(--mono); font-size: 0.8125rem; line-height: 1.6;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--code-bg); color: var(--text-1);
+  border: 1px solid var(--code-border); border-radius: var(--wk-radius-control);
+}
+.run-body .times { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin-top: 0.85rem; font-size: 0.875rem; }
+.more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.25rem; margin-top: 0.85rem; font-size: 0.9375rem; }
+
+/* Narrow: tables turn into one card per row, each cell a label and a
+   value, so the page never scrolls sideways. */
+@media (max-width: 700px) {
+  .flows wk-table { overflow: visible; }
+  .flows wk-table thead { display: none; }
+  .flows wk-table table, .flows wk-table tbody, .flows wk-table tr { display: block; }
+  .flows wk-table tr {
+    border: 1px solid var(--border); border-radius: var(--wk-radius-surface);
+    background: var(--card-bg); margin-bottom: 0.6rem; overflow: hidden;
+  }
+  .flows wk-table td { display: flex; justify-content: space-between; gap: 1rem; text-align: left; }
+  .flows wk-table td::before { content: attr(data-label); color: var(--text-3); flex: none; }
+  .flows wk-table td .cell { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .flows wk-table tr:hover td { background: none; }
+  .flows tr.mark-held { border-left: 3px solid var(--amber); }
+  .flows tr.mark-full { border-left: 3px solid var(--red); }
+  .flows tr.mark-held td:first-child, .flows tr.mark-full td:first-child { box-shadow: none; }
+  wk-kv[variant="card"] wk-kv-row { flex-wrap: wrap; gap: 0.25rem 1rem; }
+  wk-kv[variant="card"] wk-kv-label { min-width: 0; flex-basis: 100%; }
+  .toggle { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<wk-header brand="flows" title="Flows"><a data-nav href="/webkit/themes">Themes</a></wk-header>
+<main class="wrap flows">
+  <wk-page-header>
+    <wk-title>Flows</wk-title>
+    <wk-subtitle id="subtitle">Loading…</wk-subtitle>
+  </wk-page-header>
+  <div id="problem" role="status" aria-live="polite"></div>
+  <wk-kv id="top" variant="card"></wk-kv>
+  <wk-section>
+    <wk-section-heading>Workflows</wk-section-heading>
+    <div id="workflows"></div>
+  </wk-section>
+  <wk-section>
+    <wk-section-heading>Needs a look</wk-section-heading>
+    <div id="look"></div>
+  </wk-section>
+  <wk-section>
+    <wk-section-heading>Recent</wk-section-heading>
+    <div id="recent"></div>
+  </wk-section>
+</main>
+
+<script src="/webkit/webkit.js"></script>
+<script>
+(function(){
+  'use strict';
+  // How often the page reads /api/state. The service answers it from
+  // memory, so it is cheap.
+  var STATE_EVERY_MS = 5000;
+  // How often the page reads the run lists while no count in /api/state
+  // moves. Each /api/runs call reads every run file, so the lists are read
+  // at once only when a count moves, and at this pace otherwise.
+  var RUNS_EVERY_MS = 30000;
+  // The most runs the page asks for per status. /api/runs lists the oldest
+  // first and its limit keeps the oldest, so a status with more runs than
+  // this has newer runs the page does not get.
+  var SCAN_MAX = 200;
+  // The most rows "Needs a look" and "Recent" show.
+  var LOOK_MAX = 20, RECENT_MAX = 10;
+  // How long one request may take before the page counts it as failed.
+  var FETCH_TIMEOUT_MS = 10000;
+
+  // Each kind of run row: the word it shows, in the service's own terms,
+  // and its badge colour. A run that a limit holds is waiting with a held
+  // reason; it shows as held.
+  var RUN_STATE = {
+    failed:    {word: 'failed',    variant: 'error'},
+    held:      {word: 'held',      variant: 'warn'},
+    waiting:   {word: 'waiting',   variant: 'info'},
+    completed: {word: 'completed', variant: 'ok'},
+    cancelled: {word: 'cancelled', variant: 'stat'}
+  };
+  // The reasons the feed reader left a start or a wake out, by API key.
+  var SKIP_WORDS = [
+    ['bad_id', 'bad run id'], ['too_old', 'too old'], ['no_tag', 'no tag'],
+    ['not_found', 'run not found'], ['finished', 'run finished'], ['exists', 'run exists']
+  ];
+  var ISO_TIME = /^\d{4}-\d\d-\d\dT/;
+
+  var el = Webkit.el;
+  var subtitle = document.getElementById('subtitle');
+  var problem = document.getElementById('problem');
+  var topKv = document.getElementById('top');
+  var workflowsBox = document.getElementById('workflows');
+  var lookBox = document.getElementById('look');
+  var recentBox = document.getElementById('recent');
+
+  var opened = {};        // run id -> true while its row is open
+  var shown = {};         // box id -> the data it shows, as JSON
+  var refreshedAt = null; // when /api/state last answered
+  var runsKey = '';       // the counts the run lists were read at
+  var runsAt = 0;         // when the run lists were last read
+  var busy = false, timer = 0;
+
+  // getJSON fetches url. An answer that is not 2xx throws with the
+  // service's error text and http set; a network failure throws as it is.
+  function getJSON(url){
+    var opts = {headers: {accept: 'application/json'}};
+    if (window.AbortSignal && AbortSignal.timeout) opts.signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+    return fetch(url, opts).then(function(r){
+      return r.json().catch(function(){ return null; }).then(function(body){
+        if (r.ok) return body;
+        var err = new Error((body && body.error) || ('status ' + r.status));
+        err.http = true;
+        throw err;
+      });
+    });
+  }
+
+  // draw replaces what box shows with build(), unless data is what the box
+  // shows already: a refresh with nothing new moves nothing, and keeps a
+  // text selection and the scroll where they are.
+  function draw(box, data, build){
+    var key = JSON.stringify(data);
+    if (shown[box.id] === key) return;
+    shown[box.id] = key;
+    box.replaceChildren.apply(box, build());
+  }
+
+  function badge(state){ return el('wk-badge', {variant: state.variant}, state.word); }
+
+  function pair(label, value, cls){
+    return el('span', {class: 'pair' + (cls ? ' ' + cls : '')}, [
+      el('span', {class: 'k'}, label), el('span', {class: 'v'}, value)
+    ]);
+  }
+
+  // stamp prints a moment as "Today 15:04", "Yesterday 09:12" or
+  // "Tue Oct 28 15:04".
+  function stamp(iso){
+    var day = Webkit.dayName(iso) || Webkit.formatDate(iso, {style: 'day'});
+    return day ? day + ' ' + Webkit.formatClock(iso, {seconds: false}) : '';
+  }
+
+  // relText is how far a moment is from now: "5m ago" for ago, "in 41m"
+  // for in, and how long since it for since.
+  function relText(iso, how){
+    var ms = Date.parse(iso) - Date.now();
+    if (isNaN(ms)) return '';
+    if (how === 'in') return ms > 0 ? 'in ' + Webkit.formatDuration(ms, {style: 'coarse'}) : 'due now';
+    if (how === 'since') return Webkit.formatDuration(-ms, {style: 'coarse'});
+    return Webkit.timeAgo(iso);
+  }
+
+  // rel is a relative time that refreshTimes keeps current.
+  function rel(iso, how){
+    return el('span', {
+      class: 'rel num', 'data-iso': iso, 'data-how': how,
+      title: Webkit.formatDate(iso, {style: 'ymd-hms'})
+    }, relText(iso, how));
+  }
+
+  function refreshTimes(){
+    document.querySelectorAll('[data-how]').forEach(function(n){
+      n.textContent = relText(n.dataset.iso, n.dataset.how);
+    });
+  }
+
+  function byTime(field, sign){
+    return function(a, b){
+      return sign * (Date.parse(a[field]) - Date.parse(b[field])) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    };
+  }
+  var newestFirst = byTime('updated', -1), oldestFirst = byTime('updated', 1);
+  var soonestTry = byTime('wake_at', 1);
+
+  function kindOf(run){ return run.status === 'waiting' && run.held ? 'held' : run.status; }
+
+  function firstLine(text){ return String(text || '').split('\n')[0]; }
+
+  // ── Top: the feed line, the global limit, skips, prune, refresh ──
+
+  function feedLines(feed){
+    var lines = [];
+    if (feed.error) lines.push([badge({word: 'feed error', variant: 'error'}), 'The last feed read failed']);
+    if (feed.gap) {
+      lines.push([badge({word: 'gap', variant: 'warn'}), 'Events were lost since',
+        el('span', {class: 'num'}, feed.gap_at ? stamp(feed.gap_at) : 'serve started')]);
+    }
+    if (!lines.length && feed.read_at) {
+      lines.push([badge({word: 'feed ok', variant: 'ok'}), 'Feed read', rel(feed.read_at, 'ago')]);
+    }
+    if (!lines.length) {
+      lines.push([badge({word: 'not read', variant: 'stat'}), 'The feed has not been read yet']);
+    }
+    return lines.map(function(parts){ return el('div', {class: 'line'}, parts); });
+  }
+
+  function kvRow(label, value){
+    return el('wk-kv-row', {}, [el('wk-kv-label', {}, label), el('wk-kv-value', {}, value)]);
+  }
+
+  function limitParts(u){
+    if (!u) return ['None'];
+    var full = u.used >= u.tries;
+    var parts = [
+      badge(full ? {word: 'full', variant: 'error'} : {word: 'ok', variant: 'ok'}),
+      el('span', {class: 'num'}, u.used + ' of ' + u.tries + ' tries'),
+      el('span', {class: 'muted'}, 'per ' + u.per)
+    ];
+    if (u.resets_at) parts.push(el('span', {class: 'num'}, 'resets ' + stamp(u.resets_at)), rel(u.resets_at, 'in'));
+    return [el('span', {class: 'parts'}, parts)];
+  }
+
+  function skippedParts(s){
+    var chips = SKIP_WORDS.filter(function(w){ return s[w[0]] > 0; }).map(function(w){
+      return el('span', {class: 'chip'}, [w[1] + ' ', el('b', {class: 'num'}, String(s[w[0]]))]);
+    });
+    return chips.length ? [el('span', {class: 'parts'}, chips)] : ['None'];
+  }
+
+  // pruneParts shows the prune object as its fields: a newer serve may
+  // add one to /api/state, and the page shows whatever it holds.
+  function pruneParts(p){
+    var chips = Object.keys(p).filter(function(k){
+      return p[k] !== null && typeof p[k] !== 'object';
+    }).map(function(k){
+      var v = p[k];
+      var text = typeof v === 'string' && ISO_TIME.test(v) ? stamp(v) : String(v);
+      return el('span', {class: 'chip'}, [k.replace(/_/g, ' ') + ' ', el('b', {class: 'num'}, text)]);
+    });
+    return chips.length ? [el('span', {class: 'parts'}, chips)] : ['None'];
+  }
+
+  function renderTop(st){
+    draw(subtitle, st.feed, function(){ return feedLines(st.feed); });
+    draw(topKv, [st.feed.error, st.global, st.feed.skipped, st.prune], function(){
+      var rows = [];
+      if (st.feed.error) rows.push(kvRow('Feed error', [el('span', {class: 'wrap-text'}, st.feed.error)]));
+      rows.push(
+        kvRow('Global limit', limitParts(st.global)),
+        kvRow('Skipped events', skippedParts(st.feed.skipped))
+      );
+      if (st.prune && typeof st.prune === 'object') rows.push(kvRow('Prune', pruneParts(st.prune)));
+      rows.push(kvRow('Last refresh', [el('span', {id: 'refreshed', class: 'num'}, '')]));
+      return rows;
+    });
+    document.getElementById('refreshed').textContent = Webkit.formatClock(refreshedAt);
+  }
+
+  // ── Workflows: one row per workflow ──
+
+  function workflowState(w){
+    if (w.limit && w.limit.used >= w.limit.tries) return {word: 'limit full', variant: 'error', mark: 'full'};
+    if (w.held > 0) return {word: 'held', variant: 'warn', mark: 'held'};
+    if (w.running > 0) return {word: 'running', variant: 'info'};
+    if (w.pending > 0) return {word: 'pending', variant: 'info'};
+    if (w.waiting > 0) return {word: 'waiting', variant: 'info'};
+    return {word: 'idle', variant: 'ok'};
+  }
+
+  function cell(label, content, cls){
+    return el('td', {'data-label': label, class: cls || null}, [el('span', {class: 'cell'}, content)]);
+  }
+
+  function count(n){ return el('span', {class: n ? 'num' : 'num zero'}, String(n)); }
+
+  function head(labels){
+    return el('thead', {}, [el('tr', {}, labels.map(function(l){
+      return el('th', {class: l[1] || null, scope: 'col'}, l[0]);
+    }))]);
+  }
+
+  var WORKFLOW_COLS = [
+    ['State'], ['Workflow'], ['Workers', 'num'], ['Pending', 'num'], ['Running', 'num'],
+    ['Waiting', 'num'], ['Held', 'num'], ['Limit used'], ['Resets at']
+  ];
+
+  function workflowRow(w){
+    var st = workflowState(w), lim = w.limit;
+    return el('tr', {class: st.mark ? 'mark-' + st.mark : null}, [
+      cell('State', [badge(st)]),
+      cell('Workflow', [el('span', {class: 'name'}, w.name)]),
+      cell('Workers', [count(w.workers)], 'num'),
+      cell('Pending', [count(w.pending)], 'num'),
+      cell('Running', [count(w.running)], 'num'),
+      cell('Waiting', [count(w.waiting)], 'num'),
+      cell('Held', [count(w.held)], 'num'),
+      cell('Limit used', lim
+        ? [el('span', {class: 'num'}, lim.used + ' of ' + lim.tries), el('span', {class: 'sub'}, 'per ' + lim.per)]
+        : [el('span', {class: 'zero'}, 'no limit')]),
+      cell('Resets at', lim && lim.resets_at
+        ? [el('span', {class: 'num'}, stamp(lim.resets_at)), el('span', {class: 'sub'}, [rel(lim.resets_at, 'in')])]
+        : [el('span', {class: 'zero'}, 'none')])
+    ]);
+  }
+
+  function renderWorkflows(st){
+    draw(workflowsBox, st.workflows, function(){
+      if (!st.workflows.length) {
+        return [el('wk-empty', {}, [
+          el('wk-empty-title', {}, 'No workflows declared'),
+          el('div', {}, 'Add a file to workflows/ in the config dir, then restart flows serve.'),
+          el('div', {}, ['The default config dir is ', el('code', {}, '~/.config/flows'), '.'])
+        ])];
+      }
+      return [el('wk-table', {}, [el('table', {}, [
+        head(WORKFLOW_COLS), el('tbody', {}, st.workflows.map(workflowRow))
+      ])])];
+    });
+  }
+
+  // ── Needs a look: failed, then held, then waiting on a named wait ──
+
+  function lookRuns(r){
+    var held = r.waiting.filter(function(x){ return !!x.held; }).sort(soonestTry);
+    var waits = r.waiting.filter(function(x){ return !x.held && !!x.wait; }).sort(oldestFirst);
+    return r.failed.slice().sort(newestFirst).concat(held, waits);
+  }
+
+  function detailParts(run, kind){
+    if (kind === 'failed') {
+      return [pair('Failed', [rel(run.updated, 'ago')]), pair('Error', firstLine(run.error) || 'no error text', 'grow')];
+    }
+    if (kind === 'held') {
+      return [pair('Reason', run.held), pair('Next try', run.wake_at
+        ? [el('span', {class: 'num'}, stamp(run.wake_at) + ' '), rel(run.wake_at, 'in')] : 'not set')];
+    }
+    return [pair('Waits on', run.wait), pair('Waited', [rel(run.updated, 'since')])];
+  }
+
+  function runBody(run){
+    var parts = [];
+    if (run.error) parts.push(el('div', {class: 'label'}, 'Error'), el('pre', {class: 'run-json'}, run.error));
+    parts.push(el('div', {class: 'label'}, 'Output'));
+    parts.push(run.output === undefined || run.output === null
+      ? el('div', {class: 'muted'}, 'No output yet.')
+      : el('pre', {class: 'run-json'}, JSON.stringify(run.output, null, 2)));
+    parts.push(el('div', {class: 'times'}, [
+      pair('Created', el('span', {class: 'num'}, stamp(run.created))),
+      pair('Updated', el('span', {class: 'num'}, stamp(run.updated)))
+    ]));
+    return el('div', {class: 'run-body'}, parts);
+  }
+
+  function lookCard(run){
+    var kind = kindOf(run);
+    var d = el('details', {class: 'run ' + kind, 'data-id': run.id}, [
+      el('summary', {}, [
+        el('div', {class: 'run-head'}, [
+          badge(RUN_STATE[kind]),
+          el('span', {class: 'run-id'}, run.id),
+          el('wk-badge', {variant: 'outline', title: 'workflow'}, run.workflow),
+          el('span', {class: 'toggle', 'aria-hidden': 'true'})
+        ]),
+        el('div', {class: 'run-detail'}, detailParts(run, kind))
+      ]),
+      runBody(run)
+    ]);
+    if (opened[run.id]) d.open = true;
+    return d;
+  }
+
+  function listCommand(status){ return el('code', {}, 'flows list --status ' + status); }
+
+  // tooMany says a status has more runs than the page reads, and how to see
+  // the newest of them.
+  function tooMany(statuses, what){
+    return el('div', {class: 'more'}, [
+      badge({word: 'too many', variant: 'warn'}),
+      el('span', {}, 'Too many ' + what + ' to read here. See the newest with')
+    ].concat(statuses.map(function(s){ return el('code', {}, 'flows list --status ' + s + ' | tail'); })));
+  }
+
+  function overCap(r, statuses){
+    return statuses.filter(function(s){ return r[s].length > SCAN_MAX; });
+  }
+
+  function renderLook(r){
+    var all = lookRuns(r);
+    var over = overCap(r, ['failed', 'waiting']);
+    draw(lookBox, [all, over], function(){
+      if (!all.length) return [el('wk-empty', {}, 'Nothing needs a look: no failed, held or waiting runs.')];
+      var nodes = [el('div', {class: 'cards'}, all.slice(0, LOOK_MAX).map(lookCard))];
+      var hidden = all.slice(LOOK_MAX);
+      if (hidden.length) {
+        var statuses = hidden.map(function(x){ return x.status; }).filter(function(s, i, a){ return a.indexOf(s) === i; });
+        nodes.push(el('div', {class: 'more'}, [
+          pair('Not shown', el('b', {class: 'num'}, String(hidden.length))),
+          pair('See them with', statuses.map(listCommand))
+        ]));
+      }
+      if (over.length) nodes.push(tooMany(over, 'runs'));
+      return nodes;
+    });
+  }
+
+  // ── Recent: the last finished runs, newest first ──
+
+  function recentRow(run){
+    var kind = kindOf(run);
+    return el('tr', {}, [
+      cell('State', [badge(RUN_STATE[kind])]),
+      cell('Run', [el('span', {class: 'run-id'}, run.id)]),
+      cell('Finished', [el('span', {class: 'num'}, stamp(run.updated)), el('span', {class: 'sub'}, [rel(run.updated, 'ago')])])
+    ]);
+  }
+
+  function renderRecent(r){
+    var over = overCap(r, ['completed', 'cancelled', 'failed']);
+    var done = over.length ? [] : r.completed.concat(r.cancelled, r.failed).sort(newestFirst).slice(0, RECENT_MAX);
+    draw(recentBox, [done, over], function(){
+      if (over.length) return [tooMany(over, 'finished runs')];
+      if (!done.length) return [el('wk-empty', {}, 'No finished runs yet.')];
+      return [el('wk-table', {}, [el('table', {}, [
+        head([['State'], ['Run'], ['Finished']]), el('tbody', {}, done.map(recentRow))
+      ])])];
+    });
+  }
+
+  // ── Reading and refresh ──
+
+  function countsOf(st){
+    return JSON.stringify(st.workflows.map(function(w){
+      return [w.name, w.pending, w.running, w.waiting, w.held];
+    }));
+  }
+
+  // readRuns reads the lists the page shows, each capped at SCAN_MAX + 1 so
+  // the page can tell a full list from a cut one. It skips the waiting list
+  // when no run waits and every list when no workflow is declared.
+  function readRuns(st){
+    if (!st.workflows.length) return Promise.resolve({waiting: [], failed: [], completed: [], cancelled: []});
+    var waiting = st.workflows.some(function(w){ return w.waiting + w.held > 0; });
+    function list(status){ return getJSON('/api/runs?status=' + status + '&limit=' + (SCAN_MAX + 1)); }
+    return Promise.all([
+      waiting ? list('waiting') : Promise.resolve([]),
+      list('failed'), list('completed'), list('cancelled')
+    ]).then(function(l){
+      return {waiting: l[0] || [], failed: l[1] || [], completed: l[2] || [], cancelled: l[3] || []};
+    });
+  }
+
+  function normalize(st){
+    st = st || {};
+    st.feed = st.feed || {};
+    st.feed.skipped = st.feed.skipped || {};
+    st.workflows = st.workflows || [];
+    return st;
+  }
+
+  function showProblem(err){
+    var title = err && err.http ? 'The service answered with an error' : 'Cannot reach the service';
+    var lines = [el('div', {class: 'title'}, title)];
+    if (err && err.http) lines.push(el('div', {class: 'wrap-text'}, err.message));
+    lines.push(el('div', {}, refreshedAt ? 'The page shows the last data it got.' : 'Is flows serve running?'));
+    draw(problem, [title, err && err.message, !!refreshedAt], function(){
+      return [el('wk-callout', {variant: 'error'}, lines)];
+    });
+    if (!refreshedAt) draw(subtitle, 'no data', function(){ return ['No data yet.']; });
+  }
+
+  function clearProblem(){ draw(problem, null, function(){ return []; }); }
+
+  function schedule(){
+    clearTimeout(timer);
+    if (!document.hidden) timer = setTimeout(tick, STATE_EVERY_MS);
+  }
+
+  // tick reads the state, redraws what changed, reads the run lists when a
+  // count moved or RUNS_EVERY_MS passed, then plans the next tick. A failed
+  // read keeps the last good data on the page and says so.
+  function tick(){
+    if (busy) return;
+    busy = true;
+    clearTimeout(timer);
+    getJSON('/api/state').then(function(body){
+      var st = normalize(body);
+      refreshedAt = new Date();
+      renderTop(st);
+      renderWorkflows(st);
+      var counts = countsOf(st);
+      if (counts === runsKey && Date.now() - runsAt < RUNS_EVERY_MS) return;
+      return readRuns(st).then(function(r){
+        runsKey = counts;
+        runsAt = Date.now();
+        renderLook(r);
+        renderRecent(r);
+      });
+    }).then(clearProblem, showProblem).then(function(){
+      busy = false;
+      refreshTimes();
+      schedule();
+    });
+  }
+
+  // The toggle event does not bubble, so the page listens in the capture
+  // phase to keep each opened row open across redraws.
+  lookBox.addEventListener('toggle', function(e){
+    var id = e.target.dataset && e.target.dataset.id;
+    if (!id) return;
+    if (e.target.open) opened[id] = true;
+    else delete opened[id];
+  }, true);
+
+  // A hidden tab reads nothing; showing it again reads at once.
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden) clearTimeout(timer);
+    else tick();
+  });
+
+  tick();
+})();
+</script>
+</body>
+</html>

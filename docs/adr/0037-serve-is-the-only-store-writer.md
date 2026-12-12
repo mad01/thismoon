@@ -1,11 +1,12 @@
 # ADR-0037: in events, deps and moondb, only the serve process writes the store
 
 **Date:** 2026-07-05
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-12
 
-**Scope:** `services/events`, `services/deps` and `services/moondb`: the
-`serve` command, the store, the HTTP client, the MCP server and the CLI of
-each. Recorded from the code on 2026-12-06; the decision is older.
+**Scope:** `services/events`, `services/deps`, `services/moondb` and
+`services/flows`: the `serve` command, the store, the HTTP client, the MCP
+server and the CLI of each. Recorded from the code on 2026-12-06; the
+decision is older.
 
 ## Context
 
@@ -59,3 +60,13 @@ The services differ in what else serve alone does:
 - The root `CLAUDE.md` names one reason to revisit plain-file stores: a
   store that outgrows memory. What else would make this decision worth
   revisiting was not recorded.
+
+## Amendment (2026-12-12)
+
+flows follows the same rule. `flows serve` is the only process that writes
+its state directory: the run stores, `limits.json` and `cursor.json`. The
+CLI asks serve over HTTP, and `flows doctor` only checks that the
+directory opens and lists its run directories. flows adds one lock: serve
+holds `serve.lock` in the state directory while it runs, so a second serve
+on the same directory stops at once instead of running the same steps
+again.

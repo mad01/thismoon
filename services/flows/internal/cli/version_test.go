@@ -1,0 +1,101 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/cobratest"
+)
+
+// pinBuildInfo injects known build metadata for the duration of the test, so
+// the assertions don't depend on how the test binary was built.
+func pinBuildInfo(t *testing.T) buildinfo.Info {
+	t.Helper()
+	want := buildinfo.Info{
+		Version:   "abc1234",
+		Commit:    "abc1234000000000000000000000000000000000",
+		Tag:       "flows/v0.0.0",
+		BuildTime: "2026-12-11T09:00:00Z",
+	}
+	orig := buildinfo.Info{
+		Version:   buildinfo.Version,
+		Commit:    buildinfo.Commit,
+		Tag:       buildinfo.Tag,
+		BuildTime: buildinfo.BuildTime,
+	}
+	buildinfo.Version, buildinfo.Commit, buildinfo.Tag, buildinfo.BuildTime =
+		want.Version, want.Commit, want.Tag, want.BuildTime
+	t.Cleanup(func() {
+		buildinfo.Version, buildinfo.Commit, buildinfo.Tag, buildinfo.BuildTime =
+			orig.Version, orig.Commit, orig.Tag, orig.BuildTime
+	})
+	return want
+}
+
+// execute runs the root command with args, from default flags, and returns
+// its trimmed output.
+func execute(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	cobratest.ResetFlags(t, rootCmd)
+	var buf bytes.Buffer
+	rootCmd.SetOut(&buf)
+	rootCmd.SetErr(&buf)
+	rootCmd.SetArgs(args)
+	t.Cleanup(func() {
+		rootCmd.SetArgs(nil)
+		rootCmd.SetOut(nil)
+		rootCmd.SetErr(nil)
+	})
+	err := rootCmd.Execute()
+	return strings.TrimSpace(buf.String()), err
+}
+
+// runVersion executes the version command with the given flags.
+func runVersion(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := execute(t, append([]string{"version"}, args...)...)
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	return out
+}
+
+// TestVersionCmd_JSONShape pins the cross-tool convention: `version -o json`
+// must emit the four-key build metadata object every sibling tool serves, so a
+// single probe parses any of them uniformly.
+func TestVersionCmd_JSONShape(t *testing.T) {
+	info := pinBuildInfo(t)
+	out := runVersion(t, "-o", "json")
+
+	var got map[string]string
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("output is not valid JSON: %q: %v", out, err)
+	}
+	want := map[string]string{
+		"version":    info.Version,
+		"commit":     info.Commit,
+		"tag":        info.Tag,
+		"build_time": info.BuildTime,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got keys %v, want exactly %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%q = %q, want %q", k, got[k], v)
+		}
+	}
+}
+
+// TestVersionCmd_DefaultIsText runs directly after the -o json case on purpose:
+// cobra leaves versionOutput holding the last parsed value, so a bare `version`
+// here is what catches that leak reaching a caller who passed no format at all.
+func TestVersionCmd_DefaultIsText(t *testing.T) {
+	info := pinBuildInfo(t)
+	if out := runVersion(t); out != info.Version {
+		t.Fatalf("default output = %q, want the bare token %q", out, info.Version)
+	}
+}
