@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -63,6 +65,21 @@ func TestParseCaseErrors(t *testing.T) {
 				t.Fatal("parseCase() succeeded, want error")
 			}
 		})
+	}
+}
+
+// TestLoadCasesRefusesDuplicateID: two case files with one id would be
+// two jobs with one run id, so the cases do not load.
+func TestLoadCasesRefusesDuplicateID(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.md", "b.md"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(sampleCase), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := loadCases(dir)
+	if err == nil || !strings.Contains(err.Error(), `id "human-sample" already used by`) {
+		t.Errorf("loadCases() = %v, want a refusal naming the duplicate id", err)
 	}
 }
 
