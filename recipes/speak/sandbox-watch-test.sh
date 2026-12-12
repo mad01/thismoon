@@ -256,6 +256,39 @@ expect_alert 'speak-web · speak(123) · file-read-data · /Users/x/.cache/huggi
 expect_alert 'speak-web · speak(123) · file-read-data · /Users/x/.config/ralph/secrets.sh'
 expect_alert 'present · speak(123) · file-read-data · /Users/x/.cache/huggingface/hub/models--a--b/snapshots'
 
+# curl's start-up under srt-run, for any label: the three global preference
+# plists and the configd lookup, by exact file and service.
+CURL_START=(
+  'curl(321) deny(1) file-read-data /Users/x/Library/Preferences/.GlobalPreferences_m.plist'
+  'curl(321) deny(1) file-read-data /Users/x/Library/Preferences/.GlobalPreferences.plist'
+  'curl(321) deny(1) file-read-data /Users/x/Library/Preferences/ByHost/.GlobalPreferences.21972D70-0261-5271-9BC0-F369D8992BFB.plist'
+  'curl(321) deny(1) mach-lookup com.apple.SystemConfiguration.configd'
+)
+for denial in "${CURL_START[@]}"; do
+  expect_ignored "Sandbox: $denial"
+done
+expect_alert 'Sandbox: curl(321) deny(1) file-read-data /Users/x/Library/Preferences/com.apple.HIToolbox.plist'
+expect_alert 'Sandbox: curl(321) deny(1) file-read-data /Users/x/.netrc'
+expect_alert 'Sandbox: curl(321) deny(1) file-write-data /Users/x/Library/Preferences/.GlobalPreferences.plist'
+expect_alert 'Sandbox: node(321) deny(1) file-read-data /Users/x/Library/Preferences/.GlobalPreferences.plist'
+expect_alert 'Sandbox: node(321) deny(1) mach-lookup com.apple.SystemConfiguration.configd'
+expect_alert 'Sandbox: curl(321) deny(1) mach-lookup com.apple.SystemConfiguration.configd2'
+expect_alert 'Sandbox: curl(321) deny(1) mach-lookup com.apple.securityd'
+
+# The same four through handle_line under two labels: ledgered IGNORED with
+# no alert, and a curl read of another file right after them still alerts.
+reset_batch
+for cmd in "$FLEET_CMD" 'env SRT_RUN=fetch-probe /usr/bin/curl https://example.com'; do
+  for denial in "${CURL_START[@]}"; do
+    handle_line "$(ndjson "$denial" "$cmd")"
+  done
+done
+[ "$batch_count" -eq 0 ] || fail "curl start-up raised $batch_count alert(s)"
+handle_line "$(ndjson 'curl(321) deny(1) file-read-data /Users/x/.netrc' "$FLEET_CMD")"
+[ "$batch_count" -eq 1 ] || fail "curl read of .netrc after the start-up did not alert"
+expect_eq "curl ignored lines" "$(grep -c $'\tIGNORED\t.* · curl(321) · .*\tignore-list$' "$SANDBOX_WATCH_LOG")" 8
+reset_batch
+
 # A machine-local pattern can scope by label through the summary line, and a
 # broken pattern beside it does not disable the rest of the list.
 printf '%s\n' '# comment' '' '^humanizer · .* · file-read-data · /Users/[^/]+/\.cache/' '(' \
