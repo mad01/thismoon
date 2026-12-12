@@ -58,6 +58,23 @@ verify: |
 
 The release step runs `ralph notes fill <component> <version>`, which writes the version into every note that reads `<component> unreleased`. It fills only the notes the release commit held, so a note merged after it waits for the next release. Then `ralph notes generate` rebuilds this page, also when no note was filled, so a `main only` note reaches it too. From a checkout, `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` and `make notes-generate` do the same with the pinned ralph.
 
+## 2026-12-12 flows: serve leaves the sandbox, and each step runs in its workflow's own
+
+Change: thismoon #697. `flows serve` no longer runs under `srt-run`, and it refuses to start when it does. It starts each step through `srt-run` with settings built from that step's workflow: by default a step reads `~/code/bin` and the config dir, writes the temp dirs and reaches loopback only. A `[workflow.<name>.grant]` table widens one workflow, and `sandbox = "off"` runs one workflow's steps with the user's full access. The recipe drops `~/.config/srt/flows.json` and registers serve without `srt-run`. The marker `~/.config/flows/unsandboxed` and the layer `~/.config/srt/flows.local.json` do nothing now. Run files stay.
+
+Run: With ralph: `ralph up`. It installs the new flows, re-registers `flows serve` without `srt-run`, and removes the link `~/.config/srt/flows.json`. Under the old registration the new serve fails to start for a moment; the re-registration in the same run starts it.
+
+Then, only on a machine that has either file:
+
+1. `~/.config/flows/unsandboxed`: every step is sandboxed now. Give each workflow whose steps need the user's full access `sandbox = "off"` under its `[workflow.<name>]` line, or a `[workflow.<name>.grant]` table with the hosts and paths they need (`services/flows/config.md`, "Sandbox and grant keys"). Then run `rm ~/.config/flows/unsandboxed && t-man restart flows`. When the consuming repo ships the marker, delete that item there instead and run `ralph up`.
+2. `~/.config/srt/flows.local.json`: move each host, read and write root it adds into the grant of the workflow that needs it. Then run `rm -f ~/.config/srt/flows.local.json ~/.config/srt/merged/flows.json && t-man restart flows`. When the consuming repo ships the layer, delete that item there instead and run `ralph up`.
+
+Without ralph: install the new binary, then register serve outside srt with `~/code/bin`, where `srt-run` is, on its PATH: `t-man add --name flows --path "$HOME/code/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" -- "$HOME/code/bin/flows" serve --port 7434 --state-dir "$HOME/.local/state/flows" --config "$HOME/.config/flows"`, and run `rm -f ~/.config/srt/flows.json`. Then steps 1 and 2 above.
+
+Verify: `t-man status flows | grep Command` prints `Command: <home>/code/bin/flows [serve --port 7434 ...]`, with no `srt-run`. `ls ~/.config/srt/flows.json ~/.config/flows/unsandboxed ~/.config/srt/flows.local.json` prints `No such file or directory` for each path. `curl -s http://localhost:7434/healthz` answers.
+
+Since: flows 1.0.0.
+
 ## 2026-12-11 cards: Ctrl+C exits with status 130
 
 Change: thismoon #662. `cards list` and `cards feed` exit with status 130 after Ctrl+C or an interrupt signal. They exited 0 before. Esc with `--esc-quits` still exits 0, and usage errors still exit 2. cards prints nothing on a cancel.

@@ -1,7 +1,7 @@
 id: flows-steps-sandboxed
 date: 2026-12-12
 components: [flows]
-since: [flows unreleased]
+since: [flows 1.0.0]
 title: serve leaves the sandbox, and each step runs in its workflow's own
 change: |
   thismoon #697. `flows serve` no longer runs under `srt-run`, and it refuses to start when it does. It starts each step through `srt-run` with settings built from that step's workflow: by default a step reads `~/code/bin` and the config dir, writes the temp dirs and reaches loopback only. A `[workflow.<name>.grant]` table widens one workflow, and `sandbox = "off"` runs one workflow's steps with the user's full access. The recipe drops `~/.config/srt/flows.json` and registers serve without `srt-run`. The marker `~/.config/flows/unsandboxed` and the layer `~/.config/srt/flows.local.json` do nothing now. Run files stay.
