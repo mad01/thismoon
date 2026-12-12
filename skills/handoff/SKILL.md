@@ -49,7 +49,7 @@ Approaches that failed and why, so the next agent doesn't retry them.
 Decisions made during this session and their rationale.
 
 ## Suggested Skills
-Skills the next agent should invoke to continue effectively (e.g. /golang-pro, /work-on, /ios-dev).
+Skills the next agent should invoke to continue effectively (e.g. /golang-pro, /ios-dev).
 
 ## Next Steps
 Concrete action items for the next session, ordered by priority.

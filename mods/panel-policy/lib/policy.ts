@@ -59,8 +59,8 @@ const MINUTE_MS = 60_000
 // "verification" (a note promoter's prompt) and "critical"
 // (every severity scale) stay out. Plurals and -ing forms are in because the
 // skills use them ("reviewers", "reviews"); analyst, assessor, adherence and
-// validation name the sre-panel and work-on agents whose labels say nothing
-// of reviewing.
+// validation name the sre-panel analysts and plan-check agents whose labels
+// say nothing of reviewing.
 const REVIEW_WORDS =
   /\b(?:reviews?|reviewers?|reviewing|verify|verifies|verifying|verifiers?|critics?|panels?|audits?|auditors?|auditing|challengers?|second opinion|analysts?|assessors?|adherence|validation)\b/i
 

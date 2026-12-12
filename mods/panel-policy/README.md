@@ -1,6 +1,6 @@
 # panel-policy
 
-A Claude Code mod that turns one standing rule into engine behaviour: review and verifier subagents run on Opus. The skills that spawn them through the Agent tool (subagent-review-panel in subagent mode, sre-panel, work-on's review gates) say `sonnet` or nothing. The mod re-points the spawn on its way to the engine. Without the mod, every spawn runs exactly as the skill wrote it.
+A Claude Code mod that turns one standing rule into engine behaviour: review and verifier subagents run on Opus. The skills that spawn them through the Agent tool (subagent-review-panel in subagent mode, sre-panel) say `sonnet` or nothing. The mod re-points the spawn on its way to the engine. Without the mod, every spawn runs exactly as the skill wrote it.
 
 ## The rule
 
