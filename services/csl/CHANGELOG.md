@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.0](https://github.com/mad01/thismoon/compare/csl/v0.46.3...csl/v0.47.0) (2026-12-12)
+
+
+### Features
+
+* **csl:** resume an interrupted ask eval and cap its reruns ([#682](https://github.com/mad01/thismoon/issues/682)) ([6d7bbfb](https://github.com/mad01/thismoon/commit/6d7bbfba6705c170cbcbb9be6345e11ffb04bef3))
+
 ## [0.46.3](https://github.com/mad01/thismoon/compare/csl/v0.46.2...csl/v0.46.3) (2026-12-11)
 
 
