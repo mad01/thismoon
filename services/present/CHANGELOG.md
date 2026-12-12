@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.0](https://github.com/mad01/thismoon/compare/present/v1.29.2...present/v1.30.0) (2026-12-12)
+
+
+### Features
+
+* **events:** producers set a kind on their events ([#691](https://github.com/mad01/thismoon/issues/691)) ([43c3b42](https://github.com/mad01/thismoon/commit/43c3b42c469bf5aab64fab4406b957bc13e8c3a1))
+
 ## [1.29.2](https://github.com/mad01/thismoon/compare/present/v1.29.1...present/v1.29.2) (2026-12-11)
 
 

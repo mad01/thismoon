@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/mad01/thismoon/compare/suspenders/v0.12.10...suspenders/v0.13.0) (2026-12-12)
+
+
+### Features
+
+* **events:** producers set a kind on their events ([#691](https://github.com/mad01/thismoon/issues/691)) ([43c3b42](https://github.com/mad01/thismoon/commit/43c3b42c469bf5aab64fab4406b957bc13e8c3a1))
+
 ## [0.12.10](https://github.com/mad01/thismoon/compare/suspenders/v0.12.9...suspenders/v0.12.10) (2026-12-11)
 
 
