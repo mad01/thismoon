@@ -1,8 +1,10 @@
 # `flows` recipe
 
 Builds and installs the `flows` CLI and web service and registers
-`flows serve` as a launchd user agent via t-man, under the srt sandbox.
-Source lives in this repo: `services/flows/` (see `services/flows/CLAUDE.md`).
+`flows serve` as a launchd user agent via t-man. serve runs outside the srt
+sandbox and starts each workflow step in a sandbox of its own, built from
+that step's workflow. Source lives in this repo: `services/flows/` (see
+`services/flows/CLAUDE.md`).
 
 This recipe is consumed remotely: a machine's ralph config declares a
 `[[recipe_sources]]` stanza pointing at this repo (source name `thismoon`), and
@@ -17,112 +19,114 @@ ralph merges the recipe with the identity `thismoon/flows`. The package
   binary's content changed (ralph hashes `install_paths`). The `t-man status`
   guard skips the restart on first install (before registration).
 - **`hooks.builds.flows_service`**: `t-man add --name flows --path <PATH>
-  --extra-log sandbox=… -- srt-run ~/.config/srt/flows.json /usr/bin/env
-  PATH=<PATH> flows serve --port 7434 --state-dir ~/.local/state/flows
-  --config ~/.config/flows`.
-  Idempotent; `run = "always"` self-heals if the agent was removed. Guarded
-  on t-man being on PATH. With `~/.config/flows/unsandboxed` present it
-  registers `flows serve` without srt-run (see below).
-- **`dotfiles.flows_srt_settings`**: links `flows.srt.json` to
-  `~/.config/srt/flows.json`. The file is rendered from `spec.access` in
-  `services/flows/service-info.yaml` by `make sandbox-settings`; edit the
-  manifest, not the JSON.
+  --extra-log sandbox=… -- ~/code/bin/flows serve --port 7434 --state-dir
+  ~/.local/state/flows --config ~/.config/flows`. No `srt-run` in front:
+  serve refuses to start under it. Idempotent; `run = "always"` self-heals
+  if the agent was removed. Guarded on t-man being on PATH. It depends on
+  `builds.srtspec_chmod_srt_run` and `packages.srtspec`, since serve starts
+  sandboxed steps through `~/code/bin/srt-run`.
+- **`hooks.builds.flows_old_settings_link`**: removes
+  `~/.config/srt/flows.json` while it is a link to the settings file this
+  recipe shipped when serve ran under srt. Anything else at that path stays.
 - **`pre_uninstall`**: removes the t-man agent before cleanup deletes the binary.
-- **`flows-service-test.sh`** (`make test-recipes`): runs the registration
-  hook against a scratch HOME and a stand-in t-man, with and without the
-  marker file.
+- **`flows-service-test.sh`** (`make test-recipes`): runs both hooks
+  against a scratch HOME and a stand-in t-man. It checks the registration
+  names no `srt-run`, that the recipe holds no marker file logic and links
+  no srt settings, and which files the old-link hook removes.
 
 serve starts with no config at all: a missing `~/.config/flows` means no
 workflows, and serve then only follows the events feed.
 
-## What a step can do inside the sandbox
+## What a step can do
 
-A run step is a child process of serve, so it inherits serve's sandbox. Each
-fact below follows from `flows.srt.json` and was seen in a probe of serve
-under `srt-run` with these settings.
+serve writes each sandboxed workflow's srt settings to
+`~/.local/state/flows/sandbox/flows.<workflow>.json` at every start and runs
+each step through `srt-run` with that file. The label, which the ledger
+and the banners show, is `flows.<workflow>`. Keys and refusals:
+`services/flows/config.md`, "Sandbox and grant keys".
 
-A step can:
+With no `grant`, a step can:
 
 - run tools from `~/code/bin` and from any directory outside the home
   directory: `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, `/bin`.
 - run a script kept under `~/.config/flows/`, such as
   `~/.config/flows/bin/check`. The sandbox reads that directory and never
   writes it, so no step can change a script or a workflow.
-- read `~/code/bin`, `~/.config/flows`, `~/.local/state/flows` and files
-  outside the home directory.
-- write `~/.local/state/flows` and the temp dirs (`/private/tmp`,
-  `/private/var/folders`, where `$TMPDIR` points).
+- read `~/code/bin`, `~/.config/flows` and files outside the home
+  directory.
+- write the temp dirs (`/private/tmp`, `/private/var/folders`, where
+  `$TMPDIR` points).
 - connect to loopback: events on 7430, flows itself on 7434, any other local
   port.
 
-A step cannot:
+It cannot:
 
-- read anything else under `~`: `~/.ssh`, `~/.gitconfig`, `~/bin`, code
-  checkouts. It fails with "Operation not permitted", also when it tries
-  to run a script from there.
-- write anywhere else, `~/.config/flows` included.
-- reach a host off the machine. The settings allow no host, so srt's proxy
-  refuses every one (curl reports a 403).
+- read anything else under `~`: `~/.ssh`, `~/.gitconfig`, code checkouts,
+  and flows' own state dir. It fails with "Operation not permitted", also
+  when it tries to run a script from there.
+- write anywhere else, `~/.config/flows` and the state dir included.
+- reach a host off the machine. srt's proxy refuses every host (curl
+  reports a 403).
 - run a tool that only mise provides. The mise shims and installs sit
-  under `~`, which the sandbox does not read, and serve's PATH leaves them
-  out, so serve stops at load on such a name.
+  under `~`, and serve's PATH leaves them out, so serve stops at load on
+  such a name.
 
-A step can write the state directory, so it could change flows' own run
-files and feed cursor. Treat every workflow as code that runs with serve's
-grants.
+A `[workflow.<name>.grant]` table widens this for every step of that one
+workflow: `hosts` it may reach, `reads` and `writes` under `~`. A command
+under `~` outside `~/code/bin` and the config dir needs its directory in
+`reads`, or the load refuses it. The load also refuses a grant that would
+let a step write the config dir, the state dir, a directory on serve's
+PATH or a step's command. So no step can change what serve runs.
+
+`sandbox = "off"` on a workflow runs its steps without a sandbox, with the
+user's full access: every file the user can read (keys and tokens
+included), writes anywhere, any host. The other workflows stay sandboxed.
+Use it for a step that needs the keychain or more hosts than you can name.
 
 Some tools read a file under `~` when they start and carry on when they
 cannot: `jq` looks for `~/.jq`, `curl` reads `~/Library/Preferences`. The
 step works, but each such read is a denial, and sandbox-watch raises a
 banner for it. To silence one on a machine, add a line such as
-`^flows · jq\([0-9]+\) · file-read-data · /Users/[^/]+$` to
+`^flows\.demo · jq\([0-9]+\) · file-read-data · /Users/[^/]+$` to
 `~/.config/sandbox-watch/ignore.conf` (`recipes/speak/CLAUDE.md`).
+`t-man logs flows --source sandbox` shows the denial ledger; grep it for
+`flows.<workflow>`.
 
-To give one machine more, use the expansion layer
-`~/.config/srt/flows.local.json` (`docs/SANDBOXING.md`, "The machine-local
-expansion layer"): another read or write root, or a host. A workflow file
-linked from a repo checkout reads only when the link's target is allowed
-too, since seatbelt checks the resolved path. `srtspec explain flows`
-prints the merged policy; `t-man restart flows` applies it.
-`t-man logs flows --source sandbox` shows the denial ledger.
+## What serve can do
 
-## Running outside the sandbox
+serve has the user's full access: it reads every file the user can, writes
+anywhere the user can, and may reach any host. No sandbox contains a bug in
+serve. What stands in for one:
 
-Off by default. The owner of a machine turns it on for that machine:
+- serve listens on `127.0.0.1` only.
+- It refuses every request whose Host is not a loopback name with its
+  port, and a request from another origin that changes state, so a web
+  page cannot drive it.
+- The load refuses any grant that lets a step change the config, the
+  state, the policy files or a command serve runs.
 
-```sh
-mkdir -p ~/.config/flows && touch ~/.config/flows/unsandboxed
-ralph up      # the hook registers flows serve without srt-run; t-man restarts it
-t-man status flows | grep Command     # Command: ~/code/bin/flows [serve ...]
-```
-
-To turn it off again:
-
-```sh
-rm ~/.config/flows/unsandboxed
-ralph up
-t-man status flows | grep Command     # Command: ~/code/bin/srt-run [~/.config/srt/flows.json ...]
-```
-
-Outside the sandbox every step runs with the user's full access: it reads
-every file the user can (keys and tokens included), writes anywhere and
-reaches any host. Only the registration hook reads the marker, at
-`ralph up`; flows never does. The marker lives in the config directory
-because no sandboxed step can write there, so no step can turn its own
-sandbox off. A consuming repo may also ship the marker from a companion
-recipe, as a file or a link.
+serve does not authenticate calls on loopback. So a step of one workflow
+can start a run of a wider one with input it picks, send a value to a wait
+or cancel a run. Whoever can write `~/.config/flows`, or a file it links
+to, decides what runs and what it reaches.
 
 ## The PATH serve gets
 
 serve runs with the PATH
 `~/code/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
-inside the sandbox and outside it: the directories the sandbox lets a step
-run tools from. serve resolves a bare command name in a step once, when it
-starts, on that PATH, and every step gets the same PATH. srt-run would put
-`~/.local/share/mise/shims` in front of it, a directory the sandbox cannot
-read, so every lookup through it would raise a sandbox-watch banner. The
-hook therefore starts serve through `/usr/bin/env PATH=...` inside srt;
-outside it, t-man's `--path` sets the same value.
+which t-man's `--path` sets:
+
+- `~/code/bin` holds `srt-run`, which serve looks up on this PATH when it
+  starts, and the fleet's CLIs (`events`, `flows`).
+- Homebrew, `/usr/local/bin` and the system dirs hold the other tools a
+  step runs; a sandboxed step may run tools from them.
+- The mise shims dir is left out. A sandboxed step cannot read it, so a
+  bare name found there would fail. `srt-run` finds srt and its runtime
+  through the shims on its own.
+
+serve resolves a bare command name in a step once, when it starts, on that
+PATH. Every step gets the same PATH. Inside srt it comes through
+`/usr/bin/env PATH=...`, since `srt-run` would put the mise shims in front.
 
 `flows doctor` run from a shell checks the config with the shell's PATH, so
 its `config-loads` check can pass for a tool that serve does not find. To
@@ -134,12 +138,12 @@ env PATH="$HOME/code/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbi
 
 When serve stops on a name it did not find, `t-man logs flows --stderr`
 shows the load error with the PATH it searched. Give such a step an
-absolute path in a directory the sandbox reads.
+absolute path in a directory its sandbox reads.
 
 ## A first workflow
 
 One step that prints the run's state document. `cat` is in `/bin`, so it
-runs inside the sandbox.
+runs in the default sandbox.
 
 ```sh
 mkdir -p ~/.config/flows/workflows
@@ -170,7 +174,18 @@ events, so emit once `flows doctor` passes `feed-healthy`.
 What to look at: `flows status` (where serve is in the feed, runs per
 workflow), the page at `http://localhost:7434/`, `flows doctor`, and
 `t-man logs flows --stderr` for load errors. A step that fails with
-"Operation not permitted" hit the sandbox: see above.
+"Operation not permitted" hit its sandbox: see above.
+
+## Coming from serve under srt
+
+Until this change serve itself ran under `srt-run` with
+`~/.config/srt/flows.json`, and every step inherited that one sandbox. A
+marker file `~/.config/flows/unsandboxed` turned it off for the whole
+machine. `ralph up` re-registers serve outside srt and removes the old
+settings link. Nothing reads the marker or `~/.config/srt/flows.local.json`
+now: give each workflow that needs more a `grant`, or `sandbox = "off"`,
+then delete them. `docs/upgrade-notes/flows-steps-sandboxed.yaml` has the
+steps.
 
 ## What stays in the consuming repo (private overlay)
 
@@ -187,8 +202,7 @@ Machine-specific wiring is deliberately not here:
   port = 7434
   ```
 
-- the workflows under `~/.config/flows/`, and the `unsandboxed` marker on a
-  machine that opts out.
+- the workflows under `~/.config/flows/`, with their grants.
 - `depends_on = ["packages.t_man"]` references the dotfiles t-man recipe's
   package key: the merged config must include the dotfiles recipes for
   validation to pass.
@@ -212,4 +226,7 @@ place.
 ## See also
 
 - Source + module notes: `services/flows/CLAUDE.md`
+- Grant keys and what a load refuses: `services/flows/config.md`
 - Runtime behaviour, doctor checks, failure modes: `services/flows/operating.md`
+- The sandbox shape across the fleet: `docs/SANDBOXING.md`, "flows: each
+  step in its own sandbox"

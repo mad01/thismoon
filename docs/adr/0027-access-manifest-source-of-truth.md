@@ -1,7 +1,7 @@
 # ADR-0027: An access manifest beside the code is the source of sandbox policy
 
 **Date:** 2026-10-25
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-12
 
 **Scope:** every process the fleet sandboxes: the t-man services whose srt
 settings ship here, and the consuming repo's MCP servers and install steps.
@@ -134,3 +134,17 @@ work an owner wants from a step needs more than the manifest grants.
 The `t-man add` line and its ledger option stay the same in both modes, so
 `srtspec verify` and the srtspec recipe test hold. A service that only
 serves its own data gets no such switch.
+
+## Amendment (2026-12-12): the flows marker is withdrawn
+
+The amendment above, which let flows carry a per-machine marker file, is
+withdrawn. flows serve now runs outside srt and starts each step in a
+sandbox built from that workflow's grant (ADR-0063), so its manifest says
+`sandbox: none` with that reason, and a workflow that needs all its user's
+access says `sandbox = "off"` in its own file. The marker
+`~/.config/flows/unsandboxed` does nothing now, and `flows doctor` fails
+while it is there. No service carries a per-machine opt-out.
+
+flows' step settings are a render too, from the same `access.Render`, but
+serve makes them at start from the config, so no file ships here and
+`srtspec verify` does not check them.

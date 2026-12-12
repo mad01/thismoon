@@ -18,11 +18,22 @@ import (
 // answers of a running server, so a key the API renames or drops fails
 // there, and TestPageNamesItsKeys checks the page still reads each one.
 var pageKeys = map[string][]string{
-	"state":         {"feed", "global", "workflows"},
-	"feed":          {"error", "gap", "gap_at", "read_at", "skipped"},
-	"skipped":       {"bad_id", "too_old", "no_tag", "not_found", "finished", "exists"},
-	"workflow":      {"name", "workers", "pending", "running", "waiting", "held", "limit"},
-	"limit":         {"tries", "per", "used", "resets_at"},
+	"state":   {"feed", "global", "workflows"},
+	"feed":    {"error", "gap", "gap_at", "read_at", "skipped"},
+	"skipped": {"bad_id", "too_old", "no_tag", "not_found", "finished", "exists"},
+	"workflow": {
+		"name", "workers", "pending", "running", "waiting", "held", "limit", "schedule",
+		"starts_on", "wakes_on", "emits", "consumers", "sandbox",
+	},
+	"sandbox":   {"mode", "label", "hosts", "reads", "writes"},
+	"limit":     {"tries", "per", "used", "resets_at"},
+	"starts_on": {"kinds", "schedule"},
+	"emits":     {"completed", "failed"},
+	"consumer":  {"kind", "workflow", "via"},
+	"schedule": {
+		"spec", "overlap", "next", "last", "skipped", "blocked_by", "dropped",
+		"dropped_since_start", "error",
+	},
 	"run":           {"id", "workflow", "status", "created", "updated"},
 	"held run":      {"held", "wake_at"},
 	"waiting run":   {"wait"},
@@ -55,8 +66,9 @@ func TestIndexPage(t *testing.T) {
 		"<title>Flows</title>",
 		`<script src="/webkit/boot.js">`,
 		`<script src="/webkit/webkit.js">`,
-		`id="workflows"`, `id="look"`, `id="recent"`,
-		"Needs a look", "Recent",
+		`id="workflows"`, `id="schedules"`, `id="look"`, `id="recent"`, `id="pipeline"`,
+		`id="sandbox"`, `id="off-warning"`,
+		"Schedules", "Needs a look", "Recent", "Pipeline", "Sandbox",
 		"'/api/state'", "'/api/runs?status='",
 	} {
 		if !strings.Contains(page, landmark) {
@@ -140,14 +152,26 @@ func TestPageReadsKeysTheAPIServes(t *testing.T) {
 	for _, w := range workflows {
 		row := object(t, w)
 		hasKeys(t, "workflow", row)
+		hasKeys(t, "starts_on", object(t, row["starts_on"]))
+		hasKeys(t, "emits", object(t, row["emits"]))
+		hasKeys(t, "sandbox", object(t, row["sandbox"]))
 		if row["name"] == "limited" {
 			hasKeys(t, "limit", object(t, row["limit"]))
 		}
 	}
 	// The feed's times are left out until the feed is read or loses
-	// events, which this server without an events service never does; the
-	// server encodes app.State, so its encoding carries the keys.
-	data, err := json.Marshal(app.State{Feed: app.FeedState{ReadAt: t0, Gap: true, GapAt: t0}})
+	// events, which this server without an events service never does, a
+	// schedule's times until the scheduler looks, and a consumer in a
+	// config with no pipeline; the server encodes app.State, so its
+	// encoding carries the keys.
+	data, err := json.Marshal(app.State{
+		Feed: app.FeedState{ReadAt: t0, Gap: true, GapAt: t0},
+		Workflows: []app.WorkflowState{{
+			Name:      "timed",
+			Schedule:  &app.ScheduleState{Spec: "every 15m", Next: t0, Last: t0},
+			Consumers: []app.Consumer{{Kind: "demo.built", Workflow: "next", Via: "on"}},
+		}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,6 +180,16 @@ func TestPageReadsKeysTheAPIServes(t *testing.T) {
 		t.Fatal(err)
 	}
 	hasKeys(t, "feed", object(t, full["feed"]))
+	rows, ok := full["workflows"].([]any)
+	if !ok || len(rows) != 1 {
+		t.Fatalf("encoded workflows = %v, want the one with a schedule", full["workflows"])
+	}
+	hasKeys(t, "schedule", object(t, object(t, rows[0])["schedule"]))
+	consumers, ok := object(t, rows[0])["consumers"].([]any)
+	if !ok || len(consumers) != 1 {
+		t.Fatalf("encoded consumers = %v, want one", object(t, rows[0])["consumers"])
+	}
+	hasKeys(t, "consumer", object(t, consumers[0]))
 
 	byKind := map[workflow.Status]string{
 		workflow.StatusWaiting:   "waiting run",

@@ -86,11 +86,15 @@ func TestServeRunsWithAMissingConfigDir(t *testing.T) {
 }
 
 // TestServeEndsAHeldWaitAtShutdown: a held wait ends when serve is told to
-// stop, and serve returns without waiting out the wait's timeout.
+// stop, and serve returns without waiting out the wait's timeout. Its
+// sandbox is off, so serve needs no srt-run on PATH.
 func TestServeEndsAHeldWaitAtShutdown(t *testing.T) {
 	configDir := t.TempDir()
-	writeFile(t, filepath.Join(configDir, "workflows", "demo.toml"),
-		"[workflow.demo]\n[[workflow.demo.step]]\nname = \"ack\"\nwait = \"0\"\n")
+	writeFile(
+		t,
+		filepath.Join(configDir, "workflows", "demo.toml"),
+		"[workflow.demo]\nsandbox = \"off\"\n[[workflow.demo.step]]\nname = \"ack\"\nwait = \"0\"\n",
+	)
 	url, stop := serving(t, configDir)
 	var st map[string]any
 	getJSON(t, url+"/api/state", &st)

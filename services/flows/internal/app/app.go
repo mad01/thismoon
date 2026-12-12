@@ -21,9 +21,24 @@
 // workflow with `emit` set ends each run with a step that sends an event
 // of that kind (emit), so one workflow's completed run can start another.
 //
+// A workflow with a schedule gets a run at each firing of it (schedule):
+// about once a minute, and at each firing, the scheduler starts the
+// newest firing whose run does not exist yet. It keeps no state on disk:
+// the run id names the firing, so a restart starts no firing twice.
+//
+// Each try of a run step appends its stderr, with its start and end, to
+// its workflow's log, <state>/logs/<workflow>.log (steplog). Prune leaves
+// the logs alone: a full log moves to .log.1 instead.
+//
+// serve runs outside srt and starts each step of a sandboxed workflow
+// through srt-run, under that workflow's own settings, which New writes to
+// <state>/sandbox/flows.<workflow>.json (sandbox). A workflow with sandbox
+// = "off" runs its steps as they are. New refuses to start rather than
+// run a sandboxed step without its sandbox.
+//
 // Once an hour the app removes the finished runs whose last change is
-// older than prune_after (prune). An event that old starts nothing, so a
-// replayed event cannot start a pruned run again.
+// older than prune_after (prune). An event or a firing that old starts
+// nothing, so neither can start a pruned run again.
 package app
 
 import (
@@ -47,13 +62,16 @@ import (
 	"github.com/mad01/thismoon/services/flows/internal/feed"
 	"github.com/mad01/thismoon/services/flows/internal/flow"
 	"github.com/mad01/thismoon/services/flows/internal/limit"
+	"github.com/mad01/thismoon/services/flows/internal/schedule"
 )
 
 // The files and directories under the state directory.
 const (
-	runsDir    = "runs"        // runs/<workflow>/<id>.json, one store per workflow
-	limitsFile = "limits.json" // the limiter's try counts
-	cursorFile = "cursor.json" // the feed cursor: {"after":"<event id>"}
+	runsDir    = "runs"            // runs/<workflow>/<id>.json, one store per workflow
+	limitsFile = "limits.json"     // the limiter's try counts
+	cursorFile = "cursor.json"     // the feed cursor: {"after":"<event id>"}
+	logsDir    = "logs"            // logs/<workflow>.log and .log.1: each try's stderr (steplog)
+	sandboxDir = config.SandboxDir // sandbox/flows.<workflow>.json: srt settings, owner-only (sandbox)
 )
 
 var (
@@ -76,18 +94,22 @@ type App struct {
 	hub        *hub
 	engines    map[string]*engine // by workflow name; fixed after New
 	names      []string           // the declared workflow names, sorted
+	scheduled  []*engine          // the workflows with a schedule, in name order; fixed after New
+	loc        *time.Location     // the zone a daily schedule reads its time of day in
 	eventsURL  string             // where the feed is read and emits go; empty for neither
-	pruneAfter time.Duration      // older events start nothing, older finished runs go; 0 is no limit
+	pruneAfter time.Duration      // older events and firings start nothing, older finished runs go; 0 is no limit
 	reader     *feed.Reader       // nil with no events URL or an unreadable cursor
 
-	mu     sync.Mutex
-	feed   FeedState
-	pruned PruneState // the last prune pass
+	mu        sync.Mutex
+	feed      FeedState
+	pruned    PruneState               // the last prune pass
+	schedules map[string]ScheduleState // by workflow name, one per workflow with a schedule
 }
 
 // engine is one declared workflow and the Engine that runs it.
 type engine struct {
 	def  config.Workflow
+	spec schedule.Spec // the zero Spec for a workflow with no schedule
 	eng  *workflow.Engine
 	poke chan struct{} // one slot: a poke sent while the loop is busy waits there
 }
@@ -110,13 +132,25 @@ func (e *engine) wake() {
 // holds the state directory's lock, since a second App on the same
 // directory would run the same steps again.
 //
+// A daily schedule reads its time of day in the zone of the clock's Now
+// as New reads it: the local zone as serve starts, for the wall clock.
+//
 // With cfg.EventsURL empty the app reads no feed. config.Load always sets
 // it; a config built by hand, as in a test, may leave it out, and then
 // declares no emit. A cursor file New cannot read is no error: the feed
 // stays unread, and the log and State say why, while the rest runs.
+//
+// Before anything else New readies the sandbox of each workflow that is
+// not off (prepareSandboxes), and returns its error when it cannot. A
+// workflow built by hand, as in a test, has no settings, so it needs
+// SandboxOff to start.
 func New(cfg config.Config, stateDir string, clock Clock) (*App, error) {
 	if clock == nil {
 		clock = systemClock{}
+	}
+	launches, err := prepareSandboxes(cfg.Workflows, stateDir)
+	if err != nil {
+		return nil, err
 	}
 	undeclared, err := UndeclaredRunDirs(stateDir, cfg.Workflows)
 	if err != nil {
@@ -140,11 +174,13 @@ func New(cfg config.Config, stateDir string, clock Clock) (*App, error) {
 		limiter:    lim,
 		hub:        newHub(),
 		engines:    map[string]*engine{},
+		loc:        clock.Now().Location(),
 		eventsURL:  cfg.EventsURL,
 		pruneAfter: cfg.PruneAfter,
+		schedules:  map[string]ScheduleState{},
 	}
 	for _, def := range cfg.Workflows {
-		e, err := a.newEngine(def, stateDir)
+		e, err := a.newEngine(def, stateDir, launches[def.Name])
 		if err != nil {
 			return nil, err
 		}
@@ -152,6 +188,15 @@ func New(cfg config.Config, stateDir string, clock Clock) (*App, error) {
 		a.names = append(a.names, def.Name)
 	}
 	slices.Sort(a.names)
+	for _, name := range a.names {
+		if e := a.engines[name]; !e.spec.IsZero() {
+			a.scheduled = append(a.scheduled, e)
+			a.schedules[name] = ScheduleState{
+				Spec:    e.spec.String(),
+				Overlap: string(overlapOf(e.def)),
+			}
+		}
+	}
 	a.reader = a.newReader(stateDir)
 	return a, nil
 }
@@ -192,8 +237,13 @@ func workflowLimits(defs []config.Workflow) map[string]limit.Limit {
 }
 
 // newEngine returns the engine of the workflow def, over its store under
-// stateDir, with the runs it holds loaded into the hub.
-func (a *App) newEngine(def config.Workflow, stateDir string) (*engine, error) {
+// stateDir, with the runs it holds loaded into the hub. Its run steps
+// start through launch, unless def is off.
+func (a *App) newEngine(def config.Workflow, stateDir string, launch flow.Launch) (*engine, error) {
+	spec, err := specOf(def.Schedule)
+	if err != nil {
+		return nil, fmt.Errorf("flows: workflow %s: %w", def.Name, err)
+	}
 	files, err := workflow.NewFileStore(filepath.Join(stateDir, runsDir, def.Name))
 	if err != nil {
 		return nil, err
@@ -204,7 +254,12 @@ func (a *App) newEngine(def config.Workflow, stateDir string) (*engine, error) {
 		Workers: def.Workers,
 		Gate:    gateOn(a.limiter),
 	})
-	if err := eng.Register(def.Name, flow.New(def, a.finishOf(def))); err != nil {
+	steps := flow.New(def, flow.Config{
+		Finish: a.finishOf(def),
+		Log:    newStepLog(stateDir, def.Name),
+		Launch: launch,
+	})
+	if err := eng.Register(def.Name, steps); err != nil {
 		return nil, err
 	}
 	runs, err := eng.List()
@@ -214,7 +269,7 @@ func (a *App) newEngine(def config.Workflow, stateDir string) (*engine, error) {
 		log.Printf("flows: workflow %s: %v", def.Name, err)
 	}
 	a.hub.load(runs)
-	return &engine{def: def, eng: eng, poke: make(chan struct{}, 1)}, nil
+	return &engine{def: def, spec: spec, eng: eng, poke: make(chan struct{}, 1)}, nil
 }
 
 // gateOn returns the engine gate that asks lim before each try of a
@@ -258,9 +313,9 @@ func UndeclaredRunDirs(stateDir string, workflows []config.Workflow) ([]string, 
 // It first reads the event feed to its head, so the runs that events
 // started while serve was down exist before the first tick; when events
 // cannot be read, that is logged and Run goes on. Then it runs one tick
-// loop per workflow, the feed reader and the prune loop side by side. A
-// step under way when ctx ends is stopped (its process group is killed)
-// and runs again on the next start.
+// loop per workflow, the feed reader, the scheduler and the prune loop
+// side by side. A step under way when ctx ends is stopped (its process
+// group is killed) and runs again on the next start.
 func (a *App) Run(ctx context.Context) {
 	if a.reader != nil {
 		a.reader.CatchUp(ctx)
@@ -274,6 +329,7 @@ func (a *App) Run(ctx context.Context) {
 	if a.reader != nil {
 		wg.Go(func() { a.reader.Follow(ctx) })
 	}
+	wg.Go(func() { a.scheduleLoop(ctx) })
 	wg.Go(func() { a.pruneLoop(ctx) })
 	wg.Wait()
 }

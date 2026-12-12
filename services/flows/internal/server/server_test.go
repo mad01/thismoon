@@ -258,8 +258,10 @@ func waitStep(name string) config.Step {
 	return config.Step{Name: name, Kind: config.StepWait}
 }
 
+// flowDef is a workflow with its sandbox off: one built by hand has no
+// settings, and app.New refuses a sandboxed workflow without them.
 func flowDef(name string, steps ...config.Step) config.Workflow {
-	return config.Workflow{Name: name, Workers: 1, Steps: steps}
+	return config.Workflow{Name: name, Workers: 1, SandboxOff: true, Steps: steps}
 }
 
 // okStep is a run step that prints {"ok":true}.
@@ -974,7 +976,8 @@ func TestWaitQueryRepeats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(sel.IDs, ",") != "demo.a,demo.b" || strings.Join(sel.Prefixes, ",") != "x.,y." ||
+	if strings.Join(sel.IDs, ",") != "demo.a,demo.b" ||
+		strings.Join(sel.Prefixes, ",") != "x.,y." ||
 		sel.For != "ack" ||
 		sel.Timeout != MaxWait {
 		t.Errorf(

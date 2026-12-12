@@ -1,0 +1,30 @@
+{
+  "enableWeakerNetworkIsolation": true,
+  "filesystem": {
+    "allowRead": [
+      "~/code/bin",
+      "/etc/flows",
+      "~/demo/in",
+      "/opt/data",
+      "~/demo/out"
+    ],
+    "allowWrite": [
+      "/private/tmp",
+      "/private/var/folders",
+      "~/demo/out"
+    ],
+    "denyRead": [
+      "~"
+    ],
+    "denyWrite": []
+  },
+  "network": {
+    "allowLocalBinding": true,
+    "allowedDomains": [
+      "api.example.com",
+      "*.example.org",
+      "example.net:8443"
+    ],
+    "deniedDomains": []
+  }
+}

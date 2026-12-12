@@ -51,7 +51,7 @@ func newEngine(
 		t.Fatal(err)
 	}
 	e := workflow.New(store, workflow.Config{Now: c.Now})
-	if err := e.Register(def.Name, flow.New(def, finish)); err != nil {
+	if err := e.Register(def.Name, flow.New(def, flow.Config{Finish: finish})); err != nil {
 		t.Fatal(err)
 	}
 	return e
@@ -62,15 +62,18 @@ func newEngine(
 func startRun(t *testing.T, def config.Workflow, input any) (*workflow.Engine, *clock) {
 	t.Helper()
 	c := &clock{now: t0}
-	e := newEngine(t, t.TempDir(), c, def, nil)
+	e := newEngine(t, t.TempDir(), c, def, flow.Finish{})
 	if ok, err := e.Start(def.Name, runID, input); err != nil || !ok {
 		t.Fatalf("Start = %v, %v, want true, nil", ok, err)
 	}
 	return e, c
 }
 
+// demo is a workflow with steps and its sandbox off: a workflow built by
+// hand has no settings to start a step under (TestSandboxedSteps has the
+// sandboxed ones).
 func demo(steps ...config.Step) config.Workflow {
-	return config.Workflow{Name: "demo", Workers: 1, Steps: steps}
+	return config.Workflow{Name: "demo", Workers: 1, SandboxOff: true, Steps: steps}
 }
 
 // sh is a run step that runs script with sh, with args as $1 and on. It
@@ -481,14 +484,14 @@ func TestRestartRunsNoFinishedStepAgain(t *testing.T) {
 	dir, count := t.TempDir(), filepath.Join(t.TempDir(), "count")
 	def := demo(sh("count", countScript(`echo '"counted"'`), count), wait("ack", 0))
 	c := &clock{now: t0}
-	first := newEngine(t, dir, c, def, nil)
+	first := newEngine(t, dir, c, def, flow.Finish{})
 	if _, err := first.Start("demo", runID, nil); err != nil {
 		t.Fatal(err)
 	}
 	tick(t, first)
 	wantStatus(t, first, workflow.StatusWaiting)
 
-	second := newEngine(t, dir, c, def, nil)
+	second := newEngine(t, dir, c, def, flow.Finish{})
 	if err := second.Resume(runID, "ack", true); err != nil {
 		t.Fatal(err)
 	}
@@ -507,12 +510,16 @@ func TestFinishRunsLast(t *testing.T) {
 		calls int
 		got   flow.State
 	)
-	finish := func(r *workflow.Run, state flow.State) error {
-		return r.Do("_last", func(context.Context) error {
-			calls++
-			got = state
-			return nil
-		})
+	rec := &failRecorder{}
+	finish := flow.Finish{
+		Completed: func(r *workflow.Run, state flow.State) error {
+			return r.Do("_last", func(context.Context) error {
+				calls++
+				got = state
+				return nil
+			})
+		},
+		Failed: rec.failed,
 	}
 	c := &clock{now: t0}
 	e := newEngine(t, t.TempDir(), c, demo(sh("a", "echo 1"), sh("b", "echo 2")), finish)
@@ -527,6 +534,180 @@ func TestFinishRunsLast(t *testing.T) {
 	}
 	sameJSON(t, "finish saw steps.a", got.Steps["a"], `1`)
 	sameJSON(t, "finish saw steps.b", got.Steps["b"], `2`)
+	if len(rec.tries) != 0 {
+		t.Errorf("Failed ran %d times for a run that completed, want 0", len(rec.tries))
+	}
+}
+
+// failRecorder is a Finish.Failed that runs the step _failed, tried twice
+// a minute apart. Try n records the failure and state it got and returns
+// errs[n-1], or nil past the end of errs.
+type failRecorder struct {
+	tries []flow.Failure // the failure each try got
+	state flow.State     // the state the last try got
+	errs  []error
+}
+
+func (f *failRecorder) failed(r *workflow.Run, state flow.State, failure flow.Failure) error {
+	return r.Do("_failed", func(context.Context) error {
+		f.tries = append(f.tries, failure)
+		f.state = state
+		if n := len(f.tries); n <= len(f.errs) {
+			return f.errs[n-1]
+		}
+		return nil
+	}, workflow.Retry{Tries: 2, Backoff: []time.Duration{time.Minute}})
+}
+
+// failingDemo is a workflow whose step b fails for good on its first try,
+// after a, and before c, which counts its runs in the file count.
+func failingDemo(count string) config.Workflow {
+	return demo(
+		sh("a", "echo 1"),
+		sh("b", `echo boom >&2; exit 3`),
+		sh("c", countScript(`echo 3`), count),
+	)
+}
+
+// TestFailedRunsOnAFinalFailure: a declared step that fails for good runs
+// Finish.Failed once, with that step's name and error and the results of
+// the steps before it; then the run fails with the step's error, and no
+// later step and no Completed runs.
+func TestFailedRunsOnAFinalFailure(t *testing.T) {
+	count := filepath.Join(t.TempDir(), "count")
+	rec := &failRecorder{}
+	completed := 0
+	finish := flow.Finish{
+		Completed: func(*workflow.Run, flow.State) error {
+			completed++
+			return nil
+		},
+		Failed: rec.failed,
+	}
+	e := newEngine(t, t.TempDir(), &clock{now: t0}, failingDemo(count), finish)
+	if _, err := e.Start("demo", runID, nil); err != nil {
+		t.Fatal(err)
+	}
+	tick(t, e)
+	in := wantStatus(t, e, workflow.StatusFailed)
+	if !strings.Contains(in.Error, `step "b" failed`) || strings.Contains(in.Error, "_failed") {
+		t.Errorf("error %q, want b's error alone", in.Error)
+	}
+	if len(rec.tries) != 1 || rec.tries[0].Step != "b" ||
+		!strings.Contains(rec.tries[0].Error, "exit code 3") ||
+		!strings.Contains(rec.tries[0].Error, "boom") {
+		t.Fatalf("Failed got %+v, want one call for b with its exit code and stderr", rec.tries)
+	}
+	if len(rec.state.Steps) != 1 {
+		t.Errorf("Failed saw steps %v, want a's result alone", rec.state.Steps)
+	}
+	sameJSON(t, "Failed saw steps.a", rec.state.Steps["a"], `1`)
+	if n := lines(t, count); n != 0 || completed != 0 {
+		t.Errorf("after b failed: c ran %d times and Completed %d, want 0 and 0", n, completed)
+	}
+}
+
+// TestFailedSkipsATryThatIsRetried: a failed try that a later try of the
+// same step makes good runs no Finish.Failed.
+func TestFailedSkipsATryThatIsRetried(t *testing.T) {
+	s := sh("s", `if [ "$FLOWS_TRY" = 1 ]; then exit 1; fi; echo 2`)
+	s.Tries, s.Backoff = 2, []time.Duration{time.Minute}
+	rec := &failRecorder{}
+	c := &clock{now: t0}
+	e := newEngine(t, t.TempDir(), c, demo(s), flow.Finish{Failed: rec.failed})
+	if _, err := e.Start("demo", runID, nil); err != nil {
+		t.Fatal(err)
+	}
+	tick(t, e)
+	wantStatus(t, e, workflow.StatusWaiting)
+	c.Add(time.Minute)
+	tick(t, e)
+	wantStatus(t, e, workflow.StatusCompleted)
+	if len(rec.tries) != 0 {
+		t.Errorf("Failed ran %d times, want 0", len(rec.tries))
+	}
+}
+
+// TestFailedIsTriedAgain: a Finish.Failed whose step fails a try leaves the
+// run waiting for its next try; that advance replays the failed step from
+// its record, runs no step again, and then fails the run with the step's
+// error.
+func TestFailedIsTriedAgain(t *testing.T) {
+	dir, count := t.TempDir(), filepath.Join(t.TempDir(), "count")
+	bCount := filepath.Join(t.TempDir(), "b")
+	def := failingDemo(count)
+	def.Steps[1] = sh("b", countScript(`exit 3`), bCount)
+	rec := &failRecorder{errs: []error{errors.New("events is down")}}
+	c := &clock{now: t0}
+	e := newEngine(t, dir, c, def, flow.Finish{Failed: rec.failed})
+	if _, err := e.Start("demo", runID, nil); err != nil {
+		t.Fatal(err)
+	}
+	tick(t, e)
+	if in := wantStatus(t, e, workflow.StatusWaiting); !in.WakeAt.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("wake at %v after Failed's first try, want %v", in.WakeAt, t0.Add(time.Minute))
+	}
+
+	c.Add(time.Minute)
+	restarted := newEngine(t, dir, c, def, flow.Finish{Failed: rec.failed})
+	tick(t, restarted)
+	in := wantStatus(t, restarted, workflow.StatusFailed)
+	if !strings.Contains(in.Error, `step "b" failed`) || strings.Contains(in.Error, "_failed") {
+		t.Errorf("error %q, want b's error alone", in.Error)
+	}
+	if len(rec.tries) != 2 || rec.tries[1].Step != "b" {
+		t.Errorf("Failed tries = %+v, want 2 for b", rec.tries)
+	}
+	if bRuns, cRuns := lines(t, bCount), lines(t, count); bRuns != 1 || cRuns != 0 {
+		t.Errorf("b ran %d times and c %d, want 1 and 0", bRuns, cRuns)
+	}
+}
+
+// TestFailedThatFailsForGoodFailsWithBoth: when the Finish.Failed step
+// fails for good too, the run's error names both steps.
+func TestFailedThatFailsForGoodFailsWithBoth(t *testing.T) {
+	rec := &failRecorder{errs: []error{workflow.Fatal(errors.New("refused"))}}
+	e := newEngine(t, t.TempDir(), &clock{now: t0}, failingDemo(filepath.Join(t.TempDir(), "n")),
+		flow.Finish{Failed: rec.failed})
+	if _, err := e.Start("demo", runID, nil); err != nil {
+		t.Fatal(err)
+	}
+	tick(t, e)
+	in := wantStatus(t, e, workflow.StatusFailed)
+	for _, want := range []string{`step "b" failed`, `step "_failed" failed: refused`} {
+		if !strings.Contains(in.Error, want) {
+			t.Errorf("error %q does not hold %q", in.Error, want)
+		}
+	}
+}
+
+// TestCancelRunsNoFailed: a run cancelled while its step runs is
+// cancelled, and runs no Finish.Failed.
+func TestCancelRunsNoFailed(t *testing.T) {
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "pid")
+	rec := &failRecorder{}
+	e := newEngine(t, t.TempDir(), &clock{now: t0},
+		demo(sh("s", countScript(orphanScript), filepath.Join(dir, "count"), pidFile)),
+		flow.Finish{Failed: rec.failed})
+	if _, err := e.Start("demo", runID, nil); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = e.Advance(context.Background(), runID)
+	}()
+	pid := pidIn(t, pidFile)
+	if err := e.Cancel(runID, "stop"); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	wantGone(t, pid)
+	wantStatus(t, e, workflow.StatusCancelled)
+	if len(rec.tries) != 0 {
+		t.Errorf("Failed ran %d times for a cancelled run, want 0", len(rec.tries))
+	}
 }
 
 // TestChangedStepsFailTheRun: a run started under one declaration and
@@ -575,7 +756,7 @@ func TestChangedStepsFailTheRun(t *testing.T) {
 			dir, count := t.TempDir(), filepath.Join(t.TempDir(), "count")
 			c := &clock{now: t0}
 			before := demo(counting("count", count), wait("ack", 0), counting("after", count))
-			first := newEngine(t, dir, c, before, nil)
+			first := newEngine(t, dir, c, before, flow.Finish{})
 			if _, err := first.Start("demo", runID, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -587,7 +768,8 @@ func TestChangedStepsFailTheRun(t *testing.T) {
 				t.Errorf("output shape = %q, want %q", got, want)
 			}
 
-			second := newEngine(t, dir, c, demo(tc.edit(count)...), nil)
+			rec := &failRecorder{}
+			second := newEngine(t, dir, c, demo(tc.edit(count)...), flow.Finish{Failed: rec.failed})
 			if err := second.Resume(runID, "ack", true); err != nil {
 				t.Fatal(err)
 			}
@@ -608,7 +790,31 @@ func TestChangedStepsFailTheRun(t *testing.T) {
 			if n := lines(t, count); n != 1 {
 				t.Errorf("commands ran %d times, want 1: count before, nothing now", n)
 			}
+			if len(rec.tries) != 0 {
+				t.Errorf("Failed ran %d times on a steps change, want 0", len(rec.tries))
+			}
 		})
+	}
+}
+
+// TestSandboxedSteps: a sandboxed workflow given no Launch fails its run
+// step for good on the first try, with tries left, and its command never
+// runs: no step starts outside its sandbox. (command_test.go starts steps
+// through a stand-in launcher.)
+func TestSandboxedSteps(t *testing.T) {
+	count := filepath.Join(t.TempDir(), "count")
+	s := sh("s", countScript("true"), count)
+	s.Tries, s.Backoff = 3, []time.Duration{time.Minute}
+	def := demo(s)
+	def.SandboxOff = false
+	e, _ := startRun(t, def, nil)
+	tick(t, e)
+	in := wantStatus(t, e, workflow.StatusFailed)
+	if !strings.Contains(in.Error, "workflow demo is sandboxed, but flows has no launcher") {
+		t.Errorf("error %q does not say why", in.Error)
+	}
+	if n := lines(t, count); n != 0 {
+		t.Errorf("the command ran %d times, want 0", n)
 	}
 }
 
@@ -644,7 +850,7 @@ func TestRunWithNoShapeGoesOn(t *testing.T) {
 
 	def := demo(sh("count", countScript(`echo '"again"'`), count), wait("ack", 0),
 		sh("after", `cat >/dev/null; echo '"after"'`))
-	next := newEngine(t, dir, c, def, nil)
+	next := newEngine(t, dir, c, def, flow.Finish{})
 	if err := next.Resume(runID, "ack", true); err != nil {
 		t.Fatal(err)
 	}

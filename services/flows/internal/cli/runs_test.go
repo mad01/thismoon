@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,9 +28,12 @@ import (
 
 // demoFlow is the workflow the command tests run: a shell step that reads
 // the run's state document and prints {"ok":true}, then the wait step ack.
+// Its sandbox is off: one built by hand has no settings, and app.New
+// refuses a sandboxed workflow without them.
 var demoFlow = config.Workflow{
-	Name:    "demo",
-	Workers: 1,
+	Name:       "demo",
+	Workers:    1,
+	SandboxOff: true,
 	Steps: []config.Step{
 		{
 			Name:    "work",
@@ -326,9 +330,15 @@ func TestStatus(t *testing.T) {
 			row = f
 		}
 	}
-	// demo, workers, pending, running, waiting, held, limit
-	if want := []string{"demo", "1", "0", "0", "1", "0", "none"}; strings.Join(row, " ") !=
-		strings.Join(want, " ") {
+	// demo, workers, pending, running, waiting, held, next (no schedule), limit, sandbox
+	if want := []string{"demo", "1", "0", "0", "1", "0", "-", "none", "OFF"}; strings.Join(
+		row,
+		" ",
+	) !=
+		strings.Join(
+			want,
+			" ",
+		) {
 		t.Errorf("status demo row = %v, want %v", row, want)
 	}
 
@@ -338,6 +348,194 @@ func TestStatus(t *testing.T) {
 		if _, ok := st[key]; !ok {
 			t.Errorf("status -o json = %v, lacks %q", st, key)
 		}
+	}
+}
+
+// TestStatusShowsSchedules: NEXT is the next firing, "-" with no schedule
+// and "starting" before the first look; a line under the table says why
+// the newest firing has no run, and how many firings were dropped.
+func TestStatusShowsSchedules(t *testing.T) {
+	last := time.Date(2026, 12, 12, 6, 30, 0, 0, time.UTC)
+	next := last.Add(15 * time.Minute)
+	sched := func(edit func(*client.ScheduleState)) *client.ScheduleState {
+		s := &client.ScheduleState{
+			Spec: "every 15m", Overlap: "wait", Next: next, Last: last,
+			Run: "x.at-2026-12-12-0630z",
+		}
+		if edit != nil {
+			edit(s)
+		}
+		return s
+	}
+	st := client.State{Workflows: []client.WorkflowState{
+		{Name: "plain"},
+		{Name: "fresh", Schedule: &client.ScheduleState{Spec: "daily 07:30", Overlap: "wait"}},
+		{Name: "ontime", Schedule: sched(nil)},
+		{Name: "blocked", Schedule: sched(func(s *client.ScheduleState) {
+			s.Skipped, s.BlockedBy, s.Dropped = app.SkipWaiting, "blocked.at-2026-12-12-0615z", 2
+		})},
+		{
+			Name:     "old",
+			Schedule: sched(func(s *client.ScheduleState) { s.Skipped = app.SkipTooOld }),
+		},
+		{
+			Name:     "broken",
+			Schedule: sched(func(s *client.ScheduleState) { s.Error = "read: fault" }),
+		},
+		{Name: "dropped", Schedule: sched(func(s *client.ScheduleState) { s.Dropped = 1 })},
+	}}
+	var buf strings.Builder
+	if err := writeState(&buf, st); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+
+	rows := map[string]string{}
+	for line := range strings.Lines(out) {
+		if f := strings.Fields(line); len(f) > 6 && f[1] == "0" {
+			rows[f[0]] = strings.Join(f[6:len(f)-2], " ") // the NEXT cell, before LIMIT and SANDBOX
+		}
+	}
+	for name, want := range map[string]string{
+		"plain": "-", "fresh": "starting", "ontime": stamp(next), "blocked": stamp(next),
+	} {
+		if rows[name] != want {
+			t.Errorf("status NEXT of %s = %q, want %q:\n%s", name, rows[name], want, out)
+		}
+	}
+
+	firing := "the firing at " + stamp(last)
+	for _, want := range []string{
+		"blocked: " + firing + " waits for blocked.at-2026-12-12-0615z; " +
+			"2 firings waited and never started since serve started\n",
+		"old: " + firing + " is older than prune_after, so it does not start\n",
+		"broken: " + firing + " did not start: read: fault\n",
+		"dropped: 1 firing waited and never started since serve started\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("status lacks %q:\n%s", want, out)
+		}
+	}
+	for _, name := range []string{"plain", "fresh", "ontime"} {
+		if strings.Contains(out, name+": ") {
+			t.Errorf("status has a schedule line for %s, which has nothing to say:\n%s", name, out)
+		}
+	}
+}
+
+// TestStatusShowsTheSandbox: SANDBOX is the mode, OFF in capitals, and "-"
+// from a serve that predates it; a line under the table warns of each
+// workflow that is off and lists what each grant adds. The default reach
+// has no line.
+func TestStatusShowsTheSandbox(t *testing.T) {
+	none := []string{}
+	st := client.State{Workflows: []client.WorkflowState{
+		{Name: "plain", Sandbox: client.SandboxState{Mode: "default", Label: "flows.plain"}},
+		{Name: "fetch", Sandbox: client.SandboxState{
+			Mode: "granted", Label: "flows.fetch", Hosts: []string{"api.example.com", "*.example.org"},
+			Reads: none, Writes: []string{"/data/demo/out"},
+		}},
+		{Name: "legacy", Sandbox: client.SandboxState{Mode: "off"}},
+		{Name: "older"},
+	}}
+	var buf strings.Builder
+	if err := writeState(&buf, st); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	cells := map[string]string{}
+	for line := range strings.Lines(out) {
+		if f := strings.Fields(line); len(f) == 9 {
+			cells[f[0]] = f[8]
+		}
+	}
+	for name, want := range map[string]string{
+		"WORKFLOW": "SANDBOX", "plain": "default", "fetch": "granted", "legacy": "OFF", "older": "-",
+	} {
+		if cells[name] != want {
+			t.Errorf("status SANDBOX of %s = %q, want %q:\n%s", name, cells[name], want, out)
+		}
+	}
+	for _, want := range []string{
+		"fetch: grant adds hosts api.example.com, *.example.org; writes /data/demo/out\n",
+		"legacy: WARNING: sandbox off, so its steps run with all the access of the user serve runs as\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("status lacks %q:\n%s", want, out)
+		}
+	}
+	for _, name := range []string{"plain", "older"} {
+		if strings.Contains(out, name+": ") {
+			t.Errorf("status has a line for %s, whose sandbox has nothing to say:\n%s", name, out)
+		}
+	}
+}
+
+// TestStatusShowsThePipeline: a second table gives each workflow a line
+// per item: what starts it, each kind it emits and each workflow that kind
+// reaches; a wake shows on the emitter's row only. With no workflow in a
+// pipeline the table is left out.
+func TestStatusShowsThePipeline(t *testing.T) {
+	st := client.State{Workflows: []client.WorkflowState{
+		{
+			Name:     "build",
+			StartsOn: client.StartsOn{Kinds: []string{"demo.push"}},
+			Emits:    client.Emits{Completed: "demo.built", Failed: "demo.build-failed"},
+			Consumers: []client.Consumer{
+				{Kind: "demo.build-failed", Workflow: "report", Via: "wake"},
+				{Kind: "demo.built", Workflow: "lint", Via: "on"},
+				{Kind: "demo.built", Workflow: "test", Via: "on"},
+			},
+		},
+		{
+			Name:     "report",
+			StartsOn: client.StartsOn{Kinds: []string{"demo.push"}, Schedule: "daily 07:30"},
+			WakesOn:  []string{"demo.build-failed"},
+			Emits:    client.Emits{Completed: "demo.reported"},
+		},
+		{Name: "plain"},
+	}}
+	var buf strings.Builder
+	if err := writeState(&buf, st); err != nil {
+		t.Fatal(err)
+	}
+	_, table, ok := strings.Cut(buf.String(), "\n\n")
+	if !ok {
+		t.Fatalf("status has no pipeline table after a blank line:\n%s", buf.String())
+	}
+	var got []string
+	for line := range strings.Lines(table) {
+		got = append(got, strings.Join(strings.Fields(line), " "))
+	}
+	want := []string{
+		"WORKFLOW STARTS ON EMITS STARTS NEXT",
+		"build demo.push demo.built lint",
+		"test",
+		"demo.build-failed (failed) report (wake)",
+		"report demo.push demo.reported -",
+		"daily 07:30",
+		"plain by hand - -",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf(
+			"status pipeline =\n%s\nwant\n%s",
+			strings.Join(got, "\n"),
+			strings.Join(want, "\n"),
+		)
+	}
+	for line := range strings.Lines(table) {
+		line = strings.TrimSuffix(line, "\n")
+		if len(line) > 80 || strings.TrimRight(line, " ") != line {
+			t.Errorf("pipeline line %q is over 80 columns or ends in blanks", line)
+		}
+	}
+
+	buf.Reset()
+	if err := writeState(&buf, client.State{Workflows: []client.WorkflowState{{Name: "plain"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "STARTS ON") {
+		t.Errorf("status with no pipeline shows the table:\n%s", buf.String())
 	}
 }
 

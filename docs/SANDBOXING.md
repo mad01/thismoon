@@ -194,7 +194,10 @@ file there could be rewritten by the process it confines, and it would load
 on the next launch. A symlinked policy is no safer in a writable directory,
 since the link itself can be swapped. So every settings file lives in
 `~/.config/srt/`, which no fleet sandbox may write, and so does the link
-target if the consuming repo symlinks it from a checkout.
+target if the consuming repo symlinks it from a checkout. flows is the one
+exception: serve writes each workflow's settings into its own state dir,
+which no workflow's grant may reach
+([flows: each step in its own sandbox](#flows-each-step-in-its-own-sandbox)).
 
 ### Machine-specific hosts
 
@@ -481,10 +484,11 @@ t-man add --name events \
   $HOME/code/bin/events serve --port 7430 --workdir $HOME/.local/share/events
 ```
 
-events, moondb, flows, present serve, deps, status and speak-web run this
-way. flows runs the commands its workflows declare as its children, and
-they inherit the sandbox, so its grants are every step's too
-(`recipes/flows/CLAUDE.md`). What carries over to the next one:
+events, moondb, present serve, deps, status and speak-web run this way.
+flows does not: it runs outside srt and starts each step of a workflow in
+a sandbox of its own
+([flows: each step in its own sandbox](#flows-each-step-in-its-own-sandbox)).
+What carries over to the next one:
 
 - **The label is the service name.** The settings file's name gives the
   label, and it matches the t-man name. present serve is the exception: its
@@ -515,9 +519,82 @@ they inherit the sandbox, so its grants are every step's too
   posts to events), `reads: [~/code/bin, workdir]`, `writes: [workdir,
   temp]`, no `egress`. Add only what a probe shows the service needs.
 
-Three services stay outside srt: csl-web, sandbox-watch and d-man. The ADR
-amendment in [docs/adr/0006](adr/0006-recipe-layering-and-platform-deps.md)
-records why. Their components say so with `sandbox: none` and the reason.
+Four services stay outside srt: csl-web, sandbox-watch, d-man and flows
+serve. The ADR amendments in
+[docs/adr/0006](adr/0006-recipe-layering-and-platform-deps.md) record why.
+Their components say so with `sandbox: none` and the reason.
+
+### flows: each step in its own sandbox
+
+flows runs the commands its owner declares in workflow files. A sandboxed
+process cannot give a child more access than it has, so one sandbox
+around serve would hold every workflow to the same grants. serve therefore
+runs outside srt and starts each run step through `srt-run`, with settings
+built from that step's workflow. The decision and its costs are
+[docs/adr/0063](adr/0063-flows-sandboxes-each-step-not-itself.md).
+
+- **The registration** is `t-man add --name flows --path <PATH>
+  --extra-log sandbox=... -- ~/code/bin/flows serve ...`, with no `srt-run`
+  in front. serve refuses to start when `SRT_RUN` is in its environment,
+  which is what a registration under `srt-run` gives it.
+  `recipes/flows/flows-service-test.sh` checks the line.
+- **The launch.** serve looks `srt-run` up on its own PATH when it starts,
+  and refuses to start when a sandboxed workflow exists and the launcher is
+  missing or not executable. A step runs as `srt-run
+  ~/.local/state/flows/sandbox/flows.<workflow>.json /usr/bin/env
+  PATH=<serve's PATH> <argv>`. `/usr/bin/env` puts serve's PATH back in
+  place of the one `srt-run` builds, which starts with the mise shims dir
+  that no step can read. serve drops `SRT_RUN_ALLOW_DOMAINS` and
+  `SRT_RUN_LABEL` from a step's environment, so a host comes only from the
+  grant.
+- **The settings.** serve renders each sandboxed workflow's grant through
+  `kit/access`, the renderer `srtspec` uses, and writes the result to
+  `~/.local/state/flows/sandbox/flows.<workflow>.json` at every start
+  (directory mode 700, files 600). It removes the files no workflow
+  declares. The file name is the label, so the ledger and the banners say
+  `flows.<workflow>`. No grant may write the state dir, so no step can
+  change a policy. `srtspec verify` never sees these files: they come from
+  the owner's config at run time, and the config load refuses a grant the
+  renderer would refuse. `srtspec explain` reads `~/.config/srt/` only;
+  read the file itself instead.
+- **The expansion layer** `~/.config/srt/flows.<workflow>.local.json`
+  still widens one workflow on one machine, since `srt-run` finds it by
+  label. Put the need in the workflow's grant instead: every machine gets
+  it, and the load checks it.
+
+What a step reaches:
+
+| Workflow | Reads in `~` | Writes | Network |
+|---|---|---|---|
+| no `grant` | `~/code/bin` and the config dir | the temp dirs | loopback |
+| a `grant` | also `grant.reads` and `grant.writes` | also `grant.writes` | also `grant.hosts` |
+| `sandbox = "off"` | all the user can | all the user can | any host |
+
+Outside `~` a sandboxed step reads what the user can. The load refuses
+any grant that reaches `~/.ssh` or the home directory as a whole. It also
+refuses a write grant that reaches the state dir, the config dir, a
+directory on serve's PATH or a step's own command
+([`services/flows/config.md`](../services/flows/config.md), "Sandbox and
+grant keys").
+
+serve itself has the user's full access: it reads every file the user
+can, writes anywhere the user can and may reach any host. No sandbox
+contains a bug in serve. What stands in for one:
+
+- serve listens on `127.0.0.1` only.
+- serve refuses every request whose Host is not a loopback name with its
+  port, and a request from another origin that changes state. So a web
+  page cannot drive it.
+- The load refuses a grant that would let a step write the config dir,
+  the state dir, a directory on serve's PATH or a step's command. So no
+  step can change what serve runs or the policy it runs under.
+
+serve does not authenticate calls on loopback. A step of one workflow can
+start a run of a wider one with input it picks, send a value to a wait or
+cancel a run. A step can also call every other service that listens on
+this machine, since its sandbox allows every loopback port. The config
+dir is the trust boundary: whoever can write it, or a file it links to,
+decides what runs and what it reaches.
 
 ### git inside the sandbox
 
@@ -686,8 +763,9 @@ Three outcomes:
 1. **Real breakage.** The tool's function fails and the denied path is
    something it legitimately needs. Add the narrowest allow (a path, not a
    parent directory) to its manifest and render, or to the machine's
-   expansion layer when only that machine needs it. Restart the process and
-   confirm it works. Never add allows preemptively.
+   expansion layer when only that machine needs it. For a flows step
+   (label `flows.<workflow>`), the allow goes in that workflow's `grant`.
+   Restart the process and confirm it works. Never add allows preemptively.
 2. **Expected noise.** The tool works and the denial is discovery probing:
    dotenv loaders, AWS/GCP SDK credential chains and `~/.netrc` lookups all
    scan paths they never use. Add a tight extended-regex (ERE) line to

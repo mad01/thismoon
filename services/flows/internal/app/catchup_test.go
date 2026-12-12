@@ -36,7 +36,7 @@ func TestCatchUpStartsRunsBeforeTheFirstTick(t *testing.T) {
 		EventsURL:  events,
 		PruneAfter: config.DefaultPruneAfter,
 		Workflows: []config.Workflow{{
-			Name: "demo", On: []string{"demo.hello"}, Workers: 1,
+			Name: "demo", On: []string{"demo.hello"}, Workers: 1, SandboxOff: true,
 			Steps: []config.Step{{Name: "ack", Kind: config.StepWait}},
 		}},
 	}, stateDir, apptest.NewClock(time.Now()))

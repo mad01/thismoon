@@ -84,7 +84,7 @@ func serve(ctx context.Context, sc serveConfig) error {
 		return err
 	}
 	defer func() { _ = lock.Unlock() }()
-	cfg, err := config.Load(sc.configDir)
+	cfg, err := config.Load(config.Dirs{Config: sc.configDir, State: sc.stateDir})
 	if err != nil {
 		return fmt.Errorf("load config %s:\n%w", sc.configDir, err)
 	}

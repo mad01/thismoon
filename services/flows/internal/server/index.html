@@ -20,8 +20,8 @@ code { font-family: var(--mono); font-size: 0.875em; overflow-wrap: anywhere; }
 /* The one-line state under the title: a badge, then plain words. */
 wk-subtitle .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; }
 wk-subtitle .line + .line { margin-top: 0.35rem; }
-#problem wk-callout { margin: 0 0 1.5rem; }
-#problem .title { font-weight: 600; }
+#problem wk-callout, #off-warning wk-callout { margin: 0 0 1.5rem; }
+#problem .title, #off-warning .title { font-weight: 600; }
 
 #top { margin-bottom: 2.75rem; }
 .parts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
@@ -37,6 +37,21 @@ wk-subtitle .line + .line { margin-top: 0.35rem; }
 .flows wk-table .name { font-weight: 600; overflow-wrap: anywhere; }
 .flows tr.mark-held td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
 .flows tr.mark-full td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+/* webkit gives wk-section display: block, which would beat [hidden]. */
+.flows wk-section[hidden] { display: none; }
+.flows .says { display: block; color: var(--text-2); }
+
+/* Pipeline: one item per line in a cell, a plain word under it; the
+   failed kind's word in red, so the failure path stands out. */
+.flows .intro { color: var(--text-2); margin: 0 0 0.75rem; }
+.flows .item { display: block; }
+.flows .item + .item { margin-top: 0.4rem; }
+.flows .sub.bad { color: var(--red); }
+
+/* Sandbox: a workflow whose sandbox is off says what its steps reach in
+   bold words, beside an amber badge and bar, so it cannot be missed. */
+.flows .reach-all { font-weight: 600; color: var(--text-1); }
+.flows .name + wk-badge { margin-left: 0.4rem; }
 
 /* Needs a look: one webkit disclosure per run, framed like a panel, with
    a bar in its state's colour. The summary row opens the run; its Open and
@@ -104,10 +119,20 @@ pre.run-json {
     <wk-subtitle id="subtitle">Loading…</wk-subtitle>
   </wk-page-header>
   <div id="problem" role="status" aria-live="polite"></div>
+  <div id="off-warning" role="status" aria-live="polite"></div>
   <wk-kv id="top" variant="card"></wk-kv>
   <wk-section>
     <wk-section-heading>Workflows</wk-section-heading>
     <div id="workflows"></div>
+  </wk-section>
+  <wk-section id="sandbox-section" hidden>
+    <wk-section-heading>Sandbox</wk-section-heading>
+    <p class="intro">The steps of each workflow run in a sandbox of their own. A sandboxed step reads <code>~/code/bin</code> and the config dir, writes the temp dirs, and reaches every port on loopback, so every local service and not only events and flows; its grant adds what the table lists. A denied access fails the try: its stderr in the workflow's log says so, and the sandbox ledger shows it under the label.</p>
+    <div id="sandbox"></div>
+  </wk-section>
+  <wk-section id="schedules-section" hidden>
+    <wk-section-heading>Schedules</wk-section-heading>
+    <div id="schedules"></div>
   </wk-section>
   <wk-section>
     <wk-section-heading>Needs a look</wk-section-heading>
@@ -116,6 +141,11 @@ pre.run-json {
   <wk-section>
     <wk-section-heading>Recent</wk-section-heading>
     <div id="recent"></div>
+  </wk-section>
+  <wk-section id="pipeline-section" hidden>
+    <wk-section-heading>Pipeline</wk-section-heading>
+    <p class="intro">What starts each workflow, the event it sends when it ends, and the workflows that event starts next.</p>
+    <div id="pipeline"></div>
   </wk-section>
 </main>
 
@@ -138,6 +168,11 @@ pre.run-json {
   var LOOK_MAX = 20, RECENT_MAX = 10;
   // How long one request may take before the page counts it as failed.
   var FETCH_TIMEOUT_MS = 10000;
+  // How far past its next start a schedule may be before the page calls it
+  // late. The scheduler looks at each firing and at least once a minute,
+  // so one that works is never this late; flows doctor's schedules-on-time
+  // uses the same span.
+  var LATE_AFTER_MS = 2 * 60 * 1000;
 
   // Each kind of run row: the word it shows, in the service's own terms,
   // and its badge colour. A run that a limit holds is waiting with a held
@@ -148,6 +183,13 @@ pre.run-json {
     waiting:   {word: 'waiting',   variant: 'info'},
     completed: {word: 'completed', variant: 'ok'},
     cancelled: {word: 'cancelled', variant: 'stat'}
+  };
+  // Each sandbox mode: the word it shows and its badge colour. A workflow
+  // whose sandbox is off is a warning, with a bar on its row.
+  var SANDBOX_STATE = {
+    'default': {word: 'default', variant: 'ok'},
+    granted:   {word: 'granted', variant: 'info'},
+    off:       {word: 'off',     variant: 'warn', mark: 'held'}
   };
   // The reasons the feed reader left a start or a wake out, by API key.
   var SKIP_WORDS = [
@@ -161,8 +203,15 @@ pre.run-json {
   var problem = document.getElementById('problem');
   var topKv = document.getElementById('top');
   var workflowsBox = document.getElementById('workflows');
+  var offWarning = document.getElementById('off-warning');
+  var sandboxSection = document.getElementById('sandbox-section');
+  var sandboxBox = document.getElementById('sandbox');
+  var schedulesSection = document.getElementById('schedules-section');
+  var schedulesBox = document.getElementById('schedules');
   var lookBox = document.getElementById('look');
   var recentBox = document.getElementById('recent');
+  var pipelineSection = document.getElementById('pipeline-section');
+  var pipelineBox = document.getElementById('pipeline');
 
   var opened = {};        // run id -> true while its row is open
   var shown = {};         // box id -> the data it shows, as JSON
@@ -345,11 +394,19 @@ pre.run-json {
     ['Waiting', 'num'], ['Held', 'num'], ['Limit used'], ['Resets at']
   ];
 
+  // workflowName is the name, with a badge when the workflow's sandbox is
+  // off.
+  function workflowName(w){
+    var parts = [el('span', {class: 'name'}, w.name)];
+    if (isOff(w)) parts.push(badge({word: 'sandbox off', variant: 'warn'}));
+    return parts;
+  }
+
   function workflowRow(w){
     var st = workflowState(w), lim = w.limit;
     return el('tr', {class: st.mark ? 'mark-' + st.mark : null}, [
       cell('State', [badge(st)]),
-      cell('Workflow', [el('span', {class: 'name'}, w.name)]),
+      cell('Workflow', workflowName(w)),
       cell('Workers', [count(w.workers)], 'num'),
       cell('Pending', [count(w.pending)], 'num'),
       cell('Running', [count(w.running)], 'num'),
@@ -375,6 +432,216 @@ pre.run-json {
       }
       return [el('wk-table', {}, [el('table', {}, [
         head(WORKFLOW_COLS), el('tbody', {}, st.workflows.map(workflowRow))
+      ])])];
+    });
+  }
+
+  // ── Sandbox: per workflow, fenced or off, and what its grant adds ──
+
+  function isOff(w){ return !!w.sandbox && w.sandbox.mode === 'off'; }
+
+  // listItems is one line per entry of a grant list, or empty when the
+  // grant adds nothing there.
+  function listItems(list, empty){
+    return list.length ? list.map(function(x){ return item(el('code', {}, x)); }) : none(empty);
+  }
+
+  function reachAll(text){ return [el('span', {class: 'reach-all'}, text)]; }
+
+  // reachCells is the Hosts, Reads and Writes cells: what the grant adds,
+  // or, with the sandbox off, all of it.
+  function reachCells(s){
+    if (s.mode === 'off') {
+      return [reachAll('Any host'), reachAll('Any file you can read'), reachAll('Any file you can write')];
+    }
+    return [listItems(s.hosts, 'every local port, no other host'), listItems(s.reads, 'the default only'),
+      listItems(s.writes, 'temp dirs only')];
+  }
+
+  function sandboxRow(w){
+    var s = w.sandbox, st = SANDBOX_STATE[s.mode] || {word: s.mode, variant: 'stat'};
+    var reach = reachCells(s);
+    return el('tr', {class: st.mark ? 'mark-' + st.mark : null}, [
+      cell('Sandbox', [badge(st)]),
+      cell('Workflow', [el('span', {class: 'name'}, w.name), el('span', {class: 'sub'},
+        s.label ? ['label ', el('code', {}, s.label)] : 'no sandbox')]),
+      cell('Hosts', reach[0]),
+      cell('Reads', reach[1]),
+      cell('Writes', reach[2])
+    ]);
+  }
+
+  // offWarningLines is the callout over the page while any workflow runs
+  // with its sandbox off.
+  function offWarningLines(off){
+    var one = off.length === 1;
+    return [
+      el('div', {class: 'title'}, 'Sandbox off: ' + off.join(', ')),
+      el('div', {}, 'Every step of ' + (one ? 'this workflow' : 'these workflows') +
+        ' runs with all the access of the user flows serve runs as: any host, any file. ' +
+        'The other workflows keep their sandbox.'),
+      el('div', {}, ['To fence ' + (one ? 'it' : 'one') + ' again, remove ', el('code', {}, 'sandbox = "off"'),
+        ' from its file and restart flows serve.'])
+    ];
+  }
+
+  // renderSandbox shows the section when serve reports sandboxes, and the
+  // callout while a workflow's sandbox is off.
+  function renderSandbox(st){
+    var rows = st.workflows.filter(function(w){ return !!w.sandbox; });
+    sandboxSection.hidden = !rows.length;
+    draw(sandboxBox, rows.map(function(w){ return [w.name, w.sandbox]; }), function(){
+      if (!rows.length) return [];
+      return [el('wk-table', {}, [el('table', {}, [
+        head([['Sandbox'], ['Workflow'], ['Hosts'], ['Reads'], ['Writes']]),
+        el('tbody', {}, rows.map(sandboxRow))
+      ])])];
+    });
+    var off = rows.filter(isOff).map(function(w){ return w.name; });
+    draw(offWarning, off, function(){
+      return off.length ? [el('wk-callout', {variant: 'warn'}, offWarningLines(off))] : [];
+    });
+  }
+
+  // ── Schedules: one row per workflow with a schedule ──
+
+  function plural(n, word){ return n + ' ' + word + (n === 1 ? '' : 's'); }
+
+  // isLate says the scheduler has not looked since a firing came, now.
+  function isLate(s){ return !!s.next && Date.now() - Date.parse(s.next) > LATE_AFTER_MS; }
+
+  // scheduleState is a schedule's badge and row mark, from what the last
+  // look found. late is isLate(s), passed in so a redraw keys on it. A
+  // wait is late once the run it waits for has made a firing drop since a
+  // firing last started; drops before that start are no sign.
+  function scheduleState(s, late){
+    if (!s.last) return {word: 'not yet', variant: 'stat'};
+    if (late || s.error || (s.skipped === 'waiting' && s.dropped_since_start > 0)) {
+      return {word: s.error && !late ? 'error' : 'late', variant: 'error', mark: 'full'};
+    }
+    if (s.skipped === 'waiting') return {word: 'waiting', variant: 'warn', mark: 'held'};
+    if (s.skipped) return {word: 'skipped', variant: 'stat'};
+    return {word: 'on time', variant: 'ok'};
+  }
+
+  // firingSays is what became of the newest firing, in plain words.
+  function firingSays(s){
+    if (s.error) return ['Did not start: ' + firstLine(s.error)];
+    if (s.skipped === 'waiting') return ['Waits for ', el('code', {}, s.blocked_by)];
+    if (s.skipped === 'too_old') return ['Too old to start'];
+    if (s.skipped) return ['Did not start: ' + s.skipped];
+    return ['Started'];
+  }
+
+  function scheduleRow(w, late){
+    var s = w.schedule, st = scheduleState(s, late);
+    var when = [el('span', {}, s.spec)];
+    if (s.overlap === 'start') when.push(el('span', {class: 'sub'}, 'runs may overlap'));
+    var next = [el('span', {class: 'zero'}, 'not yet')];
+    if (s.next) {
+      next = [el('span', {class: 'num'}, stamp(s.next)), el('span', {class: 'sub'},
+        late ? 'Overdue: run flows doctor' : [rel(s.next, 'in')])];
+    }
+    var last = [el('span', {class: 'zero'}, 'none yet')];
+    if (s.last) {
+      last = [el('span', {class: 'num'}, stamp(s.last)), el('span', {class: 'says'}, firingSays(s))];
+      if (s.dropped > 0) last.push(el('span', {class: 'says'}, plural(s.dropped, 'firing') + ' never started'));
+    }
+    return el('tr', {class: st.mark ? 'mark-' + st.mark : null}, [
+      cell('State', [badge(st)]),
+      cell('Workflow', [el('span', {class: 'name'}, w.name)]),
+      cell('When', when),
+      cell('Next start', next),
+      cell('Last firing', last)
+    ]);
+  }
+
+  // renderSchedules shows the section only when a workflow has a schedule.
+  function renderSchedules(st){
+    var rows = st.workflows.filter(function(w){ return !!w.schedule; });
+    var late = rows.map(function(w){ return isLate(w.schedule); });
+    schedulesSection.hidden = !rows.length;
+    draw(schedulesBox, [rows, late], function(){
+      if (!rows.length) return [];
+      return [el('wk-table', {}, [el('table', {}, [
+        head([['State'], ['Workflow'], ['When'], ['Next start'], ['Last firing']]),
+        el('tbody', {}, rows.map(function(w, i){ return scheduleRow(w, late[i]); }))
+      ])])];
+    });
+  }
+
+  // ── Pipeline: per workflow, what starts it, what it emits, what that starts ──
+
+  // inPipeline says a workflow starts on a kind or a schedule, wakes on a
+  // kind, or emits one.
+  function inPipeline(w){
+    return w.starts_on.kinds.length > 0 || !!w.starts_on.schedule || w.wakes_on.length > 0 ||
+      !!w.emits.completed || !!w.emits.failed;
+  }
+
+  // item is one line of a pipeline cell: main, and a plain word under it.
+  function item(main, sub, cls){
+    return el('span', {class: 'item'}, [main, sub ? el('span', {class: 'sub' + (cls ? ' ' + cls : '')}, sub) : null]);
+  }
+
+  function none(text){ return [el('span', {class: 'zero'}, text)]; }
+
+  // startsOnItems lists the kinds and the schedule that start a run. The
+  // kinds a workflow wakes on start none: they show, with a "wakes" chip,
+  // on the row of the workflow that emits them, as flows status does.
+  function startsOnItems(w){
+    var items = w.starts_on.kinds.map(function(k){ return item(el('code', {}, k)); });
+    if (w.starts_on.schedule) items.push(item(el('span', {}, w.starts_on.schedule), 'on the clock'));
+    return items.length ? items : none('by hand only');
+  }
+
+  function emitsItems(w){
+    var items = [];
+    if (w.emits.completed) items.push(item(el('code', {}, w.emits.completed), 'when completed'));
+    if (w.emits.failed) items.push(item(el('code', {}, w.emits.failed), 'when failed', 'bad'));
+    return items.length ? items : none('nothing');
+  }
+
+  // nextItems names each workflow an emitted kind reaches, in the order of
+  // the Emits cell (completed, then failed), with the kind under it, red
+  // on the failure path; a wake has a "wakes" chip, since it starts no run.
+  function nextItems(w){
+    var kinds = [w.emits.completed, w.emits.failed].filter(function(k, i, all){
+      return !!k && all.indexOf(k) === i;
+    });
+    var items = [];
+    kinds.forEach(function(k){
+      var bad = k === w.emits.failed && k !== w.emits.completed;
+      w.consumers.filter(function(c){ return c.kind === k; }).forEach(function(c){
+        var main = [el('span', {class: 'name'}, c.workflow)];
+        if (c.via === 'wake') main.push(' ', el('span', {class: 'chip'}, 'wakes'));
+        items.push(item(el('span', {}, main), [el('code', {}, c.kind)], bad ? 'bad' : ''));
+      });
+    });
+    return items.length ? items : none('none');
+  }
+
+  function pipelineRow(w){
+    return el('tr', {}, [
+      cell('Workflow', [el('span', {class: 'name'}, w.name)]),
+      cell('Starts on', startsOnItems(w)),
+      cell('Emits', emitsItems(w)),
+      cell('Starts next', nextItems(w))
+    ]);
+  }
+
+  // renderPipeline shows the section, a row per workflow, only when a
+  // workflow is in a pipeline. It keys on the pipeline fields alone, so a
+  // count that moves does not redraw it.
+  function renderPipeline(st){
+    var rows = st.workflows.some(inPipeline) ? st.workflows : [];
+    pipelineSection.hidden = !rows.length;
+    var key = rows.map(function(w){ return [w.name, w.starts_on, w.wakes_on, w.emits, w.consumers]; });
+    draw(pipelineBox, key, function(){
+      if (!rows.length) return [];
+      return [el('wk-table', {}, [el('table', {}, [
+        head([['Workflow'], ['Starts on'], ['Emits'], ['Starts next']]),
+        el('tbody', {}, rows.map(pipelineRow))
       ])])];
     });
   }
@@ -515,6 +782,21 @@ pre.run-json {
     st.feed = st.feed || {};
     st.feed.skipped = st.feed.skipped || {};
     st.workflows = st.workflows || [];
+    // A serve older than the pipeline fields sends none of them.
+    st.workflows.forEach(function(w){
+      w.starts_on = w.starts_on || {};
+      w.starts_on.kinds = w.starts_on.kinds || [];
+      w.wakes_on = w.wakes_on || [];
+      w.emits = w.emits || {};
+      w.consumers = w.consumers || [];
+      // A serve older than sandboxes sends none; the page then leaves the
+      // Sandbox section out.
+      if (w.sandbox) {
+        w.sandbox.hosts = w.sandbox.hosts || [];
+        w.sandbox.reads = w.sandbox.reads || [];
+        w.sandbox.writes = w.sandbox.writes || [];
+      }
+    });
     return st;
   }
 
@@ -548,6 +830,9 @@ pre.run-json {
       refreshedAt = new Date();
       renderTop(st);
       renderWorkflows(st);
+      renderSandbox(st);
+      renderSchedules(st);
+      renderPipeline(st);
       var counts = countsOf(st);
       if (counts === runsKey && Date.now() - runsAt < RUNS_EVERY_MS) return;
       return readRuns(st).then(function(r){
