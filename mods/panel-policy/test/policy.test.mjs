@@ -85,39 +85,39 @@ const spawns = {
     description: 'Explore the architecture for the docs deep pass',
     prompt: 'Map the data flow, the abstractions and the top-level package graph of this repo.',
   },
-  workOnImpact: {
+  phasedImpact: {
     description: 'Impact: blast radius, consumers, data shape',
     prompt: 'Blast radius of the change: call sites, consumers, data shape.\nFor each consumer, name a `verify` method: the command, suite or diff that would show it broke.',
   },
-  workOnContext: {
+  phasedContext: {
     description: 'Research context for ABC-390',
     prompt: 'Read the ticket, linked tickets, PRs and CLAUDE.md. Fill current_state and references.',
   },
-  workOnStandardReview: {
+  phasedStandardReview: {
     description: 'Review the diff against the coding standards',
     prompt: `Full diff against coding standards, CLAUDE.md rules, SRP, error handling. Produce findings with file:line.\n\n${artifact}`,
   },
-  workOnCodeQuality: {
+  phasedCodeQuality: {
     description: 'Code quality',
     prompt: `You are the code quality reviewer on a 3-agent panel. Review the full diff against standards; file:line for every finding.\n\n${artifact}`,
   },
-  workOnPlanAdherence: {
+  phasedPlanAdherence: {
     description: 'Plan adherence',
     prompt: `Diff against the ExecutionPlan. DONE, MISSING or DEVIATED per unit.\n\n${artifact}`,
   },
-  workOnSilentValidation: {
+  phasedSilentValidation: {
     description: 'Silent validation: plan against the research brief',
     prompt: 'Check every unit of the plan against the brief. Report gaps only.',
   },
-  workOnTieBreaker: {
+  phasedTieBreaker: {
     description: 'Tie-breaker: read both reviews and the changed files',
     prompt: 'Required Changes and Optional Suggestions.',
   },
-  workOnChallenger: {
+  phasedChallenger: {
     description: 'Challenger: check this',
     prompt: 'Deep review with file:line references. If fundamentally wrong, explain why.',
   },
-  workOnExecutor: {
+  phasedExecutor: {
     description: 'Implement unit 2 of the plan',
     prompt: 'Write the code for unit 2, run the gate, commit on the branch. Verify the suite passes before you return.',
   },
@@ -173,22 +173,22 @@ describe('classifyRole', () => {
     assert.equal(classifyRole(spawns.docsDeepPass), 'other')
   })
 
-  test('work-on review agents, the panel members and the challenger are review', () => {
-    assert.equal(classifyRole(spawns.workOnStandardReview), 'review')
-    assert.equal(classifyRole(spawns.workOnCodeQuality), 'review')
-    assert.equal(classifyRole(spawns.workOnPlanAdherence), 'review')
-    assert.equal(classifyRole(spawns.workOnSilentValidation), 'review')
-    assert.equal(classifyRole(spawns.workOnTieBreaker), 'review')
-    assert.equal(classifyRole(spawns.workOnChallenger), 'review')
+  test('phased review agents, the panel members and the challenger are review', () => {
+    assert.equal(classifyRole(spawns.phasedStandardReview), 'review')
+    assert.equal(classifyRole(spawns.phasedCodeQuality), 'review')
+    assert.equal(classifyRole(spawns.phasedPlanAdherence), 'review')
+    assert.equal(classifyRole(spawns.phasedSilentValidation), 'review')
+    assert.equal(classifyRole(spawns.phasedTieBreaker), 'review')
+    assert.equal(classifyRole(spawns.phasedChallenger), 'review')
   })
 
-  test('work-on research agents are other even when a later prompt line says verify', () => {
-    assert.equal(classifyRole(spawns.workOnImpact), 'other')
-    assert.equal(classifyRole(spawns.workOnContext), 'other')
+  test('phased research agents are other even when a later prompt line says verify', () => {
+    assert.equal(classifyRole(spawns.phasedImpact), 'other')
+    assert.equal(classifyRole(spawns.phasedContext), 'other')
   })
 
   test('an executor that verifies its own gate is other', () => {
-    assert.equal(classifyRole(spawns.workOnExecutor), 'other')
+    assert.equal(classifyRole(spawns.phasedExecutor), 'other')
   })
 
   test('a note promoter is other despite verified and verification', () => {

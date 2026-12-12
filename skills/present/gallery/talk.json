@@ -217,7 +217,7 @@
           },
           {
             "t": "p",
-            "text": "A session already carries signals nobody sees: belt's PreToolUse denials, worklog keys, work-on phase markers in answers, and present page ids in tool results. Before mods they reached the person only by being read back."
+            "text": "A session already carries signals nobody sees: belt's PreToolUse denials, worklog keys, phase markers in answers, and present page ids in tool results. Before mods they reached the person only by being read back."
           }
         ]
       },
@@ -325,7 +325,7 @@
             "items": [
               "belt's PreToolUse denials",
               "worklog keys",
-              "work-on phase markers in answers",
+              "phase markers in answers",
               "present page ids in tool results"
             ]
           }
