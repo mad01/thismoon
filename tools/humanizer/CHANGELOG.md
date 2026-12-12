@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/mad01/thismoon/compare/humanizer/v0.21.0...humanizer/v0.22.0) (2026-12-12)
+
+
+### Features
+
+* **humanizer:** resume an interrupted judge eval and cap its reruns ([#683](https://github.com/mad01/thismoon/issues/683)) ([6825d0d](https://github.com/mad01/thismoon/commit/6825d0d169073dbe67dd9ed8966c059354b0c980))
+
 ## [0.21.0](https://github.com/mad01/thismoon/compare/humanizer/v0.20.0...humanizer/v0.21.0) (2026-12-08)
 
 
