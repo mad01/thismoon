@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/mad01/thismoon/compare/d-man/v0.9.5...d-man/v0.10.0) (2026-12-12)
+
+
+### Features
+
+* **events:** producers set a kind on their events ([#691](https://github.com/mad01/thismoon/issues/691)) ([43c3b42](https://github.com/mad01/thismoon/commit/43c3b42c469bf5aab64fab4406b957bc13e8c3a1))
+
 ## [0.9.5](https://github.com/mad01/thismoon/compare/d-man/v0.9.4...d-man/v0.9.5) (2026-12-09)
 
 

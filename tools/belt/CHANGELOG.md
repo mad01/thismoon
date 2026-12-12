@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.32.0](https://github.com/mad01/thismoon/compare/belt/v2.31.1...belt/v2.32.0) (2026-12-12)
+
+
+### Features
+
+* **events:** producers set a kind on their events ([#691](https://github.com/mad01/thismoon/issues/691)) ([43c3b42](https://github.com/mad01/thismoon/commit/43c3b42c469bf5aab64fab4406b957bc13e8c3a1))
+
 ## [2.31.1](https://github.com/mad01/thismoon/compare/belt/v2.31.0...belt/v2.31.1) (2026-12-11)
 
 
