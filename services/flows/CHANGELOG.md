@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/mad01/thismoon/compare/flows/v0.2.0...flows/v1.0.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **flows:** serve refuses to start under srt-run, and the unsandboxed marker file is no longer read.
+
+### Features
+
+* **flows:** add schedules, pipelines, grants per workflow and loops ([#697](https://github.com/mad01/thismoon/issues/697)) ([09ce89a](https://github.com/mad01/thismoon/commit/09ce89aa63e6d06dc12e2dc51ea49b51a79272a0))
+
 ## [0.2.0](https://github.com/mad01/thismoon/compare/flows/v0.1.0...flows/v0.2.0) (2026-12-12)
 
 
