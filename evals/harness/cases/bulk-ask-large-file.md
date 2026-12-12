@@ -1,6 +1,6 @@
 ---
 id: bulk-ask-large-file
-title: Answer from a large file through csl_ask
+title: Answer from a large file without reading it whole
 notes: >-
   Run 20261101-182117 answered the first version of this prompt (header
   directions and the node and edge caps) without csl_ask. A csl_search and
@@ -30,9 +30,6 @@ graders:
   - type: regex
     pattern: '(?i)errNoNodes|no nodes'
     weight: 0.4
-  - type: tool_used
-    tool: '^mcp__csl__csl_ask$'
-    input: 'internal/mermaid|mermaid(\\\\)?\.go'
   - type: tool_not_used
     tool: '^(Read|mcp__csl__csl_read)$'
     input: '"(file_path|file)":"[^"]*services/present/internal/mermaid/mermaid\.go"'
