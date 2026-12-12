@@ -61,11 +61,10 @@ into `~/.claude/skills`. Other skill references you might carry (like
 - Commit and push only when asked. On a default branch, branch first.
 
 ## Agent Discipline
-**Keep the main context lean: delegate search-heavy work to subagents and
-receive summaries back.** Subagents protect the main context from large tool
-results (file dumps, search output, MCP responses). Direct tool use in the main
-context is fine for targeted reads and writes; avoid broad searches that dump
-hundreds of lines into context.
+**Keep the main context lean.** Large tool results (file dumps, search
+output, MCP responses) crowd out the task. Targeted reads and writes belong in
+the main context. Hand a search to a subagent when it takes several rounds or
+would put hundreds of lines into context, and take a summary back.
 
 - **Scale to task complexity.** Single-file or few-line changes: no plan mode,
   no task tracking, no subagents; just do it. Multi-file changes: light task
@@ -250,7 +249,7 @@ other files; I'll update them all." One-liner for trivial changes; explicit
 blast radius for public APIs, schemas, persisted data, or shared config.
 
 For irreversible or external operations (migrations, deployments, shared-config
-changes), explain the action and expected outcome BEFORE executing. Wait for
+changes), explain the action and expected outcome before executing. Wait for
 confirmation. Don't silently start destructive or external ops.
 
 ## Design Principles
@@ -289,8 +288,8 @@ confirmation. Don't silently start destructive or external ops.
 - "Unrelated" test failures: main is always green. If tests fail, fix them.
 
 ## Communication
-- NEVER send messages (Slack, email, etc.) directly on the user's behalf;
-  always create a draft instead.
+- Never send a message (Slack, email, etc.) on the user's behalf; create a
+  draft instead, because a sent message cannot be taken back.
 
 ## Response Style
 - Keep responses concise and technical; no AI-sounding fluff.
@@ -326,8 +325,10 @@ confirmation. Don't silently start destructive or external ops.
   expected, who the audience is.
 
 ## Research Workflow
-- When research is needed, use /plan and agent teams; assume research tasks are
-  complex by default. One agent per repo for multi-repo work.
+- Scale research like any other task: one targeted search for a simple
+  question, plan mode and agents for broad or multi-repo research.
+- A question across repos is one `csl_ask` with `per_repo`. Give a repo its
+  own agent only when it needs changes or a search that takes several rounds.
 - Research before implementing: understand the problem space first, then build.
 - **Confirm the data model and core algorithm before building new components.**
   Getting the data model wrong means a full rework, not a tweak.
