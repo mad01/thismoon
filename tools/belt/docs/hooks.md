@@ -47,7 +47,10 @@ shape has consequences worth knowing before reading about any single hook:
   service (`events.this`): denies and soft-mode hits as `warn`, hints and
   hint-mode guard advice as `info`. Each event is tagged with the session
   id on every real call, and with the agent id and type when the call came
-  from inside a subagent.
+  from inside a subagent. These events carry no kind, so they fall out past
+  the source's newest 500 instead of being held for a week; only `belt
+  override set` and `extend` post one (`belt.override.set`,
+  `belt.override.extended`).
   When a guard seems silent, the timeline is where to look. An approval is
   prefixed `belt[<id>]:` too, but posts no event: it would be the most
   frequent one and push denials out of the source's capped history.
@@ -3531,6 +3534,9 @@ never reaches the model and never steers the session (`docs/adr/0024`).
   The message is the subagent's final message, the completed task's
   subject, the denial reason, the notification's title and text, or the
   failed turn's API error. It is cut to 500 bytes on a character boundary.
+- **Kind.** `belt-ledger.<event>`, such as `belt-ledger.subagent-stop`, the
+  name a reader of the events feed matches on. It keeps that prefix when
+  `ledger.source` names another source.
 - **Tags.** Every set field, nothing empty: `event`, `session_id`,
   `agent_id`, `agent_type`, `model` and `effort` (subagent-start only, see
   below), `repo`, `worktree` (only for a linked worktree), `canonical` (the

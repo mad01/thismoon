@@ -87,6 +87,55 @@ with no key are never deduplicated. Other processes emit by POSTing JSON to
 `http://events.this/api/events`, at most 512 KiB of it. Purge is deliberately
 CLI + API only; deletion stays human-triggered.
 
+## Kinds the producers send
+
+The producers in this repo set a kind on the events a workflow could start
+from. Each kind is `<source>.<what>`, so a reader can match one kind or a
+whole source (`status.*` in a flows `on` list). Only flows sets a key, the
+run id, because it tries a failed post again. No other producer posts the
+same occurrence twice, and a wrong key would drop a real event.
+
+| Source | Kind | When it fires | Key |
+|--------|------|---------------|-----|
+| `belt` | `belt.override.set` | `belt override set` turns a guard override on | none |
+| `belt` | `belt.override.extended` | `belt override extend` pushes an override's expiry | none |
+| `belt-ledger` | `belt-ledger.<event>` | `belt record <event>`, for each of its ten lifecycle events (`subagent-start`, `subagent-stop`, `task-completed`, `teammate-idle`, `permission-denied`, `notification`, `pre-compact`, `post-compact`, `session-end`, `stop-failure`) | none |
+| `csl` | `csl.sync.completed` | a sync run that pulled, indexed, pruned, or had a pull fail | none |
+| `csl` | `csl.repo.reindexed` | the `csl_repo_reindex` MCP tool reindexed a repo | none |
+| `d-man` | `d-man.routes.reloaded` | a routes change was applied | none |
+| `d-man` | `d-man.routes.reload-failed` | a routes reload failed; the old routes stay | none |
+| `deps` | `deps.scan.completed` | a full check finished, `warn` when it flagged or missed anything | none |
+| `deps` | `deps.advisories.new` | the banner for newly flagged advisories went out | none |
+| `deps` | `deps.advisories.malicious` | the banner for newly flagged malicious packages went out | none |
+| `deps` | `deps.advisories.acknowledged` | advisories were marked resolved | none |
+| `flows` | the workflow's `emit` | a run of a workflow with `emit` set completed | the run id |
+| `present` | `present.page.created` | a page was created, by the MCP tool or a markdown import | none |
+| `present` | `present.page.updated` | a page was updated through the MCP tool | none |
+| `present` | `present.section.patched` | one section of a page was patched | none |
+| `present` | `present.page.deleted` | a page was deleted | none |
+| `present` | `present.page.shared` | a page was pushed to the shared instance, or the shared instance took one | none |
+| `present` | `present.shared.replaced` | the shared instance replaced a page from a new push | none |
+| `present` | `present.deck.command` | a deck command (start, stop, next, prev, goto) was sent to a page's deck | none |
+| `sandbox-watch` | `sandbox-watch.denied` | a window's batch of fleet sandbox denials raised a banner | none |
+| `speak` | `speak.tts.failed` | a synthesis failed; the `kind` tag holds the failure class | none |
+| `status` | `status.service.down` | a service went from up to down | none |
+| `status` | `status.service.recovered` | a service went from down to up | none |
+| `status` | `status.service.crash-looping` | a service crossed the restart threshold | none |
+| `status` | `status.service.stale-binary` | a service started running an older build than the one installed | none |
+| `status` | `status.service.binary-current` | a service runs the installed build again | none |
+| `suspenders` | `suspenders.commit-blocked.guard` | the pre-commit guard blocked a commit for internal names | none |
+| `suspenders` | `suspenders.commit-blocked.scan` | the secret scan blocked a commit | none |
+| `t-man` | `t-man.service.created`, `.updated`, `.removed` | a reconcile created, updated or removed a service | none |
+| `t-man` | `t-man.service.create-failed`, `.update-failed`, `.delete-failed` | that reconcile action failed | none |
+
+Two producers post events with no kind on purpose. belt's guard denials,
+hint fires, soft-mode warnings and its own errors can fire on every tool
+call; with a kind, each would be held for a week instead of falling out
+past the newest 500. The ledger's `belt record failed` entry reports a bug
+in belt itself, which would fire on every hook call too. A `belt-ledger`
+entry keeps the `belt-ledger.` prefix when `ledger.source` names another
+source.
+
 ## Endpoints
 
 | Path | Description |

@@ -200,12 +200,18 @@ func TestScanCompleteEventWarnsOnDiscoveryErrors(t *testing.T) {
 	if ev.Level != "info" || strings.Contains(ev.Title, "discovery") || ev.Message != "" {
 		t.Errorf("clean scan event = %+v, want info with no discovery note", ev)
 	}
+	if ev.Kind != "deps.scan.completed" {
+		t.Errorf("clean scan kind = %q, want deps.scan.completed", ev.Kind)
+	}
 
 	ev = scanCompleteEvent(1, clean, []store.DiscoveryError{
 		{Repo: "/r1", Ecosystem: "Go", Error: "boom"},
 	}, 0)
 	if ev.Level != "warn" {
 		t.Errorf("level = %q, want warn when discovery failed", ev.Level)
+	}
+	if ev.Kind != "deps.scan.completed" {
+		t.Errorf("warn scan kind = %q, want deps.scan.completed: a warn is the same event", ev.Kind)
 	}
 	if !strings.HasSuffix(ev.Title, ", 1 discovery error(s)") {
 		t.Errorf("title = %q, want the discovery error count", ev.Title)

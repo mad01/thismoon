@@ -99,8 +99,11 @@ func (s *Server) handleSharedCreate(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, r, err)
 		return
 	}
-	notify.EmitEvent("present", "info", "page shared: "+p.Title, "",
-		map[string]string{"id": p.ID, "title": p.Title})
+	notify.Emit(notify.Event{
+		Source: "present", Level: "info", Kind: "present.page.shared",
+		Title: "page shared: " + p.Title,
+		Tags:  map[string]string{"id": p.ID, "title": p.Title},
+	})
 	logNewerPage(p.ID, b.RenderLevel)
 	s.writeSharedPage(w, r, http.StatusCreated, p)
 }
@@ -127,8 +130,11 @@ func (s *Server) handleSharedReplace(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, r, err)
 		return
 	}
-	notify.EmitEvent("present", "info", "shared page replaced: "+p.Title, "",
-		map[string]string{"id": p.ID, "title": p.Title})
+	notify.Emit(notify.Event{
+		Source: "present", Level: "info", Kind: "present.shared.replaced",
+		Title: "shared page replaced: " + p.Title,
+		Tags:  map[string]string{"id": p.ID, "title": p.Title},
+	})
 	logNewerPage(p.ID, b.RenderLevel)
 	s.writeSharedPage(w, r, http.StatusOK, p)
 }

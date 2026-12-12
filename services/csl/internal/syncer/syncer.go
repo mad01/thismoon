@@ -355,24 +355,25 @@ func emitSyncEvent(start time.Time, counts map[string]int, total, indexed int) {
 	if counts["fail"] > 0 {
 		level = "warn"
 	}
-	notify.EmitEventSync(
-		"csl",
-		level,
-		fmt.Sprintf(
+	notify.EmitSync(notify.Event{
+		Source: "csl",
+		Level:  level,
+		Kind:   "csl.sync.completed",
+		Title: fmt.Sprintf(
 			"sync complete: %d repos, %d updated, %d indexed",
 			total,
 			counts["updated"],
 			indexed,
 		),
-		syncSummary(counts),
-		map[string]string{
+		Message: syncSummary(counts),
+		Tags: map[string]string{
 			"repos":    fmt.Sprintf("%d", total),
 			"updated":  fmt.Sprintf("%d", counts["updated"]),
 			"indexed":  fmt.Sprintf("%d", indexed),
 			"failed":   fmt.Sprintf("%d", counts["fail"]),
 			"duration": time.Since(start).Round(time.Second).String(),
 		},
-	)
+	})
 }
 
 // reposToIndex selects the repos the pull phase itself marks for indexing:

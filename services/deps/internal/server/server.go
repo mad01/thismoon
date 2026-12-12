@@ -167,10 +167,14 @@ func (s *Server) handleResolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if resolved > 0 {
-		notify.EmitEvent("deps", "info",
-			fmt.Sprintf("%d advisory(ies) acknowledged", resolved),
-			strings.Join(req.Keys, ", "),
-			map[string]string{"resolved": fmt.Sprintf("%d", resolved)})
+		notify.Emit(notify.Event{
+			Source:  "deps",
+			Level:   "info",
+			Kind:    "deps.advisories.acknowledged",
+			Title:   fmt.Sprintf("%d advisory(ies) acknowledged", resolved),
+			Message: strings.Join(req.Keys, ", "),
+			Tags:    map[string]string{"resolved": fmt.Sprintf("%d", resolved)},
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"resolved": resolved})
 }

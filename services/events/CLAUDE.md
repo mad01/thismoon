@@ -45,8 +45,11 @@ Producers reach serve three ways: the `events` CLI (`events emit`), the
 `events_emit` MCP tool, or a direct `POST /api/events`. That's the path other
 tools in this repo use, since they can't import this module's `internal/`
 packages across component boundaries. Go code posts through `kit/notify`: the
-`EmitEvent` functions drop a failure, `Send` returns it, and `notify.Event`
-carries the optional `Kind`, `Key` and `Data`.
+Emit functions drop a failure, `Send` returns it, and `notify.Event` carries
+the optional `Kind`, `Key` and `Data`. `Emit`, `EmitSync` and
+`EmitSyncWithin` take a whole `notify.Event`; the `EmitEvent` forms take
+positional fields and post no kind. The kinds the producers in this repo
+send are listed in `README.md`, "Kinds the producers send".
 
 Readers follow `GET /api/feed` (below) with a cursor they keep themselves. A
 test in another component gets a real serve from `eventstest.Start(t)`: the

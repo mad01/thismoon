@@ -68,13 +68,19 @@ func overrideSetCmd() *cobra.Command {
 			if err := writeOverride(name, expiry); err != nil {
 				return err
 			}
-			notify.EmitEventSync("belt", "warn", fmt.Sprintf("override set (%s)", name), why,
-				map[string]string{
+			notify.EmitSync(notify.Event{
+				Source:  "belt",
+				Level:   "warn",
+				Kind:    "belt.override.set",
+				Title:   fmt.Sprintf("override set (%s)", name),
+				Message: why,
+				Tags: map[string]string{
 					"override": name,
 					"action":   "set",
 					"for":      holdFor.String(),
 					"expires":  expiry.Format(time.RFC3339),
-				})
+				},
+			})
 			fmt.Fprintf(cmd.OutOrStdout(),
 				"override %q set for %s — rules naming it stop applying until %s "+
 					"(belt override extend %s pushes it, clear %s ends it early)\n",
@@ -125,13 +131,19 @@ func overrideExtendCmd() *cobra.Command {
 			if err := writeOverride(name, expiry); err != nil {
 				return err
 			}
-			notify.EmitEventSync("belt", "warn", fmt.Sprintf("override extended (%s)", name), why,
-				map[string]string{
+			notify.EmitSync(notify.Event{
+				Source:  "belt",
+				Level:   "warn",
+				Kind:    "belt.override.extended",
+				Title:   fmt.Sprintf("override extended (%s)", name),
+				Message: why,
+				Tags: map[string]string{
 					"override": name,
 					"action":   "extend",
 					"for":      holdFor.String(),
 					"expires":  expiry.Format(time.RFC3339),
-				})
+				},
+			})
 			fmt.Fprintf(cmd.OutOrStdout(), "override %q extended — active until %s\n",
 				name, expiry.Format("15:04"))
 			return nil

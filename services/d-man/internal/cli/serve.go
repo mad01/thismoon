@@ -216,9 +216,14 @@ func reloadOnce(rh *reloadableHandler) error {
 			len(hostNames),
 			res.Backup,
 		)
-		notify.EmitEvent("d-man", "info", "routes reloaded",
-			strings.Join(hostNames, ", "),
-			map[string]string{"hosts": fmt.Sprintf("%d", len(hostNames))})
+		notify.Emit(notify.Event{
+			Source:  "d-man",
+			Level:   "info",
+			Kind:    "d-man.routes.reloaded",
+			Title:   "routes reloaded",
+			Message: strings.Join(hostNames, ", "),
+			Tags:    map[string]string{"hosts": fmt.Sprintf("%d", len(hostNames))},
+		})
 	}
 	rh.set(h)
 	rh.ca.SetHosts(cfg.Hosts())
@@ -308,7 +313,13 @@ func watchLoop(ctx context.Context, rh *reloadableHandler, bin string, restart f
 func reloadOrLog(rh *reloadableHandler) {
 	if err := reloadOnce(rh); err != nil {
 		log.Printf("d-man: reload failed, keeping current routes/hosts: %v", err)
-		notify.EmitEvent("d-man", "error", "routes reload failed", err.Error(), nil)
+		notify.Emit(notify.Event{
+			Source:  "d-man",
+			Level:   "error",
+			Kind:    "d-man.routes.reload-failed",
+			Title:   "routes reload failed",
+			Message: err.Error(),
+		})
 	}
 }
 

@@ -242,11 +242,17 @@ func (m *Monitor) detectCrashLoops(
 	lines := make([]string, len(alerts))
 	for i, a := range alerts {
 		lines[i] = fmt.Sprintf("%s: %d restarts in the last %s", a.Label, a.Restarts, a.Window)
-		kitnotify.EmitEvent("status", "error", a.Label+" crash-looping", lines[i],
-			map[string]string{
+		kitnotify.Emit(kitnotify.Event{
+			Source:  "status",
+			Level:   "error",
+			Kind:    "status.service.crash-looping",
+			Title:   a.Label + " crash-looping",
+			Message: lines[i],
+			Tags: map[string]string{
 				"service":  a.Label,
 				"restarts": strconv.Itoa(a.Restarts),
-			})
+			},
+		})
 	}
 	notify.Banner("status: crash loop detected", strings.Join(lines, "\n"))
 }
@@ -288,11 +294,22 @@ func emitTransitions(statuses []ServiceStatus, prevUp map[string]bool) {
 			continue
 		}
 		if st.Up {
-			kitnotify.EmitEvent("status", "info", st.Label+" recovered", "",
-				map[string]string{"service": st.Label})
+			kitnotify.Emit(kitnotify.Event{
+				Source: "status",
+				Level:  "info",
+				Kind:   "status.service.recovered",
+				Title:  st.Label + " recovered",
+				Tags:   map[string]string{"service": st.Label},
+			})
 		} else {
-			kitnotify.EmitEvent("status", "warn", st.Label+" down", st.Detail,
-				map[string]string{"service": st.Label})
+			kitnotify.Emit(kitnotify.Event{
+				Source:  "status",
+				Level:   "warn",
+				Kind:    "status.service.down",
+				Title:   st.Label + " down",
+				Message: st.Detail,
+				Tags:    map[string]string{"service": st.Label},
+			})
 		}
 	}
 }
@@ -311,15 +328,26 @@ func emitDriftTransitions(statuses []ServiceStatus, prevDrift map[string]bool) {
 		if st.Drift {
 			line := fmt.Sprintf("%s: running %s, installed %s", st.Label, st.Version, st.Installed)
 			lines = append(lines, line)
-			kitnotify.EmitEvent("status", "warn", st.Label+" running stale binary", line,
-				map[string]string{
+			kitnotify.Emit(kitnotify.Event{
+				Source:  "status",
+				Level:   "warn",
+				Kind:    "status.service.stale-binary",
+				Title:   st.Label + " running stale binary",
+				Message: line,
+				Tags: map[string]string{
 					"service":   st.Label,
 					"running":   st.Version,
 					"installed": st.Installed,
-				})
+				},
+			})
 		} else {
-			kitnotify.EmitEvent("status", "info", st.Label+" binary current", "",
-				map[string]string{"service": st.Label})
+			kitnotify.Emit(kitnotify.Event{
+				Source: "status",
+				Level:  "info",
+				Kind:   "status.service.binary-current",
+				Title:  st.Label + " binary current",
+				Tags:   map[string]string{"service": st.Label},
+			})
 		}
 	}
 	if len(lines) > 0 {

@@ -158,11 +158,39 @@ func (r *Reconciler) Reconcile(
 }
 
 // emitReconcile best-effort records a reconcile action to the local events
-// service (events.this). It only fires for applied changes and failures —
+// service (events.this). It only fires for applied changes and failures:
 // no-op reconciles (ChangeTypeNone) are intentionally silent.
 func emitReconcile(level, name, action, title, message string) {
-	notify.EmitEvent("t-man", level, title, message,
-		map[string]string{"service": name, "action": action})
+	notify.Emit(notify.Event{
+		Source:  "t-man",
+		Level:   level,
+		Kind:    reconcileKind(action, level),
+		Title:   title,
+		Message: message,
+		Tags:    map[string]string{"service": name, "action": action},
+	})
+}
+
+// reconcileKinds names each action's event for readers that match on it:
+// the applied change first, then its failure.
+var reconcileKinds = map[string][2]string{
+	"create": {"t-man.service.created", "t-man.service.create-failed"},
+	"update": {"t-man.service.updated", "t-man.service.update-failed"},
+	"delete": {"t-man.service.removed", "t-man.service.delete-failed"},
+}
+
+// reconcileKind returns the kind of an action's event: its failure kind at
+// level error, else its applied kind. An action outside reconcileKinds gets
+// none, so the event still posts.
+func reconcileKind(action, level string) string {
+	kinds, ok := reconcileKinds[action]
+	if !ok {
+		return ""
+	}
+	if level == "error" {
+		return kinds[1]
+	}
+	return kinds[0]
 }
 
 func (r *Reconciler) ReconcileMany(

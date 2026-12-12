@@ -306,11 +306,12 @@ IGNORED	- · bash(65561) · file-write-create · /private/tmp/srt-probe/denied.t
 ALERT	humanizer · humanizer(18966) · file-write-create · /Users/x/.config/humanizer/state"
 
 # The events payload carries the label as the `command` tag, beside the
-# fields it always had.
+# fields it always had, and the kind a reader of the events feed matches on.
 payload=$(event_payload)
 for field in \
   '"source":"sandbox-watch"' \
   '"level":"warn"' \
+  '"kind":"sandbox-watch.denied"' \
   '"title":"1 sandbox denial(s)"' \
   '"command":"humanizer"' \
   '"process":"humanizer"' \

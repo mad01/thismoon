@@ -244,7 +244,8 @@ ign_counts=()          # sightings this window
 ign_started=0          # epoch when the first IGNORED entered the window
 IGNORED_CAP=200        # distinct entries held before an early write (bounds the scan)
 
-# The events.this payload for the pending ALERT batch. Pulls the label,
+# The events.this payload for the pending ALERT batch, of kind
+# sandbox-watch.denied. Pulls the label,
 # process and operation out of the first summary ("label · proc(pid) ·
 # operation · target") so the event is filterable by srt label (the `command`
 # tag), process and denial type; message carries the batch's unique denials,
@@ -257,7 +258,7 @@ event_payload() {
   ev_proc="${ev_proc%%(*}"          # "present"
   ev_rest="${ev_rest#* · }"         # "file-read-data · /path"
   ev_op="${ev_rest%% · *}"          # "file-read-data"
-  printf '{"source":"sandbox-watch","level":"warn","title":"%s sandbox denial(s)","message":"%s","tags":{"unique":"%s","command":"%s","process":"%s","op":"%s","status":"alert"}}' \
+  printf '{"source":"sandbox-watch","level":"warn","kind":"sandbox-watch.denied","title":"%s sandbox denial(s)","message":"%s","tags":{"unique":"%s","command":"%s","process":"%s","op":"%s","status":"alert"}}' \
     "$batch_count" "$(json_escape "${batch_unique:0:2000}")" "$batch_unique_n" \
     "$(json_escape "$ev_label")" "$(json_escape "$ev_proc")" "$(json_escape "$ev_op")"
 }

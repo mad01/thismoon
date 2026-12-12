@@ -481,7 +481,7 @@ func (rc recorder) run(event string, r io.Reader) {
 }
 
 func postEntry(ev notify.Event) {
-	notify.EmitEventSyncWithin(recordBudget, ev.Source, ev.Level, ev.Title, ev.Message, ev.Tags)
+	notify.EmitSyncWithin(recordBudget, ev)
 }
 
 // buildEntry places the event's working directory in git, under

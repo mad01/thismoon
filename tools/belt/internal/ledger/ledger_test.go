@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"maps"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -419,6 +420,30 @@ func TestBuildTruncatesTheMessage(t *testing.T) {
 				t.Errorf("message is not valid UTF-8 after the cut")
 			}
 		})
+	}
+}
+
+// TestBuildKind: every catalog event's entry carries the kind
+// belt-ledger.<event>, which the events service accepts, and keeps it when
+// the payload was unreadable, since the hook still fired. An event outside
+// the catalog gets no kind.
+func TestBuildKind(t *testing.T) {
+	validKind := regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`) // the events service's pattern
+	for _, event := range Events() {
+		want := "belt-ledger." + event
+		for _, in := range []Input{{}, {PayloadError: "unexpected EOF"}} {
+			got := Build(event, in, gitloc.Location{}, config.AgentTypes{}).Kind
+			if got != want {
+				t.Errorf("Build(%q, payload error %q).Kind = %q, want %q",
+					event, in.PayloadError, got, want)
+			}
+		}
+		if !validKind.MatchString(want) {
+			t.Errorf("kind %q is outside the events service's kind pattern", want)
+		}
+	}
+	if got := Build("frobnicate", Input{}, gitloc.Location{}, config.AgentTypes{}).Kind; got != "" {
+		t.Errorf("an event outside the catalog has kind %q, want none", got)
 	}
 }
 

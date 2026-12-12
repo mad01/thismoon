@@ -107,6 +107,58 @@ func TestPostNilTagsSerialize(t *testing.T) {
 	}
 }
 
+// TestPostKindAndKey pins what the Emit functions put on the wire for the
+// two optional names: a kind and a key that are set travel as given, and
+// empty ones are left out of the body, so a producer that sets neither
+// posts what it posted before kinds existed.
+func TestPostKindAndKey(t *testing.T) {
+	tests := []struct {
+		name      string
+		kind, key string
+	}{
+		{name: "set reach the wire", kind: "status.service.down", key: "build.42"},
+		{name: "empty are left out"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := make(chan []byte, 1)
+			srv := httptest.NewServer(
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					body, _ := io.ReadAll(r.Body)
+					got <- body
+					w.WriteHeader(http.StatusCreated)
+				}),
+			)
+			defer srv.Close()
+
+			ev := Event{
+				Source: "status",
+				Level:  "warn",
+				Title:  "x down",
+				Kind:   tc.kind,
+				Key:    tc.key,
+			}
+			if err := post(context.Background(), srv.URL, ev, syncTimeout); err != nil {
+				t.Fatalf("post() error: %v", err)
+			}
+			var decoded map[string]any
+			body := <-got
+			if err := json.Unmarshal(body, &decoded); err != nil {
+				t.Fatalf("decode body %q: %v", body, err)
+			}
+			for field, want := range map[string]string{"kind": tc.kind, "key": tc.key} {
+				v, present := decoded[field]
+				switch {
+				case want == "" && present:
+					t.Errorf("payload carries %q = %#v, want it left out", field, v)
+				case want != "" && v != want:
+					t.Errorf("payload[%q] = %#v, want %q", field, v, want)
+				}
+			}
+		})
+	}
+}
+
 func TestPostErrors(t *testing.T) {
 	t.Run("service error status", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -172,13 +224,17 @@ func TestPostReturnsWithinBudgetAgainstAHangingService(t *testing.T) {
 // live timeline: the exported emitters no-op while testing.Testing() is
 // true, which is why the tests above exercise post directly.
 func TestEmitFromTestsIsSilent(t *testing.T) {
-	hits := make(chan struct{}, 3)
+	hits := make(chan struct{}, 6)
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		hits <- struct{}{}
 	}))
 	defer srv.Close()
 	t.Setenv("EVENTS_BASE_URL", srv.URL)
 
+	ev := Event{Source: "kit", Level: "info", Title: "t", Kind: "kit.t", Key: "k1"}
+	Emit(ev)
+	EmitSync(ev)
+	EmitSyncWithin(time.Second, ev)
 	EmitEvent("kit", "info", "t", "m", nil)
 	EmitEventSync("kit", "info", "t", "m", nil)
 	EmitEventSyncWithin(time.Second, "kit", "info", "t", "m", nil)

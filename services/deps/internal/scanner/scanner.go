@@ -400,8 +400,7 @@ func (e *Engine) Check(ctx context.Context) ([]store.Dependency, error) {
 	if err := e.Store.Save(deps, discErrs); err != nil {
 		return nil, err
 	}
-	ev := scanCompleteEvent(len(plan.Repos), deps, discErrs, time.Since(start))
-	notify.EmitEvent(ev.Source, ev.Level, ev.Title, ev.Message, ev.Tags)
+	notify.Emit(scanCompleteEvent(len(plan.Repos), deps, discErrs, time.Since(start)))
 	return deps, nil
 }
 
@@ -438,6 +437,7 @@ func scanCompleteEvent(
 	return notify.Event{
 		Source:  "deps",
 		Level:   level,
+		Kind:    "deps.scan.completed",
 		Title:   title,
 		Message: strings.Join(lines, "\n"),
 		Tags: map[string]string{
@@ -605,7 +605,10 @@ func Notify(st *store.Store, n alert.Notifier) (int, error) {
 	delivered := 0
 	if len(malicious) > 0 {
 		title, body := maliciousBanner(malicious)
-		got, err := deliver(st, n, malicious, "error", title, body)
+		got, err := deliver(st, n, malicious, notify.Event{
+			Source: "deps", Level: "error", Kind: "deps.advisories.malicious",
+			Title: title, Message: body,
+		})
 		delivered += got
 		if err != nil {
 			return delivered, err
@@ -613,7 +616,10 @@ func Notify(st *store.Store, n alert.Notifier) (int, error) {
 	}
 	if len(rest) > 0 {
 		title, body := summarize(rest)
-		got, err := deliver(st, n, rest, "warn", title, body)
+		got, err := deliver(st, n, rest, notify.Event{
+			Source: "deps", Level: "warn", Kind: "deps.advisories.new",
+			Title: title, Message: body,
+		})
 		delivered += got
 		if err != nil {
 			return delivered, err
@@ -622,20 +628,15 @@ func Notify(st *store.Store, n alert.Notifier) (int, error) {
 	return delivered, nil
 }
 
-// deliver fires one banner covering flags, archives it as an event at level,
-// and marks the flags notified. A failed delivery is logged and leaves them
-// pending, so the next cycle retries.
-func deliver(
-	st *store.Store,
-	n alert.Notifier,
-	flags []store.Flag,
-	level, title, body string,
-) (int, error) {
-	if err := n.Notify(title, body); err != nil {
+// deliver fires one banner covering flags, with ev's title and message,
+// archives ev, and marks the flags notified. A failed delivery is logged
+// and leaves them pending, so the next cycle retries.
+func deliver(st *store.Store, n alert.Notifier, flags []store.Flag, ev notify.Event) (int, error) {
+	if err := n.Notify(ev.Title, ev.Message); err != nil {
 		log.Printf("deps: notify failed, will retry: %v", err)
 		return 0, nil
 	}
-	notify.EmitEvent("deps", level, title, body, nil)
+	notify.Emit(ev)
 	if err := st.MarkNotified(flags); err != nil {
 		return len(flags), err
 	}

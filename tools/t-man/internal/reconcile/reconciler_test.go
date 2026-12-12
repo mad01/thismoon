@@ -862,3 +862,25 @@ func TestReconciler_ReconcileManyNil(t *testing.T) {
 		t.Errorf("Expected 0 results for nil input, got %d", len(results))
 	}
 }
+
+// TestReconcileKind pins the kind each reconcile event carries, the name a
+// reader of the events feed matches on: an applied action and its failure
+// are two kinds, and an action with no kind still posts, with none.
+func TestReconcileKind(t *testing.T) {
+	tests := []struct {
+		action, level, want string
+	}{
+		{"create", "info", "t-man.service.created"},
+		{"create", "error", "t-man.service.create-failed"},
+		{"update", "info", "t-man.service.updated"},
+		{"update", "error", "t-man.service.update-failed"},
+		{"delete", "info", "t-man.service.removed"},
+		{"delete", "error", "t-man.service.delete-failed"},
+		{"restart", "info", ""},
+	}
+	for _, tc := range tests {
+		if got := reconcileKind(tc.action, tc.level); got != tc.want {
+			t.Errorf("reconcileKind(%q, %q) = %q, want %q", tc.action, tc.level, got, tc.want)
+		}
+	}
+}

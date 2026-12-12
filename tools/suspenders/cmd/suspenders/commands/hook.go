@@ -322,9 +322,13 @@ func runPreCommit(root string, cfg *config.Config) error {
 		}
 		if len(findings) > 0 {
 			printGuardFindings(findings)
-			notify.EmitEventSync("suspenders", "warn",
-				fmt.Sprintf("commit blocked: %d internal reference(s)", len(findings)),
-				"", map[string]string{"repo": repoName, "check": "guard"})
+			notify.EmitSync(notify.Event{
+				Source: "suspenders",
+				Level:  "warn",
+				Kind:   "suspenders.commit-blocked.guard",
+				Title:  fmt.Sprintf("commit blocked: %d internal reference(s)", len(findings)),
+				Tags:   map[string]string{"repo": repoName, "check": "guard"},
+			})
 			return secretscan.ErrFindingsFound
 		}
 	}
@@ -457,9 +461,13 @@ func runBuiltinScan(root string, cfg *config.Config, skips *skipCollector) error
 	}
 
 	printFindings(findings, root)
-	notify.EmitEventSync("suspenders", "warn",
-		fmt.Sprintf("commit blocked: %d secret finding(s)", len(findings)),
-		"", map[string]string{"repo": repoNameFromPath(root), "check": "scan"})
+	notify.EmitSync(notify.Event{
+		Source: "suspenders",
+		Level:  "warn",
+		Kind:   "suspenders.commit-blocked.scan",
+		Title:  fmt.Sprintf("commit blocked: %d secret finding(s)", len(findings)),
+		Tags:   map[string]string{"repo": repoNameFromPath(root), "check": "scan"},
+	})
 	return secretscan.ErrFindingsFound
 }
 
