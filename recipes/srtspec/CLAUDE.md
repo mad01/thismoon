@@ -32,8 +32,8 @@ ralph merges the recipe with the identity `thismoon/srtspec`. The package
   `srt-run: <label> runtime <bun|node>` to stderr. `srtspec explain <label>`
   shows the merged result. Settings that are the same on every machine are
   rendered from each service's `spec.access` manifest and ship beside its
-  recipe in this repo: events, moondb, present serve, deps, status and
-  speak-web. The rest come from the consuming repo. The launcher's rules and
+  recipe in this repo: events, moondb, flows, present serve, deps, status
+  and speak-web. The rest come from the consuming repo. The launcher's rules and
   the bun measurements: `tools/srtspec/CLAUDE.md` and `docs/SANDBOXING.md`,
   "bun or node".
 - **`hooks.builds.srtspec_chmod_srt_run`**: keeps `srt-run.sh` executable

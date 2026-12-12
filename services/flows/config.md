@@ -158,9 +158,10 @@ A bare name that is not on serve's `PATH` is an error at load, which names
 the `PATH` it searched. So a missing tool stops serve when it starts, not
 three tries into a run. A launcher such as launchd starts serve with a
 short `PATH`, often `/usr/bin:/bin:/usr/sbin:/sbin`: give serve a longer
-one, or give the step an absolute path. A relative path with a slash
-(`./check.sh`, `bin/check`) is an error: a step runs in the home directory,
-not beside the config.
+one, or give the step an absolute path. The `flows` recipe gives serve
+`~/code/bin`, Homebrew, `/usr/local/bin` and the system dirs. A relative
+path with a slash (`./check.sh`, `bin/check`) is an error: a step runs in
+the home directory, not beside the config.
 
 A leading `~` in any element of `run` is the home directory when the step
 runs: `["demo-check", "--out", "~/demo/out"]` works.
@@ -360,8 +361,9 @@ the directory by hand.
 running: read its `config-loads` line, which lists every error. It looks
 up a bare command name on the `PATH` of the shell that runs it, which may
 hold more than serve's. So a pass there does not prove that serve finds the
-command. A running serve keeps the config it started with until you
-restart it.
+command. `recipes/flows/CLAUDE.md` gives the PATH the recipe hands serve
+and the `env PATH=... flows doctor` line that checks with it. A running
+serve keeps the config it started with until you restart it.
 
 [A first workflow](README.md#a-first-workflow) in the README is a full
 example: a workflow file, a step script, and one run from start to the

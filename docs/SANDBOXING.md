@@ -481,8 +481,10 @@ t-man add --name events \
   $HOME/code/bin/events serve --port 7430 --workdir $HOME/.local/share/events
 ```
 
-events, moondb, present serve, deps, status and speak-web run this way. What
-carries over to the next one:
+events, moondb, flows, present serve, deps, status and speak-web run this
+way. flows runs the commands its workflows declare as its children, and
+they inherit the sandbox, so its grants are every step's too
+(`recipes/flows/CLAUDE.md`). What carries over to the next one:
 
 - **The label is the service name.** The settings file's name gives the
   label, and it matches the t-man name. present serve is the exception: its

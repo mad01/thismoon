@@ -116,3 +116,21 @@ a marker. This repo renders srt settings only from its own manifests, so an
 `srt-run` exec whose settings it renders already has one. An MCP wrapper
 whose manifest the consuming repo owns, as humanizer's and present's do, is
 outside what this repo can verify.
+
+## Amendment (2026-12-12)
+
+A service whose job is to run commands its owner declares may carry a
+per-machine opt-out. The manifest still says `sandbox: srt`, and that is
+what a machine gets by default. An owner turns the sandbox off on one
+machine with a marker file in the service's config directory, which the
+registration hook reads at `ralph up`: it then registers the service without
+`srt-run`. The sandboxed service has no write access to that directory, so
+neither it nor a command it starts can create the marker.
+
+flows is the first and only such service (`recipes/flows`, marker
+`~/.config/flows/unsandboxed`). Its steps inherit the sandbox, and some
+work an owner wants from a step needs more than the manifest grants.
+`sandbox: none` in the manifest would have made every machine unsandboxed.
+The `t-man add` line and its ledger option stay the same in both modes, so
+`srtspec verify` and the srtspec recipe test hold. A service that only
+serves its own data gets no such switch.
