@@ -148,8 +148,17 @@ func classify(health *tts.Health, err error) *tts.Error {
 // emitFailure archives a synthesis failure as an events.this event.
 func emitFailure(health *tts.Health, err error) {
 	failure := classify(health, err)
-	notify.EmitEvent("speak", "error", "tts synthesis failed", failure.Message,
-		map[string]string{"provider": health.Snapshot().Provider, "kind": string(failure.Kind)})
+	notify.Emit(notify.Event{
+		Source:  "speak",
+		Level:   "error",
+		Kind:    "speak.tts.failed",
+		Title:   "tts synthesis failed",
+		Message: failure.Message,
+		Tags: map[string]string{
+			"provider": health.Snapshot().Provider,
+			"kind":     string(failure.Kind),
+		},
+	})
 }
 
 // writeFailure answers a failed synthesis with its reason and the health

@@ -475,7 +475,9 @@ func handleRepoPull(
 		mod, untracked, err := search.DirtyInfo(repo.Path)
 		if err != nil {
 			out.Warning = fmt.Sprintf(
-				"uncommitted changes (counting them failed: %v); use force=true to pull anyway", err)
+				"uncommitted changes (counting them failed: %v); use force=true to pull anyway",
+				err,
+			)
 			return nil, out, nil
 		}
 		out.Warning = fmt.Sprintf(
@@ -503,7 +505,10 @@ func handleRepoPull(
 
 	fpAfter, err := search.Fingerprint(repo.Path)
 	if err != nil {
-		out.Warning = fmt.Sprintf("pulled, but reading the new HEAD failed, so updated is unknown: %v", err)
+		out.Warning = fmt.Sprintf(
+			"pulled, but reading the new HEAD failed, so updated is unknown: %v",
+			err,
+		)
 		return nil, out, nil
 	}
 	out.NewHEAD = fpAfter.HEAD
@@ -555,12 +560,16 @@ func handleRepoReindex(
 	}
 	dur := time.Since(start)
 
-	notify.EmitEventSync("csl", "info",
-		"reindexed "+repo.Name, "",
-		map[string]string{
+	notify.EmitSync(notify.Event{
+		Source: "csl",
+		Level:  "info",
+		Kind:   "csl.repo.reindexed",
+		Title:  "reindexed " + repo.Name,
+		Tags: map[string]string{
 			"repo":     repo.Name,
 			"duration": dur.Truncate(time.Millisecond).String(),
-		})
+		},
+	})
 
 	return nil, repoReindexOutput{
 		Name:      repo.Name,

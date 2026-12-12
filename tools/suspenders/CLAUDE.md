@@ -85,7 +85,7 @@ pre-commit guard and the write-time firewall derive the same names. Both
 read their hand-written name lists from the same names files through
 `github.com/mad01/thismoon/kit/internalnames` (docs/adr/0016). Blocked-
 commit events go through `github.com/mad01/thismoon/kit/notify`
-(`EmitEventSync`; the hook process exits immediately after).
+(`EmitSync`; the hook process exits immediately after).
 
 ## How it works
 

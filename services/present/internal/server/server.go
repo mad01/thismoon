@@ -622,8 +622,11 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.SweepImages(r.Context())
 	w.WriteHeader(http.StatusNoContent)
-	notify.EmitEvent("present", "info", "page deleted: "+title, "",
-		map[string]string{"id": id, "title": title})
+	notify.Emit(notify.Event{
+		Source: "present", Level: "info", Kind: "present.page.deleted",
+		Title: "page deleted: " + title,
+		Tags:  map[string]string{"id": id, "title": title},
+	})
 }
 
 // dropSharedCopy removes a local page's copy from the shared instance

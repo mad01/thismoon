@@ -513,8 +513,11 @@ func (h *handlers) create(
 	if err != nil {
 		return nil, pageOutput{}, err
 	}
-	notify.EmitEvent("present", "info", "page created: "+p.Title, "",
-		map[string]string{"id": p.ID, "title": p.Title})
+	notify.Emit(notify.Event{
+		Source: "present", Level: "info", Kind: "present.page.created",
+		Title: "page created: " + p.Title,
+		Tags:  map[string]string{"id": p.ID, "title": p.Title},
+	})
 	out := pageOutputFor(p, h.url(req, p.ID))
 	out.Warnings, out.More = pageWarnings(lint.Check(lint.Page{
 		Title: in.Title, Brief: content.Doc, Deck: deck.Doc,
@@ -768,8 +771,11 @@ func (h *handlers) handleUpdate(
 	if err != nil {
 		return nil, pageOutput{}, err
 	}
-	notify.EmitEvent("present", "info", "page updated: "+p.Title, "",
-		map[string]string{"id": p.ID, "title": p.Title})
+	notify.Emit(notify.Event{
+		Source: "present", Level: "info", Kind: "present.page.updated",
+		Title: "page updated: " + p.Title,
+		Tags:  map[string]string{"id": p.ID, "title": p.Title},
+	})
 	out := pageOutputFor(p, h.url(req, p.ID))
 	out.Warnings, out.More = pageWarnings(writtenFindings(p.Title, written))
 	return nil, out, nil
@@ -954,8 +960,11 @@ func (h *handlers) handleDeck(
 	if err != nil {
 		return nil, deckOutput{}, err
 	}
-	notify.EmitEvent("present", "info", "deck command: "+cmd.Action, "",
-		map[string]string{"id": in.ID, "action": cmd.Action})
+	notify.Emit(notify.Event{
+		Source: "present", Level: "info", Kind: "present.deck.command",
+		Title: "deck command: " + cmd.Action,
+		Tags:  map[string]string{"id": in.ID, "action": cmd.Action},
+	})
 	return nil, deckOutput{
 		Seq: cmd.Seq, Action: cmd.Action, Slide: cmd.Slide,
 		DeckURL: deckURL(h.url(req, in.ID)),
@@ -1027,7 +1036,10 @@ func (h *handlers) handleShare(
 			{Rule: ruleRenderLevel, Where: h.sharer.BaseURL, Message: info.Warning},
 		}
 	}
-	notify.EmitEvent("present", "info", "page shared: "+in.ID, "",
-		map[string]string{"id": in.ID, "url": info.URL})
+	notify.Emit(notify.Event{
+		Source: "present", Level: "info", Kind: "present.page.shared",
+		Title: "page shared: " + in.ID,
+		Tags:  map[string]string{"id": in.ID, "url": info.URL},
+	})
 	return nil, out, nil
 }

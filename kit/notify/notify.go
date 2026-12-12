@@ -3,10 +3,13 @@
 // to carry its own copy of, from back when each tool was a separate Go
 // module and a shared package would have needed require+replace coupling.
 //
-// The EmitEvent functions are best effort in both directions: a failed POST
-// is dropped without a log line or an error return, because their callers
-// have no reason to fail on an unreachable archive. They emit nothing from
-// tests, which would otherwise pollute the live timeline during `go test`.
+// The Emit functions are best effort in both directions: a failed POST is
+// dropped without a log line or an error return, because their callers have
+// no reason to fail on an unreachable archive. They emit nothing from tests,
+// which would otherwise pollute the live timeline during `go test`. Emit,
+// EmitSync and EmitSyncWithin take a whole Event, so the event can carry a
+// kind, a key or data; EmitEvent, EmitEventSync and EmitEventSyncWithin are
+// their positional forms for an event with none of those.
 //
 // Send is for a caller that needs to know: it returns the error, and since
 // the caller names the base URL it has no test guard.
@@ -58,40 +61,56 @@ type Event struct {
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
-// EmitEvent archives an event without blocking the caller: the POST runs
-// in a goroutine and its outcome is discarded. Use it from servers and
+// Emit archives ev without blocking the caller: the POST runs in a
+// goroutine and its outcome is discarded. Use it from servers and
 // long-running commands. A process that exits right after emitting wants
-// EmitEventSync instead, since the goroutine dies with the process.
-func EmitEvent(source, level, title, message string, tags map[string]string) {
+// EmitSync instead, since the goroutine dies with the process.
+func Emit(ev Event) {
 	if testing.Testing() {
 		return
 	}
-	ev := Event{Source: source, Level: level, Title: title, Message: message, Tags: tags}
 	go func() { _ = post(context.Background(), BaseURL(), ev, asyncTimeout) }()
 }
 
-// EmitEventSync archives an event and waits for the POST to land, up to a
-// one-second budget. Use it from CLIs and hooks that exit immediately
-// afterwards, where a goroutine would be killed before the request goes
-// out.
-func EmitEventSync(source, level, title, message string, tags map[string]string) {
-	EmitEventSyncWithin(syncTimeout, source, level, title, message, tags)
+// EmitSync archives ev and waits for the POST to land, up to a one-second
+// budget. Use it from CLIs and hooks that exit immediately afterwards,
+// where a goroutine would be killed before the request goes out.
+func EmitSync(ev Event) {
+	EmitSyncWithin(syncTimeout, ev)
 }
 
-// EmitEventSyncWithin is EmitEventSync with the caller's budget in place of
-// the one-second default. Use it from a hook whose own deadline is tighter
-// than that default: a hook that holds up an agent's start, or one that
-// shares a short shutdown budget with every other hook on its event.
+// EmitSyncWithin is EmitSync with the caller's budget in place of the
+// one-second default. Use it from a hook whose own deadline is tighter than
+// that default: a hook that holds up an agent's start, or one that shares a
+// short shutdown budget with every other hook on its event.
+func EmitSyncWithin(timeout time.Duration, ev Event) {
+	if testing.Testing() {
+		return
+	}
+	_ = post(context.Background(), BaseURL(), ev, timeout)
+}
+
+// EmitEvent is Emit for an event with no kind, key or data.
+func EmitEvent(source, level, title, message string, tags map[string]string) {
+	Emit(Event{Source: source, Level: level, Title: title, Message: message, Tags: tags})
+}
+
+// EmitEventSync is EmitSync for an event with no kind, key or data.
+func EmitEventSync(source, level, title, message string, tags map[string]string) {
+	EmitSync(Event{Source: source, Level: level, Title: title, Message: message, Tags: tags})
+}
+
+// EmitEventSyncWithin is EmitSyncWithin for an event with no kind, key or
+// data.
 func EmitEventSyncWithin(
 	timeout time.Duration,
 	source, level, title, message string,
 	tags map[string]string,
 ) {
-	if testing.Testing() {
-		return
-	}
-	ev := Event{Source: source, Level: level, Title: title, Message: message, Tags: tags}
-	_ = post(context.Background(), BaseURL(), ev, timeout)
+	EmitSyncWithin(
+		timeout,
+		Event{Source: source, Level: level, Title: title, Message: message, Tags: tags},
+	)
 }
 
 // BaseURL returns the events service base URL: EVENTS_BASE_URL when set,

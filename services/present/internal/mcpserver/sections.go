@@ -100,8 +100,11 @@ func (h *handlers) handlePatchSection(
 	if err != nil {
 		return nil, patchSectionOutput{}, err
 	}
-	notify.EmitEvent("present", "info", "page section patched: "+p.Title, "",
-		map[string]string{"id": p.ID, "title": p.Title, "anchor": res.Anchor})
+	notify.Emit(notify.Event{
+		Source: "present", Level: "info", Kind: "present.section.patched",
+		Title: "page section patched: " + p.Title,
+		Tags:  map[string]string{"id": p.ID, "title": p.Title, "anchor": res.Anchor},
+	})
 	url := h.url(req, p.ID)
 	if patch.Rendition == docedit.Deck {
 		url = deckURL(url)

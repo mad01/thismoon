@@ -28,7 +28,7 @@ belt/
 Event archiving goes through the shared `github.com/mad01/thismoon/kit/notify`
 package (`EmitEventSync`, because belt exits immediately after a deny and the
 async form would be killed before the POST lands; the record path uses
-`EmitEventSyncWithin` with a 300 ms budget).
+`EmitSyncWithin` with a 300 ms budget, so a ledger entry keeps its kind).
 ```
 
 ## How it works

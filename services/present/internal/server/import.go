@@ -81,8 +81,11 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, status, err.Error())
 		return
 	}
-	notify.EmitEvent("present", "info", "page created: "+p.Title, "",
-		map[string]string{"id": p.ID, "title": p.Title})
+	notify.Emit(notify.Event{
+		Source: "present", Level: "info", Kind: "present.page.created",
+		Title: "page created: " + p.Title,
+		Tags:  map[string]string{"id": p.ID, "title": p.Title},
+	})
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusCreated)

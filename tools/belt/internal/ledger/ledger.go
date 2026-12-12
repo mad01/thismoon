@@ -205,13 +205,16 @@ func Events() []string {
 // ledger.agent_types: a subagent-start entry whose agent type has an entry
 // there is tagged with its model and effort.
 func Build(event string, in Input, loc gitloc.Location, declared config.AgentTypes) notify.Event {
-	s := lookup(event)
+	s, known := lookup(event)
 	ev := notify.Event{
 		Source:  Source,
 		Level:   level(s, in),
 		Title:   title(s, in),
 		Message: truncate(text(s, in), maxMessageBytes),
 		Tags:    tags(event, in, loc, declared),
+	}
+	if known {
+		ev.Kind = kindPrefix + event
 	}
 	if in.PayloadError != "" {
 		ev.Level = levelWarn
@@ -220,15 +223,23 @@ func Build(event string, in Input, loc gitloc.Location, declared config.AgentTyp
 	return ev
 }
 
-// lookup finds an event's spec. An event outside the catalog is rejected
-// at the CLI; a direct caller still gets an entry titled by the event name.
-func lookup(event string) spec {
+// kindPrefix starts the kind of every catalog entry, the name a reader of
+// the events feed matches on: belt-ledger.subagent-stop. It is the default
+// source even when ledger.source names another, so one kind holds on every
+// machine.
+const kindPrefix = config.DefaultLedgerSource + "."
+
+// lookup finds an event's spec, and false for an event outside the
+// catalog. Such an event is rejected at the CLI; a direct caller still gets
+// an entry titled by the event name, with no kind, since its name was never
+// checked against the kind pattern.
+func lookup(event string) (spec, bool) {
 	for _, s := range catalog {
 		if s.name == event {
-			return s
+			return s, true
 		}
 	}
-	return spec{name: event, title: event}
+	return spec{name: event, title: event}, false
 }
 
 // title names the event and its qualifier: "subagent stopped (Explore)".

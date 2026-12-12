@@ -124,8 +124,8 @@ routes each line:
 So there is no process list to maintain: a new sandboxed process is covered
 the moment it launches through `srt-run`, or once its legacy profile tags
 its denies. Each banner is also posted to
-events.this (source `sandbox-watch`, tags `command` = the label, `process`,
-`op`, `unique`, `status`).
+events.this (source `sandbox-watch`, kind `sandbox-watch.denied`, tags
+`command` = the label, `process`, `op`, `unique`, `status`).
 
 ### Triaging a denial
 

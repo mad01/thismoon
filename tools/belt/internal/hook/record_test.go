@@ -114,6 +114,9 @@ func TestRecordStopFailure(t *testing.T) {
 				t.Errorf("source, level = %q, %q, want %q, %q",
 					ev.Source, ev.Level, ledger.Source, tt.wantLevel)
 			}
+			if ev.Kind != "belt-ledger.stop-failure" {
+				t.Errorf("kind = %q, want belt-ledger.stop-failure", ev.Kind)
+			}
 			if ev.Title != tt.wantTitle || ev.Message != tt.wantMessage {
 				t.Errorf("title, message = %q, %q, want %q, %q",
 					ev.Title, ev.Message, tt.wantTitle, tt.wantMessage)
