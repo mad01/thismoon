@@ -52,6 +52,9 @@ func newRecordingStub(
 			if l := q.Get("level"); l != "" && e.Level != l {
 				continue
 			}
+			if k := q.Get("kind"); k != "" && e.Kind != k {
+				continue
+			}
 			if sub := q.Get("q"); sub != "" && !strings.Contains(e.Title, sub) {
 				continue
 			}
@@ -84,7 +87,7 @@ func newServeBacked(t *testing.T, stamps ...time.Time) *handlers {
 		next++
 		return at
 	}
-	st, err := store.New(t.TempDir(), 0, 0, clock)
+	st, err := store.New(t.TempDir(), store.Options{Now: clock})
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
@@ -340,6 +343,23 @@ func TestQueryCombinedFiltersNamedTogether(t *testing.T) {
 	}
 }
 
+func TestQueryKindFilterNamedInZeroHint(t *testing.T) {
+	sources := []client.SourceCount{{Source: "deps", Count: 1}}
+	events := []client.Event{{ID: "0", Source: "deps", Level: "info", Title: "x"}}
+	h := newStubServer(t, events, sources)
+
+	_, res, err := h.handleQuery(context.Background(), nil, queryInput{Kind: "demo.done"})
+	if err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	if res.ZeroHint == nil || len(res.ZeroHint.Notes) != 1 {
+		t.Fatalf("zero_result_hint = %+v, want one note", res.ZeroHint)
+	}
+	if note := res.ZeroHint.Notes[0]; !strings.Contains(note, "kind filter") {
+		t.Errorf("note = %q, want the kind filter named", note)
+	}
+}
+
 func TestQueryAfterIDDecodesToTime(t *testing.T) {
 	sources := []client.SourceCount{{Source: "deps", Count: 1}}
 	stamp := time.Date(2026, 8, 22, 10, 0, 0, 0, time.UTC)
@@ -409,7 +429,7 @@ func TestQueryReturnsAnyDataShape(t *testing.T) {
 	}
 	h := newServeBacked(t, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
 	for name, raw := range payloads {
-		_, err := h.client.Emit(
+		_, _, err := h.client.Emit(
 			client.EmitBody{Source: "pr-inbox", Title: name, Data: json.RawMessage(raw)},
 		)
 		if err != nil {
@@ -436,6 +456,64 @@ func TestQueryReturnsAnyDataShape(t *testing.T) {
 		) {
 			t.Errorf("%s: data = %s, want %s", e.Title, e.Data, want)
 		}
+	}
+}
+
+// TestEmitKindKeyAndQueryKind calls events_emit and events_query through a
+// real MCP session against serve, so the SDK checks both against their
+// schemas: kind and key reach the store, a repeat of the source and key
+// returns the held id with duplicate set, and a kind filter keeps only that
+// kind.
+func TestEmitKindKeyAndQueryKind(t *testing.T) {
+	h := newServeBacked(t,
+		time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC),
+		time.Date(2026, 12, 1, 12, 0, 1, 0, time.UTC),
+		time.Date(2026, 12, 1, 12, 0, 2, 0, time.UTC),
+	)
+	emit := func(args map[string]any) emitOutput {
+		t.Helper()
+		res := callTool(t, h, "events_emit", args)
+		if res.IsError {
+			t.Fatalf("events_emit %v failed: %+v", args, res.Content)
+		}
+		var out emitOutput
+		if err := remarshal(res.StructuredContent, &out); err != nil {
+			t.Fatalf("decode structured content: %v", err)
+		}
+		return out
+	}
+	hello := map[string]any{
+		"source": "demo", "title": "hello", "kind": "demo.hello", "key": "k1",
+	}
+
+	first := emit(hello)
+	if first.ID == "" || first.Duplicate {
+		t.Fatalf("first emit = %+v, want a new id and duplicate false", first)
+	}
+	again := emit(hello)
+	if again.ID != first.ID || !again.Duplicate {
+		t.Errorf("repeat emit = %+v, want id %q with duplicate true", again, first.ID)
+	}
+	emit(map[string]any{"source": "demo", "title": "no kind"})
+
+	res := callTool(t, h, "events_query", map[string]any{"kind": "demo.hello"})
+	if res.IsError {
+		t.Fatalf("events_query failed: %+v", res.Content)
+	}
+	var out queryOutput
+	if err := remarshal(res.StructuredContent, &out); err != nil {
+		t.Fatalf("decode structured content: %v", err)
+	}
+	if len(out.Events) != 1 {
+		t.Fatalf(
+			"query kind=demo.hello returned %d events, want 1: %+v",
+			len(out.Events),
+			out.Events,
+		)
+	}
+	got := out.Events[0]
+	if got.ID != first.ID || got.Kind != "demo.hello" || got.Key != "k1" {
+		t.Errorf("query returned %+v, want id %q with kind demo.hello and key k1", got, first.ID)
 	}
 }
 

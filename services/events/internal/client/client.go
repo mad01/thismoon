@@ -24,6 +24,8 @@ type Event struct {
 	Source    string            `json:"source"`
 	Component string            `json:"component,omitempty"`
 	Level     string            `json:"level"`
+	Kind      string            `json:"kind,omitempty"`
+	Key       string            `json:"key,omitempty"`
 	Title     string            `json:"title"`
 	Message   string            `json:"message,omitempty"`
 	Tags      map[string]string `json:"tags,omitempty"`
@@ -41,6 +43,8 @@ type EmitBody struct {
 	Source    string            `json:"source"`
 	Component string            `json:"component,omitempty"`
 	Level     string            `json:"level,omitempty"`
+	Kind      string            `json:"kind,omitempty"`
+	Key       string            `json:"key,omitempty"`
 	Title     string            `json:"title"`
 	Message   string            `json:"message,omitempty"`
 	Tags      map[string]string `json:"tags,omitempty"`
@@ -51,7 +55,10 @@ type EmitBody struct {
 type QueryFilter struct {
 	Source string
 	Level  string
-	Q      string
+	// Kind is an exact match on the event's kind; events with no kind never
+	// match it.
+	Kind string
+	Q    string
 	// Since is a time window: an RFC 3339 time or a span before now such
 	// as 90m, 24h or 7d.
 	Since string
@@ -71,15 +78,18 @@ func New(baseURL string) *Client {
 	return &Client{baseURL: baseURL, http: &http.Client{Timeout: 5 * time.Second}}
 }
 
-// Emit records an event and returns its generated id.
-func (c *Client) Emit(b EmitBody) (string, error) {
+// Emit records an event and returns its id. duplicate is true when the
+// source already holds an event with b.Key: serve then answers 200 with that
+// event's id and records nothing new.
+func (c *Client) Emit(b EmitBody) (id string, duplicate bool, err error) {
 	var out struct {
-		ID string `json:"id"`
+		ID        string `json:"id"`
+		Duplicate bool   `json:"duplicate"`
 	}
 	if err := c.do(http.MethodPost, "/api/events", b, &out); err != nil {
-		return "", err
+		return "", false, err
 	}
-	return out.ID, nil
+	return out.ID, out.Duplicate, nil
 }
 
 // Query returns events newest-first matching the filter.
@@ -90,6 +100,9 @@ func (c *Client) Query(f QueryFilter) ([]Event, error) {
 	}
 	if f.Level != "" {
 		q.Set("level", f.Level)
+	}
+	if f.Kind != "" {
+		q.Set("kind", f.Kind)
 	}
 	if f.Q != "" {
 		q.Set("q", f.Q)

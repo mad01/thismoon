@@ -21,7 +21,8 @@ var rootCmd = &cobra.Command{
 	Short: "Record, browse, and query a local event/audit log over localhost",
 	Long: fmt.Sprintf(`events is a local event/audit log: producers emit events, and you browse
 the timeline at http://localhost:%d (events.this with d-man) or query it from
-Claude. It is archive-only: events are recorded, never fired.
+Claude. events is a log: it pushes nothing, tracks no reader and takes no
+acknowledgement; readers follow it with their own cursor.
 
 Subcommands:
   serve   Run the HTTP server (web timeline + JSON API) over the JSONL store.

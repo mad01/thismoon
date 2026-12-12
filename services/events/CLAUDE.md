@@ -3,8 +3,9 @@
 Go CLI, HTTP server with an embedded webkit web UI, and an MCP server, all over
 one append-only JSONL store. Producers (this repo's tools, and Claude) emit
 events; you browse the timeline at `http://events.this/` or query it from
-Claude. **It is archive-only**: events are recorded, never fired. There is no
-ticker and no notification.
+Claude. **events is a log: it pushes nothing, tracks no reader and takes no
+acknowledgement; readers follow it with their own cursor** (docs/adr/0061).
+There is no ticker and no notification.
 
 ## Module layout
 
@@ -18,6 +19,7 @@ events/
     server/            - HTTP API + webkit web page (embedded index.html)
     client/            - HTTP client for serve (used by CLI + MCP)
     mcpserver/         - MCP tools (thin client over the API)
+  eventstest/          - Start: the real handler over a temp store, for other components' tests
   Makefile             - part of module github.com/mad01/thismoon (no own go.mod)
 ```
 
@@ -42,7 +44,14 @@ file locks.
 Producers reach serve three ways: the `events` CLI (`events emit`), the
 `events_emit` MCP tool, or a direct `POST /api/events`. That's the path other
 tools in this repo use, since they can't import this module's `internal/`
-packages across component boundaries.
+packages across component boundaries. Go code posts through `kit/notify`: the
+`EmitEvent` functions drop a failure, `Send` returns it, and `notify.Event`
+carries the optional `Kind`, `Key` and `Data`.
+
+Readers follow `GET /api/feed` (below) with a cursor they keep themselves. A
+test in another component gets a real serve from `eventstest.Start(t)`: the
+handler over a store in `t.TempDir()` on a loopback server, returning its
+base URL. Cleanup ends any held feed read first.
 
 ## Data model & storage
 
@@ -54,26 +63,55 @@ packages across component boundaries.
     deps.jsonl        # one JSON event per line, oldest first
     reminder.jsonl
     sandbox-watch.jsonl
+  feed-lost.json      # the lost mark: {"lost_id":"<event id>"}
 ```
 
-- Per-source **ring cap** (default 500): the in-memory slice keeps the newest
-  500 events; appends past that drop the oldest.
-- Each append is an O(1) line append. When a file grows past `cap * 1.5` lines it
-  is compacted: rewritten atomically (temp + rename) from the capped in-memory
-  slice. This is the "individually rotated" per-source log.
-- **Global cap** (default 1500): the max events one query returns across sources.
+- Per-source **cap** (default 500): a source keeps its newest 500 events,
+  with a kind or not. An older event with a kind also stays until it is
+  `--kind-keep` old (default 168h), while the source holds no more than
+  `--kind-cap` events with a kind (default 20000). So a source holds at most
+  20,500 events. The cut runs at each append to that source and at load.
+- Each append is an O(1) line append. When a file grows past 1.5 times the
+  events its source holds (at least the cap) it is compacted: rewritten
+  atomically (temp + rename) from memory. This is the "individually rotated"
+  per-source log.
+- **Global cap** (default 1500): the max events one query or feed page
+  returns across sources.
+- `feed-lost.json` holds the newest id of an event with a kind that left the
+  store, the mark `gap` is read against. `operating.md` says when it is
+  written and what an unreadable one does.
+- Load reads lines of at most 4 MiB, and a longer line makes it skip that
+  source's whole file. serve refuses a POST body over 512 KiB with 413, so it
+  never writes such a line (`maxEmitBody` in `internal/server`).
 
 ### Event model
 
 ```go
-Event{ ID, Time, Source, Component, Level, Title, Message, Tags, Data }
+Event{ ID, Time, Source, Component, Level, Kind, Key, Title, Message, Tags, Data }
 ```
 
 - `ID` is time-sortable (`"%020d-%04x"` of unix-nanos + 2 random bytes), so
-  lexical order == time order. It is the cursor for `after_id` polling.
-- `Time` is stamped server-side at ingest (UTC); producers don't set it.
+  lexical order == time order. It is the cursor for `after_id` polling and
+  for the feed.
+- `Time` is stamped server-side at ingest (UTC); producers don't set it. The
+  stamp is `max(now, last + 1ns)`, where last is the time of the newest id
+  the store has stamped or loaded, so ids always rise. When the clock steps
+  back, new events carry times one nanosecond apart, just past the newest
+  event, until the clock passes it again. No new event sorts below a cursor
+  serve has handed out.
 - `Source` and `Title` are required. `Level` is `info` (default), `warn`, or
   `error`. `Component`, `Message`, `Tags`, `Data` (opaque JSON) are optional.
+- `Kind` (optional) says what happened, a name readers match on, such as
+  `demo.done`: 1 to 64 of `a-z`, `0-9`, `.`, `_`, `-`, starting with a letter
+  or digit. Only events with a kind reach the feed.
+- `Key` (optional) names one event: 1 to 128 of the same characters, so a key
+  can be part of a `kit/workflow` run id. A value outside either pattern is a
+  400, never rewritten.
+- A source holds one event per key. A second post with the same source and
+  key records nothing and answers 200 `{"id":"<first id>","duplicate":true}`.
+  Once the keyed event leaves the store (cut or purged), its key is free
+  again. An event with no key is never deduplicated. Load keeps the later of
+  two lines with one key.
 
 ## Sandbox access
 
@@ -93,8 +131,11 @@ make test     # go test ./...  (hermetic: t.TempDir + injected clock, never touc
 ## HTTP API
 
 - `GET  /`              : webkit-chromed, client-rendered timeline (newest-first; live-tailing; infinite scroll)
-- `GET  /api/events[?source=&level=&q=&since=&after_id=&before=&limit=]` : JSON array, newest-first. `since` is a time window in the grammar moondb uses (`kit/timespan`: a span before now such as `90m`, `24h`, `7d`, or an RFC 3339 time). It keeps events stamped at or after it. `after_id`/`before` are exclusive ID cursors: newer-than for tailing, older-than for paging. A `since` that is an event id is read as `after_id`, so pollers written before `after_id` existed keep working. A value of the wrong shape is a 400 whose message names the parameter that fits.
-- `POST /api/events`    : emit one event (JSON body); returns `{"id":"…"}` (201)
+- `GET  /api/events[?source=&level=&kind=&q=&since=&after_id=&before=&limit=]` : JSON array, newest-first. `kind` is an exact match; events with no kind never match it. `since` is a time window in the grammar moondb uses (`kit/timespan`: a span before now such as `90m`, `24h`, `7d`, or an RFC 3339 time). It keeps events stamped at or after it. `after_id`/`before` are exclusive ID cursors: newer-than for tailing, older-than for paging. A `since` that is an event id is read as `after_id`, so pollers written before `after_id` existed keep working. A value of the wrong shape is a 400 whose message names the parameter that fits.
+- `POST /api/events`    : emit one event (JSON body). It answers 201 `{"id":"…"}` for a new event, and 200 `{"id":"…","duplicate":true}` when the source already holds the key. A refused event is a 400 and a body over 512 KiB a 413. A fault of the store is a 500, and a retry with a key is safe. A failed append takes its line back out of the file. If that fails too, the event stays stored, so the producer sees 500 and a keyed retry gets the duplicate answer.
+- `GET  /api/feed[?after=&limit=&wait=]` : `{"events":[…],"cursor":"<id>","gap":false}`, the stream readers follow. `events` holds only events with a kind and an id above `after`, oldest first across all sources. `after` is empty (from the oldest event held), an event id, or `head`: no events and the cursor at the newest id, where a new reader starts. `limit` is 1 to 1000, default 200, never above `--global-cap`. `cursor` is the `after` to pass next. On a full page it is the last event's id. Otherwise it is the newest id the store has stamped, so a cursor stays fresh on a quiet stream, or `after` on an empty store. `wait` (a Go duration up to `60s`) holds a read that has nothing to return until an event with a kind is stored; a plain event does not wake it. At the wait limit it returns no events and a fresh cursor, and at shutdown it returns at once. A value of the wrong shape is a 400 naming the parameter.
+  - Delivery is at least once: a reader saves the cursor after it handles a page, and handles a repeat.
+  - `gap` is true when `after` is below the lost mark, the newest id of an event with a kind that left the store, cut by retention or purged. A cursor at or above the mark missed nothing, and an empty `after` has read nothing, so neither is a gap; a plain event's id is a cursor like any other. The rule holds across a restart. serve saves the mark to `feed-lost.json` before a rewrite or a purge erases a dropped event's line. Load cuts each line still in its file again, events that aged out while serve was down included, which raises the mark again. An unreadable `feed-lost.json` counts as a mark at the newest id loaded. A source file load cannot read at all is skipped with a log line, and its events leave no mark (`Feed` in `internal/store`).
 - `DELETE /api/events?source=<s>[&before=<id>]` : purge a source (all, or only events with id <= cursor); returns `{"purged":n}`
 - `GET  /api/sources`   : `[{"source":"…","count":n}]`
 - `GET  /version`       : the four-key build metadata object (`version`, `commit`, `tag`, `build_time`)
@@ -110,11 +151,18 @@ per HTTP endpoint above:
 events emit --source deps --title "3 advisories" --level warn \
   --tag repo=catalog --message "OSV flagged 3 packages"
 
+events emit --source demo --title "build 42 done" --kind demo.done --key build.42
+
 events list --source deps --level warn --limit 20
+events list --kind demo.done                # exact match on the kind
 events purge --source deps                  # drop a whole source
 events purge --source deps --before <id>    # or only events at/before a cursor
 events version [-o json]                    # bare git sha; -o json prints the full build metadata object
 ```
+
+`events emit` prints the id on stdout. On a duplicate it prints the held
+event's id, notes `already held: …` on stderr and exits 0. There is no feed
+command: a reader calls `GET /api/feed`.
 
 The log is append-only in normal operation, but junk happens (e.g. test events
 leaked before the `testing.Testing()` guards existed). `events purge --source X
@@ -124,8 +172,9 @@ leaked before the `testing.Testing()` guards existed). `events purge --source X
 
 ## MCP tools
 
-- `events_query(source?, level?, q?, since?, after_id?, limit?)` → `{events: Event[], url}`:
-  newest-first; the primary tool for debugging what happened. `q` is a
+- `events_query(source?, level?, kind?, q?, since?, after_id?, limit?)` → `{events: Event[], url}`:
+  newest-first; the primary tool for debugging what happened. `kind` is an
+  exact match; events with no kind never match it. `q` is a
   case-insensitive substring matched against title, message, component, or
   tags; `since` is a time window (`24h`, `7d`, or an RFC 3339 time), the same
   grammar `moondb_sessions` takes; `after_id` is an event id (exclusive), for
@@ -135,8 +184,10 @@ leaked before the `testing.Testing()` guards existed). `events purge --source X
   `events_sources` first to see which sources exist.
 - `events_sources()` → `{sources: [{source, count}], url}`: every source with
   its current event count, sorted by name.
-- `events_emit(source, title, level?, component?, message?, tags?)` →
-  `{id, url}`: records an event; `source` and `title` are required.
+- `events_emit(source, title, level?, component?, message?, tags?, kind?, key?)` →
+  `{id, duplicate?, url}`: records an event; `source` and `title` are
+  required. On a repeat of a source and key, `id` is the held event's and
+  `duplicate` is true.
 - `events_doctor()` → the `kit/doctor` report: run the same checks as `events
   doctor` (serve reachable, store readable, no version skew) and return them as
   JSON. It's for a client that can call a tool but has no shell.

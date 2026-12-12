@@ -1,13 +1,19 @@
 package server
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/services/events/internal/event"
 	"github.com/mad01/thismoon/services/events/internal/store"
 )
 
@@ -23,7 +29,7 @@ var testInfo = buildinfo.Info{
 // and clock; the page route under test never reads the store.
 func testHandler(t *testing.T) http.Handler {
 	t.Helper()
-	st, err := store.New(t.TempDir(), 0, 0, nil)
+	st, err := store.New(t.TempDir(), store.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +99,207 @@ func TestQueryRejectsBadWindow(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), "must be") {
 			t.Errorf("GET %s body = %s, want the must-be message", path, rec.Body)
+		}
+	}
+}
+
+// serve sends one request to h and returns the recorded response.
+func serve(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(body)))
+	return rec
+}
+
+// TestEmitDuplicate holds POST /api/events to 201 {"id"} for a new event and
+// 200 {"id","duplicate":true} for a repeat of its source and key.
+func TestEmitDuplicate(t *testing.T) {
+	h := testHandler(t)
+	const body = `{"source":"demo","title":"hello","kind":"demo.hello","key":"k1"}`
+
+	first := serve(t, h, http.MethodPost, "/api/events", body)
+	if first.Code != http.StatusCreated {
+		t.Fatalf("first POST = %d %s, want 201", first.Code, first.Body)
+	}
+	var created map[string]any
+	if err := json.Unmarshal(first.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	id, _ := created["id"].(string)
+	if len(created) != 1 || id == "" {
+		t.Fatalf("201 body = %v, want only the id", created)
+	}
+
+	second := serve(t, h, http.MethodPost, "/api/events", body)
+	if second.Code != http.StatusOK {
+		t.Fatalf("repeat POST = %d %s, want 200", second.Code, second.Body)
+	}
+	var dup struct {
+		ID        string `json:"id"`
+		Duplicate bool   `json:"duplicate"`
+	}
+	if err := json.Unmarshal(second.Body.Bytes(), &dup); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if dup.ID != id || !dup.Duplicate {
+		t.Errorf("200 body = %+v, want id %s with duplicate true", dup, id)
+	}
+
+	bad := serve(t, h, http.MethodPost, "/api/events", `{"source":"demo","title":"x","key":"a/b"}`)
+	if bad.Code != http.StatusBadRequest || !strings.Contains(bad.Body.String(), "invalid key") {
+		t.Errorf("bad key POST = %d %s, want 400 naming the key", bad.Code, bad.Body)
+	}
+}
+
+// TestEmitBodyLimit stores a body of maxEmitBody bytes and refuses one byte
+// more with 413, storing nothing. The stored body is all '<', which the store
+// writes six bytes each, and a reload still reads its line.
+func TestEmitBodyLimit(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.New(dir, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(st, testInfo).Handler()
+	// body returns an event of exactly size bytes, its message padded with '<'.
+	body := func(source string, size int) string {
+		const shell = `{"source":"%s","title":"big","message":"%s"}`
+		pad := size - len(fmt.Sprintf(shell, source, ""))
+		return fmt.Sprintf(shell, source, strings.Repeat("<", pad))
+	}
+
+	under := serve(t, h, http.MethodPost, "/api/events", body("under", maxEmitBody))
+	if under.Code != http.StatusCreated {
+		t.Errorf("POST of %d bytes = %d %s, want 201", maxEmitBody, under.Code, under.Body)
+	}
+	over := serve(t, h, http.MethodPost, "/api/events", body("over", maxEmitBody+1))
+	if over.Code != http.StatusRequestEntityTooLarge ||
+		!strings.Contains(over.Body.String(), "512 KiB") {
+		t.Errorf(
+			"POST of %d bytes = %d %s, want 413 naming the limit",
+			maxEmitBody+1,
+			over.Code,
+			over.Body,
+		)
+	}
+	if held := st.Query(store.Filter{Source: "over"}); len(held) != 0 {
+		t.Errorf("source over holds %d events, want none", len(held))
+	}
+
+	reloaded, err := store.New(dir, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held := reloaded.Query(store.Filter{Source: "under"}); len(held) != 1 {
+		t.Errorf("after a reload source under holds %d events, want 1", len(held))
+	}
+}
+
+// TestEmitStoreFaultIs500 answers 500 when the store cannot write a valid
+// event, so a producer does not read the fault as a bad event, and still 400
+// for an event the store refuses.
+func TestEmitStoreFaultIs500(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+	dir := t.TempDir()
+	st, err := store.New(dir, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(st, testInfo).Handler()
+	sources := filepath.Join(dir, "sources")
+	if err := os.Chmod(sources, 0o555); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(sources, 0o755) })
+
+	if rec := serve(t, h, http.MethodPost, "/api/events", `{"source":"demo","title":"t"}`); rec.Code != http.StatusInternalServerError {
+		t.Errorf("POST into a read-only store = %d %s, want 500", rec.Code, rec.Body)
+	}
+	if rec := serve(t, h, http.MethodPost, "/api/events", `{"source":"demo"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("POST with no title = %d %s, want 400", rec.Code, rec.Body)
+	}
+}
+
+// TestEmitSameKeyConcurrent posts one source and key from many goroutines at
+// once: exactly one post creates the event, every other one names it.
+func TestEmitSameKeyConcurrent(t *testing.T) {
+	h := testHandler(t)
+	const posts = 32
+	const body = `{"source":"demo","title":"race","kind":"demo.hello","key":"k1"}`
+	start := make(chan struct{})
+	type answer struct {
+		code int
+		id   string
+	}
+	answers := make(chan answer, posts)
+	var wg sync.WaitGroup
+	for range posts {
+		wg.Go(func() {
+			<-start
+			rec := serve(t, h, http.MethodPost, "/api/events", body)
+			var got emitResponse
+			_ = json.Unmarshal(rec.Body.Bytes(), &got)
+			answers <- answer{code: rec.Code, id: got.ID}
+		})
+	}
+	close(start)
+	wg.Wait()
+	close(answers)
+
+	created, ids := 0, map[string]bool{}
+	for a := range answers {
+		switch a.code {
+		case http.StatusCreated:
+			created++
+		case http.StatusOK:
+		default:
+			t.Errorf("POST = %d, want 201 or 200", a.code)
+		}
+		ids[a.id] = true
+	}
+	if created != 1 || len(ids) != 1 {
+		t.Errorf("%d posts created, naming %d ids; want 1 and 1", created, len(ids))
+	}
+	var held []event.Event
+	rec := serve(t, h, http.MethodGet, "/api/events?source=demo", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &held); err != nil || len(held) != 1 {
+		t.Errorf("source demo holds %s, want one event", rec.Body)
+	}
+}
+
+// TestQueryKindFilter holds GET /api/events?kind= to an exact match, still
+// answered as a bare array.
+func TestQueryKindFilter(t *testing.T) {
+	h := testHandler(t)
+	for _, body := range []string{
+		`{"source":"demo","title":"hello","kind":"demo.hello"}`,
+		`{"source":"demo","title":"done","kind":"demo.done"}`,
+		`{"source":"demo","title":"plain"}`,
+	} {
+		if rec := serve(t, h, http.MethodPost, "/api/events", body); rec.Code != http.StatusCreated {
+			t.Fatalf("POST %s = %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	for path, want := range map[string]int{
+		"/api/events?kind=demo.hello": 1,
+		"/api/events?kind=demo":       0,
+		"/api/events":                 3,
+	} {
+		rec := serve(t, h, http.MethodGet, path, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d %s", path, rec.Code, rec.Body)
+		}
+		var evs []event.Event
+		if err := json.Unmarshal(rec.Body.Bytes(), &evs); err != nil {
+			t.Fatalf("GET %s is not a bare array: %v", path, err)
+		}
+		if len(evs) != want {
+			t.Errorf("GET %s = %d events, want %d", path, len(evs), want)
+		}
+		if want == 1 && evs[0].Kind != "demo.hello" {
+			t.Errorf("GET %s returned kind %q", path, evs[0].Kind)
 		}
 	}
 }

@@ -53,9 +53,10 @@ producers (sandbox-watch, reminder, deps) ─HTTP POST /api/events─┘  (best-
 `serve` is the single writer. The MCP/CLI/web/producers are all clients of its
 HTTP API, so they never touch the JSONL files directly and never race.
 
-**Archive only:** `events.this` records and displays events — it does NOT fire
-macOS notifications. Producers keep firing their own notifications and *also*
-emit an event here.
+**A log, not a notifier:** events pushes nothing, tracks no reader and takes
+no acknowledgement; readers follow it with their own cursor (docs/adr/0061).
+It does NOT fire macOS notifications. Producers keep firing their own
+notifications and *also* emit an event here.
 
 ## Working with it
 

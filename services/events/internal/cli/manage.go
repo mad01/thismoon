@@ -20,8 +20,9 @@ func apiClient() *client.Client {
 
 var (
 	emitSource, emitTitle, emitComponent, emitLevel, emitMessage, emitData string
+	emitKind, emitKey                                                      string
 	emitTags                                                               []string
-	listSource, listLevel, listQ, listSince, listAfterID                   string
+	listSource, listLevel, listKind, listQ, listSince, listAfterID         string
 	listLimit                                                              int
 	purgeSource, purgeBefore                                               string
 )
@@ -39,6 +40,8 @@ var emitCmd = &cobra.Command{
 			Title:     emitTitle,
 			Component: emitComponent,
 			Level:     emitLevel,
+			Kind:      emitKind,
+			Key:       emitKey,
 			Message:   emitMessage,
 			Tags:      tags,
 		}
@@ -48,11 +51,18 @@ var emitCmd = &cobra.Command{
 			}
 			body.Data = json.RawMessage(emitData)
 		}
-		id, err := apiClient().Emit(body)
+		id, duplicate, err := apiClient().Emit(body)
 		if err != nil {
 			return err
 		}
+		// stdout stays the bare id either way, so a script that captures it
+		// reads the held event's id on a repeat; the note goes to stderr.
 		fmt.Fprintln(cmd.OutOrStdout(), id)
+		if duplicate {
+			fmt.Fprintf(cmd.ErrOrStderr(),
+				"already held: source %q has an event with key %q; nothing new recorded\n",
+				emitSource, emitKey)
+		}
 		return nil
 	},
 }
@@ -66,6 +76,7 @@ var listCmd = &cobra.Command{
 		evs, err := apiClient().Query(client.QueryFilter{
 			Source:  listSource,
 			Level:   listLevel,
+			Kind:    listKind,
 			Q:       listQ,
 			Since:   listSince,
 			AfterID: listAfterID,
@@ -131,6 +142,10 @@ func init() {
 		StringVar(&emitComponent, "component", "", "optional sub-area within the source")
 	emitCmd.Flags().StringVar(&emitLevel, "level", "", "info (default) | warn | error")
 	emitCmd.Flags().StringVar(&emitMessage, "message", "", "optional longer detail")
+	emitCmd.Flags().StringVar(&emitKind, "kind", "",
+		"what happened, as a name readers match on (e.g. demo.done); optional")
+	emitCmd.Flags().StringVar(&emitKey, "key", "",
+		"names this one event: a repeat with the same source and key records nothing; optional")
 	emitCmd.Flags().StringArrayVar(&emitTags, "tag", nil, "key=value label, repeatable")
 	emitCmd.Flags().StringVar(&emitData, "data", "", "optional structured JSON payload")
 	_ = emitCmd.MarkFlagRequired("source")
@@ -138,6 +153,7 @@ func init() {
 
 	listCmd.Flags().StringVar(&listSource, "source", "", "filter by source")
 	listCmd.Flags().StringVar(&listLevel, "level", "", "filter by level: info|warn|error")
+	listCmd.Flags().StringVar(&listKind, "kind", "", "filter by kind (exact match)")
 	listCmd.Flags().StringVar(&listQ, "q", "", "case-insensitive substring filter")
 	listCmd.Flags().StringVar(&listSince, "since", "",
 		"time window: "+timespan.Grammar+"; keeps events at or after it")
