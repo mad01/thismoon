@@ -8,6 +8,7 @@
 //	go run ./evals/judge -null likely_ai      # grading sanity check, no network
 //	go run ./evals/judge -arms haiku55 -reps 1 -filter slop   # smoke test
 //	go run ./evals/judge                      # the full matrix
+//	go run ./evals/judge -out evals/judge/runs/<ts>   # resume a run: ask the jobs left, retry the errors
 package main
 
 import (
@@ -23,23 +24,42 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/mad01/thismoon/kit/evalbatch"
+	"github.com/mad01/thismoon/kit/llm"
 	"github.com/mad01/thismoon/kit/progstatus"
 	"github.com/mad01/thismoon/tools/humanizer/internal/judge"
 )
+
+// runIDLayout names a run by when its first invocation started.
+const runIDLayout = "20060102-150405"
 
 func main() {
 	var (
 		casesDir = flag.String("cases", "evals/judge/cases", "directory of case files")
 		armIDs   = flag.String("arms", "", "comma-separated arm ids (default: all)")
 		reps     = flag.Int("reps", 5, "repetitions per case and arm")
-		outDir   = flag.String("out", "", "run directory (default: evals/judge/runs/<timestamp>)")
-		workers  = flag.Int("workers", 4, "concurrent requests")
-		filter   = flag.String("filter", "", "only cases whose id contains this substring")
-		split    = flag.String("split", "all", "only cases in this split: train, test, or all")
-		list     = flag.Bool("list", false, "print the sign-off document and exit")
-		oracle   = flag.Bool(
+		outDir   = flag.String(
+			"out",
+			"",
+			"run directory (default: evals/judge/runs/<timestamp>); an existing one resumes",
+		)
+		workers = flag.Int(
+			"workers",
+			4,
+			fmt.Sprintf("concurrent requests, 1 to %d", maxWorkers),
+		)
+		maxRounds = flag.Int(
+			"max-rounds",
+			evalbatch.DefaultMaxRounds,
+			"rounds a job that ends in an error gets; a rerun into the same -out starts the next",
+		)
+		filter = flag.String("filter", "", "only cases whose id contains this substring")
+		split  = flag.String("split", "all", "only cases in this split: train, test, or all")
+		list   = flag.Bool("list", false, "print the sign-off document and exit")
+		oracle = flag.Bool(
 			"oracle",
 			false,
 			"grade the labels themselves (must score 100%) and exit",
@@ -55,28 +75,36 @@ func main() {
 	status := progstatus.New("humanizer")
 	err := run(runOptions{
 		casesDir: *casesDir, armIDs: *armIDs, reps: *reps, outDir: *outDir, workers: *workers,
-		filter: *filter, split: *split, list: *list, oracle: *oracle, null: *null,
-		report: *report,
+		maxRounds: *maxRounds, filter: *filter, split: *split, list: *list, oracle: *oracle,
+		null: *null, report: *report,
 	}, status)
 	if err != nil {
-		status.Error(err.Error())
+		// An interrupted run already reported idle (runBatch).
+		if !errors.Is(err, errInterrupted) {
+			status.Error(err.Error())
+		}
 		fmt.Fprintln(os.Stderr, "judge eval:", err)
 		os.Exit(1)
 	}
 }
 
 type runOptions struct {
-	casesDir string
-	armIDs   string
-	reps     int
-	outDir   string
-	workers  int
-	filter   string
-	split    string
-	list     bool
-	oracle   bool
-	null     string
-	report   string
+	casesDir  string
+	armIDs    string
+	reps      int
+	outDir    string
+	workers   int
+	maxRounds int
+	filter    string
+	split     string
+	list      bool
+	oracle    bool
+	null      string
+	report    string
+
+	// selectBackend builds a backend from kit/llm options; nil is
+	// llm.Select. Tests put a fake here, so no test calls a provider.
+	selectBackend func(llm.Options) (llm.Backend, error)
 }
 
 // run does the eval; status reports the paid phase to the terminal, so an
@@ -100,51 +128,170 @@ func run(o runOptions, status *progstatus.Reporter) error {
 	if o.oracle || o.null != "" {
 		return printSynthetic(os.Stdout, cases, o.reps, o.null)
 	}
-	arms, err := selectArms(o.armIDs)
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+		syscall.SIGHUP,
+	)
+	defer stop()
+	return runBatch(ctx, o, cases, status)
+}
+
+// errInterrupted marks a run a signal stopped before every job finished.
+var errInterrupted = errors.New("interrupted")
+
+// runBatch asks every (arm, case, rep) job of the selection and writes the
+// run directory. The jobs are a kit/evalbatch batch (jobs.go), so a rerun
+// into the same -out asks only the jobs that have not finished, and gives
+// each job that ended in an error row a new round, up to -max-rounds. One
+// process at a time works in a run directory: open locks it until the
+// batch closes. The files are written from what the batch collected, at
+// the end and on a stop, so a resume never loses a row.
+func runBatch(
+	ctx context.Context,
+	o runOptions,
+	cases []Case,
+	status *progstatus.Reporter,
+) (err error) {
+	b, err := newBatch(o, cases)
 	if err != nil {
 		return err
 	}
-	reps, outDir, workers := o.reps, o.outDir, o.workers
-	key := os.Getenv("OPENROUTER_API_KEY")
-	if key == "" {
-		return fmt.Errorf("OPENROUTER_API_KEY is not set (source ~/.secrets.sh)")
-	}
-	runID := time.Now().Format("20060102-150405")
-	if outDir == "" {
-		outDir = filepath.Join("evals/judge/runs", runID)
-	}
-	traceDir := filepath.Join(outDir, "traces")
-	if err := os.MkdirAll(traceDir, 0o755); err != nil {
+	bt, err := b.open(o.workers, o.maxRounds)
+	if err != nil {
 		return err
 	}
-	if err := writeRunMeta(outDir, runID, arms, cases, reps); err != nil {
-		return err
+	defer func() { err = errors.Join(err, bt.Close()) }()
+	meta := newRunMeta(bt.Started(), b.arms, cases, o.reps)
+	if bt.Resumed() {
+		meta.Resumed = &b.started
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
+	fmt.Fprintln(os.Stderr, b.startLine(bt, len(cases), o.reps))
 	status.Working(
-		fmt.Sprintf("judging %d cases on %d arms, %d reps", len(cases), len(arms), reps),
+		fmt.Sprintf("judging %d cases on %d arms, %d reps", len(cases), len(b.arms), o.reps),
 	)
-	rows, errs := runAll(ctx, key, buildJobs(cases, arms, reps), traceDir, workers)
-	if err := writeJSONL(filepath.Join(outDir, "results.jsonl"), rows); err != nil {
+	driveErr := bt.Drive(ctx)
+	res, err := b.collect(bt)
+	if err != nil {
+		return errors.Join(driveErr, err)
+	}
+	meta.Finished = time.Now()
+	summary, err := writeRun(b.dir, meta, cases, res)
+	if err != nil {
 		return err
 	}
-	if err := writeJSONL(filepath.Join(outDir, "errors.jsonl"), errs); err != nil {
-		return err
+	fmt.Print(summary)
+	fmt.Fprintf(os.Stderr, "\nrun written to %s\n", b.dir)
+	if driveErr != nil {
+		return driveErr
+	}
+	if res.pending > 0 {
+		status.Idle()
+		return fmt.Errorf(
+			"%w with %d of %d jobs done; the same command with -out %s resumes it "+
+				"and retries each job that ended in an error, up to %d rounds (-max-rounds)",
+			errInterrupted, len(b.jobs)-res.pending, len(b.jobs), b.dir, o.maxRounds,
+		)
+	}
+	status.Done(fmt.Sprintf("%d verdicts, %d errors", len(res.rows), len(res.errs)))
+	return nil
+}
+
+// newBatch checks the flags a batch reads and builds the batch of the
+// selection: its arms, backend, run directory and every (arm, case, rep)
+// job. It makes the run directory and its traces/.
+func newBatch(o runOptions, cases []Case) (*batch, error) {
+	arms, err := selectArms(o.armIDs)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkBatchFlags(o); err != nil {
+		return nil, err
+	}
+	selectBackend := o.selectBackend
+	if selectBackend == nil {
+		selectBackend = llm.Select
+	}
+	backend, err := probeBackend(selectBackend)
+	if err != nil {
+		return nil, err
+	}
+	b := &batch{
+		backend: backend, dir: o.outDir, arms: arms, selectBackend: selectBackend,
+		started: time.Now(), jobs: buildJobs(cases, arms, o.reps),
+	}
+	if b.dir == "" {
+		b.dir = filepath.Join("evals/judge/runs", b.started.Format(runIDLayout))
+	}
+	b.traceDir = filepath.Join(b.dir, "traces")
+	if err := os.MkdirAll(b.traceDir, 0o755); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// checkBatchFlags checks the numeric flags a batch reads.
+func checkBatchFlags(o runOptions) error {
+	if o.reps < 1 {
+		return errors.New("-reps must be at least 1")
+	}
+	if o.workers < 1 || o.workers > maxWorkers {
+		return fmt.Errorf("-workers is %d, it must be 1 to %d", o.workers, maxWorkers)
+	}
+	if o.maxRounds < 1 {
+		return errors.New("-max-rounds must be at least 1")
+	}
+	return nil
+}
+
+// probeBackend returns the name of the backend the jobs go through, so a
+// missing key fails the run before any job instead of once per job.
+func probeBackend(selectBackend func(llm.Options) (llm.Backend, error)) (string, error) {
+	be, err := selectBackend(llm.Options{Backend: judgeBackend})
+	if err != nil {
+		return "", fmt.Errorf("%w (source ~/.secrets.sh)", err)
+	}
+	return be.Name(), nil
+}
+
+// startLine says what this invocation of the batch bt does, and in which
+// run directory: -out is relative to the working directory.
+func (b *batch) startLine(bt *evalbatch.Batch, cases, reps int) string {
+	if bt.Resumed() {
+		return fmt.Sprintf("resuming %s: %s", absPath(b.dir), bt.Counts())
+	}
+	return fmt.Sprintf("judging %d cases on %d arms, %d reps: %d jobs into %s",
+		cases, len(b.arms), reps, len(b.jobs), absPath(b.dir))
+}
+
+// absPath is dir as an absolute path for the start line, or dir itself
+// when the working directory cannot be read.
+func absPath(dir string) string {
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
+	}
+	return dir
+}
+
+// writeRun writes the run directory's rows, error rows, run.json and
+// summary.md, and returns the summary.
+func writeRun(dir string, meta runMeta, cases []Case, res batchResults) (string, error) {
+	if err := writeJSONL(filepath.Join(dir, "results.jsonl"), res.rows); err != nil {
+		return "", err
+	}
+	if err := writeJSONL(filepath.Join(dir, "errors.jsonl"), res.errs); err != nil {
+		return "", err
+	}
+	if err := writeJSON(filepath.Join(dir, "run.json"), meta); err != nil {
+		return "", err
 	}
 	var buf bytes.Buffer
-	writeSummary(&buf, runID, arms, cases, rows, errs, reps)
-	if err := os.WriteFile(filepath.Join(outDir, "summary.md"), buf.Bytes(), 0o644); err != nil {
-		return err
+	writeSummary(&buf, meta.RunID, meta.Arms, cases, res.rows, res.errs, meta.Reps)
+	if err := os.WriteFile(filepath.Join(dir, "summary.md"), buf.Bytes(), 0o644); err != nil {
+		return "", err
 	}
-	fmt.Print(buf.String())
-	fmt.Fprintf(os.Stderr, "\nrun written to %s\n", outDir)
-	if ctx.Err() != nil {
-		status.Idle()
-		return nil
-	}
-	status.Done(fmt.Sprintf("%d verdicts, %d errors", len(rows), len(errs)))
-	return nil
+	return buf.String(), nil
 }
 
 // rerender rebuilds summary.md for an existing run from its results and
@@ -218,6 +365,8 @@ func filterCases(cases []Case, substr, split string) []Case {
 	return out
 }
 
+// buildJobs lists every (arm, case, rep) job, rep by rep, so a stopped run
+// has asked each case on each arm before it repeats any.
 func buildJobs(cases []Case, arms []Arm, reps int) []job {
 	var jobs []job
 	for rep := range reps {
@@ -258,32 +407,43 @@ func printSynthetic(w *os.File, cases []Case, reps int, constant string) error {
 	return nil
 }
 
+// runMeta is run.json: what the run asked for.
 type runMeta struct {
-	RunID              string    `json:"run_id"`
-	StartedAt          time.Time `json:"started_at"`
-	Arms               []Arm     `json:"arms"`
-	Reps               int       `json:"reps"`
-	Cases              []string  `json:"cases"`
-	SystemPromptSHA    string    `json:"system_prompt_sha256"`
-	SystemPrompt       string    `json:"system_prompt"`
-	JudgeContractRetry bool      `json:"judge_contract_retry"`
+	RunID string `json:"run_id"`
+	// StartedAt is when the first invocation on the run directory started,
+	// and Resumed, set on a resume, when the latest one did.
+	StartedAt          time.Time  `json:"started_at"`
+	Resumed            *time.Time `json:"resumed,omitempty"`
+	Finished           time.Time  `json:"finished"`
+	Arms               []Arm      `json:"arms"`
+	Reps               int        `json:"reps"`
+	Cases              []string   `json:"cases"`
+	SystemPromptSHA    string     `json:"system_prompt_sha256"`
+	SystemPrompt       string     `json:"system_prompt"`
+	JudgeContractRetry bool       `json:"judge_contract_retry"`
 }
 
-func writeRunMeta(dir, runID string, arms []Arm, cases []Case, reps int) error {
+// newRunMeta is run.json for a run whose first invocation started at
+// started; the run id is that time.
+func newRunMeta(started time.Time, arms []Arm, cases []Case, reps int) runMeta {
 	sum := sha256.Sum256([]byte(judge.SystemPrompt))
 	m := runMeta{
-		RunID: runID, StartedAt: time.Now(), Arms: arms, Reps: reps,
+		RunID: started.Format(runIDLayout), StartedAt: started, Arms: arms, Reps: reps,
 		SystemPromptSHA: hex.EncodeToString(sum[:]), SystemPrompt: judge.SystemPrompt,
 		JudgeContractRetry: true,
 	}
 	for _, c := range cases {
 		m.Cases = append(m.Cases, c.ID)
 	}
-	data, err := json.MarshalIndent(m, "", "  ")
+	return m
+}
+
+func writeJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "run.json"), data, 0o644)
+	return os.WriteFile(path, data, 0o644)
 }
 
 func writeJSONL[T any](path string, items []T) error {
@@ -298,5 +458,5 @@ func writeJSONL[T any](path string, items []T) error {
 			return err
 		}
 	}
-	return nil
+	return f.Close()
 }

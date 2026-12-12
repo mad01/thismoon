@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/mad01/thismoon/kit/llm"
@@ -20,6 +20,12 @@ import (
 const (
 	callTimeout = 90 * time.Second
 	maxAttempts = 3
+	// maxWorkers caps -workers. The eval runs on a laptop, and each worker
+	// holds a network call open and makes synced saves to the state store.
+	maxWorkers = 8
+	// judgeBackend is the backend every arm goes through: the arm model ids
+	// are OpenRouter's.
+	judgeBackend = llm.OpenRouter
 )
 
 // Arm is one judge configuration under test. All arms go through OpenRouter
@@ -63,14 +69,13 @@ func selectArms(ids string) ([]Arm, error) {
 	var out []Arm
 	for id := range strings.SplitSeq(ids, ",") {
 		id = strings.TrimSpace(id)
-		i := -1
-		for k, a := range all {
-			if a.ID == id {
-				i = k
-			}
-		}
+		i := slices.IndexFunc(all, func(a Arm) bool { return a.ID == id })
 		if i < 0 {
 			return nil, fmt.Errorf("unknown arm %q", id)
+		}
+		// One arm twice would make two jobs with one run id.
+		if slices.ContainsFunc(out, func(a Arm) bool { return a.ID == id }) {
+			return nil, fmt.Errorf("arm %q is in -arms twice", id)
 		}
 		out = append(out, all[i])
 	}
@@ -128,12 +133,18 @@ type ErrRow struct {
 	Error    string `json:"error"`
 	Attempts int    `json:"attempts"`
 	Trace    string `json:"trace"`
+	// Rounds is how many rounds the job has finished, the one that gave
+	// this row the last (jobs.go). A run from before rounds leaves it out.
+	Rounds int `json:"rounds,omitempty"`
 }
 
 type job struct {
 	c   Case
 	arm Arm
-	rep int
+	rep int // counts from 0, as the row and trace names do
+	// round is the round a call asks; ask sets it on its copy of the job,
+	// so the log line and the trace name it.
+	round int
 }
 
 // recordingBackend keeps every raw model reply for the trace, including the
@@ -163,67 +174,114 @@ type trace struct {
 	Error   string         `json:"error,omitempty"`
 }
 
-// runJob judges one case once on one arm through the production path,
+// outcome is what one job's paid call came back with.
+type outcome struct {
+	verdict *judge.Verdict
+	replies []string       // every raw model reply, for the trace
+	calls   []llm.CallInfo // every exchange the backend reported
+	err     error          // the last attempt's
+}
+
+// backendFor builds the backend one job calls: the run's backend on the
+// arm's model and request knobs, reporting every exchange to observe.
+func (b *batch) backendFor(arm Arm, observe func(llm.CallInfo)) (llm.Backend, error) {
+	return b.selectBackend(llm.Options{
+		Backend: judgeBackend, Model: arm.Model, Effort: arm.Effort,
+		Temperature: arm.Temperature, Observe: observe,
+	})
+}
+
+// errBackend marks a job whose backend could not be built, so it made no
+// call.
+var errBackend = errors.New("build backend")
+
+// call judges j's case once on its arm through the production path,
 // retrying transient provider failures with jittered backoff. judge.Run's
 // own contract retry stays in: the observer counts every HTTP call.
-func runJob(ctx context.Context, key string, j job, traceDir string) (*Row, *ErrRow) {
-	var calls []llm.CallInfo
-	client, err := llm.NewOpenRouter(llm.ChatConfig{
-		APIKey:      key,
-		Model:       j.arm.Model,
-		Temperature: j.arm.Temperature,
-		Effort:      j.arm.Effort,
-		Observe:     func(ci llm.CallInfo) { calls = append(calls, ci) },
-	})
+func (b *batch) call(ctx context.Context, j job) outcome {
+	var o outcome
+	be, err := b.backendFor(j.arm, func(ci llm.CallInfo) { o.calls = append(o.calls, ci) })
 	if err != nil {
-		return nil, &ErrRow{
-			ID:      j.c.ID,
-			Variant: j.arm.ID,
-			Rep:     j.rep,
-			Class:   "harness",
-			Error:   err.Error(),
-		}
+		o.err = fmt.Errorf("%w: %w", errBackend, err)
+		return o
 	}
-	rec := &recordingBackend{Backend: client}
-	var v *judge.Verdict
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
+	rec := &recordingBackend{Backend: be}
+	for attempt := 1; ; attempt++ {
 		cctx, cancel := context.WithTimeout(ctx, callTimeout)
-		v, err = judge.Run(cctx, rec, j.c.Text)
+		o.verdict, o.err = judge.Run(cctx, rec, j.c.Text)
 		cancel()
-		if err == nil || !transient(err, calls) || attempt == maxAttempts {
-			break
+		o.replies = rec.raws
+		if o.err == nil || ctx.Err() != nil || !transient(o.err, o.calls) ||
+			attempt == maxAttempts {
+			return o
 		}
 		time.Sleep(time.Duration(attempt*attempt)*time.Second + rand.N(time.Second))
 	}
-	tracePath := writeTrace(traceDir, j, rec.raws, calls, v, err)
-	if err != nil {
-		return nil, &ErrRow{
+}
+
+// cutShort reports whether the end of ctx cut a call short, leaving
+// nothing to save: the call failed after ctx ended, with the context's
+// error or with no response. An HTTP status is a response, so a 4xx is
+// saved. The claude CLI, killed by the context, reports an exit with
+// status 1 and an error that does not wrap the context's, so a status
+// under 100 counts as no response. The csl ask eval decides the same way.
+func cutShort(ctx context.Context, err error, calls []llm.CallInfo) bool {
+	if err == nil || ctx.Err() == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	return len(calls) == 0 || calls[len(calls)-1].Status < 100
+}
+
+// record writes the trace of j's call and returns what the round saves:
+// the call, or an error row for a call that failed or was served by
+// another model.
+func (b *batch) record(j job, o outcome) jobResult {
+	path := writeTrace(b.traceDir, j, o)
+	erow := func(class, msg string) jobResult {
+		return jobResult{Err: &ErrRow{
 			ID: j.c.ID, Variant: j.arm.ID, Rep: j.rep,
-			Class: classify(err, calls), Error: err.Error(), Attempts: len(calls), Trace: tracePath,
-		}
+			Class: class, Error: msg, Attempts: len(o.calls), Trace: path,
+		}}
 	}
-	last := calls[len(calls)-1]
+	if o.err != nil {
+		return erow(classify(o.err, o.calls), o.err.Error())
+	}
+	last := o.calls[len(o.calls)-1]
 	if !servedMatches(j.arm.Model, last.Model) {
-		return nil, &ErrRow{
-			ID: j.c.ID, Variant: j.arm.ID, Rep: j.rep, Class: "served-model-mismatch",
-			Error:    fmt.Sprintf("asked %q, served %q", j.arm.Model, last.Model),
-			Attempts: len(calls), Trace: tracePath,
-		}
+		return erow(
+			"served-model-mismatch",
+			fmt.Sprintf("asked %q, served %q", j.arm.Model, last.Model),
+		)
 	}
-	var in, out, reasoning int
-	for _, c := range calls {
-		in += c.PromptTokens
-		out += c.CompletionTokens
-		reasoning += c.ReasoningTokens
+	c := callRecord{
+		Answer: *o.verdict, Model: last.Model, LatencyMS: last.Latency.Milliseconds(),
+		Attempts: len(o.calls), Trace: path,
 	}
-	return &Row{
+	for _, ci := range o.calls {
+		c.PromptTokens += ci.PromptTokens
+		c.CompletionTokens += ci.CompletionTokens
+		c.ReasoningTokens += ci.ReasoningTokens
+	}
+	return jobResult{Call: &c}
+}
+
+// row builds the scored row of c, the call j made, with j's case as it is
+// now: its label, bucket and split, the grade against that label, and the
+// price of the recorded usage.
+func (j job) row(c callRecord) Row {
+	return Row{
 		ID: j.c.ID, Bucket: j.c.Bucket, Split: j.c.Split, Label: j.c.Label,
-		Variant: j.arm.ID, Rep: j.rep, Verdict: v.Verdict, Confidence: v.Confidence, Signals: len(v.Signals), Summary: v.Summary,
-		Grade: grade(j.c, v.Verdict), Model: last.Model,
-		PromptTokens: in, CompletionTokens: out, ReasoningTokens: reasoning,
-		CostUSD:   costUSD(j.arm.Model, in, out),
-		LatencyMS: last.Latency.Milliseconds(), Attempts: len(calls), Trace: tracePath,
-	}, nil
+		Variant: j.arm.ID, Rep: j.rep, Verdict: c.Answer.Verdict,
+		Confidence: c.Answer.Confidence, Signals: len(c.Answer.Signals), Summary: c.Answer.Summary,
+		Grade: grade(j.c, c.Answer.Verdict), Model: c.Model,
+		PromptTokens: c.PromptTokens, CompletionTokens: c.CompletionTokens,
+		ReasoningTokens: c.ReasoningTokens,
+		CostUSD:         costUSD(j.arm.Model, c.PromptTokens, c.CompletionTokens),
+		LatencyMS:       c.LatencyMS, Attempts: c.Attempts, Trace: c.Trace,
+	}
 }
 
 // transient reports whether the failure is worth another attempt: a rate
@@ -242,6 +300,8 @@ func transient(err error, calls []llm.CallInfo) bool {
 func classify(err error, calls []llm.CallInfo) string {
 	msg := err.Error()
 	switch {
+	case errors.Is(err, errBackend):
+		return "harness"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
 	case strings.Contains(msg, "JSON contract"):
@@ -267,17 +327,20 @@ func servedMatches(asked, served string) bool {
 	return served == asked || strings.HasPrefix(served, asked+":")
 }
 
-func writeTrace(
-	dir string, j job, raws []string, calls []llm.CallInfo, v *judge.Verdict, err error,
-) string {
+func writeTrace(dir string, j job, o outcome) string {
 	t := trace{
 		Case: j.c.ID, Variant: j.arm.ID, Rep: j.rep, Arm: j.arm, Text: j.c.Text,
-		Replies: raws, Calls: calls, Verdict: v,
+		Replies: o.replies, Calls: o.calls, Verdict: o.verdict,
 	}
-	if err != nil {
-		t.Error = err.Error()
+	if o.err != nil {
+		t.Error = o.err.Error()
 	}
-	path := filepath.Join(dir, fmt.Sprintf("%s__%s__rep%d.json", j.arm.ID, j.c.ID, j.rep))
+	// Each round keeps its own trace; round 1 keeps the name from before rounds.
+	name := fmt.Sprintf("%s__%s__rep%d", j.arm.ID, j.c.ID, j.rep)
+	if j.round > 1 {
+		name += fmt.Sprintf("__round%d", j.round)
+	}
+	path := filepath.Join(dir, name+".json")
 	data, merr := json.MarshalIndent(t, "", "  ")
 	if merr == nil {
 		merr = os.WriteFile(path, data, 0o644)
@@ -286,47 +349,4 @@ func writeTrace(
 		fmt.Fprintf(os.Stderr, "trace %s: %v\n", path, merr)
 	}
 	return path
-}
-
-// runAll drives the jobs through a worker pool and returns rows and errors
-// in a stable order.
-func runAll(
-	ctx context.Context,
-	key string,
-	jobs []job,
-	traceDir string,
-	workers int,
-) ([]Row, []ErrRow) {
-	var (
-		mu   sync.Mutex
-		rows []Row
-		errs []ErrRow
-		wg   sync.WaitGroup
-	)
-	queue := make(chan job)
-	for range workers {
-		wg.Go(func() {
-			for j := range queue {
-				row, erow := runJob(ctx, key, j, traceDir)
-				mu.Lock()
-				if row != nil {
-					rows = append(rows, *row)
-					fmt.Fprintf(os.Stderr, "%-12s %-40s rep%d %-12s %.2f %5dms\n",
-						j.arm.ID, j.c.ID, j.rep, row.Verdict, row.Confidence, row.LatencyMS)
-				} else {
-					errs = append(errs, *erow)
-					fmt.Fprintf(os.Stderr, "%-12s %-40s rep%d ERROR %s: %s\n",
-						j.arm.ID, j.c.ID, j.rep, erow.Class, erow.Error)
-				}
-				mu.Unlock()
-			}
-		})
-	}
-	for _, j := range jobs {
-		queue <- j
-	}
-	close(queue)
-	wg.Wait()
-	sortRows(rows)
-	return rows, errs
 }
