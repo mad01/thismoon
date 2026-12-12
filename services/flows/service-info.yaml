@@ -9,3 +9,16 @@ spec:
   lifecycle: development
   owner: mad01
   system: thismoon
+  # Sandbox access, rendered to recipes/flows/flows.srt.json by
+  # `make sandbox-settings` (docs/SANDBOXING.md, "Declaring access"). Every
+  # command a workflow step runs inherits this sandbox, so the grants are the
+  # steps' too: exec from ~/code/bin and the dirs outside ~, read the config,
+  # write the state dir and temp, loopback only. A machine's owner can run
+  # serve outside it (recipes/flows/CLAUDE.md, "Running outside the sandbox").
+  access:
+    sandbox: srt
+    workdir: ~/.local/state/flows
+    listen: 7434
+    local: [events]
+    reads: [~/code/bin, ~/.config/flows, workdir]
+    writes: [workdir, temp]

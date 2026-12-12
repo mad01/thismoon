@@ -39,9 +39,16 @@ flows serve                    # loads ~/.config/flows, listens on 127.0.0.1:743
 flows doctor                   # one line per check
 ```
 
-There is no recipe or process supervisor entry for flows yet: run `flows
-serve` in a terminal or under a supervisor of your own. serve logs to
-stderr and stops on Ctrl-C or SIGTERM.
+The `flows` recipe (`recipes/flows/`) installs the binary and registers
+`flows serve` as a t-man agent on port 7434, inside the srt sandbox. Every
+step inherits that sandbox: it runs tools from `~/code/bin` and the
+directories outside the home directory, reads the config, writes only the
+state directory and the temp dirs, and reaches loopback only.
+[`recipes/flows/CLAUDE.md`](../../recipes/flows/CLAUDE.md) lists what a step
+can and cannot do there, and how the owner of a machine runs serve outside
+it. Without the recipe, run `flows serve` in a terminal or under a
+supervisor of your own. serve logs to stderr and stops on Ctrl-C or
+SIGTERM.
 
 ## A first workflow
 
@@ -50,17 +57,18 @@ says it is done, waits for an approval, then writes a summary. It needs the
 events service running on its default port, and `jq`.
 
 1. The check step, a script that reads the state document on stdin and
-   prints its result:
+   prints its result. It lives in the config directory, which the recipe's
+   sandbox lets a step read and run from:
 
    ```sh
-   mkdir -p ~/bin
-   cat > ~/bin/demo-check <<'EOF'
+   mkdir -p ~/.config/flows/bin
+   cat > ~/.config/flows/bin/demo-check <<'EOF'
    #!/bin/sh
    build=$(jq -r .input.key)
    echo "checking $build, try $FLOWS_TRY" >&2
    printf '{"build":"%s","ok":true}\n' "$build"
    EOF
-   chmod +x ~/bin/demo-check
+   chmod +x ~/.config/flows/bin/demo-check
    ```
 
 2. The workflow, in `~/.config/flows/workflows/demo.toml`:
@@ -73,7 +81,7 @@ events service running on its default port, and `jq`.
 
    [[workflow.demo.step]]
    name    = "check"
-   run     = ["~/bin/demo-check"]
+   run     = ["~/.config/flows/bin/demo-check"]
    timeout = "10m"
 
    [[workflow.demo.step]]
@@ -90,8 +98,9 @@ events service running on its default port, and `jq`.
    wait = "approve"
    ```
 
-3. Start serve in another terminal: `flows serve`. A config error stops it
-   with every error listed.
+3. Start serve so it loads the workflow: `t-man restart flows` where the
+   recipe runs it, else `flows serve` in another terminal. A config error
+   stops it with every error listed (`t-man logs flows --stderr`).
 
 4. Send the event that starts a run. Its key becomes the run's key:
 
@@ -200,7 +209,9 @@ origin check stops a cross-site POST. The JSON content type stops a form or
 
 Steps run as the user that runs serve, with serve's environment. So anyone
 who can write the config directory can run commands as that user at
-serve's next start.
+serve's next start. Under the recipe, steps also run inside serve's srt
+sandbox, which cannot write the config directory and reaches no host off
+the machine.
 
 ## Status page
 
@@ -225,6 +236,7 @@ got.
 - State: `~/.local/state/flows/` (`runs/<workflow>/<id>.json`, `limits.json`,
   `cursor.json`, `serve.lock`); see [`architecture.md`](architecture.md)
 - Binary: `~/code/bin/flows`
+- Sandbox settings (recipe): `~/.config/srt/flows.json`
 - Web and API: `http://localhost:7434/`
 
 ## Develop

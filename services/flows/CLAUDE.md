@@ -96,6 +96,8 @@ Tests that need an events service use `services/events/eventstest`.
   rendered with `flows.Facts()`: `TestOperatingDocRenders` and
   `TestDocsRenders` fail on a placeholder that does not render.
 - `why.md`: why the service exists and why this shape.
+- Recipe: `recipes/flows/recipe.toml` (+ `recipes/flows/CLAUDE.md`: the
+  sandbox a step runs in, the opt-out, serve's PATH).
 
 A change to a key, a default, a load error, a route or a doctor check
 changes the doc that lists it in the same change.
@@ -111,9 +113,12 @@ changes the doc that lists it in the same change.
 - **The doctor check list is pinned** by `TestDoctorChecks`. A check that
   asks serve skips when serve does not answer, and one that needs the
   config skips when it does not load.
-- **No recipe, t-man entry or sandbox manifest yet.** `service-info.yaml`
-  carries no `spec.access`, so `make sandbox-verify` skips flows until a
-  recipe launches it.
+- **Steps inherit serve's sandbox.** `recipes/flows/` runs serve under srt
+  with the `spec.access` in `service-info.yaml`, and every step is its
+  child. A grant added for serve is a grant for every step; a change there
+  re-renders `recipes/flows/flows.srt.json` (`make sandbox-settings`) and
+  updates the step list in `recipes/flows/CLAUDE.md`. A machine whose owner
+  creates `~/.config/flows/unsandboxed` runs serve without srt.
 - **Version probe.** `GET /version` and `flows version -o json` both
   return the shared four-key object from `github.com/mad01/thismoon/buildinfo`;
   plain `flows version` stays a bare token.

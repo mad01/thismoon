@@ -1,0 +1,23 @@
+{
+  "filesystem": {
+    "allowRead": [
+      "~/code/bin",
+      "~/.config/flows",
+      "~/.local/state/flows"
+    ],
+    "allowWrite": [
+      "~/.local/state/flows",
+      "/private/tmp",
+      "/private/var/folders"
+    ],
+    "denyRead": [
+      "~"
+    ],
+    "denyWrite": []
+  },
+  "network": {
+    "allowLocalBinding": true,
+    "allowedDomains": [],
+    "deniedDomains": []
+  }
+}

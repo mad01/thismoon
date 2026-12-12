@@ -69,6 +69,34 @@ serve stopping kills the step's process group; a child that leaves that
 group (`setsid`, a daemon) is not killed with it. A step runs at least
 once: one cut short by a stop runs again on the next start.
 
+### the sandbox under the recipe
+
+Where the thismoon `flows` recipe runs serve, as the t-man agent `flows`,
+serve runs inside srt with `~/.config/srt/flows.json`, and every step
+inherits that sandbox. A step can:
+
+- run tools from `~/code/bin` and from the directories outside the home
+  directory, and scripts kept under `~/.config/flows/`;
+- read `~/code/bin`, `~/.config/flows`, the state directory and files
+  outside the home directory;
+- write the state directory and the temp dirs (`$TMPDIR`);
+- connect to loopback ports, the events service among them.
+
+It cannot read anything else under `~` (`~/.ssh`, `~/bin`, code checkouts),
+write anywhere else (the config directory included), reach a host off the
+machine (srt's proxy answers 403), or run a tool that only mise provides.
+A refused read, write or run fails the try with "Operation not permitted",
+and `t-man logs flows --source sandbox` shows the denial. The owner of a
+machine can run serve outside the sandbox: create
+`~/.config/flows/unsandboxed`, then `ralph up`. Steps then run with the
+user's full access.
+
+The recipe gives serve, and so every step, the PATH
+`~/code/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
+inside the sandbox and outside it. `{{.Bin}} doctor` from a shell resolves
+bare names on the shell's PATH. To check the config with serve's, run
+`env PATH="$HOME/code/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" {{.Bin}} doctor`.
+
 ### limits
 
 `[limit]` in `config.toml` caps the tries of run steps of all workflows,
@@ -246,6 +274,12 @@ A run of a workflow with `emit` stays unfinished after its last step: the
 event is not sent yet, because events is down or restarting. It is tried
 for about three days. Check `events-reachable`. A refusal such as 400 fails
 the run with the events service's message.
+
+A step failed with "Operation not permitted" (exit 126 for a script):
+the sandbox refused a read, write or run outside what it grants. Move the
+file into a granted directory, give the step another path, or widen this
+machine with `~/.config/srt/flows.local.json`; `t-man logs flows --source
+sandbox` names the path.
 
 A step failed with "stdout is more than 64 KB": put large output in a file
 and print its path. "exited, but a process it started held its output open
