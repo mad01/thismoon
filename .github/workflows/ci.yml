@@ -63,6 +63,7 @@ jobs:
           required='
             services/moondb
             services/events
+            services/flows
             services/deps
             services/present
             services/speak

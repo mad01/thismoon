@@ -85,10 +85,11 @@ address, managed as launchd agents by t-man.
 | [csl](services/csl/README.md) | Code search over local checkouts (zoekt index) | web · CLI · MCP | proven |
 | [d-man](services/d-man/README.md) | The `.this` front door: managed `/etc/hosts` entries + reverse proxy | CLI | proven |
 | [deps](services/deps/README.md) | Supply-chain scanner: checks dependencies against OSV.dev, flags advisories | web · CLI · MCP | proven |
-| [events](services/events/README.md) | Local event and audit log, archive-only JSONL store | web · CLI · MCP | proven |
+| [events](services/events/README.md) | Local event and audit log in a JSONL store that readers follow with their own cursor | web · CLI · MCP | proven |
 | [present](services/present/README.md) | Single-page HTML briefings and slide decks, authored as structured JSON | web · CLI · MCP | proven |
 | [speak](services/speak/README.md) | Reads markdown aloud through a local TTS model | web · CLI · MCP | proven |
 | [status](services/status/README.md) | Status page with 30-day uptime history for the fleet | web · CLI | proven |
+| [flows](services/flows/README.md) | Runs declared workflows that events start: durable runs of commands and named waits | web · CLI | experimental |
 | [moondb](services/moondb/README.md) | Edit history between commits: every file edit an agent session makes, linked to the turn and prompt behind it | web · CLI · MCP | experimental |
 
 ## Tools

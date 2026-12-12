@@ -11,6 +11,7 @@
     "services/d-man": { "component": "d-man" },
     "services/deps": { "component": "deps" },
     "services/events": { "component": "events" },
+    "services/flows": { "component": "flows" },
     "services/moondb": { "component": "moondb" },
     "services/present": { "component": "present" },
     "services/speak": { "component": "speak" },

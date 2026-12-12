@@ -1,0 +1,11 @@
+apiVersion: catalog.mad01/v1alpha1
+kind: Component
+metadata:
+  name: flows
+  description: Local service that runs declared workflows started by events, durable runs of commands and named waits, CLI + JSON API + status page on port 7434
+  tags: [go, cli]
+spec:
+  type: cli
+  lifecycle: development
+  owner: mad01
+  system: thismoon
