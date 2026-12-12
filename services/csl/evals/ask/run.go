@@ -11,8 +11,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -27,6 +27,9 @@ const (
 	// callTimeout bounds one attempt. A 2000-line corpus is about 30k
 	// tokens in, and a slow provider route can take a minute on it.
 	callTimeout = 180 * time.Second
+	// maxWorkers caps -workers. The eval runs on a laptop, and each worker
+	// holds a network call open and makes synced saves to the state store.
+	maxWorkers = 8
 )
 
 // Arm is one worker model at one effort. Every arm gets the same prompt and
@@ -92,14 +95,13 @@ func selectArms(ids string) ([]Arm, error) {
 	var out []Arm
 	for id := range strings.SplitSeq(ids, ",") {
 		id = strings.TrimSpace(id)
-		i := -1
-		for k, a := range all {
-			if a.ID == id {
-				i = k
-			}
-		}
+		i := slices.IndexFunc(all, func(a Arm) bool { return a.ID == id })
 		if i < 0 {
 			return nil, fmt.Errorf("unknown arm %q", id)
+		}
+		// One arm twice would make two jobs with one run id.
+		if slices.ContainsFunc(out, func(a Arm) bool { return a.ID == id }) {
+			return nil, fmt.Errorf("arm %q is in -arms twice", id)
 		}
 		out = append(out, all[i])
 	}
@@ -138,6 +140,9 @@ type ErrRow struct {
 	Error    string `json:"error"`
 	Attempts int    `json:"attempts"`
 	Trace    string `json:"trace"`
+	// Rounds is how many rounds the job has finished, the one that gave
+	// this row the last (jobs.go). A run from before rounds leaves it out.
+	Rounds int `json:"rounds,omitempty"`
 }
 
 type job struct {
@@ -145,6 +150,9 @@ type job struct {
 	corpus Corpus
 	arm    Arm
 	rep    int
+	// round is the round a call asks; ask sets it on its copy of the job,
+	// so the log line and the trace name it.
+	round int
 }
 
 type trace struct {
@@ -163,14 +171,17 @@ type trace struct {
 // runMeta is run.json: what the run asked for, and each case's corpus as
 // it was resolved, so a later reader knows what the worker saw.
 type runMeta struct {
-	Started    time.Time `json:"started"`
-	Finished   time.Time `json:"finished"`
-	Via        string    `json:"via"`
-	Arms       []Arm     `json:"arms"`
-	Reps       int       `json:"reps"`
-	Split      string    `json:"split"`
-	Filter     string    `json:"filter,omitempty"`
-	PromptHash string    `json:"prompt_hash"`
+	// Started is when the first invocation on the run directory started,
+	// and Resumed, set on a resume, when the latest one did.
+	Started    time.Time  `json:"started"`
+	Resumed    *time.Time `json:"resumed,omitempty"`
+	Finished   time.Time  `json:"finished"`
+	Via        string     `json:"via"`
+	Arms       []Arm      `json:"arms"`
+	Reps       int        `json:"reps"`
+	Split      string     `json:"split"`
+	Filter     string     `json:"filter,omitempty"`
+	PromptHash string     `json:"prompt_hash"`
 	// Regraded is set when -regrade rescored the answers with edited
 	// cases; the answers and traces are the original run's.
 	Regraded *time.Time `json:"regraded,omitempty"`
@@ -185,18 +196,23 @@ type caseMeta struct {
 }
 
 type runOptions struct {
-	casesDir string
-	armIDs   string
-	via      string
-	reps     int
-	outDir   string
-	workers  int
-	filter   string
-	split    string
-	list     bool
-	oracle   bool
-	report   string
-	regrade  string
+	casesDir  string
+	armIDs    string
+	via       string
+	reps      int
+	outDir    string
+	workers   int
+	maxRounds int
+	filter    string
+	split     string
+	list      bool
+	oracle    bool
+	report    string
+	regrade   string
+
+	// selectBackend builds a backend from kit/llm options; nil is
+	// llm.Select. Tests put a fake here, so no test calls a provider.
+	selectBackend func(llm.Options) (llm.Backend, error)
 }
 
 func run(opts runOptions, status *progstatus.Reporter) error {
@@ -237,84 +253,156 @@ func run(opts runOptions, status *progstatus.Reporter) error {
 	if opts.oracle {
 		return runGates(os.Stdout, cases, corpora)
 	}
+	return runBatch(ctx, opts, cases, corpora, status)
+}
 
-	arms, err := selectArms(opts.armIDs)
+// runBatch asks every (arm, case, rep) job of the selection and writes the
+// run directory. The jobs are a kit/evalbatch batch (jobs.go), so a rerun
+// into the same -out asks only the jobs that have not finished, and gives
+// each job that ended in an error row a new round, up to -max-rounds. One
+// process at a time works in a run directory: open locks it until the
+// batch closes.
+func runBatch(
+	ctx context.Context,
+	opts runOptions,
+	cases []Case,
+	corpora map[string]Corpus,
+	status *progstatus.Reporter,
+) (err error) {
+	b, err := newBatch(opts, cases, corpora)
 	if err != nil {
 		return err
 	}
-	if opts.reps < 1 {
-		return errors.New("-reps must be at least 1")
-	}
-	if opts.workers < 1 {
-		return errors.New("-workers must be at least 1")
-	}
-	via, err := resolveVia(opts.via)
+	bt, err := b.open(opts.workers, opts.maxRounds)
 	if err != nil {
 		return err
 	}
-	outDir := opts.outDir
-	if outDir == "" {
-		outDir = filepath.Join(
-			filepath.Dir(opts.casesDir),
-			"runs",
-			time.Now().Format("20060102-150405"),
+	defer func() { err = errors.Join(err, bt.Close()) }()
+	meta := runMeta{
+		Started: bt.Started(), Via: b.via, Arms: b.arms, Reps: opts.reps, Split: opts.split,
+		Filter: opts.filter, PromptHash: promptHash(), Cases: caseMetas(cases, corpora),
+	}
+	if bt.Resumed() {
+		fmt.Fprintf(os.Stderr, "resuming %s: %s\n", b.dir, bt.Counts())
+		meta.Resumed = &b.started
+	}
+	status.Working(fmt.Sprintf("%d jobs on %d arms via %s", len(b.jobs), len(b.arms), b.via))
+	driveErr := bt.Drive(ctx)
+	res, err := b.collect(bt)
+	if err != nil {
+		return errors.Join(driveErr, err)
+	}
+	meta.Finished = time.Now()
+	if err := writeRun(b.dir, meta, res); err != nil {
+		return err
+	}
+	fmt.Println(b.dir)
+	if driveErr != nil {
+		return driveErr
+	}
+	if res.pending > 0 {
+		status.Idle()
+		return fmt.Errorf(
+			"interrupted with %d of %d jobs done; the same command with -out %s resumes it "+
+				"and retries each job that ended in an error, up to %d rounds (-max-rounds)",
+			len(b.jobs)-res.pending, len(b.jobs), b.dir, opts.maxRounds,
 		)
 	}
-	traceDir := filepath.Join(outDir, "traces")
-	if err := os.MkdirAll(traceDir, 0o755); err != nil {
-		return err
-	}
+	status.Done(fmt.Sprintf("%d rows, %d errors", len(res.rows), len(res.errs)))
+	return nil
+}
 
-	var jobs []job
+// newBatch checks the flags a batch reads and builds the batch of the
+// selection: its arms, backend, run directory and every (arm, case, rep)
+// job. It makes the run directory and its traces/.
+func newBatch(opts runOptions, cases []Case, corpora map[string]Corpus) (*batch, error) {
+	arms, err := selectArms(opts.armIDs)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkBatchFlags(opts); err != nil {
+		return nil, err
+	}
+	selectBackend := opts.selectBackend
+	if selectBackend == nil {
+		selectBackend = llm.Select
+	}
+	via, err := resolveVia(selectBackend, opts.via)
+	if err != nil {
+		return nil, err
+	}
+	b := &batch{
+		via: via, dir: opts.outDir, arms: arms, selectBackend: selectBackend, started: time.Now(),
+	}
+	if b.dir == "" {
+		b.dir = filepath.Join(
+			filepath.Dir(opts.casesDir),
+			"runs",
+			b.started.Format("20060102-150405"),
+		)
+	}
+	b.traceDir = filepath.Join(b.dir, "traces")
+	if err := os.MkdirAll(b.traceDir, 0o755); err != nil {
+		return nil, err
+	}
 	for _, arm := range arms {
 		for _, c := range cases {
 			for rep := 1; rep <= opts.reps; rep++ {
-				jobs = append(jobs, job{c: c, corpus: corpora[c.ID], arm: arm, rep: rep})
+				b.jobs = append(b.jobs, job{c: c, corpus: corpora[c.ID], arm: arm, rep: rep})
 			}
 		}
 	}
-	meta := runMeta{
-		Started: time.Now(), Via: via, Arms: arms, Reps: opts.reps, Split: opts.split,
-		Filter: opts.filter, PromptHash: promptHash(),
+	return b, nil
+}
+
+// checkBatchFlags checks the numeric flags a batch reads.
+func checkBatchFlags(opts runOptions) error {
+	if opts.reps < 1 {
+		return errors.New("-reps must be at least 1")
 	}
+	if opts.workers < 1 || opts.workers > maxWorkers {
+		return fmt.Errorf("-workers is %d, it must be 1 to %d", opts.workers, maxWorkers)
+	}
+	if opts.maxRounds < 1 {
+		return errors.New("-max-rounds must be at least 1")
+	}
+	return nil
+}
+
+// caseMetas is run.json's record of each case and its resolved corpus.
+func caseMetas(cases []Case, corpora map[string]Corpus) []caseMeta {
+	out := make([]caseMeta, 0, len(cases))
 	for _, c := range cases {
-		meta.Cases = append(meta.Cases, caseMeta{
+		out = append(out, caseMeta{
 			ID: c.ID, Split: c.Split, Budget: c.MaxAnswerChars, Corpus: corpora[c.ID],
 		})
 	}
-	status.Working(fmt.Sprintf("%d jobs on %d arms via %s", len(jobs), len(arms), via))
-	rows, errs := runAll(ctx, via, jobs, traceDir, opts.workers)
-	meta.Finished = time.Now()
+	return out
+}
 
-	if err := writeJSONL(filepath.Join(outDir, "results.jsonl"), rows); err != nil {
+// writeRun writes the run directory's rows, error rows, run.json and
+// summary.md.
+func writeRun(dir string, meta runMeta, res batchResults) error {
+	if err := writeJSONL(filepath.Join(dir, "results.jsonl"), res.rows); err != nil {
 		return err
 	}
-	if err := writeJSONL(filepath.Join(outDir, "errors.jsonl"), errs); err != nil {
+	if err := writeJSONL(filepath.Join(dir, "errors.jsonl"), res.errs); err != nil {
 		return err
 	}
-	if err := writeJSON(filepath.Join(outDir, "run.json"), meta); err != nil {
+	if err := writeJSON(filepath.Join(dir, "run.json"), meta); err != nil {
 		return err
 	}
-	if err := renderSummary(outDir, meta, rows, errs); err != nil {
-		return err
-	}
-	fmt.Println(outDir)
-	if ctx.Err() != nil {
-		status.Idle()
-		return fmt.Errorf("interrupted after %d rows", len(rows))
-	}
-	status.Done(fmt.Sprintf("%d rows, %d errors", len(rows), len(errs)))
-	return nil
+	return renderSummary(dir, meta, res.rows, res.errs)
 }
 
 // resolveVia turns the -via flag into the backend name the run records.
 // "auto" is kit/llm's empty selector; the probe here fails early on a
 // missing backend instead of once per job.
-func resolveVia(via string) (string, error) {
+func resolveVia(selectBackend func(llm.Options) (llm.Backend, error), via string) (string, error) {
 	if via == "auto" {
 		via = ""
 	}
-	b, err := llm.Select(llm.Options{Backend: via, AllowCLI: true})
+	b, err := selectBackend(llm.Options{Backend: via, AllowCLI: true})
 	if err != nil {
 		return "", err
 	}
@@ -323,75 +411,108 @@ func resolveVia(via string) (string, error) {
 
 // backendFor builds the backend one job calls: the run's backend on the
 // arm's model and effort, reporting every exchange to observe.
-func backendFor(via string, arm Arm, observe func(llm.CallInfo)) (llm.Backend, error) {
-	return llm.Select(llm.Options{
-		Backend: via, Model: arm.Model, Effort: arm.Effort, AllowCLI: true, Observe: observe,
+func (b *batch) backendFor(arm Arm, observe func(llm.CallInfo)) (llm.Backend, error) {
+	return b.selectBackend(llm.Options{
+		Backend: b.via, Model: arm.Model, Effort: arm.Effort, AllowCLI: true, Observe: observe,
 	})
 }
 
-// runJob asks one case once on one arm, retrying transient provider
-// failures with jittered backoff.
-func runJob(ctx context.Context, via string, j job, traceDir string) (*Row, *ErrRow) {
-	message := buildMessage(j.corpus, j.c.Question)
-	var (
-		calls []llm.CallInfo
-		reply string
-	)
-	b, err := backendFor(via, j.arm, func(ci llm.CallInfo) { calls = append(calls, ci) })
+// errBackend marks a job whose backend could not be built, so it made no
+// call.
+var errBackend = errors.New("build backend")
+
+// call makes j's paid call: it asks the case once on the arm, retrying a
+// transient provider failure with jittered backoff. It returns the reply,
+// every exchange the backend reported, and the last attempt's error.
+func (b *batch) call(ctx context.Context, j job) (string, []llm.CallInfo, error) {
+	var calls []llm.CallInfo
+	be, err := b.backendFor(j.arm, func(ci llm.CallInfo) { calls = append(calls, ci) })
 	if err != nil {
-		return nil, &ErrRow{
-			ID: j.c.ID, Variant: j.arm.ID, Rep: j.rep, Class: "backend", Error: err.Error(),
-		}
+		return "", nil, fmt.Errorf("%w: %w", errBackend, err)
 	}
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
+	message := buildMessage(j.corpus, j.c.Question)
+	for attempt := 1; ; attempt++ {
 		cctx, cancel := context.WithTimeout(ctx, callTimeout)
-		reply, err = b.Complete(cctx, ask.SystemPrompt, message)
+		reply, err := be.Complete(cctx, ask.SystemPrompt, message)
 		cancel()
 		var info llm.CallInfo
 		if len(calls) >= attempt {
 			info = calls[len(calls)-1]
 		}
 		if err == nil || ctx.Err() != nil || !transient(err, info) || attempt == maxAttempts {
-			break
+			return reply, calls, err
 		}
 		time.Sleep(time.Duration(attempt*attempt)*time.Second + rand.N(time.Second))
 	}
+}
+
+// cutShort reports whether the end of ctx cut a call short, leaving
+// nothing to save: the call failed after ctx ended, with the context's
+// error or with no response. An HTTP status is a response, so a 4xx is
+// saved. The claude CLI, killed by the context, reports an exit with
+// status 1 and an error that does not wrap the context's, so a status
+// under 100 counts as no response.
+func cutShort(ctx context.Context, err error, calls []llm.CallInfo) bool {
+	if err == nil || ctx.Err() == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	return len(calls) == 0 || calls[len(calls)-1].Status < 100
+}
+
+// record writes the trace of j's call and returns what the step saves:
+// the call, or an error row for a call that failed or was served by
+// another model.
+func (b *batch) record(j job, reply string, calls []llm.CallInfo, err error) jobResult {
 	var g *Grade
 	if err == nil {
 		gg := grade(j.c, j.corpus, reply)
 		g = &gg
 	}
-	tracePath := writeTrace(traceDir, j, reply, calls, g, err)
-	if err != nil {
-		return nil, &ErrRow{
+	path := writeTrace(b.traceDir, j, reply, calls, g, err)
+	erow := func(class, msg string) jobResult {
+		return jobResult{Err: &ErrRow{
 			ID: j.c.ID, Variant: j.arm.ID, Rep: j.rep,
-			Class: classify(err, calls), Error: err.Error(), Attempts: len(calls), Trace: tracePath,
-		}
+			Class: class, Error: msg, Attempts: len(calls), Trace: path,
+		}}
+	}
+	if err != nil {
+		return erow(classify(err, calls), err.Error())
 	}
 	last := calls[len(calls)-1]
 	if !servedMatches(j.arm.Model, last.Model) {
-		return nil, &ErrRow{
-			ID: j.c.ID, Variant: j.arm.ID, Rep: j.rep, Class: "served-model-mismatch",
-			Error:    fmt.Sprintf("asked %q, served %q", j.arm.Model, last.Model),
-			Attempts: len(calls), Trace: tracePath,
-		}
+		return erow(
+			"served-model-mismatch",
+			fmt.Sprintf("asked %q, served %q", j.arm.Model, last.Model),
+		)
 	}
-	var in, out, reasoning int
-	for _, c := range calls {
-		in += c.PromptTokens
-		out += c.CompletionTokens
-		reasoning += c.ReasoningTokens
+	c := callRecord{
+		Answer: reply, Model: last.Model, LatencyMS: last.Latency.Milliseconds(),
+		Attempts: len(calls), Trace: path,
 	}
-	return &Row{
-		ID: j.c.ID, Split: j.c.Split, Variant: j.arm.ID, Via: via, Rep: j.rep,
-		Answer: reply, Grade: *g,
+	for _, ci := range calls {
+		c.PromptTokens += ci.PromptTokens
+		c.CompletionTokens += ci.CompletionTokens
+		c.ReasoningTokens += ci.ReasoningTokens
+	}
+	return jobResult{Call: &c}
+}
+
+// row grades c, the call j made, with j's case as it is now, and prices it.
+func (b *batch) row(j job, c callRecord) Row {
+	return Row{
+		ID: j.c.ID, Split: j.c.Split, Variant: j.arm.ID, Via: b.via, Rep: j.rep,
+		Answer: c.Answer, Grade: grade(j.c, j.corpus, c.Answer),
 		CorpusFiles: len(
 			j.corpus.Files,
 		), CorpusLines: j.corpus.Lines(), CorpusChars: j.corpus.Bytes(),
-		Model: last.Model, PromptTokens: in, CompletionTokens: out, ReasoningTokens: reasoning,
-		CostUSD:   ask.CostUSD(j.arm.Model, in, out),
-		LatencyMS: last.Latency.Milliseconds(), Attempts: len(calls), Trace: tracePath,
-	}, nil
+		Model: c.Model, PromptTokens: c.PromptTokens, CompletionTokens: c.CompletionTokens,
+		ReasoningTokens: c.ReasoningTokens,
+		CostUSD:         ask.CostUSD(j.arm.Model, c.PromptTokens, c.CompletionTokens),
+		LatencyMS:       c.LatencyMS, Attempts: c.Attempts, Trace: c.Trace,
+	}
 }
 
 // transient reports whether the failure is worth another attempt: a rate
@@ -406,6 +527,8 @@ func transient(err error, info llm.CallInfo) bool {
 func classify(err error, calls []llm.CallInfo) string {
 	msg := err.Error()
 	switch {
+	case errors.Is(err, errBackend):
+		return "backend"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
 	case strings.Contains(msg, "no content"):
@@ -447,58 +570,16 @@ func writeTrace(dir string, j job, reply string, calls []llm.CallInfo, g *Grade,
 	if err != nil {
 		t.Error = err.Error()
 	}
-	path := filepath.Join(dir, fmt.Sprintf("%s__%s__rep%d.json", j.arm.ID, j.c.ID, j.rep))
+	// Each round keeps its own trace; round 1 keeps the name from before rounds.
+	name := fmt.Sprintf("%s__%s__rep%d", j.arm.ID, j.c.ID, j.rep)
+	if j.round > 1 {
+		name += fmt.Sprintf("__round%d", j.round)
+	}
+	path := filepath.Join(dir, name+".json")
 	if werr := writeJSON(path, t); werr != nil {
 		fmt.Fprintf(os.Stderr, "trace %s: %v\n", path, werr)
 	}
 	return path
-}
-
-// runAll drives the jobs through a worker pool and returns rows and errors
-// in a stable order.
-func runAll(
-	ctx context.Context,
-	via string,
-	jobs []job,
-	traceDir string,
-	workers int,
-) ([]Row, []ErrRow) {
-	var (
-		mu   sync.Mutex
-		rows []Row
-		errs []ErrRow
-		wg   sync.WaitGroup
-	)
-	queue := make(chan job)
-	for range workers {
-		wg.Go(func() {
-			for j := range queue {
-				if ctx.Err() != nil {
-					continue
-				}
-				row, erow := runJob(ctx, via, j, traceDir)
-				mu.Lock()
-				if row != nil {
-					rows = append(rows, *row)
-					fmt.Fprintf(os.Stderr, "%-10s %-30s rep%d %s %d/%d %5dch %6dms\n",
-						j.arm.ID, j.c.ID, j.rep, passWord(row.Grade.Pass),
-						row.Grade.Found, row.Grade.Total, row.Grade.Chars, row.LatencyMS)
-				} else {
-					errs = append(errs, *erow)
-					fmt.Fprintf(os.Stderr, "%-10s %-30s rep%d ERROR %s: %s\n",
-						j.arm.ID, j.c.ID, j.rep, erow.Class, erow.Error)
-				}
-				mu.Unlock()
-			}
-		})
-	}
-	for _, j := range jobs {
-		queue <- j
-	}
-	close(queue)
-	wg.Wait()
-	sortRows(rows)
-	return rows, errs
 }
 
 func passWord(pass bool) string {

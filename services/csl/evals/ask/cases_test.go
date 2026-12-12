@@ -138,3 +138,19 @@ func TestBuildMessageNumbersLines(t *testing.T) {
 		}
 	}
 }
+
+// TestLoadCasesRefusesDuplicateID: two case files with one id would make
+// two jobs with one run id, so the loader refuses them.
+func TestLoadCasesRefusesDuplicateID(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"one.md", "two.md"} {
+		text := caseText("same", "What does it define?", answerFact)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := loadCases(dir); err == nil ||
+		!strings.Contains(err.Error(), `id "same" already used`) {
+		t.Errorf("loadCases with one id twice returned %v, want a refusal", err)
+	}
+}
