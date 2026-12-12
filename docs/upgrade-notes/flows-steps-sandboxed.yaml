@@ -1,0 +1,18 @@
+id: flows-steps-sandboxed
+date: 2026-12-12
+components: [flows]
+since: [flows unreleased]
+title: serve leaves the sandbox, and each step runs in its workflow's own
+change: |
+  thismoon #<pr>. `flows serve` no longer runs under `srt-run`, and it refuses to start when it does. It starts each step through `srt-run` with settings built from that step's workflow: by default a step reads `~/code/bin` and the config dir, writes the temp dirs and reaches loopback only. A `[workflow.<name>.grant]` table widens one workflow, and `sandbox = "off"` runs one workflow's steps with the user's full access. The recipe drops `~/.config/srt/flows.json` and registers serve without `srt-run`. The marker `~/.config/flows/unsandboxed` and the layer `~/.config/srt/flows.local.json` do nothing now. Run files stay.
+run: |
+  With ralph: `ralph up`. It installs the new flows, re-registers `flows serve` without `srt-run`, and removes the link `~/.config/srt/flows.json`. Under the old registration the new serve fails to start for a moment; the re-registration in the same run starts it.
+
+  Then, only on a machine that has either file:
+
+  1. `~/.config/flows/unsandboxed`: every step is sandboxed now. Give each workflow whose steps need the user's full access `sandbox = "off"` under its `[workflow.<name>]` line, or a `[workflow.<name>.grant]` table with the hosts and paths they need (`services/flows/config.md`, "Sandbox and grant keys"). Then run `rm ~/.config/flows/unsandboxed && t-man restart flows`. When the consuming repo ships the marker, delete that item there instead and run `ralph up`.
+  2. `~/.config/srt/flows.local.json`: move each host, read and write root it adds into the grant of the workflow that needs it. Then run `rm -f ~/.config/srt/flows.local.json ~/.config/srt/merged/flows.json && t-man restart flows`. When the consuming repo ships the layer, delete that item there instead and run `ralph up`.
+
+  Without ralph: install the new binary, then register serve outside srt with `~/code/bin`, where `srt-run` is, on its PATH: `t-man add --name flows --path "$HOME/code/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" -- "$HOME/code/bin/flows" serve --port 7434 --state-dir "$HOME/.local/state/flows" --config "$HOME/.config/flows"`, and run `rm -f ~/.config/srt/flows.json`. Then steps 1 and 2 above.
+verify: |
+  `t-man status flows | grep Command` prints `Command: <home>/code/bin/flows [serve --port 7434 ...]`, with no `srt-run`. `ls ~/.config/srt/flows.json ~/.config/flows/unsandboxed ~/.config/srt/flows.local.json` prints `No such file or directory` for each path. `curl -s http://localhost:7434/healthz` answers.

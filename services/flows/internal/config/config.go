@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/mad01/thismoon/services/flows/internal/cond"
 )
 
 // The defaults Load applies to a value the config leaves out.
@@ -35,7 +37,16 @@ const (
 	// DefaultTimeout bounds one try of a run step: long enough for an agent
 	// run, short enough that a hung command frees its worker within the hour.
 	DefaultTimeout = 30 * time.Minute
+	// DefaultOverlap keeps two scheduled runs of one workflow from running
+	// at once, as launchd does for a timed job.
+	DefaultOverlap = OverlapWait
+	// DefaultAtCap fails the run when a repeat reaches its cap.
+	DefaultAtCap = AtCapFail
 )
+
+// MaxRounds is the highest cap of a repeat. Each round adds about 200 bytes
+// to the run file, its step and its pause, so 1000 rounds stay near 200 KB.
+const MaxRounds = 1000
 
 // defaultBackoff is the pause before each next try of a run step, as
 // workflow.Retry defaults it. The last pause repeats.
@@ -58,14 +69,92 @@ type Limit struct {
 
 // Workflow is one declared workflow.
 type Workflow struct {
-	Name    string   // [a-z0-9-]{1,24}; the part of a run id before the first dot
-	File    string   // the file that declares it
-	On      []string // event kinds that start a run: exact, or a prefix ending ".*"
-	Workers int      // runs that advance at once, at least 1
-	Limit   Limit    // tries of this workflow; the zero Limit is none
-	Emit    string   // the kind emitted when a run completes, or empty
-	Steps   []Step   // in order, at least one
-	Wakes   []Wake
+	Name       string   // [a-z0-9-]{1,24}; the part of a run id before the first dot
+	File       string   // the file that declares it
+	On         []string // event kinds that start a run: exact, or a prefix ending ".*"
+	Schedule   Schedule // when the clock starts a run; the zero Schedule is none
+	Workers    int      // runs that advance at once, at least 1
+	Limit      Limit    // tries of this workflow; the zero Limit is none
+	Emit       string   // the kind emitted when a run completes, or empty
+	EmitFailed string   // the kind emitted when a step of a run fails for good, or empty
+	// SandboxOff is sandbox = "off": its steps run without srt, with all
+	// the access of the user serve runs as. The zero value runs them
+	// sandboxed.
+	SandboxOff bool
+	Grant      Grant // what its steps reach beyond the default; zero when SandboxOff
+	// Settings is the srt settings JSON its steps run under (Render), set
+	// by Load for each sandboxed workflow; nil when SandboxOff.
+	Settings []byte
+	Steps    []Step // in order, at least one
+	Wakes    []Wake
+}
+
+// ScheduleKind says how a schedule places its firings.
+type ScheduleKind string
+
+// The kinds of schedule.
+const (
+	ScheduleEvery ScheduleKind = "every" // each multiple of a span since 1970-01-01 00:00 UTC
+	ScheduleDaily ScheduleKind = "daily" // once per local date, at a time of day
+)
+
+// Overlap says what a firing does while an earlier scheduled run of its
+// workflow is unfinished.
+type Overlap string
+
+// The overlap choices.
+const (
+	OverlapWait  Overlap = "wait"  // the firing waits until that run ends
+	OverlapStart Overlap = "start" // the firing starts a run beside it
+)
+
+// Schedule starts runs of a workflow on the clock. Every belongs to an
+// every schedule, Hour and Minute to a daily one. The zero Schedule, with
+// no Kind, is none.
+type Schedule struct {
+	Kind    ScheduleKind
+	Every   time.Duration // the span between firings: whole minutes, at least one
+	Hour    int           // 0 to 23, in the local zone
+	Minute  int           // 0 to 59
+	Overlap Overlap
+}
+
+// Spec returns the schedule as a person reads it, such as "every 15m" or
+// "daily 07:30", without its overlap. It is empty for no schedule.
+func (s Schedule) Spec() string {
+	switch s.Kind {
+	case ScheduleEvery:
+		return "every " + shortSpan(s.Every)
+	case ScheduleDaily:
+		return fmt.Sprintf("daily %02d:%02d", s.Hour, s.Minute)
+	}
+	return ""
+}
+
+// interval returns the span between two firings of s: its every, 24h for
+// a daily one, and 0 for none.
+func (s Schedule) interval() time.Duration {
+	switch s.Kind {
+	case ScheduleEvery:
+		return s.Every
+	case ScheduleDaily:
+		return 24 * time.Hour
+	}
+	return 0
+}
+
+// shortSpan formats a span without the zero units Go adds: 15m, 1h, 1h30m,
+// not 15m0s, 1h0m0s, 1h30m0s. A span with seconds, such as a prune_after
+// of 90s, keeps them: 1m30s.
+func shortSpan(d time.Duration) string {
+	s := d.String()
+	if whole, ok := strings.CutSuffix(s, "m0s"); ok {
+		s = whole + "m"
+	}
+	if whole, ok := strings.CutSuffix(s, "h0m"); ok {
+		s = whole + "h"
+	}
+	return s
 }
 
 // StartsOn reports whether an event of kind k starts a run of w: k is one
@@ -108,8 +197,8 @@ const (
 	StepWait StepKind = "wait" // waits for a value sent to the run
 )
 
-// Step is one declared step. Run, Tries, Backoff and Timeout belong to a
-// run step, Wait to a wait step.
+// Step is one declared step. Run, Tries, Backoff, Timeout and Repeat
+// belong to a run step, Wait to a wait step; Gate to either.
 type Step struct {
 	Name string // [a-z0-9-]+, unique in its workflow
 	Kind StepKind
@@ -117,11 +206,37 @@ type Step struct {
 	// home directory. Its command, Run[0], is an absolute path, a ~/ path,
 	// or a bare name that Load has resolved on the PATH to an absolute path.
 	Run     []string
-	Tries   int             // at least 1
+	Tries   int             // at least 1; per round in a repeat
 	Backoff []time.Duration // the pause before each next try; the last repeats
 	Timeout time.Duration   // bounds one try
 	Wait    time.Duration   // the time limit of a wait; zero waits with no limit
+	// Gate is the step's when or unless, checked against earlier steps; nil
+	// when it has neither, and the step always runs.
+	Gate *cond.Gate
+	// Repeat is the until of a run step and what goes with it; nil when it
+	// has none, and the step runs once.
+	Repeat *Repeat
 }
+
+// Repeat runs a run step in rounds until its result meets Until, with a
+// pause of Every between rounds, at most Rounds times.
+type Repeat struct {
+	// Until reads the step's own result: Step and Input are never set.
+	Until  cond.Cond
+	Every  time.Duration // the pause between rounds, above zero
+	Rounds int           // the cap: 1 to MaxRounds
+	AtCap  AtCap         // what the run does when the last round does not meet Until
+}
+
+// AtCap says what a run does when a repeat reaches its cap and its last
+// result does not meet until.
+type AtCap string
+
+// The at_cap choices.
+const (
+	AtCapFail     AtCap = "fail"     // the run fails, naming the step and the cap
+	AtCapContinue AtCap = "continue" // the run goes on with the last result
+)
 
 // Wake sends the events of one kind to the wait step of a run: the run
 // whose id is <workflow>.<the event's tag Tag>.
@@ -138,23 +253,59 @@ const (
 	workflowExt  = ".toml"
 )
 
-// Load reads the config in dir: config.toml and every workflows/*.toml.
-// A missing file or directory means the defaults and no workflows. Any
-// error, in any file, returns the zero Config and every error found.
+// Dirs are the directories Load reads and checks grants against.
+type Dirs struct {
+	Config string // the config dir: config.toml and workflows/*.toml
+	State  string // serve's state dir, which no grant may write; required
+}
+
+// Load reads the config in dirs.Config: config.toml and every
+// workflows/*.toml. A missing file or directory means the defaults and no
+// workflows. Any error, in any file, returns the zero Config and every
+// error found.
 //
 // Load resolves the command of each run step that is a bare name on the
 // PATH of the process that calls it, so a command that serve cannot find
 // stops serve at start, and fails doctor's config check, by name.
-func Load(dir string) (Config, error) {
-	cfg, errs := loadService(filepath.Join(dir, serviceFile))
-	flows, flowErrs := loadWorkflows(filepath.Join(dir, workflowsDir))
+//
+// Load checks the grant of each sandboxed workflow against this machine
+// (the home directory, dirs, that PATH, every step's command; grant.go)
+// and renders its settings, so doctor checks grants without serve.
+func Load(dirs Dirs) (Config, error) {
+	cfg, errs := loadService(filepath.Join(dirs.Config, serviceFile))
+	flows, flowErrs := loadWorkflows(filepath.Join(dirs.Config, workflowsDir))
 	errs = append(errs, flowErrs...)
-	errs = append(errs, checkRings(flows)...)
+	errs = append(errs, checkSchedules(flows, cfg.PruneAfter)...)
+	errs = append(errs, checkRings(graphOf(flows))...)
+	errs = append(errs, checkGrants(flows, dirs)...)
 	if len(errs) > 0 {
 		return Config{}, errors.Join(errs...)
 	}
 	cfg.Workflows = flows
 	return cfg, nil
+}
+
+// checkSchedules refuses a workflow whose firings come further apart than
+// pruneAfter. Its newest firing would then outlive its pruned run, so a
+// clock set back would find the firing young enough and its run gone, and
+// start it again. A pruneAfter of 0 prunes nothing, so it refuses none.
+func checkSchedules(flows []Workflow, pruneAfter time.Duration) []error {
+	if pruneAfter <= 0 {
+		return nil
+	}
+	var errs []error
+	for _, wf := range flows {
+		span := wf.Schedule.interval()
+		if span <= pruneAfter {
+			continue
+		}
+		errs = append(errs, fmt.Errorf("%s: workflow %q: schedule: %s fires every %s, longer "+
+			"than prune_after %s in %s, so a firing whose run was pruned could start again "+
+			"after the clock is set back; set prune_after to at least %s",
+			wf.File, wf.Name, wf.Schedule.Spec(), shortSpan(span), shortSpan(pruneAfter),
+			serviceFile, shortSpan(span)))
+	}
+	return errs
 }
 
 // loadService reads config.toml at path. A missing file gives the defaults.

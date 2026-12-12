@@ -1,7 +1,7 @@
 # ADR-0006: Two-layer recipes, hard deps allowed on platform foundations
 
 **Date:** 2026-07-05
-**Status:** Accepted, amended 2026-08-29
+**Status:** Accepted, amended 2026-12-12
 
 **Scope:** every recipe under `recipes/`. Decided after the reminder pilot
 and the five-service batch that established the recipe pattern.
@@ -151,3 +151,12 @@ without the binary. The srtspec recipe sits in wave 0, every service
 registration here names `packages.srtspec` in `depends_on`, and a consuming
 repo's hook that registers a sandboxed process may name it across sources,
 as it already names `packages.t_man`.
+
+## Amendment (2026-12-12): flows serve runs outside srt
+
+flows serve is the fourth t-man service outside srt. It starts each
+workflow step under `srt-run` with settings built from that workflow's
+grant, and a process inside srt cannot give a child more than it has
+(ADR-0063). Its registration names no `srt-run`, and keeps
+`packages.srtspec` in `depends_on`, since every sandboxed step launches
+through it.

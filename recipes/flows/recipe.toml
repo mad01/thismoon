@@ -27,43 +27,41 @@ restart = "if command -v t-man >/dev/null && t-man status flows >/dev/null 2>&1;
 # binary it runs is removed (ralph disable thismoon/flows && ralph up --enable-cleanup).
 pre_uninstall = ["if command -v t-man >/dev/null; then t-man remove flows 2>/dev/null; fi || true"]
 
-# srt settings for the serve agent, linked to ~/.config/srt/flows.json. They
-# name no host and no machine path, so they ship beside the recipe
-# (docs/adr/0006, 2026-10-25 amendment): loopback only, reads denied under ~
-# except ~/code/bin, the config dir and the state dir, writes to the state dir
-# and the temp dirs. Every step command inherits them.
-# Rendered from spec.access in services/flows/service-info.yaml by
-# `make sandbox-settings` (docs/adr/0027): edit the manifest, not the JSON.
-[dotfiles.flows_srt_settings]
-source = "flows.srt.json"
-target = "~/.config/srt/flows.json"
-action = "symlink"
-
 # Register `flows serve` as a long-running launchd user agent via t-man. This
 # process owns the state dir; the CLI and the page are HTTP clients of it.
 # Idempotent; run = "always" keeps it registered and self-heals if removed.
-# It runs sandboxed: the program is srt-run with the settings, then the command
-# (docs/SANDBOXING.md, "Sandboxing a t-man service"). The owner of a machine
-# turns that off by creating ~/.config/flows/unsandboxed; the next run of this
-# hook then registers flows itself as the program, and t-man bounces the agent
-# because its definition changed. The marker sits in the config dir, which the
-# sandbox reads but never writes, so no step can flip it (docs/adr/0027,
-# 2026-12-12 amendment).
-# flows_path is the PATH serve resolves bare step commands on and hands every
-# step: ~/code/bin, then Homebrew, /usr/local and the system dirs, which are
-# the dirs the sandbox lets a step execute from. srt-run puts the mise shims
-# dir in front of the PATH it gets, and the sandbox cannot read that dir, so
-# every lookup through it raised a sandbox-watch alert. /usr/bin/env inside
-# the sandbox sets the PATH back to flows_path; outside it, --path is enough.
-# depends_on names builds.srtspec_chmod_srt_run, which keeps srt-run executable,
-# and packages.srtspec, the launcher the shim execs.
-# ralph links dotfiles items before any build or package in every run, so the
-# srt-run and settings links exist before this registration; depends_on could
-# not name them anyway, since ralph only accepts builds. and packages. refs.
+# The program is flows itself, outside srt: serve starts each step through
+# srt-run with settings it renders from that step's workflow, and a sandboxed
+# serve could give a step no more than it has (docs/adr/0063). serve
+# refuses to start when srt-run started it (docs/SANDBOXING.md, "flows: each
+# step in its own sandbox").
+# --path is serve's PATH, and every step gets the same one: ~/code/bin, which
+# holds srt-run (serve looks it up there when it starts) and the fleet's
+# CLIs, then Homebrew, /usr/local and the system dirs. The mise shims dir is
+# left out: a sandboxed step cannot read it, so a bare name found there would
+# fail. srt-run finds srt and its runtime through the shims on its own.
+# --extra-log keeps the denial ledger under `t-man logs flows --source
+# sandbox`; a step's denials there carry the label flows.<workflow>.
+# depends_on names builds.srtspec_chmod_srt_run, which keeps srt-run
+# executable, and packages.srtspec, the binary the shim execs: serve needs
+# both to start a sandboxed workflow's step.
 [hooks.builds.flows_service]
 commands = [
-  "if command -v t-man >/dev/null; then flows_path=$HOME/code/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin; if [ -e $HOME/.config/flows/unsandboxed ]; then set -- $HOME/code/bin/flows; echo 'flows: registering serve outside the sandbox (~/.config/flows/unsandboxed exists)'; else set -- $HOME/code/bin/srt-run $HOME/.config/srt/flows.json /usr/bin/env PATH=$flows_path $HOME/code/bin/flows; fi; t-man add --name flows --path $flows_path --extra-log sandbox=$HOME/.local/share/speak/logs/sandbox-denials.log -- \"$@\" serve --port 7434 --state-dir $HOME/.local/state/flows --config $HOME/.config/flows; else echo 'flows: skip service (t-man not on PATH; install t-man then run: t-man add --name flows -- flows serve --port 7434)'; fi",
+  "if command -v t-man >/dev/null; then t-man add --name flows --path $HOME/code/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin --extra-log sandbox=$HOME/.local/share/speak/logs/sandbox-denials.log -- $HOME/code/bin/flows serve --port 7434 --state-dir $HOME/.local/state/flows --config $HOME/.config/flows; else echo 'flows: skip service (t-man not on PATH; install t-man then run: t-man add --name flows -- flows serve --port 7434)'; fi",
 ]
 working_dir = "~/.config/ralph/sources/thismoon/recipes/flows"
 run = "always"
 depends_on = ["packages.flows", "packages.t_man", "builds.srtspec_chmod_srt_run", "packages.srtspec"]
+
+# serve used to run under srt-run with ~/.config/srt/flows.json, a link to
+# the settings file this recipe shipped. The file is gone, so the link
+# dangles, and a plain `ralph up` keeps a link whose item was removed. This
+# removes it while it still points at that file, and leaves anything else at
+# that path alone. The upgrade note flows-steps-sandboxed covers the
+# leftovers that belong to the machine's owner.
+[hooks.builds.flows_old_settings_link]
+commands = [
+  "link=$HOME/.config/srt/flows.json; case $(readlink \"$link\" 2>/dev/null) in */recipes/flows/flows.srt.json) rm \"$link\" && echo 'flows: removed ~/.config/srt/flows.json, the settings link of serve under srt' ;; esac",
+]
+working_dir = "~/.config/ralph/sources/thismoon/recipes/flows"
+run = "always"

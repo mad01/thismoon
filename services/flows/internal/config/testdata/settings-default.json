@@ -2,11 +2,9 @@
   "filesystem": {
     "allowRead": [
       "~/code/bin",
-      "~/.config/flows",
-      "~/.local/state/flows"
+      "~/.config/flows"
     ],
     "allowWrite": [
-      "~/.local/state/flows",
       "/private/tmp",
       "/private/var/folders"
     ],

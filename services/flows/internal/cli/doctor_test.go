@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -26,7 +27,8 @@ import (
 )
 
 // TestDoctorChecks pins the check list `flows doctor` runs: the house
-// three, then flows' own five and the prune note.
+// three, then flows' own six, the three sandbox checks, the producer note
+// and the prune note.
 func TestDoctorChecks(t *testing.T) {
 	var got []string
 	for _, c := range doctorChecks(context.Background()) {
@@ -35,7 +37,8 @@ func TestDoctorChecks(t *testing.T) {
 	want := []string{
 		"service-reachable", "store-readable", "version-skew",
 		"config-loads", "events-reachable", "feed-healthy", "run-dirs-declared", "steps-unchanged",
-		"last-prune",
+		"schedules-on-time", "grants-applied", "sandbox-launches", "no-stale-marker",
+		"kinds-have-producers", "last-prune",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("doctor checks = %v, want %v", got, want)
@@ -55,6 +58,9 @@ func TestDoctorPassesOnAHealthySetup(t *testing.T) {
 	for _, want := range []string{
 		"ok service-reachable", "ok store-readable", "ok version-skew", "ok config-loads",
 		"ok events-reachable", "ok feed-healthy", "ok run-dirs-declared", "ok steps-unchanged",
+		"ok schedules-on-time (no workflow has a schedule)",
+		"ok grants-applied\n", "ok sandbox-launches\n", "ok no-stale-marker\n",
+		"ok kinds-have-producers (no workflow starts or wakes on a kind)",
 		"ok last-prune (last pass at", "all checks passed",
 	} {
 		if !strings.Contains(out, want) {
@@ -183,6 +189,7 @@ func TestDoctorWithServeDown(t *testing.T) {
 		"FAIL service-reachable", "ok config-loads", "ok events-reachable", "ok run-dirs-declared",
 		"ok feed-healthy (serve did not answer; see service-reachable)",
 		"ok steps-unchanged (serve did not answer; see service-reachable)",
+		"ok kinds-have-producers (no workflow starts or wakes on a kind)",
 		"ok last-prune (serve did not answer; see service-reachable)",
 	} {
 		if !strings.Contains(out, want) {
@@ -263,6 +270,211 @@ func TestFeedHealthy(t *testing.T) {
 	}
 }
 
+// TestSchedulesOnTime: a newest firing with its run, one that waits with
+// nothing dropped, and one too old to start all pass; each way a firing
+// goes without a run and without a reason fails with its fix.
+func TestSchedulesOnTime(t *testing.T) {
+	now := time.Date(2026, 12, 12, 6, 40, 0, 0, time.UTC)
+	last := now.Add(-10 * time.Minute)
+	on := func(edit func(*app.ScheduleState)) *app.ScheduleState {
+		s := &app.ScheduleState{
+			Spec: "every 15m", Overlap: "wait", Next: last.Add(15 * time.Minute), Last: last,
+			Run: "demo.at-2026-12-12-0630z",
+		}
+		if edit != nil {
+			edit(s)
+		}
+		return s
+	}
+	const earlier = "demo.at-2026-12-12-0545z"
+	tests := []struct {
+		name     string
+		schedule *app.ScheduleState
+		want     []string // each in the failure; none is a pass
+	}{
+		{name: "started", schedule: on(nil)},
+		{name: "waits, none dropped", schedule: on(func(s *app.ScheduleState) {
+			s.Skipped, s.BlockedBy = app.SkipWaiting, earlier
+		})},
+		{name: "too old", schedule: on(func(s *app.ScheduleState) { s.Skipped = app.SkipTooOld })},
+		{name: "dropped before, on time now", schedule: on(func(s *app.ScheduleState) {
+			s.Dropped = 3
+		})},
+		{name: "dropped before the last start, waits now", schedule: on(func(s *app.ScheduleState) {
+			s.Skipped, s.BlockedBy, s.Dropped = app.SkipWaiting, earlier, 3
+		})},
+		{name: "next firing within two looks", schedule: on(func(s *app.ScheduleState) {
+			s.Next = now.Add(-time.Minute)
+		})},
+		{
+			name:     "no look yet",
+			schedule: &app.ScheduleState{Spec: "every 15m", Overlap: "wait"},
+			want: []string{
+				"workflow demo (every 15m): the scheduler has not looked since serve started",
+				"see feed-healthy",
+			},
+		},
+		{
+			name:     "no look since the next firing",
+			schedule: on(func(s *app.ScheduleState) { s.Next = now.Add(-3 * time.Minute) }),
+			want: []string{
+				"the firing at 2026-12-12T06:37:00Z has no run and no reason",
+				"If the Mac woke in the last minute", "restart serve",
+			},
+		},
+		{
+			name: "start failed",
+			schedule: on(func(s *app.ScheduleState) {
+				s.Error = "start demo.at-2026-12-12-0630z: fault"
+			}),
+			want: []string{
+				"the firing at 2026-12-12T06:30:00Z did not start: start demo.at-2026-12-12-0630z: fault",
+				"see store-readable",
+			},
+		},
+		{
+			name: "dropped behind a run that has not ended",
+			schedule: on(func(s *app.ScheduleState) {
+				s.Skipped, s.BlockedBy, s.Dropped = app.SkipWaiting, earlier, 5
+				s.DroppedSinceStart = 2
+			}),
+			want: []string{
+				"2 firings waited and never started",
+				"the firing at 2026-12-12T06:30:00Z waits for " + earlier + " now",
+				"`flows get " + earlier + "`", "overlap = \"start\"",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := app.State{Workflows: []app.WorkflowState{
+				{Name: "plain"}, {Name: "demo", Schedule: tt.schedule},
+			}}
+			err := schedulesOnTime(stateServer(t, st), func() time.Time { return now }).
+				Run(context.Background())
+			if len(tt.want) == 0 {
+				if err != nil {
+					t.Errorf("schedules-on-time = %v, want a pass", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("schedules-on-time passed, want %q", tt.want)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("schedules-on-time = %q, want it to hold %q", err, w)
+				}
+			}
+		})
+	}
+}
+
+// TestSchedulesOnTimeNotes: with no schedule the check passes with a
+// note, and two schedules the scheduler has not looked at fail with a
+// line each.
+func TestSchedulesOnTimeNotes(t *testing.T) {
+	now := time.Date(2026, 12, 12, 6, 40, 0, 0, time.UTC)
+	report := doctor.Collect(context.Background(), []doctor.Check{schedulesOnTime(
+		stateServer(t, app.State{Workflows: []app.WorkflowState{{Name: "plain"}}}),
+		func() time.Time { return now },
+	)})
+	if got := report.Checks[0]; got.Status != doctor.StatusSkipped ||
+		got.Detail != "no workflow has a schedule" {
+		t.Errorf("schedules-on-time with no schedule = %+v, want a pass with a note", got)
+	}
+
+	fresh := app.ScheduleState{Spec: "daily 07:30", Overlap: "wait"}
+	err := schedulesOnTime(stateServer(t, app.State{Workflows: []app.WorkflowState{
+		{Name: "one", Schedule: &fresh}, {Name: "two", Schedule: &fresh},
+	}}), func() time.Time { return now }).Run(context.Background())
+	if err == nil || strings.Count(err.Error(), "\n") != 1 ||
+		!strings.Contains(
+			err.Error(),
+			"workflow one ",
+		) || !strings.Contains(err.Error(), "workflow two ") {
+		t.Errorf("schedules-on-time with two late schedules = %v, want a line for each", err)
+	}
+}
+
+// TestDoctorPassesWithASchedule: a real app whose workflow has a schedule
+// starts its newest firing, and schedules-on-time passes on the state it
+// reports.
+func TestDoctorPassesWithASchedule(t *testing.T) {
+	d := newDoctorSetup(t, func(cfg *config.Config) {
+		cfg.Workflows[0].Schedule = config.Schedule{Kind: config.ScheduleEvery, Every: time.Hour}
+	})
+	c := client.New("http://localhost:" + d.port)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		st, err := c.State(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := st.Workflows[0].Schedule; s != nil && !s.Last.IsZero() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the scheduler never looked; last state %+v", st.Workflows)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	out, err := d.doctor(t)
+	if err != nil || !strings.Contains(out, "ok schedules-on-time\n") {
+		t.Errorf("flows doctor with a schedule = %v, want schedules-on-time to pass:\n%s", err, out)
+	}
+}
+
+// TestKindsHaveProducers: a kind a workflow starts or wakes on that no
+// workflow emits is a note naming the kind and its listeners, never a
+// failure; a pipeline whose every kind has a producer passes bare.
+func TestKindsHaveProducers(t *testing.T) {
+	every := config.Schedule{Kind: config.ScheduleEvery, Every: time.Hour}
+	tests := []struct {
+		name  string
+		flows []config.Workflow
+		err   error // the load error
+		want  string
+	}{
+		{"no config", nil, errors.New("bad"), "the config does not load; see config-loads"},
+		{
+			"none listens",
+			[]config.Workflow{{Name: "plain"}},
+			nil,
+			"no workflow starts or wakes on a kind",
+		},
+		{"every kind produced", []config.Workflow{
+			{Name: "build", Schedule: every, Emit: "demo.built", EmitFailed: "demo.oops"},
+			{Name: "test", On: []string{"demo.built"}, Wakes: []config.Wake{{Kind: "demo.oops"}}},
+		}, nil, ""},
+		{"kinds from outside", []config.Workflow{
+			{Name: "build", On: []string{"demo.push"}, Emit: "demo.built"},
+			{Name: "report", On: []string{"demo.push", "ci.*"}, Wakes: []config.Wake{
+				{Kind: "demo.built"}, {Kind: "demo.retry"},
+			}},
+		}, nil, "no workflow emits: ci.* for report; demo.push for build, report; " +
+			"demo.retry for report. A producer outside flows must send each"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			load := func() (config.Config, error) { return config.Config{Workflows: tt.flows}, tt.err }
+			got := doctor.Collect(context.Background(),
+				[]doctor.Check{kindsHaveProducers(load)}).Checks[0]
+			want := doctor.Result{
+				Name:   "kinds-have-producers",
+				Status: doctor.StatusSkipped,
+				Detail: tt.want,
+			}
+			if tt.want == "" {
+				want.Status = doctor.StatusOK
+			}
+			if got != want {
+				t.Errorf("kinds-have-producers = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
 // TestLastPruneNotes: the prune line passes with what the last pass did,
 // or why there was none.
 func TestLastPruneNotes(t *testing.T) {
@@ -320,13 +532,16 @@ type doctorSetup struct {
 	configDir, stateDir, port string
 }
 
-// newDoctorSetup writes a config that declares the workflow demo and
-// names an events service of the test's own, and serves a real app of
-// that config, changed by each edit, over the serve handler on a loopback
-// port. It returns once the app has made its first prune pass and, unless
-// an edit points it elsewhere, read the feed.
+// newDoctorSetup writes a config that declares the sandboxed workflow
+// demo and names an events service of the test's own, and serves a real
+// app of that config, changed by each edit, over the serve handler on a
+// loopback port. A stand-in srt-run comes first on PATH, for serve and
+// doctor alike, so no sandbox starts and a real srt-run is never needed.
+// It returns once the app has made its first prune pass and, unless an
+// edit points it elsewhere, read the feed.
 func newDoctorSetup(t *testing.T, edits ...func(*config.Config)) doctorSetup {
 	t.Helper()
+	standInLauncher(t, launchesStandIn)
 	pinBuildInfo(t)
 	log.SetOutput(io.Discard)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
@@ -340,7 +555,7 @@ func newDoctorSetup(t *testing.T, edits ...func(*config.Config)) doctorSetup {
 	)
 	writeFile(t, filepath.Join(d.configDir, "workflows", "demo.toml"),
 		"[workflow.demo]\n[[workflow.demo.step]]\nname = \"ack\"\nwait = \"0\"\n")
-	cfg, err := config.Load(d.configDir)
+	cfg, err := config.Load(config.Dirs{Config: d.configDir, State: d.stateDir})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +31,11 @@ const (
 	// be. A read holds for at most feed.Hold (30s) when no event comes, so
 	// a reader that works reads several times in this span.
 	feedStaleAfter = 2 * time.Minute
+	// scheduleLateAfter is how far past a schedule's next firing the
+	// scheduler's state may be. The scheduler looks at each firing and at
+	// least every app.ScheduleLook, so one that works is never this late,
+	// but in the first minute after the Mac wakes.
+	scheduleLateAfter = 2 * app.ScheduleLook
 )
 
 func init() {
@@ -43,7 +50,9 @@ func init() {
 func doctorChecks(context.Context) []doctor.Check {
 	baseURL := fmt.Sprintf("http://localhost:%d", flagPort)
 	configDir, stateDir := flagConfigDir, flagStateDir
-	load := sync.OnceValues(func() (config.Config, error) { return config.Load(configDir) })
+	load := sync.OnceValues(func() (config.Config, error) {
+		return config.Load(config.Dirs{Config: configDir, State: stateDir})
+	})
 	serve := client.New(baseURL)
 	return []doctor.Check{
 		doctor.ServiceReachable(baseURL),
@@ -54,6 +63,11 @@ func doctorChecks(context.Context) []doctor.Check {
 		feedHealthy(serve, time.Now),
 		runDirsDeclared(load, configDir, stateDir),
 		stepsUnchanged(serve, load, configDir),
+		schedulesOnTime(serve, time.Now),
+		grantsApplied(load, stateDir),
+		sandboxLaunches(load, stateDir),
+		noStaleMarker(configDir),
+		kindsHaveProducers(load),
 		lastPrune(serve, load),
 	}
 }
@@ -124,8 +138,9 @@ func probeEvents(ctx context.Context, base string) error {
 
 // serveState is the part of serve's GET /api/state the doctor reads.
 type serveState struct {
-	Feed  client.FeedState `json:"feed"`
-	Prune *app.PruneState  `json:"prune"` // nil from a serve that predates pruning
+	Feed      client.FeedState       `json:"feed"`
+	Prune     *app.PruneState        `json:"prune"` // nil from a serve that predates pruning
+	Workflows []client.WorkflowState `json:"workflows"`
 }
 
 // askedServe is the result of a check whose call to serve failed with
@@ -278,6 +293,109 @@ func startedWith(in workflow.Info) string {
 		return ""
 	}
 	return out.Shape
+}
+
+// schedulesOnTime checks, from serve's state, that the newest firing of
+// each schedule has its run, or a reason it has none that is no fault:
+// waiting behind an unfinished run, or older than prune_after. Each
+// schedule that fails is its own line.
+func schedulesOnTime(c *client.Client, now func() time.Time) doctor.Check {
+	return doctor.Check{
+		Name: "schedules-on-time",
+		Run: func(ctx context.Context) error {
+			st, err := readState(ctx, c)
+			if err != nil {
+				return err
+			}
+			scheduled := false
+			var problems []error
+			for _, w := range st.Workflows {
+				if w.Schedule != nil {
+					scheduled = true
+					problems = append(problems, scheduleProblem(w.Name, *w.Schedule, now()))
+				}
+			}
+			if !scheduled {
+				return doctor.Skip("no workflow has a schedule")
+			}
+			return errors.Join(problems...) // nil when every schedule is on time
+		},
+	}
+}
+
+// scheduleProblem reports, at now, a schedule s of the workflow name whose
+// newest firing has no run and should have one: the scheduler has not
+// looked since serve started, or not since the next firing came, or its
+// last look could not read or start the run. It also reports a firing
+// that waits behind a run that has already made earlier firings drop
+// (dropped_since_start > 0 with blocked_by set); firings dropped before a
+// firing last started are no sign about the run waited for now. It
+// returns nil for any other.
+func scheduleProblem(name string, s client.ScheduleState, now time.Time) error {
+	what := fmt.Sprintf("workflow %s (%s)", name, s.Spec)
+	switch {
+	case s.Last.IsZero():
+		return fmt.Errorf("%s: the scheduler has not looked since serve started; it looks once "+
+			"serve has read the event feed to its head: see feed-healthy and serve's log", what)
+	case now.Sub(s.Next) > scheduleLateAfter:
+		return fmt.Errorf("%s: the firing at %s has no run and no reason: the scheduler has not "+
+			"looked since. If the Mac woke in the last minute, run doctor again; else restart "+
+			"serve, and its first look starts the newest missed firing once",
+			what, s.Next.Format(time.RFC3339))
+	case s.Error != "":
+		return fmt.Errorf("%s: the firing at %s did not start: %s; the scheduler tries again "+
+			"each minute: see store-readable and serve's log", what, s.Last.Format(time.RFC3339),
+			s.Error)
+	case s.BlockedBy != "" && s.DroppedSinceStart > 0:
+		return fmt.Errorf(
+			"%s: %s waited and never started, and the firing at %s waits for %s "+
+				"now; see why it has not ended with `flows get %s`, and cancel it with `flows cancel` "+
+				"if it hangs. A shorter step timeout, or overlap = \"start\", keeps this from coming back",
+			what,
+			firings(s.DroppedSinceStart),
+			s.Last.Format(time.RFC3339),
+			s.BlockedBy,
+			s.BlockedBy,
+		)
+	}
+	return nil
+}
+
+// kindsHaveProducers notes each kind a workflow starts or wakes on that no
+// workflow of the config emits, with the workflows that listen for it. It
+// passes with that note, never fails: a producer outside flows, such as a
+// watcher that runs `events emit`, may send the kind, and the config cannot
+// show it. It reads the config only, so it runs with serve down.
+func kindsHaveProducers(load loadConfig) doctor.Check {
+	return doctor.Check{
+		Name: "kinds-have-producers",
+		Run: func(context.Context) error {
+			cfg, err := load()
+			if err != nil {
+				return doctor.Skip(skipNoConfig)
+			}
+			listens := false
+			listeners := map[string][]string{} // kind with no producer -> the workflows on it
+			for _, n := range config.Graph(cfg) {
+				listens = listens || len(n.On) > 0 || len(n.Wakes) > 0
+				for _, k := range n.NoProducer {
+					listeners[k] = append(listeners[k], n.Name)
+				}
+			}
+			if !listens {
+				return doctor.Skip("no workflow starts or wakes on a kind")
+			}
+			if len(listeners) == 0 {
+				return nil
+			}
+			var kinds []string
+			for _, k := range slices.Sorted(maps.Keys(listeners)) {
+				kinds = append(kinds, k+" for "+strings.Join(listeners[k], ", "))
+			}
+			return doctor.Skip("no workflow emits: " + strings.Join(kinds, "; ") +
+				". A producer outside flows must send each")
+		},
+	}
 }
 
 // lastPrune notes what serve's last prune pass did. It passes with that

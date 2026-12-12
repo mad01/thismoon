@@ -106,15 +106,80 @@ type FeedState struct {
 	Error  string    `json:"error"`            // why the last read failed, if it did
 }
 
-// WorkflowState counts the runs of one workflow in flight.
+// WorkflowState counts the runs of one workflow in flight, says how its
+// schedule stands, and gives its place in the pipeline: what starts it,
+// what it emits, and which workflows those kinds start or wake.
 type WorkflowState struct {
-	Name    string `json:"name"`
-	Workers int    `json:"workers"`
-	Pending int    `json:"pending"`
-	Running int    `json:"running"`
-	Waiting int    `json:"waiting"`
-	Held    int    `json:"held"`
-	Limit   *Usage `json:"limit"` // nil when the workflow has no limit of its own
+	Name      string         `json:"name"`
+	Workers   int            `json:"workers"`
+	Pending   int            `json:"pending"`
+	Running   int            `json:"running"`
+	Waiting   int            `json:"waiting"`
+	Held      int            `json:"held"`
+	Limit     *Usage         `json:"limit"`    // nil when the workflow has no limit of its own
+	Schedule  *ScheduleState `json:"schedule"` // nil when the workflow has no schedule
+	StartsOn  StartsOn       `json:"starts_on"`
+	WakesOn   []string       `json:"wakes_on"` // the kinds its wakes name
+	Emits     Emits          `json:"emits"`
+	Consumers []Consumer     `json:"consumers"`
+	Sandbox   SandboxState   `json:"sandbox"`
+}
+
+// SandboxState is the sandbox the steps of a workflow run in. Mode is
+// "default" (the default reach only), "granted" (the default and a grant)
+// or "off" (all the access of the user serve runs as). Hosts, Reads and
+// Writes are what the grant adds; a Writes path is read too. Label,
+// flows.<workflow>, is on the settings file and on each denial; it is
+// empty when off.
+type SandboxState struct {
+	Mode   string   `json:"mode"`
+	Label  string   `json:"label"`
+	Hosts  []string `json:"hosts"`
+	Reads  []string `json:"reads"`
+	Writes []string `json:"writes"`
+}
+
+// StartsOn is what starts runs of a workflow besides `flows start`: the
+// kinds of its on entries (a prefix ends ".*") and its schedule, if any.
+type StartsOn struct {
+	Kinds    []string `json:"kinds"`
+	Schedule string   `json:"schedule"` // such as "daily 07:30"; empty for none
+}
+
+// Emits names the kind a completed run emits and the kind a run emits when
+// a step fails for good, each empty for none.
+type Emits struct {
+	Completed string `json:"completed"`
+	Failed    string `json:"failed"`
+}
+
+// Consumer is a workflow that an emitted kind starts ("on") or wakes
+// ("wake").
+type Consumer struct {
+	Kind     string `json:"kind"`
+	Workflow string `json:"workflow"`
+	Via      string `json:"via"`
+}
+
+// ScheduleState is how a workflow's schedule stood at the scheduler's last
+// look: the next firing, and the newest firing at or before the look with
+// its run, or why it has none.
+type ScheduleState struct {
+	Spec    string    `json:"spec"`          // "every 15m" or "daily 07:30"
+	Overlap string    `json:"overlap"`       // "wait" or "start"
+	Next    time.Time `json:"next,omitzero"` // zero before the first look
+	Last    time.Time `json:"last,omitzero"` // zero before the first look
+	Run     string    `json:"run"`           // the run id of Last
+	// Skipped says why Last has no run: "waiting" (an earlier scheduled
+	// run is unfinished, BlockedBy names it) or "too_old" (older than
+	// prune_after). Empty when the run exists or the look failed (Error).
+	Skipped   string `json:"skipped"`
+	BlockedBy string `json:"blocked_by"`
+	Dropped   int    `json:"dropped"` // firings that waited and never started, since serve started
+	// DroppedSinceStart counts the firings dropped since a firing last
+	// started: above 0 only while the run Last waits for has made one drop.
+	DroppedSinceStart int    `json:"dropped_since_start"`
+	Error             string `json:"error"` // why the last look could not read or start Last's run
 }
 
 // Usage is one limit and its window: Used of Tries per Per. ResetsAt is

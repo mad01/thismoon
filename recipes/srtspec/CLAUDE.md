@@ -32,8 +32,13 @@ ralph merges the recipe with the identity `thismoon/srtspec`. The package
   `srt-run: <label> runtime <bun|node>` to stderr. `srtspec explain <label>`
   shows the merged result. Settings that are the same on every machine are
   rendered from each service's `spec.access` manifest and ship beside its
-  recipe in this repo: events, moondb, flows, present serve, deps, status
-  and speak-web. The rest come from the consuming repo. The launcher's rules and
+  recipe in this repo: events, moondb, present serve, deps, status and
+  speak-web. The rest come from the consuming repo. flows serve runs
+  outside srt and execs `srt-run` itself, once per workflow step, with
+  settings it renders from that workflow's grant into
+  `~/.local/state/flows/sandbox/` at every start; this repo ships no file
+  for it (`docs/SANDBOXING.md`, "flows: each step in its own sandbox").
+  The launcher's rules and
   the bun measurements: `tools/srtspec/CLAUDE.md` and `docs/SANDBOXING.md`,
   "bun or node".
 - **`hooks.builds.srtspec_chmod_srt_run`**: keeps `srt-run.sh` executable
@@ -55,7 +60,9 @@ ralph merges the recipe with the identity `thismoon/srtspec`. The package
 - Wave 0, with the service recipes. Their registration hooks name
   `packages.srtspec` and `builds.srtspec_chmod_srt_run` in `depends_on`,
   which orders them after this recipe within the wave (docs/adr/0006,
-  2026-10-26 amendment names srtspec a platform foundation).
+  2026-10-26 amendment names srtspec a platform foundation). The flows
+  hook names both too, though serve runs outside srt: serve needs the
+  launcher to start a sandboxed step.
 - The denial side stays with the speak recipe: the `sandbox-watch` agent,
   `sandbox-audit.sh`, the fleet ignore list and the ledger under
   `~/.local/share/speak/logs/` (`recipes/speak/CLAUDE.md`).

@@ -12,7 +12,15 @@ import (
 
 	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/services/flows/internal/config"
+	"github.com/mad01/thismoon/services/flows/internal/config/configtest"
 )
+
+// TestMain moves the temp dir out of the temp dirs a sandboxed step may
+// write, where Load refuses the config and state dirs of a config with a
+// sandboxed workflow.
+func TestMain(m *testing.M) {
+	os.Exit(configtest.Main(m))
+}
 
 // writeConfig writes a config dir: config.toml when service is not empty,
 // and each of workflows as workflows/<name>.
@@ -38,6 +46,11 @@ func write(t *testing.T, path, body string) {
 	}
 }
 
+// dirsOf is the Dirs of a test config in dir, with a state dir of its own.
+func dirsOf(dir string) config.Dirs {
+	return config.Dirs{Config: dir, State: filepath.Join(dir, "state")}
+}
+
 // relFiles makes each workflow's File relative to dir, so a want can name it.
 func relFiles(t *testing.T, dir string, cfg config.Config) config.Config {
 	t.Helper()
@@ -53,10 +66,17 @@ func relFiles(t *testing.T, dir string, cfg config.Config) config.Config {
 
 const fullWorkflow = `
 [workflow.demo]
-on      = ["demo.hello", "demo.more.*"]
-workers = 2
-limit   = { tries = 40, per = "24h" }
-emit    = "demo.done"
+on       = ["demo.hello", "demo.more.*"]
+schedule = { daily = "07:30", overlap = "start" }
+workers  = 2
+limit    = { tries = 40, per = "24h" }
+emit     = "demo.done"
+emit_failed = "demo.failed"
+sandbox  = "on"
+[workflow.demo.grant]
+hosts  = ["api.example.com", "*.example.org", "example.net:8443"]
+reads  = ["~/bin"]
+writes = ["~/out/"]
 [[workflow.demo.step]]
 name    = "work"
 run     = ["~/bin/do-work.sh", "--flag"]
@@ -97,8 +117,48 @@ func lookPath(t *testing.T, name string) string {
 	return path
 }
 
+// realTempDir is t.TempDir with its links resolved. On the Mac it lies
+// under /var, a link to /private/var, and Load refuses a grant path that
+// lies under a link.
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// mkdirs makes each of rels under dir.
+func mkdirs(t *testing.T, dir string, rels ...string) {
+	t.Helper()
+	for _, rel := range rels {
+		if err := os.MkdirAll(filepath.Join(dir, rel), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// clearSettings checks that Load rendered settings for each sandboxed
+// workflow of cfg and none for the others, then clears them, so a want
+// need not hold the JSON; the render has tests of its own.
+func clearSettings(t *testing.T, cfg config.Config) config.Config {
+	t.Helper()
+	for i, wf := range cfg.Workflows {
+		if (wf.Settings == nil) != wf.SandboxOff {
+			t.Errorf("workflow %s: SandboxOff %t with Settings %q",
+				wf.Name, wf.SandboxOff, wf.Settings)
+		}
+		cfg.Workflows[i].Settings = nil
+	}
+	return cfg
+}
+
 func TestLoad(t *testing.T) {
 	t.Setenv("EVENTS_BASE_URL", "")
+	home := realTempDir(t)
+	t.Setenv("HOME", home)
+	mkdirs(t, home, "bin", "out")
 	defaults := config.Config{
 		EventsURL:  notify.DefaultBaseURL,
 		PruneAfter: config.DefaultPruneAfter,
@@ -123,12 +183,21 @@ func TestLoad(t *testing.T) {
 			name:      "every field",
 			workflows: map[string]string{"demo.toml": fullWorkflow},
 			want: with(defaults, config.Workflow{
-				Name:    "demo",
-				File:    "workflows/demo.toml",
-				On:      []string{"demo.hello", "demo.more.*"},
-				Workers: 2,
-				Limit:   config.Limit{Tries: 40, Per: 24 * time.Hour},
-				Emit:    "demo.done",
+				Name: "demo",
+				File: "workflows/demo.toml",
+				On:   []string{"demo.hello", "demo.more.*"},
+				Schedule: config.Schedule{
+					Kind: config.ScheduleDaily, Hour: 7, Minute: 30, Overlap: config.OverlapStart,
+				},
+				Workers:    2,
+				Limit:      config.Limit{Tries: 40, Per: 24 * time.Hour},
+				Emit:       "demo.done",
+				EmitFailed: "demo.failed",
+				Grant: config.Grant{
+					Hosts:  []string{"api.example.com", "*.example.org", "example.net:8443"},
+					Reads:  []string{filepath.Join(home, "bin")},
+					Writes: []string{filepath.Join(home, "out")},
+				},
 				Steps: []config.Step{
 					{
 						Name:    "work",
@@ -184,14 +253,25 @@ run  = ["sh", "-c", "exit 0"]
 					Steps: []config.Step{defaultStep("s", lookPath(t, "true"))},
 				}),
 		},
+		{
+			name: "sandbox off",
+			workflows: map[string]string{
+				"off.toml": demo(`sandbox = "off"`, `run = ["~/elsewhere/tool"]`),
+			},
+			want: with(defaults, config.Workflow{
+				Name: "demo", File: "workflows/off.toml", Workers: 1, SandboxOff: true,
+				Steps: []config.Step{defaultStep("work", "~/elsewhere/tool")},
+			}),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := writeConfig(t, tc.service, tc.workflows)
-			got, err := config.Load(dir)
+			got, err := config.Load(dirsOf(dir))
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}
+			got = clearSettings(t, got)
 			if got = relFiles(t, dir, got); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Load =\n%+v\nwant\n%+v", got, tc.want)
 			}
@@ -204,9 +284,22 @@ func with(cfg config.Config, flows ...config.Workflow) config.Config {
 	return cfg
 }
 
+// TestLoadTakesAScheduleUpToPruneAfter: a schedule whose firings come at
+// most prune_after apart loads; a daily one counts 24h.
+func TestLoadTakesAScheduleUpToPruneAfter(t *testing.T) {
+	dir := writeConfig(t, `prune_after = "1d"`, map[string]string{
+		"a.toml": demo(`schedule = { daily = "07:30" }`, `run = ["true"]`),
+		"b.toml": strings.ReplaceAll(demo(`schedule = { every = "24h" }`, `run = ["true"]`),
+			"demo", "other"),
+	})
+	if _, err := config.Load(dirsOf(dir)); err != nil {
+		t.Errorf("Load = %v, want both schedules taken", err)
+	}
+}
+
 func TestLoadMissingDir(t *testing.T) {
 	t.Setenv("EVENTS_BASE_URL", "http://127.0.0.1:1234")
-	got, err := config.Load(filepath.Join(t.TempDir(), "absent"))
+	got, err := config.Load(dirsOf(filepath.Join(t.TempDir(), "absent")))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -425,6 +518,35 @@ func TestLoadRefuses(t *testing.T) {
 			[]string{"bad.toml", `on entry "demo.*"`},
 		},
 		{
+			"emit_failed kind",
+			"",
+			demo("emit_failed = \"Demo.Failed\"", `run = ["true"]`),
+			[]string{
+				"bad.toml",
+				`workflow "demo"`,
+				`emit_failed: "Demo.Failed" is not an event kind`,
+			},
+		},
+		{
+			"emit_failed starts itself",
+			"",
+			demo("on = [\"demo.failed\"]\nemit_failed = \"demo.failed\"", `run = ["true"]`),
+			[]string{
+				"bad.toml",
+				`workflow "demo"`,
+				`emit_failed: "demo.failed" matches its own on entry "demo.failed"`,
+			},
+		},
+		{
+			"emit_failed starts itself by prefix",
+			"",
+			demo(
+				"on = [\"demo.*\"]\nemit = \"x.done\"\nemit_failed = \"demo.failed\"",
+				`run = ["true"]`,
+			),
+			[]string{"bad.toml", `emit_failed: "demo.failed" matches its own on entry "demo.*"`},
+		},
+		{
 			"limit no per",
 			"",
 			demo("limit = { tries = 4 }", `run = ["true"]`),
@@ -441,6 +563,145 @@ func TestLoadRefuses(t *testing.T) {
 			"",
 			demo("limit = { tries = 1, per = \"1h\", burst = 2 }", `run = ["true"]`),
 			[]string{"bad.toml", `"workflow.demo.limit.burst"`},
+		},
+		{
+			"schedule empty",
+			"",
+			demo("schedule = {}", `run = ["true"]`),
+			[]string{"bad.toml", `workflow "demo"`, "schedule: has neither every nor daily"},
+		},
+		{
+			"schedule overlap alone",
+			"",
+			demo(`schedule = { overlap = "start" }`, `run = ["true"]`),
+			[]string{"bad.toml", `workflow "demo"`, "schedule: has neither every nor daily"},
+		},
+		{
+			"schedule every and daily",
+			"",
+			demo(`schedule = { every = "1h", daily = "07:30" }`, `run = ["true"]`),
+			[]string{"bad.toml", `workflow "demo"`, "schedule: has both every and daily"},
+		},
+		{
+			"schedule every below a minute",
+			"",
+			demo(`schedule = { every = "30s" }`, `run = ["true"]`),
+			[]string{
+				"bad.toml",
+				`workflow "demo": schedule: every 30s: use whole minutes, at least 1m`,
+			},
+		},
+		{
+			"schedule every not whole minutes",
+			"",
+			demo(`schedule = { every = "90s" }`, `run = ["true"]`),
+			[]string{"bad.toml", `workflow "demo": schedule: every 1m30s: use whole minutes`},
+		},
+		{
+			"schedule every not a span",
+			"",
+			demo(`schedule = { every = "hourly" }`, `run = ["true"]`),
+			[]string{"bad.toml", `workflow "demo"`, `schedule: every: must be a positive span`},
+		},
+		{
+			"schedule every negative",
+			"",
+			demo(`schedule = { every = "-15m" }`, `run = ["true"]`),
+			[]string{"bad.toml", `workflow "demo"`, `schedule: every: must be a positive span`},
+		},
+		{
+			"schedule every empty",
+			"",
+			demo(`schedule = { every = "" }`, `run = ["true"]`),
+			[]string{"bad.toml", `workflow "demo"`, `schedule: every: must be a positive span`},
+		},
+		{
+			"schedule daily one digit hour",
+			"",
+			demo(`schedule = { daily = "7:30" }`, `run = ["true"]`),
+			[]string{
+				"bad.toml",
+				`workflow "demo"`,
+				`schedule: daily: must be "HH:MM"`,
+				`got "7:30"`,
+			},
+		},
+		{
+			"schedule daily hour 24",
+			"",
+			demo(`schedule = { daily = "24:00" }`, `run = ["true"]`),
+			[]string{
+				"bad.toml",
+				`workflow "demo": schedule: daily 24:00: use a time from 00:00 to 23:59`,
+			},
+		},
+		{
+			"schedule daily minute 60",
+			"",
+			demo(`schedule = { daily = "07:60" }`, `run = ["true"]`),
+			[]string{
+				"bad.toml",
+				`workflow "demo": schedule: daily 07:60: use a time from 00:00 to 23:59`,
+			},
+		},
+		{
+			"schedule daily seconds",
+			"",
+			demo(`schedule = { daily = "07:30:00" }`, `run = ["true"]`),
+			[]string{"bad.toml", `workflow "demo"`, `schedule: daily`},
+		},
+		{
+			"schedule daily twelve hour",
+			"",
+			demo(`schedule = { daily = "7:30pm" }`, `run = ["true"]`),
+			[]string{"bad.toml", `workflow "demo"`, `schedule: daily`},
+		},
+		{
+			"schedule daily empty",
+			"",
+			demo(`schedule = { daily = "" }`, `run = ["true"]`),
+			[]string{"bad.toml", `workflow "demo"`, `schedule: daily`},
+		},
+		{
+			"schedule overlap",
+			"",
+			demo(`schedule = { every = "1m", overlap = "skip" }`, `run = ["true"]`),
+			[]string{
+				"bad.toml",
+				`workflow "demo"`,
+				`schedule: overlap must be "wait" or "start", got "skip"`,
+			},
+		},
+		{
+			"schedule every longer than prune_after",
+			`prune_after = "90m"`,
+			demo(`schedule = { every = "2h" }`, `run = ["true"]`),
+			[]string{
+				"bad.toml", `workflow "demo"`,
+				"schedule: every 2h fires every 2h, longer than prune_after 1h30m",
+				"set prune_after to at least 2h",
+			},
+		},
+		{
+			"schedule daily longer than prune_after",
+			`prune_after = "12h"`,
+			demo(`schedule = { daily = "07:30" }`, `run = ["true"]`),
+			[]string{
+				"bad.toml", `workflow "demo"`,
+				"schedule: daily 07:30 fires every 24h, longer than prune_after 12h",
+			},
+		},
+		{
+			"schedule unknown key",
+			"",
+			demo(`schedule = { daily = "07:30", weekday = "mon" }`, `run = ["true"]`),
+			[]string{"bad.toml", `"workflow.demo.schedule.weekday"`},
+		},
+		{
+			"schedule not a table",
+			"",
+			demo(`schedule = "15m"`, `run = ["true"]`),
+			[]string{"bad.toml", "schedule"},
 		},
 		{
 			"relative command",
@@ -490,6 +751,28 @@ func TestLoadRefuses(t *testing.T) {
 				`a emits "a.x", which starts b`, `b emits "b.x", which starts c`, `c emits "c.done", which starts a`,
 			},
 		},
+		{
+			"ring through emit_failed",
+			"",
+			emittingOnFailure("a", "b.done", "a.failed") + emitting("b", "a.failed", "b.done"),
+			[]string{
+				"workflows a, b start each other without end",
+				`a emits "a.failed" when a run fails, which starts b`,
+				`b emits "b.done", which starts a`,
+			},
+		},
+		{
+			"ring of three through emit_failed only",
+			"",
+			emittingOnFailure("a", "c.failed", "a.failed") +
+				emittingOnFailure("b", "a.failed", "b.failed") +
+				emittingOnFailure("c", "b.failed", "c.failed"),
+			[]string{
+				"workflows a, b, c start each other without end",
+				`a emits "a.failed" when a run fails, which starts b`,
+				`c emits "c.failed" when a run fails, which starts a`,
+			},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -497,7 +780,7 @@ func TestLoadRefuses(t *testing.T) {
 			if tc.file != "" {
 				files["bad.toml"] = tc.file
 			}
-			got, err := config.Load(writeConfig(t, tc.service, files))
+			got, err := config.Load(dirsOf(writeConfig(t, tc.service, files)))
 			if err == nil {
 				t.Fatalf("Load = %+v, nil, want an error", got)
 			}
@@ -525,21 +808,58 @@ func emitting(name, on, emit string) string {
 	)
 }
 
+// emittingOnFailure declares the workflow name, started by the kind on and
+// emitting the kind emitFailed when a run fails, with one step.
+func emittingOnFailure(name, on, emitFailed string) string {
+	return fmt.Sprintf(
+		"[workflow.%s]\non = [%q]\nemit_failed = %q\n"+
+			"[[workflow.%s.step]]\nname = \"s\"\nrun = [\"true\"]\n",
+		name, on, emitFailed, name,
+	)
+}
+
 // TestLoadTakesAChain: workflows that start each other in a line, not a
-// ring, load.
+// ring, load, by either kind they emit.
 func TestLoadTakesAChain(t *testing.T) {
 	dir := writeConfig(
 		t,
 		"",
 		map[string]string{"chain.toml": emitting("a", "demo.hello", "a.done") +
-			emitting("b", "a.done", "b.done") + emitting("c", "b.done", "c.done")},
+			emittingOnFailure("b", "a.done", "b.failed") + emitting("c", "b.failed", "c.done")},
 	)
-	got, err := config.Load(dir)
+	got, err := config.Load(dirsOf(dir))
 	if err != nil {
 		t.Fatalf("Load of a chain: %v", err)
 	}
 	if len(got.Workflows) != 3 {
 		t.Errorf("Load = %d workflows, want 3", len(got.Workflows))
+	}
+}
+
+// TestLoadRingByBothKinds: when both kinds a workflow emits start the next
+// workflow of a ring, the ring is one error that names both hops.
+func TestLoadRingByBothKinds(t *testing.T) {
+	both := "[workflow.a]\non = [\"b.done\"]\nemit = \"a.done\"\nemit_failed = \"a.failed\"\n" +
+		"[[workflow.a.step]]\nname = \"s\"\nrun = [\"true\"]\n"
+	dir := writeConfig(t, "", map[string]string{
+		"ring.toml": both + emitting("b", "a.*", "b.done"),
+	})
+	_, err := config.Load(dirsOf(dir))
+	if err == nil {
+		t.Fatal("Load of a ring = nil error, want one")
+	}
+	msg := err.Error()
+	if n := strings.Count(msg, "start each other without end"); n != 1 {
+		t.Errorf("Load error %q names %d rings, want 1", msg, n)
+	}
+	for _, want := range []string{
+		`a emits "a.done", which starts b`,
+		`a emits "a.failed" when a run fails, which starts b`,
+		`b emits "b.done", which starts a`,
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("Load error %q does not name %q", msg, want)
+		}
 	}
 }
 
@@ -555,6 +875,7 @@ func TestLoadResolvesBareCommands(t *testing.T) {
 	t.Setenv("PATH", bin)
 	dir := writeConfig(t, "", map[string]string{"demo.toml": `
 [workflow.demo]
+sandbox = "off"
 [[workflow.demo.step]]
 name = "bare"
 run  = ["tool", "x"]
@@ -565,7 +886,7 @@ run  = ["/bin/echo"]
 name = "home"
 run  = ["~/bin/tool"]
 `})
-	got, err := config.Load(dir)
+	got, err := config.Load(dirsOf(dir))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -589,7 +910,7 @@ func TestLoadRefusesAll(t *testing.T) {
 		"c-bad.toml": "[workflow.other]\n[[workflow.other.step]]\nname = \"s\"\nwait = \"x\"\n",
 		"d-dup.toml": "[workflow.good]\n[[workflow.good.step]]\nname = \"s\"\nrun = [\"true\"]\n",
 	})
-	got, err := config.Load(dir)
+	got, err := config.Load(dirsOf(dir))
 	if err == nil {
 		t.Fatalf("Load = %+v, nil, want an error", got)
 	}
@@ -625,6 +946,104 @@ func TestStartsOn(t *testing.T) {
 	for _, tc := range cases {
 		if got := wf.StartsOn(tc.kind); got != tc.want {
 			t.Errorf("StartsOn(%q) = %v, want %v", tc.kind, got, tc.want)
+		}
+	}
+}
+
+// TestLoadSchedule: each form of schedule loads to its values, with the
+// overlap "wait" when the file leaves it out.
+func TestLoadSchedule(t *testing.T) {
+	every := func(d time.Duration, o config.Overlap) config.Schedule {
+		return config.Schedule{Kind: config.ScheduleEvery, Every: d, Overlap: o}
+	}
+	daily := func(hour, minute int, o config.Overlap) config.Schedule {
+		return config.Schedule{Kind: config.ScheduleDaily, Hour: hour, Minute: minute, Overlap: o}
+	}
+	cases := []struct {
+		name string
+		head string // the lines of the [workflow.demo] table
+		want config.Schedule
+	}{
+		{"none", "", config.Schedule{}},
+		{"every smallest", `schedule = { every = "1m" }`, every(time.Minute, config.OverlapWait)},
+		{
+			"every minutes",
+			`schedule = { every = "15m" }`,
+			every(15*time.Minute, config.OverlapWait),
+		},
+		{
+			"every seconds in whole minutes",
+			`schedule = { every = "120s" }`,
+			every(2*time.Minute, config.OverlapWait),
+		},
+		{
+			"every hours and minutes",
+			`schedule = { every = "1h30m" }`,
+			every(90*time.Minute, config.OverlapWait),
+		},
+		{"every days", `schedule = { every = "1d" }`, every(24*time.Hour, config.OverlapWait)},
+		{
+			"every overlap wait",
+			`schedule = { every = "5m", overlap = "wait" }`,
+			every(5*time.Minute, config.OverlapWait),
+		},
+		{
+			"every overlap start",
+			`schedule = { every = "5m", overlap = "start" }`,
+			every(5*time.Minute, config.OverlapStart),
+		},
+		{"daily", `schedule = { daily = "07:30" }`, daily(7, 30, config.OverlapWait)},
+		{"daily midnight", `schedule = { daily = "00:00" }`, daily(0, 0, config.OverlapWait)},
+		{
+			"daily last minute, overlap start",
+			`schedule = { daily = "23:59", overlap = "start" }`,
+			daily(23, 59, config.OverlapStart),
+		},
+		{
+			"table form",
+			"[workflow.demo.schedule]\nevery = \"10m\"\noverlap = \"start\"",
+			every(10*time.Minute, config.OverlapStart),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := writeConfig(
+				t,
+				"",
+				map[string]string{"demo.toml": demo(tc.head, `run = ["true"]`)},
+			)
+			got, err := config.Load(dirsOf(dir))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if s := got.Workflows[0].Schedule; s != tc.want {
+				t.Errorf("Schedule = %+v, want %+v", s, tc.want)
+			}
+		})
+	}
+}
+
+func TestScheduleSpec(t *testing.T) {
+	cases := []struct {
+		s    config.Schedule
+		want string
+	}{
+		{config.Schedule{}, ""},
+		{config.Schedule{Kind: config.ScheduleEvery, Every: time.Minute}, "every 1m"},
+		{config.Schedule{Kind: config.ScheduleEvery, Every: 15 * time.Minute}, "every 15m"},
+		{config.Schedule{Kind: config.ScheduleEvery, Every: 20 * time.Minute}, "every 20m"},
+		{config.Schedule{Kind: config.ScheduleEvery, Every: time.Hour}, "every 1h"},
+		{config.Schedule{Kind: config.ScheduleEvery, Every: 90 * time.Minute}, "every 1h30m"},
+		{config.Schedule{Kind: config.ScheduleEvery, Every: 24 * time.Hour}, "every 24h"},
+		{config.Schedule{Kind: config.ScheduleDaily, Hour: 7, Minute: 30}, "daily 07:30"},
+		{
+			config.Schedule{Kind: config.ScheduleDaily, Overlap: config.OverlapStart},
+			"daily 00:00",
+		},
+	}
+	for _, tc := range cases {
+		if got := tc.s.Spec(); got != tc.want {
+			t.Errorf("Spec of %+v = %q, want %q", tc.s, got, tc.want)
 		}
 	}
 }

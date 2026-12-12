@@ -2,15 +2,19 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mad01/thismoon/services/flows/internal/app"
 )
 
 // holdingServer answers every request after hold, or when the client
@@ -179,6 +183,94 @@ func TestAPIErrorCarriesStatusAndMessage(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestStateReadsTheSchedule: every field of a schedule as serve encodes it
+// arrives in State, and a workflow with no schedule has none.
+func TestStateReadsTheSchedule(t *testing.T) {
+	at := time.Date(2026, 12, 12, 6, 30, 0, 0, time.UTC)
+	sent := app.ScheduleState{
+		Spec: "every 15m", Overlap: "wait", Next: at.Add(15 * time.Minute), Last: at,
+		Run: "demo.at-2026-12-12-0630z", Skipped: app.SkipWaiting,
+		BlockedBy: "demo.at-2026-12-12-0615z", Dropped: 3, DroppedSinceStart: 2,
+		Error: "read: fault",
+	}
+	st := stateOf(t, app.State{Workflows: []app.WorkflowState{
+		{Name: "demo", Schedule: &sent}, {Name: "plain"},
+	}})
+	if len(st.Workflows) != 2 || st.Workflows[0].Schedule == nil ||
+		st.Workflows[1].Schedule != nil {
+		t.Fatalf("State workflows = %+v, want demo with a schedule and plain without", st.Workflows)
+	}
+	want := ScheduleState(sent)
+	if got := *st.Workflows[0].Schedule; got != want {
+		t.Errorf("State schedule = %+v, want %+v", got, want)
+	}
+}
+
+// TestStateReadsThePipeline: what starts a workflow, what it emits and
+// who consumes that, as serve encodes them, arrive in State.
+func TestStateReadsThePipeline(t *testing.T) {
+	sent := app.WorkflowState{
+		Name:     "build",
+		StartsOn: app.StartsOn{Kinds: []string{"demo.push"}, Schedule: "daily 07:30"},
+		WakesOn:  []string{"demo.retry"},
+		Emits:    app.Emits{Completed: "demo.built", Failed: "demo.build-failed"},
+		Consumers: []app.Consumer{
+			{Kind: "demo.build-failed", Workflow: "report", Via: "wake"},
+			{Kind: "demo.built", Workflow: "test", Via: "on"},
+		},
+	}
+	st := stateOf(t, app.State{Workflows: []app.WorkflowState{sent}})
+	if len(st.Workflows) != 1 {
+		t.Fatalf("State workflows = %+v, want build alone", st.Workflows)
+	}
+	got := st.Workflows[0]
+	consumers := make([]Consumer, 0, len(sent.Consumers))
+	for _, c := range sent.Consumers {
+		consumers = append(consumers, Consumer(c))
+	}
+	if !reflect.DeepEqual(got.StartsOn, StartsOn(sent.StartsOn)) ||
+		!reflect.DeepEqual(got.WakesOn, sent.WakesOn) || got.Emits != Emits(sent.Emits) ||
+		!reflect.DeepEqual(got.Consumers, consumers) {
+		t.Errorf("State pipeline of build = %+v, want %+v", got, sent)
+	}
+}
+
+// TestStateReadsTheSandbox: the mode, the label and each grant list of a
+// workflow's sandbox, as serve encodes them, arrive in State.
+func TestStateReadsTheSandbox(t *testing.T) {
+	sent := app.SandboxState{
+		Mode: app.SandboxGranted, Label: "flows.fetch", Hosts: []string{"api.example.com"},
+		Reads: []string{"/data/demo/in"}, Writes: []string{"/data/demo/out"},
+	}
+	st := stateOf(t, app.State{Workflows: []app.WorkflowState{{Name: "fetch", Sandbox: sent}}})
+	if len(st.Workflows) != 1 {
+		t.Fatalf("State workflows = %+v, want fetch alone", st.Workflows)
+	}
+	if got := st.Workflows[0].Sandbox; !reflect.DeepEqual(got, SandboxState(sent)) {
+		t.Errorf("State sandbox of fetch = %+v, want %+v", got, sent)
+	}
+}
+
+// stateOf returns what State reads from a serve that answers GET
+// /api/state with sent, encoded as serve encodes it.
+func stateOf(t *testing.T, sent app.State) State {
+	t.Helper()
+	body, err := json.Marshal(sent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	st, err := New(srv.URL).State(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
 }
 
 // TestRefusedConnectionSaysServeIsNotRunning: with nothing on the port,

@@ -41,8 +41,11 @@ func waitStep(name string) config.Step {
 	return config.Step{Name: name, Kind: config.StepWait}
 }
 
+// flowDef is a workflow with its sandbox off: one built by hand has no
+// settings, and New refuses a sandboxed workflow without them
+// (sandbox_test.go builds sandboxed ones).
 func flowDef(name string, workers int, steps ...config.Step) config.Workflow {
-	return config.Workflow{Name: name, Workers: workers, Steps: steps}
+	return config.Workflow{Name: name, Workers: workers, SandboxOff: true, Steps: steps}
 }
 
 func newApp(t *testing.T, cfg config.Config, stateDir string, clock app.Clock) *app.App {
