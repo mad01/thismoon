@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/mad01/thismoon/compare/events/v0.16.2...events/v0.17.0) (2026-12-12)
+
+
+### Features
+
+* **events:** add kind, key and a feed readers follow with a cursor ([#681](https://github.com/mad01/thismoon/issues/681)) ([27e7f93](https://github.com/mad01/thismoon/commit/27e7f93d82186e245410ec858014674acf8491c3))
+
 ## [0.16.2](https://github.com/mad01/thismoon/compare/events/v0.16.1...events/v0.16.2) (2026-12-09)
 
 
