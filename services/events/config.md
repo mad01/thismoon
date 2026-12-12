@@ -23,9 +23,18 @@ Persistent flags, accepted by every subcommand:
 Flags accepted only by `events serve`:
 
 - `--per-source-cap` (int, default `500`): newest events kept in memory (and
-  on disk before compaction) per source.
+  on disk before compaction) per source, with a kind or not.
 - `--global-cap` (int, default `1500`): max events returned across all
-  sources in a single query.
+  sources in a single query or feed page.
+- `--kind-keep` (Go duration, default `168h`): how long an event with a kind
+  stays once it is older than its source's newest `--per-source-cap` events.
+  A feed reader that reads less often than this can miss events, and its next
+  read reports `gap`.
+- `--kind-cap` (int, default `20000`): max events with a kind one source
+  keeps. With the defaults a source holds at most 20,500 events.
+
+A value of zero or below takes the default. These four have no environment
+variable.
 
 ## Environment variables
 

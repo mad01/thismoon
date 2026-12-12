@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,17 @@ const (
 // maxSourceLen caps a sanitized source name so it stays a sane filename.
 const maxSourceLen = 64
 
+var (
+	// validKind matches a kind: 1 to 64 lower-case letters, digits, '.', '_'
+	// or '-', starting with a letter or digit.
+	validKind = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	// validKey matches a key: the run id pattern, 1 to 128 of the same
+	// characters, so a key can be part of a run id. Its twin is idPattern in
+	// kit/workflow/filestore.go; this package states it again rather than
+	// import a workflow engine for one pattern.
+	validKey = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+)
+
 // Event is one record in the audit log. Time and ID are stamped server-side at
 // ingest; producers supply the rest.
 type Event struct {
@@ -31,6 +43,8 @@ type Event struct {
 	Source    string            `json:"source"`              // required; sanitized into the per-source filename
 	Component string            `json:"component,omitempty"` // optional sub-area within a source
 	Level     string            `json:"level"`               // info|warn|error (default info)
+	Kind      string            `json:"kind,omitempty"`      // optional: what happened, in a name readers match on
+	Key       string            `json:"key,omitempty"`       // optional: names one event; one per source and key
 	Title     string            `json:"title"`               // required
 	Message   string            `json:"message,omitempty"`   // optional longer detail
 	Tags      map[string]string `json:"tags,omitempty"`      // optional key/value labels
@@ -38,7 +52,9 @@ type Event struct {
 }
 
 // Validate fails fast on a malformed event. An empty level is accepted (it
-// defaults to info at ingest); a non-empty unknown level is rejected.
+// defaults to info at ingest); a non-empty unknown level is rejected. Kind and
+// Key are optional; a value outside their pattern is rejected, never rewritten,
+// since a rewrite could turn two keys into one.
 func (e Event) Validate() error {
 	if strings.TrimSpace(e.Source) == "" {
 		return errors.New("event: source is required")
@@ -48,10 +64,20 @@ func (e Event) Validate() error {
 	}
 	switch e.Level {
 	case "", LevelInfo, LevelWarn, LevelError:
-		return nil
 	default:
 		return fmt.Errorf("event: invalid level %q (want info|warn|error)", e.Level)
 	}
+	if e.Kind != "" && !validKind.MatchString(e.Kind) {
+		return fmt.Errorf(
+			"event: invalid kind %q (want 1 to 64 of a-z, 0-9, '.', '_', '-', "+
+				"starting with a letter or digit)", e.Kind)
+	}
+	if e.Key != "" && !validKey.MatchString(e.Key) {
+		return fmt.Errorf(
+			"event: invalid key %q (want 1 to 128 of a-z, 0-9, '.', '_', '-', "+
+				"starting with a letter or digit)", e.Key)
+	}
+	return nil
 }
 
 // NormalizeLevel maps an empty level to the default (info) and leaves any other

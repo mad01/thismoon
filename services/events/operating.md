@@ -1,8 +1,9 @@
 # operating events
 
 events is the local event/audit log: producers record what happened on the
-machine, and one filterable timeline serves the human and the agent. It is
-archive-only: events are recorded, never fired, so there is no ticker and no
+machine, and one filterable timeline serves the human and the agent. events
+is a log: it pushes nothing, tracks no reader and takes no acknowledgement;
+readers follow it with their own cursor. There is no ticker and no
 notification.
 
 ## how it runs
@@ -24,14 +25,30 @@ before the producing process exits: a fire-and-forget goroutine in a
 short-lived CLI dies with the process before the POST completes. Producers
 emit synchronously with a short timeout and treat a failed emit as non-fatal.
 
+Readers follow `GET /api/feed`: the events with a kind, oldest first after
+the cursor the reader keeps. serve keeps no cursor and does not know who
+reads. A read with `wait` holds until an event with a kind is stored, up to
+60s, and every held read returns when serve shuts down.
+
 ## where state lives
 
 The store is one append-only JSONL file per source under
 {{.StorePath}}/sources/ (override with EVENTS_WORKDIR), one JSON event per
-line, oldest first. Each source keeps its newest 500 events in memory; a file
-that outgrows 1.5x that cap is compacted, rewritten atomically from the
-capped slice. The store drops events past the cap by design, not by
-accident.
+line, oldest first. Each source keeps its newest 500 events in memory. An
+older event with a kind also stays until it is 168h old, up to 20,000 events
+with a kind per source (`--kind-keep`, `--kind-cap`). The cut runs at each
+append to the source and at load. A file that outgrows 1.5x the events its
+source holds is compacted, rewritten atomically from memory. The store drops
+events past these limits by design, not by accident.
+
+{{.StorePath}}/feed-lost.json holds the lost mark, `{"lost_id":"<event id>"}`:
+the newest id of an event with a kind that left the store, cut by these
+limits or purged. serve writes it atomically when the mark has risen: before
+a compaction or a purge erases a dropped event's line, and at start when the
+load cut one. A missing file means no mark. An unreadable one (bad JSON, a
+lost_id that is not an event id) is logged, counts as a mark at the newest
+id loaded, and is written again. A purge whose mark cannot be saved removes
+nothing and fails.
 
 ## failure modes
 
@@ -57,7 +74,37 @@ returns nothing when it already points at the newest event. A `since` or
 `after_id` of the wrong shape is an error that names the parameter to use,
 never an empty result. `events list` takes the same two filters as `--since`
 and `--after-id`, with the same errors. The per-source cap drops the oldest
-events once a source passes 500.
+events once a source passes 500, unless they have a kind and are under a week
+old.
+
+An emit refused: 400 is an event serve will not take (no source or title, a
+bad level, a kind or key outside its pattern; the message names it). 413 is
+a body over 512 KiB: put large output in a file and its path in the event.
+500 is a fault of the store, such as a full disk. A failed append takes its
+line back out of the file; when that fails too, the event stays stored. So
+a retry with the same key is safe: it gets 200 with `duplicate: true` and
+the first id. A repeat of a source and key is not an error: the CLI prints
+the held event's id, notes `already held` on stderr and exits 0.
+
+A feed reader got `gap: true`: an event with a kind left the store before
+the reader passed it. Its cursor is below the lost mark, because it read less
+often than the keep window, a source passed 20,000 events with a kind, or
+someone purged. The events after the cursor are still returned; what was
+lost is gone. A reader that wants nothing old starts at `after=head`.
+
+A source that comes back empty after a restart, with the log line `events:
+load <source>.jsonl: scan ... token too long`: a known limit. Load reads
+lines of at most 4 MiB, and skips the whole file of a source with a longer
+line. Its events are not lost yet, but the next compaction of that source
+rewrites the file from memory and erases them. Stop serve, take the long line out of the file,
+and start serve again. serve refuses bodies over 512 KiB, since a stored
+line can be six times its body (JSON writes each `<`, `>` and `&` as
+`<`), so it never writes such a line itself; one comes from an older
+build or a hand edit.
+
+Event times ahead of the clock: after the clock steps back, serve stamps
+each new event one nanosecond past the newest one until the clock passes it
+again. That keeps ids rising, so no reader's cursor skips a new event.
 
 ## version skew
 
@@ -74,3 +121,4 @@ doctor` runs this comparison as its version-skew check.
 3. On version skew: `t-man restart events`, then `events doctor` again
 4. `events list` with no filters, to confirm the store loads and has records
 5. List `{{.StorePath}}/sources/`, to confirm the per-source JSONL files exist
+6. For a feed reader, `curl '{{.BaseURL}}/api/feed?after=head'` shows the newest id and confirms the feed answers

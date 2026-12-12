@@ -30,6 +30,7 @@ func registerTools(s *mcp.Server, h *handlers) {
 		OutputSchema: anyJSONOutputSchema[queryOutput](),
 		Description: "Query the local event/audit log, newest first, the primary tool for debugging what happened. " +
 			"Optional filters: `source` (e.g. 'deps', 'reminder'), `level` ('info'|'warn'|'error'), " +
+			"`kind` (exact match on what happened, e.g. 'demo.done'; events with no kind never match), " +
 			"`q` (case-insensitive substring over title, message, component, and tags), " +
 			"`since` (a time window, the same grammar moondb_sessions takes: a span before now such as 90m, 24h or 7d, or an RFC 3339 time), " +
 			"`after_id` (an event id from an earlier result; returns only events newer than it, so use it to poll for new activity), " +
@@ -55,7 +56,10 @@ func registerTools(s *mcp.Server, h *handlers) {
 		Name: "events_emit",
 		Description: "Record an event in the local audit log. `source` and `title` are REQUIRED. " +
 			"Optional `level` ('info' default | 'warn' | 'error'), `component` (sub-area within the source), " +
-			"`message` (longer detail), and `tags` (a flat object of string key/values). Returns the new event id.",
+			"`message` (longer detail), `tags` (a flat object of string key/values), " +
+			"`kind` (what happened, a name readers match on, e.g. 'demo.done'), and " +
+			"`key` (names this one event: a repeat with the same source and key records nothing). " +
+			"Returns the new event id; on a repeat it returns the held event's id with `duplicate` true.",
 		Annotations: &mcp.ToolAnnotations{
 			DestructiveHint: new(false),
 			IdempotentHint:  false,
@@ -98,6 +102,7 @@ func anyJSONOutputSchema[T any]() *jsonschema.Schema {
 type queryInput struct {
 	Source  string `json:"source,omitempty"   jsonschema:"filter to one source (e.g. 'deps')"`
 	Level   string `json:"level,omitempty"    jsonschema:"filter by level: info | warn | error"`
+	Kind    string `json:"kind,omitempty"     jsonschema:"filter by kind, exact match (e.g. 'demo.done'); events with no kind never match"`
 	Q       string `json:"q,omitempty"        jsonschema:"case-insensitive substring over title, message, component, and tags"`
 	Since   string `json:"since,omitempty"    jsonschema:"a time window: a span before now such as 90m, 24h or 7d, or an RFC 3339 time; returns events stamped at or after it"`
 	AfterID string `json:"after_id,omitempty" jsonschema:"an event id from an earlier result; return only events newer than it (exclusive), for polling"`
@@ -133,6 +138,7 @@ func (h *handlers) handleQuery(
 	evs, err := h.client.Query(client.QueryFilter{
 		Source:  in.Source,
 		Level:   in.Level,
+		Kind:    in.Kind,
 		Q:       in.Q,
 		Since:   in.Since,
 		AfterID: in.AfterID,
@@ -224,6 +230,9 @@ func queryZeroNotes(in queryInput, hint *queryZeroHint, sourceEvents int) []stri
 	if in.Level != "" {
 		filters = append(filters, "level filter")
 	}
+	if in.Kind != "" {
+		filters = append(filters, "kind filter")
+	}
 	if in.Q != "" {
 		filters = append(filters, "q filter")
 	}
@@ -270,11 +279,14 @@ type emitInput struct {
 	Component string            `json:"component,omitempty" jsonschema:"optional sub-area within the source"`
 	Message   string            `json:"message,omitempty"   jsonschema:"optional longer detail"`
 	Tags      map[string]string `json:"tags,omitempty"      jsonschema:"optional flat object of string key/values"`
+	Kind      string            `json:"kind,omitempty"      jsonschema:"optional: what happened, a name readers match on to follow it (e.g. 'demo.done'); lower-case letters, digits, '.', '_', '-'"`
+	Key       string            `json:"key,omitempty"       jsonschema:"optional: names this one event, so a repeat with the same source and key is dropped (e.g. 'build.42'); same characters as kind"`
 }
 
 type emitOutput struct {
-	ID  string `json:"id"`
-	URL string `json:"url" jsonschema:"web page where the user can view the event timeline"`
+	ID        string `json:"id"`
+	Duplicate bool   `json:"duplicate,omitempty" jsonschema:"true when the source already held an event with this key: id is that event's and nothing new was recorded"`
+	URL       string `json:"url"                 jsonschema:"web page where the user can view the event timeline"`
 }
 
 func (h *handlers) handleEmit(
@@ -282,18 +294,20 @@ func (h *handlers) handleEmit(
 	_ *mcp.CallToolRequest,
 	in emitInput,
 ) (*mcp.CallToolResult, emitOutput, error) {
-	id, err := h.client.Emit(client.EmitBody{
+	id, duplicate, err := h.client.Emit(client.EmitBody{
 		Source:    in.Source,
 		Title:     in.Title,
 		Level:     in.Level,
 		Component: in.Component,
 		Message:   in.Message,
 		Tags:      in.Tags,
+		Kind:      in.Kind,
+		Key:       in.Key,
 	})
 	if err != nil {
 		return nil, emitOutput{}, err
 	}
-	return nil, emitOutput{ID: id, URL: h.webURL}, nil
+	return nil, emitOutput{ID: id, Duplicate: duplicate, URL: h.webURL}, nil
 }
 
 // ── doctor ──

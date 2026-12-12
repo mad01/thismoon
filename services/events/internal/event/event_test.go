@@ -31,6 +31,52 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+// TestValidateKindAndKey holds kind and key to their patterns: an event with
+// neither is valid, and a value outside the pattern is refused.
+func TestValidateKindAndKey(t *testing.T) {
+	long := func(n int) string { return strings.Repeat("a", n) }
+	tests := []struct {
+		name      string
+		kind, key string
+		wantErr   string // substring of the error; empty means valid
+	}{
+		{name: "neither"},
+		{name: "kind", kind: "demo.hello"},
+		{name: "kind with all marks", kind: "0demo_x-y.z"},
+		{name: "kind at 64", kind: long(64)},
+		{name: "key", key: "k1"},
+		{name: "key like a run id", key: "owner.repo.12.pr-merged.abc123"},
+		{name: "key at 128", key: long(128)},
+		{name: "both", kind: "demo.hello", key: "k1"},
+		{name: "kind over 64", kind: long(65), wantErr: "invalid kind"},
+		{name: "kind upper case", kind: "Demo.hello", wantErr: "invalid kind"},
+		{name: "kind leading dot", kind: ".demo", wantErr: "invalid kind"},
+		{name: "kind leading dash", kind: "-demo", wantErr: "invalid kind"},
+		{name: "kind space", kind: "demo hello", wantErr: "invalid kind"},
+		{name: "kind blank", kind: " ", wantErr: "invalid kind"},
+		{name: "key over 128", key: long(129), wantErr: "invalid key"},
+		{name: "key slash", key: "a/b", wantErr: "invalid key"},
+		{name: "key upper case", key: "K1", wantErr: "invalid key"},
+		{name: "key leading underscore", key: "_k", wantErr: "invalid key"},
+		{name: "key newline", key: "k1\n", wantErr: "invalid key"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ev := Event{Source: "demo", Title: "x", Kind: tt.kind, Key: tt.key}
+			err := ev.Validate()
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Validate() = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Validate() = %v, want an error with %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestNormalizeLevel(t *testing.T) {
 	if got := NormalizeLevel(""); got != LevelInfo {
 		t.Errorf("NormalizeLevel(\"\") = %q, want %q", got, LevelInfo)

@@ -33,9 +33,13 @@ bounded disk and memory, and plain files that outlive the service if it is
 removed. Event IDs are time-sortable, so lexical order is time order and the
 ID doubles as the polling cursor.
 
-Above all, events is archive-only by design: it records and displays, and it
+Above all, events is a log: it pushes nothing, tracks no reader and takes no
+acknowledgement; readers follow it with their own cursor (docs/adr/0061). It
 never fires a notification. Alerting stays with the producer (deps fires its
-own banner), while events keeps the durable record.
+own banner), while events keeps the durable record. A workflow that must act
+on what happened reads the feed: the events with a kind, oldest first after
+its cursor. They are kept for a week by default, so a reader that was down
+can catch up, and a `gap` flag says when one left the store unread.
 
 The timeline renders client-side from the JSON API, the repo-wide convention
 recorded in `docs/adr/0005`. events was already built that way before the
@@ -44,8 +48,10 @@ convention landed.
 ## Non-goals
 
 events does not notify, schedule, or trigger anything; there is no ticker.
-It is not a message queue: nothing consumes or acknowledges events, they are
-only read. Retention is deliberately bounded by the per-source cap, so it is
-not an unbounded archive. And deletion stays human-triggered: purge exists
+A reader that starts work from an event does so on its own side. It is not a
+queue with redelivery: serve knows no reader, keeps no cursor and takes no
+acknowledgement, so a reader that crashes reads from its own saved cursor
+again. Retention is deliberately bounded, by the per-source cap and by how
+long an event with a kind is kept, so it is not an unbounded archive. And deletion stays human-triggered: purge exists
 only on the CLI and the HTTP API, never as an MCP tool, so an agent can record
 history but cannot erase it.
