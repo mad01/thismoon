@@ -17,10 +17,8 @@ import (
 // archived captures what a runner would post to the events service.
 type archived struct{ events []notify.Event }
 
-func (a *archived) emit(source, level, title, message string, tags map[string]string) {
-	a.events = append(a.events, notify.Event{
-		Source: source, Level: level, Title: title, Message: message, Tags: tags,
-	})
+func (a *archived) emit(ev notify.Event) {
+	a.events = append(a.events, ev)
 }
 
 // runGuardsOn runs the guard entrypoint with no config file on raw and
@@ -64,6 +62,10 @@ func wantPayloadDeny(t *testing.T, event, wantErr string, d decision, events []n
 		ev.Tags["guard"] != PayloadDenyID || !strings.Contains(ev.Tags[decodeErrorTag], wantErr) {
 		t.Errorf("archived %+v, want a belt warn tagged event %s and decode_error %q",
 			ev, event, wantErr)
+	}
+	// belt's own error carries no kind: it can fire on every hook call.
+	if ev.Kind != "" {
+		t.Errorf("payload error kind = %q, want none", ev.Kind)
 	}
 }
 

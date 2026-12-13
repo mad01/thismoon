@@ -3,6 +3,7 @@ package guard
 import (
 	"fmt"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -78,8 +79,26 @@ func Verdict(g Guard, in Input) (*Denial, []Advice) {
 	return nil, advice
 }
 
+// The events-service kinds on guard events, so a feed reader can start on
+// them. The hook posts a denial and advice; a guard posts its own warning.
+// A guard that fails open (a broken custom guard) posts with no kind: that
+// is belt's own error, which can fire on every call.
+const (
+	KindDenied  = "belt.guard.denied"
+	KindAdvised = "belt.guard.advised"
+	KindWarned  = "belt.guard.warned"
+)
+
 // emitFunc is the events-service emitter every warning guard holds.
-type emitFunc = func(source, level, title, message string, tags map[string]string)
+type emitFunc = func(ev notify.Event)
+
+// warning is the event a guard posts when it lets through a call it would
+// have denied: in soft mode, or under commit-guard's override.
+func warning(title, message string, tags map[string]string) notify.Event {
+	return notify.Event{
+		Source: "belt", Level: "warn", Kind: KindWarned, Title: title, Message: message, Tags: tags,
+	}
+}
 
 // warner is a guard that can let a call through with a warning. Every
 // guard that holds an emit func is one: the guard emits only to warn, and
@@ -91,9 +110,9 @@ type warner interface {
 
 // noting wraps emit so that every event it sends calls note first.
 func noting(emit emitFunc, note func()) emitFunc {
-	return func(source, level, title, message string, tags map[string]string) {
+	return func(ev notify.Event) {
 		note()
-		emit(source, level, title, message, tags)
+		emit(ev)
 	}
 }
 

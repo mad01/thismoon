@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -151,8 +152,8 @@ func newDiscardGuard(cfg config.Config, f discardFixture, warned *[]string) *Git
 		}
 		return "", true
 	}
-	g.emit = func(_, _, _, message string, _ map[string]string) {
-		*warned = append(*warned, message)
+	g.emit = func(ev notify.Event) {
+		*warned = append(*warned, ev.Message)
 	}
 	return g
 }

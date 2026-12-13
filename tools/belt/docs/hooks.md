@@ -47,10 +47,15 @@ shape has consequences worth knowing before reading about any single hook:
   service (`events.this`): denies and soft-mode hits as `warn`, hints and
   hint-mode guard advice as `info`. Each event is tagged with the session
   id on every real call, and with the agent id and type when the call came
-  from inside a subagent. These events carry no kind, so they fall out past
-  the source's newest 500 instead of being held for a week; only `belt
-  override set` and `extend` post one (`belt.override.set`,
-  `belt.override.extended`).
+  from inside a subagent. Each carries a kind, so a reader of the events
+  feed can start on it: `belt.guard.denied` for a deny,
+  `belt.guard.warned` for a soft-mode hit or a commit-guard override,
+  `belt.guard.advised` for hint-mode advice and `belt.hint.fired` for a
+  hint. `belt override set` and `extend` post `belt.override.set` and
+  `belt.override.extended`. belt's own errors (an unreadable payload or
+  config, a custom guard or hint whose command fails, a recovered panic)
+  carry no kind: they fire on every call until fixed, and a kind would hold
+  each for a week.
   When a guard seems silent, the timeline is where to look. An approval is
   prefixed `belt[<id>]:` too, but posts no event: it would be the most
   frequent one and push denials out of the source's capped history.
@@ -3013,7 +3018,8 @@ and a `warn` event tagged `decode_error` records why (see Wiring above).
 
 ### Tags on hint events
 
-Every hint fire posts an `info` event tagged `hint` (the hint id), `event`
+Every hint fire posts an `info` event with the kind `belt.hint.fired`,
+tagged `hint` (the hint id), `event`
 (the hint event), and the session identity (`session_id`, plus `agent_id`
 and `agent_type` inside a subagent). The hook sets all five; a hint adds
 none of its own. Two kinds of fire post nothing: `agent-memory`, and a

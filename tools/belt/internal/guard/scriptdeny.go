@@ -165,7 +165,7 @@ type ScriptDenyList struct {
 	cfg config.Config
 	// emit sends the soft-mode warning to the events service. Injectable for
 	// tests.
-	emit func(source, level, title, message string, tags map[string]string)
+	emit emitFunc
 	// stdinRoot is the folder the standard input reads take for the root of
 	// the file system (inputReader), "" for the real one. Injectable for
 	// tests, so a test reads no file of the host.
@@ -174,7 +174,7 @@ type ScriptDenyList struct {
 
 // NewScriptDenyList builds the guard with the real events backend.
 func NewScriptDenyList(cfg config.Config) *ScriptDenyList {
-	return &ScriptDenyList{cfg: cfg, emit: notify.EmitEventSync}
+	return &ScriptDenyList{cfg: cfg, emit: notify.EmitSync}
 }
 
 func (g *ScriptDenyList) ID() string    { return ScriptDenyListID }
@@ -189,9 +189,9 @@ func (g *ScriptDenyList) Check(in Input) *Denial {
 		return nil
 	}
 	if g.cfg.Guards[ScriptDenyListID].Soft() {
-		g.emit("belt", "warn", "script-deny-list (soft)",
+		g.emit(warning("script-deny-list (soft)",
 			d.Reason+" Command proceeding (soft mode).",
-			map[string]string{"guard": ScriptDenyListID})
+			map[string]string{"guard": ScriptDenyListID}))
 		return nil
 	}
 	return d

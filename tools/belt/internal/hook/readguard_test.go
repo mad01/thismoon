@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/guard"
 )
 
@@ -82,8 +83,8 @@ func TestRunReadDeniesAWholeReadOfALargeIndexedFile(t *testing.T) {
 
 	var out bytes.Buffer
 	var events []string
-	rn := runner{load: defaults, emit: func(_, level, title, _ string, _ map[string]string) {
-		events = append(events, level+" "+title)
+	rn := runner{load: defaults, emit: func(ev notify.Event) {
+		events = append(events, ev.Level+" "+ev.Title)
 	}}
 	rn.guards(guard.EventRead, strings.NewReader(read("")), &out)
 	var d decision

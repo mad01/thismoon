@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -46,7 +47,7 @@ func newPublishGuard(event string, f publishFixture) *PublishInternalNames {
 		}
 		return "", os.ErrNotExist
 	}
-	g.emit = func(string, string, string, string, map[string]string) {}
+	g.emit = func(notify.Event) {}
 	return g
 }
 
@@ -409,14 +410,14 @@ func TestPublishInternalNamesSoftMode(t *testing.T) {
 	git := map[string]string{"*|remote get-url origin": publicOrigin}
 	g := newPublishGuard(EventBash, publishFixture{git: git, cfg: soft})
 	var warned []string
-	g.emit = func(_, level, _, message string, _ map[string]string) {
-		warned = append(warned, level+": "+message)
+	g.emit = func(ev notify.Event) {
+		warned = append(warned, ev.Level+" "+ev.Kind+": "+ev.Message)
 	}
 	d := g.Check(Input{Event: EventBash, Command: `git commit -m "internalco"`, Cwd: "/repo"})
 	if d != nil {
 		t.Fatalf("soft mode must allow, got %s", d.Reason)
 	}
-	if len(warned) != 1 || !strings.HasPrefix(warned[0], "warn: ") ||
+	if len(warned) != 1 || !strings.HasPrefix(warned[0], "warn belt.guard.warned: ") ||
 		!strings.Contains(warned[0], "soft mode") {
 		t.Errorf("soft mode must emit one warn event, got %v", warned)
 	}
@@ -563,7 +564,7 @@ func TestPublishInternalNamesRealGitPush(t *testing.T) {
 
 	cfg := config.Config{Names: config.InternalNames{BlockedWords: []string{"internalco"}}}
 	g := NewPublishInternalNames(cfg, EventBash)
-	g.emit = func(string, string, string, string, map[string]string) {}
+	g.emit = func(notify.Event) {}
 
 	d := g.Check(Input{Event: EventBash, Command: "git push -u origin feat", Cwd: repo})
 	if d == nil {

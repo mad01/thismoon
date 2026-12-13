@@ -170,7 +170,7 @@ The rule-driven guards, the external hints, the ledger, the watcher and the allo
 
 The `ledger`, `watch` and `allows` values are clamped and normalized with a doctor warning, never rejected. A malformed `ledger.agent_types` entry is dropped the same way. A typo there cannot turn into the machine-wide deny a config error causes.
 
-`belt config --help` carries the annotated reference for all of them. Denials and hints are logged to the local events timeline (events.this), tagged with the session id on every real call and with the agent id and type inside a subagent. Custom guards receive the same identity keys on stdin.
+`belt config --help` carries the annotated reference for all of them. Denials and hints are logged to the local events timeline (events.this), tagged with the session id on every real call and with the agent id and type inside a subagent. Each carries a kind a reader of the events feed can start on: `belt.guard.denied`, `belt.guard.warned` (soft mode), `belt.guard.advised` (hint mode) or `belt.hint.fired`; belt's own errors carry none. Custom guards receive the same identity keys on stdin.
 
 ## Develop
 

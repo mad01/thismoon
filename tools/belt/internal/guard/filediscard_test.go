@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -41,7 +42,7 @@ func newFileDiscardGuard(t *testing.T, home string) *FileDiscard {
 		t.Error("a nested repository was judged outside a work tree")
 		return nil
 	}
-	g.emit = func(string, string, string, string, map[string]string) {
+	g.emit = func(notify.Event) {
 		t.Fatal("emit called in hard mode")
 	}
 	return g
@@ -699,13 +700,14 @@ func TestFileDiscardSoftMode(t *testing.T) {
 	writeTree(t, home, map[string]string{"notes.txt": "n"})
 	g := newFileDiscardGuard(t, home)
 	g.cfg = config.Config{Guards: map[string]config.Toggle{FileDiscardID: {Mode: config.ModeSoft}}}
-	var level, message string
-	g.emit = func(_, l, _, m string, _ map[string]string) { level, message = l, m }
+	var got notify.Event
+	g.emit = func(ev notify.Event) { got = ev }
 	if d := g.Check(Input{Event: EventBash, Command: "rm notes.txt", Cwd: home}); d != nil {
 		t.Fatalf("Check = %q, want a pass in soft mode", d.Reason)
 	}
-	if level != "warn" || !strings.Contains(message, "Allowed (soft mode)") {
-		t.Errorf("emit = %q %q, want a soft-mode warning", level, message)
+	if got.Level != "warn" || got.Kind != "belt.guard.warned" ||
+		!strings.Contains(got.Message, "Allowed (soft mode)") {
+		t.Errorf("emit = %+v, want a soft-mode warning", got)
 	}
 }
 

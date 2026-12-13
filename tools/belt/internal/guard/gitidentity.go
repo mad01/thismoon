@@ -27,7 +27,7 @@ type GitIdentity struct {
 	resolveEmail func(dir string) string
 	// emit sends the soft-mode warning to the events service. Injectable for
 	// tests.
-	emit func(source, level, title, message string, tags map[string]string)
+	emit emitFunc
 }
 
 // NewGitIdentity builds the guard with the real git-backed resolvers.
@@ -36,7 +36,7 @@ func NewGitIdentity(cfg config.Config) *GitIdentity {
 		cfg:          cfg,
 		resolveRepo:  func(dir string) string { return gitloc.CanonicalRepo(gitRemoteURL(dir)) },
 		resolveEmail: gitUserEmail,
-		emit:         notify.EmitEventSync,
+		emit:         notify.EmitSync,
 	}
 }
 
@@ -67,13 +67,11 @@ func (g *GitIdentity) Check(in Input) *Denial {
 			continue
 		}
 		if rule.Soft() {
-			g.emit(
-				"belt",
-				"warn",
+			g.emit(warning(
 				"git-identity mismatch (soft)",
 				"repo "+repo+" expects git user.email "+rule.Email+" but has "+email+" — commit allowed (soft mode)",
 				map[string]string{"guard": GitIdentityID, "repo": repo},
-			)
+			))
 			continue
 		}
 		return Reasonf(GitIdentityID,

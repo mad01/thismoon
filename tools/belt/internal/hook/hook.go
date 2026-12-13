@@ -150,7 +150,16 @@ type Load func() (config.Config, error)
 const ConfigDenyID = "config"
 
 // emitFunc archives one event to the events service.
-type emitFunc func(source, level, title, message string, tags map[string]string)
+type emitFunc func(ev notify.Event)
+
+// beltEvent is an event under source belt. A guard or hint fire passes its
+// kind; belt's own errors pass none, because they can fire on every hook
+// call and a kind would hold each one for a week.
+func beltEvent(level, kind, title, message string, tags map[string]string) notify.Event {
+	return notify.Event{
+		Source: "belt", Level: level, Kind: kind, Title: title, Message: message, Tags: tags,
+	}
+}
 
 // runner is the guard and hint entrypoints with their effects injected: the
 // config load and the event emit, so a test can see what a run would
@@ -178,35 +187,35 @@ type runner struct {
 // (docs/adr/0010). Both denies are loud on purpose: a wedged session with
 // a clear reason beats a session that quietly stopped being guarded.
 func Run(event string, load Load, r io.Reader, w io.Writer) {
-	runner{load: load, emit: notify.EmitEventSync}.guards(event, r, w)
+	runner{load: load, emit: notify.EmitSync}.guards(event, r, w)
 }
 
 func (rn runner) guards(event string, r io.Reader, w io.Writer) {
 	p, err := decodePayload(r, guardInputFields[event])
 	if err != nil {
 		d := payloadDenial(err)
-		rn.emit(
-			"belt",
+		rn.emit(beltEvent(
 			"warn",
+			"",
 			"blocked a tool call (unreadable payload)",
 			d.Reason,
 			withSession(map[string]string{
 				"guard": d.Guard, "event": event, decodeErrorTag: err.Error(),
 			}, p),
-		)
+		))
 		writeDeny(w, d)
 		return
 	}
 	cfg, err := rn.load()
 	if err != nil {
 		d := configDenial(err)
-		rn.emit(
-			"belt",
+		rn.emit(beltEvent(
 			"error",
+			"",
 			"blocked every tool call (unreadable config)",
 			d.Reason,
 			withSession(map[string]string{"guard": d.Guard, "event": event}, p),
-		)
+		))
 		writeDeny(w, d)
 		return
 	}
@@ -228,13 +237,13 @@ func (rn runner) guards(event string, r io.Reader, w io.Writer) {
 		}
 		return
 	}
-	rn.emit(
-		"belt",
+	rn.emit(beltEvent(
 		"warn",
+		guard.KindDenied,
 		fmt.Sprintf("blocked %s (%s)", p.ToolName, d.Guard),
 		d.Reason,
 		withSession(map[string]string{"guard": d.Guard, "event": event}, p),
-	)
+	))
 	writeDeny(w, d)
 }
 
@@ -245,13 +254,13 @@ func (rn runner) guards(event string, r io.Reader, w io.Writer) {
 func (rn runner) adviseGuarded(event string, p payload, advice []guard.Advice, w io.Writer) {
 	texts := make([]string, 0, len(advice))
 	for _, a := range advice {
-		rn.emit(
-			"belt",
+		rn.emit(beltEvent(
 			"info",
+			guard.KindAdvised,
 			hintTitle(p.ToolName, a.Guard),
 			a.Text,
 			withSession(map[string]string{"guard": a.Guard, "event": event}, p),
-		)
+		))
 		texts = append(texts, a.Text)
 	}
 	_ = json.NewEncoder(w).Encode(adviceDecision{
@@ -340,7 +349,7 @@ func configDenial(err error) *guard.Denial {
 // agent is the --agent value the settings entry passes ("" without one).
 // It reaches the hints as hint.Input.Agent; belt never infers it.
 func RunHint(event, agent string, load Load, r io.Reader, w io.Writer) {
-	runner{load: load, emit: notify.EmitEventSync, agent: agent}.hints(event, r, w)
+	runner{load: load, emit: notify.EmitSync, agent: agent}.hints(event, r, w)
 }
 
 func (rn runner) hints(event string, r io.Reader, w io.Writer) {
@@ -350,13 +359,13 @@ func (rn runner) hints(event string, r io.Reader, w io.Writer) {
 	}
 	p, err := decodePayload(r, hintInputFields[event])
 	if err != nil {
-		rn.emit(
-			"belt",
+		rn.emit(beltEvent(
 			"warn",
+			"",
 			"skipped the hints (unreadable payload)",
 			"belt could not read the hook payload, so no hint ran: "+err.Error(),
 			withSession(map[string]string{"event": event, decodeErrorTag: err.Error()}, p),
-		)
+		))
 		return
 	}
 	cfg, err := rn.load()
@@ -365,8 +374,8 @@ func (rn runner) hints(event string, r io.Reader, w io.Writer) {
 			// Advice here keeps the agent running, so the config notice
 			// would hold every subagent at every stop. The guards already
 			// deny every tool call with the reason; this event stays quiet.
-			rn.emit("belt", "warn", "skipped the hints (unreadable config)", err.Error(),
-				withSession(map[string]string{"event": event}, p))
+			rn.emit(beltEvent("warn", "", "skipped the hints (unreadable config)", err.Error(),
+				withSession(map[string]string{"event": event}, p)))
 			return
 		}
 		// A hint has no denial path, so a broken config travels as advice:
@@ -386,13 +395,13 @@ func (rn runner) hints(event string, r io.Reader, w io.Writer) {
 		if a.SkipEvent {
 			continue
 		}
-		rn.emit(
-			"belt",
+		rn.emit(beltEvent(
 			"info",
+			hint.KindFired,
 			hintTitle(p.ToolName, a.Hint),
 			a.Text,
 			withSession(map[string]string{"hint": a.Hint, "event": event}, p),
-		)
+		))
 	}
 	writeAdvice(w, event, text)
 }
@@ -408,7 +417,7 @@ func (rn runner) recoverHint(event string) {
 		return
 	}
 	defer func() { _ = recover() }()
-	rn.emit("belt", "error", "belt hint failed", fmt.Sprint(v), map[string]string{"event": event})
+	rn.emit(beltEvent("error", "", "belt hint failed", fmt.Sprint(v), map[string]string{"event": event}))
 }
 
 // RunRecord reads a lifecycle hook payload from r and records the event to

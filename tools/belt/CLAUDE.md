@@ -26,9 +26,11 @@ belt/
   Makefile            - package path github.com/mad01/thismoon/tools/belt (monorepo module, no own go.mod)
 
 Event archiving goes through the shared `github.com/mad01/thismoon/kit/notify`
-package (`EmitEventSync`, because belt exits immediately after a deny and the
+package (`EmitSync`, because belt exits immediately after a deny and the
 async form would be killed before the POST lands; the record path uses
-`EmitSyncWithin` with a 300 ms budget, so a ledger entry keeps its kind).
+`EmitSyncWithin` with a 300 ms budget). Guard and hint events carry a kind
+(`guard.KindDenied`, `KindAdvised`, `KindWarned`, `hint.KindFired`);
+belt's own errors carry none, since they fire on every call until fixed.
 ```
 
 ## How it works

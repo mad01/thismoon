@@ -683,4 +683,5 @@ func TestRunHintSessionStartArchivesNoMemoryInjection(t *testing.T) {
 	if len(a.events) != 1 || a.events[0].Tags["hint"] != "journal" {
 		t.Errorf("archived %+v, want only the journal hint's event", a.events)
 	}
+	wantKind(t, a, "info", "belt.hint.fired")
 }

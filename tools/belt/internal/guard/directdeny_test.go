@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -826,14 +827,14 @@ func TestDirectDenyListSoftMode(t *testing.T) {
 		Guards:     map[string]config.Toggle{DirectDenyListID: {Mode: config.ModeSoft}},
 	}
 	var titles, messages []string
-	g := &DirectDenyList{cfg: cfg, emit: func(_, level, title, message string, _ map[string]string) {
-		titles = append(titles, level+": "+title)
-		messages = append(messages, message)
+	g := &DirectDenyList{cfg: cfg, emit: func(ev notify.Event) {
+		titles = append(titles, ev.Level+" "+ev.Kind+": "+ev.Title)
+		messages = append(messages, ev.Message)
 	}}
 	if d := g.Check(Input{Event: EventBash, Command: "sudo kubectl delete pod x"}); d != nil {
 		t.Fatalf("soft mode must allow, got %+v", d)
 	}
-	if !slices.Equal(titles, []string{"warn: direct-deny-list (soft)"}) {
+	if !slices.Equal(titles, []string{"warn belt.guard.warned: direct-deny-list (soft)"}) {
 		t.Fatalf("want one soft warn, got %v", titles)
 	}
 	if !strings.Contains(messages[0], `"kubectl delete"`) {

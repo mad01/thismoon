@@ -89,7 +89,7 @@ func NewFileDiscard(cfg config.Config) *FileDiscard {
 		prove:     proveCommitted,
 		worktrees: listWorktrees,
 		keeps:     repoKeepsAll,
-		emit:      notify.EmitEventSync,
+		emit:      notify.EmitSync,
 		budget:    proofBudget,
 		maxPaths:  maxProofPaths,
 		globDirs:  maxGlobDirs,
@@ -131,13 +131,11 @@ func (g *FileDiscard) warnSoft(loss *fileLoss) bool {
 	if !g.cfg.Guards[FileDiscardID].Soft() {
 		return false
 	}
-	g.emit(
-		"belt",
-		"warn",
+	g.emit(warning(
 		"file-discard (soft)",
 		"belt["+FileDiscardID+"]: "+loss.why+". Allowed (soft mode).",
 		map[string]string{"guard": FileDiscardID},
-	)
+	))
 	return true
 }
 
