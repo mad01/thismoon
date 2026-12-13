@@ -122,7 +122,7 @@ type GitDiscard struct {
 	submoduleCheck func(ctx context.Context, dir string, touch submoduleTouch) error
 	// emit sends the soft-mode warning to the events service. Injectable
 	// for tests.
-	emit func(source, level, title, message string, tags map[string]string)
+	emit emitFunc
 }
 
 // NewGitDiscard builds the guard with the real git and events backends.
@@ -142,7 +142,7 @@ func NewGitDiscard(cfg config.Config) *GitDiscard {
 		expiry:         gitExpiry,
 		prove:          newProver().prove,
 		submoduleCheck: submoduleDirt,
-		emit:           notify.EmitEventSync,
+		emit:           notify.EmitSync,
 	}
 }
 
@@ -402,14 +402,12 @@ func (g *GitDiscard) warnSoft(c gitInvocation, loss string) bool {
 	if !g.cfg.Guards[GitDiscardID].Soft() {
 		return false
 	}
-	g.emit(
-		"belt",
-		"warn",
+	g.emit(warning(
 		"git-discard (soft)",
 		"belt["+GitDiscardID+"]: git "+c.sub+" "+strings.Join(c.args, " ")+" "+loss+
 			". Allowed (soft mode).",
 		map[string]string{"guard": GitDiscardID, "dir": c.dir},
-	)
+	))
 	return true
 }
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -188,8 +189,8 @@ func TestScriptDenyListSoftMode(t *testing.T) {
 	toggle.Mode = "soft"
 	cfg.Guards[ScriptDenyListID] = toggle
 	var emitted []string
-	g := &ScriptDenyList{cfg: cfg, emit: func(_, level, _, message string, _ map[string]string) {
-		emitted = append(emitted, level+": "+message)
+	g := &ScriptDenyList{cfg: cfg, emit: func(ev notify.Event) {
+		emitted = append(emitted, ev.Level+" "+ev.Kind+": "+ev.Message)
 	}}
 	if d := g.Check(Input{Event: EventBash, Command: "bash " + script}); d != nil {
 		t.Fatalf("soft mode must allow, got %+v", d)
@@ -197,7 +198,8 @@ func TestScriptDenyListSoftMode(t *testing.T) {
 	if len(emitted) != 1 {
 		t.Fatalf("expected one warn event, got %v", emitted)
 	}
-	if !strings.HasPrefix(emitted[0], "warn: ") || !strings.Contains(emitted[0], "kubectl delete") {
+	if !strings.HasPrefix(emitted[0], "warn belt.guard.warned: ") ||
+		!strings.Contains(emitted[0], "kubectl delete") {
 		t.Fatalf("warn event should name the pattern: %s", emitted[0])
 	}
 }

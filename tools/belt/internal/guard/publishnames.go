@@ -42,7 +42,7 @@ type PublishInternalNames struct {
 	readFile func(path string) (string, error)
 	// emit sends the soft-mode warning to the events service. Injectable
 	// for tests.
-	emit func(source, level, title, message string, tags map[string]string)
+	emit emitFunc
 }
 
 // NewPublishInternalNames builds the guard for one of its two events with
@@ -53,7 +53,7 @@ func NewPublishInternalNames(cfg config.Config, event string) *PublishInternalNa
 		event:    event,
 		git:      gitOutput,
 		readFile: readFileString,
-		emit:     notify.EmitEventSync,
+		emit:     notify.EmitSync,
 	}
 }
 
@@ -111,9 +111,7 @@ func (g *PublishInternalNames) Check(in Input) *Denial {
 		"rename, reword, or drop them before retrying.",
 		first.action, target, strings.Join(found, "; "))
 	if g.cfg.Guards[PublishInternalNamesID].Soft() {
-		g.emit(
-			"belt",
-			"warn",
+		g.emit(warning(
 			"publish-internal-names (soft)",
 			fmt.Sprintf("belt[%s]: %s Allowed (soft mode).", PublishInternalNamesID, reason),
 			map[string]string{
@@ -121,7 +119,7 @@ func (g *PublishInternalNames) Check(in Input) *Denial {
 				"repo":  first.repo,
 				"event": g.event,
 			},
-		)
+		))
 		return nil
 	}
 	return Reasonf(PublishInternalNamesID, "%s", reason)

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -28,8 +29,8 @@ func newCommitGuardFixture(
 	f.guard.overrideActive = func(name string) bool {
 		return slices.Contains(overrides, name)
 	}
-	f.guard.emit = func(_, _, _, message string, _ map[string]string) {
-		f.warned = append(f.warned, message)
+	f.guard.emit = func(ev notify.Event) {
+		f.warned = append(f.warned, ev.Message)
 	}
 	return f
 }

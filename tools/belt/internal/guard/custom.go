@@ -31,12 +31,12 @@ type Custom struct {
 	timeout time.Duration
 	// emit sends fail-open warnings and soft-mode denials to the events
 	// service. Injectable for tests.
-	emit func(source, level, title, message string, tags map[string]string)
+	emit emitFunc
 }
 
 // NewCustom builds one named external guard from its config entry.
 func NewCustom(id string, cfg config.CustomGuard) *Custom {
-	return &Custom{id: id, cfg: cfg, timeout: customTimeout, emit: notify.EmitEventSync}
+	return &Custom{id: id, cfg: cfg, timeout: customTimeout, emit: notify.EmitSync}
 }
 
 func (c *Custom) ID() string    { return c.id }
@@ -91,9 +91,9 @@ func (c *Custom) Check(in Input) *Denial {
 		reason = "denied by external guard (no reason on stdout)"
 	}
 	if c.cfg.Soft() {
-		c.emit("belt", "warn", "custom guard "+c.id+" (soft)",
+		c.emit(warning("custom guard "+c.id+" (soft)",
 			reason+" — allowed (soft mode)",
-			map[string]string{"guard": c.id, "event": c.cfg.Event})
+			map[string]string{"guard": c.id, "event": c.cfg.Event}))
 		return nil
 	}
 	return Reasonf(c.id, "%s", reason)
@@ -123,8 +123,14 @@ func (c *Custom) payload(in Input) map[string]string {
 }
 
 // warn records a fail-open allow so a broken external is visible in the
-// events log instead of silently checking nothing.
+// events log instead of silently checking nothing. It carries no kind: a
+// broken external fails open on every call it sees.
 func (c *Custom) warn(msg string) {
-	c.emit("belt", "warn", "custom guard "+c.id+" error", msg,
-		map[string]string{"guard": c.id, "event": c.cfg.Event})
+	c.emit(notify.Event{
+		Source:  "belt",
+		Level:   "warn",
+		Title:   "custom guard " + c.id + " error",
+		Message: msg,
+		Tags:    map[string]string{"guard": c.id, "event": c.cfg.Event},
+	})
 }

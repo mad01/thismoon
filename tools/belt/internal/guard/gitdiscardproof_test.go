@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -1060,7 +1061,7 @@ func TestGitDiscardNothingLost(t *testing.T) {
 			r := newDiscardRepos(t)
 			tt.setup(r)
 			g := NewGitDiscard(config.Config{})
-			g.emit = func(_, _, _, _ string, _ map[string]string) {}
+			g.emit = func(notify.Event) {}
 			if tt.maxPaths > 0 {
 				g.prove = prover{maxPaths: tt.maxPaths, budget: proofBudget}.prove
 			}
@@ -1096,7 +1097,7 @@ func TestGitDiscardForcedFetchProof(t *testing.T) {
 	r.commitIn(r.clone, "local.txt")
 	r.git(r.clone, "checkout", "-q", "main")
 	g := NewGitDiscard(config.Config{})
-	g.emit = func(_, _, _, _ string, _ map[string]string) {}
+	g.emit = func(notify.Event) {}
 	check := func(command, wantDeny string) {
 		t.Helper()
 		d := g.Check(Input{Event: EventBash, Command: command, Cwd: r.clone})
@@ -1156,7 +1157,7 @@ func TestGitDiscardForcedFetchProof(t *testing.T) {
 func TestGitDiscardFetchMissingFolder(t *testing.T) {
 	r := newDiscardRepos(t)
 	g := NewGitDiscard(config.Config{})
-	g.emit = func(_, _, _, _ string, _ map[string]string) {}
+	g.emit = func(notify.Event) {}
 	missing := filepath.Join(filepath.Dir(r.clone), "projects", "new", "repo")
 	command := "tool new-project new repo 2>&1 | tail -4; git -C " + missing + " fetch -q origin && git -C " +
 		missing + " merge -q --ff-only origin/main; git -C " + missing + " status --short --branch"
@@ -1189,7 +1190,7 @@ func TestGitDiscardFetchPruneProof(t *testing.T) {
 	r.commitIn(r.clone, "local.txt")
 	r.git(r.clone, "checkout", "-q", "main")
 	g := NewGitDiscard(config.Config{})
-	g.emit = func(_, _, _, _ string, _ map[string]string) {}
+	g.emit = func(notify.Event) {}
 	check := func(cwd, command, wantDeny string) {
 		t.Helper()
 		d := g.Check(Input{Event: EventBash, Command: command, Cwd: cwd})
@@ -1270,7 +1271,7 @@ func TestGitDiscardRemoteProof(t *testing.T) {
 	r.commitIn(r.clone, "local.txt")
 	r.git(r.clone, "checkout", "-q", "main")
 	g := NewGitDiscard(config.Config{})
-	g.emit = func(_, _, _, _ string, _ map[string]string) {}
+	g.emit = func(notify.Event) {}
 	check := func(cwd, command, wantDeny string) {
 		t.Helper()
 		d := g.Check(Input{Event: EventBash, Command: command, Cwd: cwd})
@@ -1436,7 +1437,7 @@ func TestGitDiscardRemotePruneExactProof(t *testing.T) {
 	}
 	r.git(r.clone, "checkout", "-q", "main")
 	g := NewGitDiscard(config.Config{})
-	g.emit = func(_, _, _, _ string, _ map[string]string) {}
+	g.emit = func(notify.Event) {}
 	for b, deny := range map[string]bool{"x1": true, "x2": true, "x3": true, "x4": false} {
 		command := "git -c 'remote.origin.fetch=" + specs[b] + "' remote prune origin"
 		d := g.Check(Input{Event: EventBash, Command: command, Cwd: r.clone})
@@ -1519,7 +1520,7 @@ func TestGitExpiryProof(t *testing.T) {
 func TestGitDiscardFinalLossProof(t *testing.T) {
 	r := newDiscardRepos(t)
 	g := NewGitDiscard(config.Config{})
-	g.emit = func(_, _, _, _ string, _ map[string]string) {}
+	g.emit = func(notify.Event) {}
 	for command, deny := range map[string]bool{
 		"git prune --expire=2099-01-01":                                       true,
 		"git prune --expire=1.second.ago":                                     true,

@@ -71,6 +71,7 @@ func TestMainCheckoutGuardsASubagentsCall(t *testing.T) {
 				"belt[main-checkout]: refused: ",
 			)
 			wantSubagentTags(t, a)
+			wantKind(t, a, "warn", "belt.guard.denied")
 		})
 		t.Run(tt.event+" hint", func(t *testing.T) {
 			var out bytes.Buffer
@@ -98,7 +99,21 @@ func TestMainCheckoutGuardsASubagentsCall(t *testing.T) {
 				)
 			}
 			wantSubagentTags(t, a)
+			wantKind(t, a, "info", "belt.guard.advised")
 		})
+	}
+}
+
+// wantKind checks the one archived event is a belt event at level with
+// kind, the name a feed reader starts on.
+func wantKind(t *testing.T, a archived, level, kind string) {
+	t.Helper()
+	if len(a.events) != 1 {
+		t.Fatalf("archived %d events, want 1", len(a.events))
+	}
+	ev := a.events[0]
+	if ev.Source != "belt" || ev.Level != level || ev.Kind != kind {
+		t.Errorf("archived %+v, want a belt %s event with kind %q", ev, level, kind)
 	}
 }
 

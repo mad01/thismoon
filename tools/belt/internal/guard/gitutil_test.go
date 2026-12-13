@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -726,7 +727,7 @@ func TestShellDirGapsReachEveryWalker(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			discard := NewGitDiscard(config.Config{})
 			discard.resolveRepo = func(string) string { return "github.com/mad01/thismoon" }
-			discard.emit = func(_, _, _, _ string, _ map[string]string) {}
+			discard.emit = func(notify.Event) {}
 			discard.status = func(dir string, _ ...string) (string, bool) {
 				if dir == tt.decoy {
 					return "", true

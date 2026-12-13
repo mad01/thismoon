@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -395,7 +396,7 @@ func TestGitDiscardSubmoduleProof(t *testing.T) {
 				tt.setup(r)
 			}
 			g := NewGitDiscard(config.Config{})
-			g.emit = func(_, _, _, _ string, _ map[string]string) {}
+			g.emit = func(notify.Event) {}
 			cwd := filepath.Join(r.clone, tt.cwd)
 			for _, command := range tt.pass {
 				if d := g.Check(Input{Event: EventBash, Command: command, Cwd: cwd}); d != nil {
@@ -442,7 +443,7 @@ func TestGitDiscardMovedWorkTree(t *testing.T) {
 			r.local(map[string]string{"a.txt": "left behind\n"})
 			r.git(r.clone, "config", "core.worktree", moved)
 			g := NewGitDiscard(config.Config{})
-			g.emit = func(_, _, _, _ string, _ map[string]string) {}
+			g.emit = func(notify.Event) {}
 			command := cmp.Or(tt.command, "git checkout -- .")
 			d := g.Check(Input{Event: EventBash, Command: command, Cwd: r.clone})
 			if (d != nil) != tt.wantDeny {

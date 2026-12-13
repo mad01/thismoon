@@ -97,6 +97,11 @@ type Advice struct {
 	SkipEvent bool
 }
 
+// KindFired is the events-service kind on a hint fire, so a feed reader can
+// start on it. A custom hint that fails stays silent and posts its warning
+// with no kind: that is belt's own error, not a fire.
+const KindFired = "belt.hint.fired"
+
 // Hint checks one tool call and optionally advises. Returning nil is the
 // common case and must stay cheap — a hint runs on every matching tool call.
 type Hint interface {

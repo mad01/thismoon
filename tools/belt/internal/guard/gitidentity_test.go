@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -13,8 +14,8 @@ func newIdentityGuard(cfg config.Config, repo, email string, warned *[]string) *
 	g := NewGitIdentity(cfg)
 	g.resolveRepo = func(dir string) string { return repo }
 	g.resolveEmail = func(dir string) string { return email }
-	g.emit = func(_, _, _, message string, _ map[string]string) {
-		*warned = append(*warned, message)
+	g.emit = func(ev notify.Event) {
+		*warned = append(*warned, ev.Message)
 	}
 	return g
 }

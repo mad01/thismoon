@@ -42,7 +42,7 @@ type CommitGuard struct {
 	overrideActive func(name string) bool
 	// emit sends the soft-mode warning to the events service. Injectable for
 	// tests.
-	emit func(source, level, title, message string, tags map[string]string)
+	emit emitFunc
 }
 
 // NewCommitGuard builds the guard with the real git, clock, and override
@@ -53,7 +53,7 @@ func NewCommitGuard(cfg config.Config) *CommitGuard {
 		resolveRepo:    CanonicalRepoAt,
 		now:            time.Now,
 		overrideActive: config.OverrideActive,
-		emit:           notify.EmitEventSync,
+		emit:           notify.EmitSync,
 	}
 }
 
@@ -105,19 +105,19 @@ func (g *CommitGuard) checkRule(rule config.CommitGuard, repo string) *Denial {
 	// would-be block leaves a warn event, so overridden guards stay auditable
 	// instead of silently dark.
 	if rule.Override != "" && g.overrideActive(rule.Override) {
-		g.emit("belt", "warn", "commit-guard overridden ("+rule.Override+")",
+		g.emit(warning("commit-guard overridden ("+rule.Override+")",
 			fmt.Sprintf("belt[%s]: override %q suppressed a block on %q inside the %s window. "+
 				"Commit proceeding.", CommitGuardID, rule.Override, repo, rule.BlockHours),
-			map[string]string{"guard": CommitGuardID, "repo": repo})
+			map[string]string{"guard": CommitGuardID, "repo": repo}))
 		return nil
 	}
 	when := fmt.Sprintf("%s, %s", now.Format("15:04"), now.Format("Monday"))
 	if !rule.Hard() {
-		g.emit("belt", "warn", "commit-guard: personal repo during work hours (soft)",
+		g.emit(warning("commit-guard: personal repo during work hours (soft)",
 			fmt.Sprintf("belt[%s]: Heads up — personal repo %q during work hours (%s). "+
 				"Consider adding a ticket and picking this up tonight. Commit proceeding (soft mode).",
 				CommitGuardID, repo, when),
-			map[string]string{"guard": CommitGuardID, "repo": repo})
+			map[string]string{"guard": CommitGuardID, "repo": repo}))
 		return nil
 	}
 	return Reasonf(CommitGuardID,

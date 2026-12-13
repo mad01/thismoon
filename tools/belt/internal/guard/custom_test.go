@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -30,8 +31,8 @@ func writeGuardScript(t *testing.T, dir, name, body string) string {
 // A test that is not about the timeout must not be able to hit it.
 func newCustomGuard(cfg config.CustomGuard, warned *[]string) *Custom {
 	c := NewCustom("test-guard", cfg)
-	c.emit = func(_, _, _, message string, _ map[string]string) {
-		*warned = append(*warned, message)
+	c.emit = func(ev notify.Event) {
+		*warned = append(*warned, ev.Message)
 	}
 	return c
 }
@@ -95,6 +96,36 @@ func TestCustomGuardExitCodes(t *testing.T) {
 			}
 			if tt.wantReason != "" && (d == nil || !strings.Contains(d.Reason, tt.wantReason)) {
 				t.Errorf("reason = %v, want contains %q", d, tt.wantReason)
+			}
+		})
+	}
+}
+
+// TestCustomGuardEventKinds: a soft-mode denial posts the guard warning
+// kind, so a feed reader can start on it. A fail-open error posts no kind,
+// since a broken external fails on every call it sees.
+func TestCustomGuardEventKinds(t *testing.T) {
+	dir := t.TempDir()
+	deny := writeGuardScript(t, dir, "deny.sh", "echo branch name is wrong\nexit 1")
+	errorOut := writeGuardScript(t, dir, "error.sh", "echo broken >&2\nexit 2")
+	for _, tt := range []struct {
+		name, mode, script, wantKind string
+	}{
+		{"soft-mode denial", "soft", deny, "belt.guard.warned"},
+		{"fail-open error", "", errorOut, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewCustom("test-guard", config.CustomGuard{
+				Event: EventBash, Command: []string{tt.script}, Mode: tt.mode,
+			})
+			var got []notify.Event
+			g.emit = func(ev notify.Event) { got = append(got, ev) }
+			if d := g.Check(Input{Event: EventBash, Command: "git commit -m x", Cwd: "/tmp"}); d != nil {
+				t.Fatalf("Check denied %q, want an allow with a warning", d.Reason)
+			}
+			if len(got) != 1 || got[0].Source != "belt" || got[0].Level != "warn" ||
+				got[0].Kind != tt.wantKind {
+				t.Errorf("posted %+v, want one belt warn with kind %q", got, tt.wantKind)
 			}
 		})
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
@@ -25,8 +26,8 @@ func stopRunner(t *testing.T, load Load) (runner, *[]emitted) {
 	var events []emitted
 	return runner{
 		load: load,
-		emit: func(_, level, title, _ string, tags map[string]string) {
-			events = append(events, emitted{level, title, tags})
+		emit: func(ev notify.Event) {
+			events = append(events, emitted{ev.Level, ev.Title, ev.Tags})
 		},
 	}, &events
 }

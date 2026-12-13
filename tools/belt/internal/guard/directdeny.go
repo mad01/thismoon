@@ -46,7 +46,7 @@ type DirectDenyList struct {
 
 // NewDirectDenyList builds the guard with the real events backend.
 func NewDirectDenyList(cfg config.Config) *DirectDenyList {
-	return &DirectDenyList{cfg: cfg, emit: notify.EmitEventSync}
+	return &DirectDenyList{cfg: cfg, emit: notify.EmitSync}
 }
 
 func (g *DirectDenyList) ID() string    { return DirectDenyListID }
@@ -61,9 +61,9 @@ func (g *DirectDenyList) Check(in Input) *Denial {
 		return nil
 	}
 	if g.cfg.Guards[DirectDenyListID].Soft() {
-		g.emit("belt", "warn", "direct-deny-list (soft)",
+		g.emit(warning("direct-deny-list (soft)",
 			d.Reason+" Command proceeding (soft mode).",
-			map[string]string{"guard": DirectDenyListID})
+			map[string]string{"guard": DirectDenyListID}))
 		return nil
 	}
 	return d
