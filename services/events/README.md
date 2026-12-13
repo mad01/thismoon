@@ -96,7 +96,9 @@ run id, because it tries a failed post again. No other producer posts the
 same occurrence twice, and a wrong key would drop a real event. A belt-ledger
 session end carries no key, since a resumed session ends again under the
 same session id; a consumer that wants one run per session keys its own
-events by the `session_id` tag.
+events by the `session_id` tag. The
+[session recap example](../flows/examples/session-recap/README.md) in
+flows does that.
 
 | Source | Kind | When it fires | Key |
 |--------|------|---------------|-----|

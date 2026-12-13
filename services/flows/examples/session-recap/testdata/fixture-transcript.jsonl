@@ -1,0 +1,14 @@
+{"type":"summary","summary":"Fixture: an untyped summary line","leafUuid":"fixture-00"}
+{"type":"user","isMeta":true,"message":{"role":"user","content":"<local-command-caveat>Fixture: an untyped caveat Claude Code adds</local-command-caveat>"},"uuid":"fixture-01"}
+{"type":"user","origin":{"kind":"human"},"promptSource":"typed","message":{"role":"user","content":"Fixture prompt one: add a retry to the upload step."},"uuid":"fixture-02"}
+{"type":"attachment","attachment":{"type":"hook_additional_context","content":"Fixture: untyped context from a hook"},"uuid":"fixture-03"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Fixture: an untyped answer the model wrote."}]},"uuid":"fixture-04"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"fixture-tool","content":"Fixture: untyped tool output."}]},"toolUseResult":{"stdout":"Fixture: untyped tool output."},"uuid":"fixture-05"}
+{"type":"user","origin":{"kind":"task-notification"},"promptSource":"system","message":{"role":"user","content":"<task-notification>Fixture: an untyped notice that a task finished</task-notification>"},"uuid":"fixture-06"}
+{"type":"user","rowSource":"recorded","message":{"role":"user","content":"Fixture: an untyped message from another session."},"uuid":"fixture-07"}
+{"type":"user","origin":{"kind":"human"},"promptSource":"typed","message":{"role":"user","content":[{"type":"text","text":"Fixture prompt two: keep three tries, see [Image #1]."},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}}]},"uuid":"fixture-08"}
+{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"Fixture: an untyped compact summary."},"uuid":"fixture-09"}
+{"type":"user","message":{"role":"user","content":"<command-name>/model</command-name><command-args>untyped</command-args>"},"uuid":"fixture-10"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user] untyped"}]},"uuid":"fixture-11"}
+{"type":"user","origin":{"kind":"human"},"promptSource":"queued","message":{"role":"user","content":"Fixture prompt three: then ship it."},"uuid":"fixture-12"}
+{"type":"user","origin":{"kind":"human"},"message":{"role":"user","content":"Fixture: an untyped line cut short

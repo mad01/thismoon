@@ -509,6 +509,16 @@ around it.
 
 [`config.md`](config.md#repeats-and-conditions) has the exact rules.
 
+## Start on a Claude Code hook
+
+[`examples/session-recap/`](examples/session-recap/README.md) starts on
+`belt-ledger.session-end`, the event belt posts when a Claude Code session
+ends. One workflow, in its sandbox, decides with no model whether the
+session is worth a recap. A second one, with no sandbox, sends the prompts
+the person typed to a model and keeps the recap as its run's result. Its
+README says what is sent where, and why the model call cannot start
+another recap. A test beside it runs both steps against fixtures.
+
 ## Commands
 
 | Command | What it does |
