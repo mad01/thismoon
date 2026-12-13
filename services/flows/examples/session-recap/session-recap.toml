@@ -1,0 +1,33 @@
+# The session recap example: when a person ends a Claude Code session in a
+# terminal, ask a model for a recap of at most three lines and keep it as a
+# run's result. README.md beside this file says how to install it, what it
+# sends where, and why the model call cannot start another recap.
+
+# recap-pick decides, with no model, whether a session end is worth a
+# recap, and asks for one with a recap.requested event.
+[workflow.recap-pick]
+on = ["belt-ledger.session-end"]
+
+[workflow.recap-pick.grant]
+reads = ["~/.claude/projects"] # the transcripts, to count the typed prompts
+
+[[workflow.recap-pick.step]]
+name    = "pick"
+run     = ["~/.config/flows/bin/session-recap", "pick"]
+timeout = "1m"
+
+# recap-think asks the model and keeps its answer as the step's result.
+[workflow.recap-think]
+on    = ["recap.requested"]
+limit = { tries = 10, per = "24h" } # a backstop: at most 10 model calls a day
+# The claude CLI needs the signed-in account's credentials, which no grant
+# can name, so this workflow runs with no sandbox. Its step treats its input
+# as untrusted and checks the transcript path again before it reads it.
+sandbox = "off"
+
+[[workflow.recap-think.step]]
+name    = "think"
+run     = ["~/.config/flows/bin/session-recap", "think"]
+tries   = 2      # one more try after a network or API error
+backoff = ["30s"]
+timeout = "5m"

@@ -34,6 +34,9 @@ flows/
     server/            - routes, guard (Host and Origin), index.html status page
     client/            - HTTP client for the CLI
     atomicfile/        - temp-and-rename writes and temp cleanup
+  examples/
+    session-recap/     - a workflow pair on belt-ledger.session-end, its step script,
+                         and a test that loads it with config.Load and runs the steps
   embed.go             - package flows: operating doc, Facts, default port and state dir
   operating.md         - agent-facing operating doc, printed by `flows docs`
   Makefile             - part of module github.com/mad01/thismoon (no own go.mod)
@@ -131,8 +134,12 @@ Tests that need an events service use `services/events/eventstest`.
   job (sleep, overlap, where flows is worse than a launchd job), a
   pipeline (fan-in by `root`, posting an event from a step). Then poll
   until done and run a step only when, one file with a schedule, a grant,
-  a repeat and a condition. Then the CLI, the HTTP API, the security
-  model and the status page.
+  a repeat and a condition. Then a pointer to the hook example, the CLI,
+  the HTTP API, the security model and the status page.
+- `examples/session-recap/README.md`: a workflow that starts on a Claude
+  Code hook event, what it sends to a model, and the guards that keep the
+  model call from starting another run. Its test fails when a load rule
+  or the step contract changes under it.
 - `config.md`: flags, `config.toml`, every workflow key and load error,
   repeats and conditions, the step contract, workers, limits, emitted
   events, changing a workflow (the shape rule).
