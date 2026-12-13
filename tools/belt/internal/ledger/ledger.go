@@ -78,6 +78,12 @@ var transientErrors = map[string]bool{
 type Input struct {
 	SessionID      string
 	TranscriptPath string // the session's transcript
+	// Cwd is the payload's working directory, tagged as it arrived; the
+	// worktree tag names the git toplevel it sits in.
+	Cwd string
+	// Entrypoint says how the agent was started ("cli", "sdk-cli"). The
+	// hook reads it from the environment; Build never does.
+	Entrypoint string
 	// AgentID and AgentType name the subagent the event is about; empty
 	// for the main session.
 	AgentID             string
@@ -203,9 +209,14 @@ func Events() []string {
 // is where the event's working directory sits in git; its zero value
 // leaves the repo, worktree, canonical and branch tags off. declared is
 // ledger.agent_types: a subagent-start entry whose agent type has an entry
-// there is tagged with its model and effort.
+// there is tagged with its model and effort. A session-end from a headless
+// run takes the kind belt-ledger.headless-end but keeps the event tag
+// session-end (specFor). No entry carries a key: the events service would
+// drop a repeat, and a resumed session ends again under the same session
+// id. A consumer that wants one run per session keys its own events by the
+// session_id tag.
 func Build(event string, in Input, loc gitloc.Location, declared config.AgentTypes) notify.Event {
-	s, known := lookup(event)
+	s, known := specFor(event, in)
 	ev := notify.Event{
 		Source:  Source,
 		Level:   level(s, in),
@@ -214,7 +225,7 @@ func Build(event string, in Input, loc gitloc.Location, declared config.AgentTyp
 		Tags:    tags(event, in, loc, declared),
 	}
 	if known {
-		ev.Kind = kindPrefix + event
+		ev.Kind = kindPrefix + s.name
 	}
 	if in.PayloadError != "" {
 		ev.Level = levelWarn
@@ -228,6 +239,29 @@ func Build(event string, in Input, loc gitloc.Location, declared config.AgentTyp
 // source even when ledger.source names another, so one kind holds on every
 // machine.
 const kindPrefix = config.DefaultLedgerSource + "."
+
+// headlessEnd is the spec of a session-end from a headless run, which
+// posts under belt-ledger.headless-end so a workflow on
+// belt-ledger.session-end never starts for `claude -p` or the SDK. It is
+// not a record event: `belt record session-end` builds it (specFor), so it
+// stays out of the catalog and Events.
+var headlessEnd = spec{
+	name: "headless-end", title: "headless session ended", qualifier: reason,
+}
+
+// cliEntrypoint is the entrypoint of an interactive terminal session.
+const cliEntrypoint = "cli"
+
+// specFor is the spec an entry is built from: the event's own, except that
+// a session-end whose entrypoint is set and is not cli takes headlessEnd.
+// No entrypoint, as from an older Claude Code or another harness, keeps
+// session-end: only a run that names itself headless leaves that kind.
+func specFor(event string, in Input) (spec, bool) {
+	if event == EventSessionEnd && in.Entrypoint != "" && in.Entrypoint != cliEntrypoint {
+		return headlessEnd, true
+	}
+	return lookup(event)
+}
 
 // lookup finds an event's spec, and false for an event outside the
 // catalog. Such an event is rejected at the CLI; a direct caller still gets
@@ -270,10 +304,10 @@ func text(s spec, in Input) string {
 }
 
 // tags carries every identifying field that is set, so the timeline can be
-// filtered by session, agent, repo, worktree or branch. worktree is set
-// only for a linked worktree; canonical names the main checkout either way.
-// model and effort come from declared, on subagent-start only; error is
-// set on stop-failure only, and always there.
+// filtered by session, agent, entrypoint, cwd, repo, worktree or branch.
+// worktree is set only for a linked worktree; canonical names the main
+// checkout either way. model and effort come from declared, on
+// subagent-start only; error is set on stop-failure only, and always there.
 func tags(
 	event string, in Input, loc gitloc.Location, declared config.AgentTypes,
 ) map[string]string {
@@ -285,6 +319,8 @@ func tags(
 		{"agent_type", in.AgentType},
 		{"model", d.Model},
 		{"effort", d.Effort},
+		{"entrypoint", in.Entrypoint},
+		{"cwd", in.Cwd},
 		{"repo", loc.Repo},
 		{"worktree", linkedWorktree(loc)},
 		{"canonical", loc.Canonical},

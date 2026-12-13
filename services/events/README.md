@@ -93,13 +93,17 @@ The producers in this repo set a kind on the events a workflow could start
 from. Each kind is `<source>.<what>`, so a reader can match one kind or a
 whole source (`status.*` in a flows `on` list). Only flows sets a key, the
 run id, because it tries a failed post again. No other producer posts the
-same occurrence twice, and a wrong key would drop a real event.
+same occurrence twice, and a wrong key would drop a real event. A belt-ledger
+session end carries no key, since a resumed session ends again under the
+same session id; a consumer that wants one run per session keys its own
+events by the `session_id` tag.
 
 | Source | Kind | When it fires | Key |
 |--------|------|---------------|-----|
 | `belt` | `belt.override.set` | `belt override set` turns a guard override on | none |
 | `belt` | `belt.override.extended` | `belt override extend` pushes an override's expiry | none |
 | `belt-ledger` | `belt-ledger.<event>` | `belt record <event>`, for each of its ten lifecycle events (`subagent-start`, `subagent-stop`, `task-completed`, `teammate-idle`, `permission-denied`, `notification`, `pre-compact`, `post-compact`, `session-end`, `stop-failure`) | none |
+| `belt-ledger` | `belt-ledger.headless-end` | `belt record session-end` for a headless run, one whose `CLAUDE_CODE_ENTRYPOINT` is set and is not `cli`. A headless run (`claude -p`, the SDK) ends under this kind, never under `belt-ledger.session-end`; its `event` tag stays `session-end` | none |
 | `csl` | `csl.sync.completed` | a sync run that pulled, indexed, pruned, or had a pull fail | none |
 | `csl` | `csl.repo.reindexed` | the `csl_repo_reindex` MCP tool reindexed a repo | none |
 | `d-man` | `d-man.routes.reloaded` | a routes change was applied | none |

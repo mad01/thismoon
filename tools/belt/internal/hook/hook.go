@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -424,21 +425,44 @@ func (rn runner) recoverHint(event string) {
 // session_id or transcript_path is dropped silently and the entry stays at
 // info with no warning.
 func RunRecord(event string, load Load, r io.Reader) {
-	recorder{load: load, build: buildEntry, emit: postEntry}.run(event, r)
+	newRecorder(load).run(event, r)
+}
+
+// entrypointEnv is the variable Claude Code sets for its hooks to say how
+// the agent was started: "cli" for an interactive terminal session,
+// "sdk-cli" for `claude -p`.
+const entrypointEnv = "CLAUDE_CODE_ENTRYPOINT"
+
+// newRecorder is the record path with its real effects: the git lookup in
+// buildEntry, the ledger POST, and the entrypoint read from the environment.
+func newRecorder(load Load) recorder {
+	return recorder{
+		load:       load,
+		build:      buildEntry,
+		emit:       postEntry,
+		entrypoint: os.Getenv(entrypointEnv),
+	}
+}
+
+// recordEnv is what a record knows beside its payload: ledger.agent_types
+// from the config in effect, and the entrypoint the hook's environment
+// names.
+type recordEnv struct {
+	declared   config.AgentTypes
+	entrypoint string
 }
 
 // entryBuilder turns a decoded lifecycle payload into its ledger entry.
-// declared is ledger.agent_types from the config in effect.
-type entryBuilder func(
-	event string, p recordPayload, decodeErr error, declared config.AgentTypes,
-) notify.Event
+type entryBuilder func(event string, p recordPayload, decodeErr error, env recordEnv) notify.Event
 
 // recorder is the record path with its effects injected, so a test can see
-// the entry that would post, and prove a panic is swallowed.
+// the entry that would post, and prove a panic is swallowed. entrypoint is
+// read once at the edge (newRecorder); a test sets it directly.
 type recorder struct {
-	load  Load
-	build entryBuilder
-	emit  func(notify.Event)
+	load       Load
+	build      entryBuilder
+	emit       func(notify.Event)
+	entrypoint string
 }
 
 // configTag marks an entry recorded with the defaults because the config
@@ -469,7 +493,10 @@ func (rc recorder) run(event string, r io.Reader) {
 	}
 	var p recordPayload
 	decodeErr := json.NewDecoder(r).Decode(&p)
-	ev := rc.build(event, p, decodeErr, settings.AgentTypes)
+	ev := rc.build(event, p, decodeErr, recordEnv{
+		declared:   settings.AgentTypes,
+		entrypoint: rc.entrypoint,
+	})
 	ev.Source = settings.SourceName()
 	if cfgErr != nil {
 		if ev.Tags == nil {
@@ -486,16 +513,15 @@ func postEntry(ev notify.Event) {
 
 // buildEntry places the event's working directory in git, under
 // locateBudget, and builds the entry.
-func buildEntry(
-	event string, p recordPayload, decodeErr error, declared config.AgentTypes,
-) notify.Event {
+func buildEntry(event string, p recordPayload, decodeErr error, env recordEnv) notify.Event {
 	in := toLedgerInput(p)
+	in.Entrypoint = env.entrypoint
 	if decodeErr != nil {
 		in.PayloadError = decodeErr.Error()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), locateBudget)
 	defer cancel()
-	return ledger.Build(event, in, gitloc.LocationAt(ctx, p.Cwd), declared)
+	return ledger.Build(event, in, gitloc.LocationAt(ctx, p.Cwd), env.declared)
 }
 
 // reportPanic records a swallowed panic under source, so a broken record
@@ -516,6 +542,7 @@ func toLedgerInput(p recordPayload) ledger.Input {
 	return ledger.Input{
 		SessionID:            string(p.SessionID),
 		TranscriptPath:       string(p.TranscriptPath),
+		Cwd:                  p.Cwd,
 		AgentID:              string(p.AgentID),
 		AgentType:            string(p.AgentType),
 		AgentTranscriptPath:  string(p.AgentTranscriptPath),

@@ -18,21 +18,77 @@ import (
 // returns the single entry it posted.
 func recordOne(t *testing.T, load Load, event string, payload map[string]string) notify.Event {
 	t.Helper()
+	return recordWith(t, recorder{load: load, build: buildEntry}, event, payload)
+}
+
+// recordWith runs rc on one payload, capturing what it posts in place of
+// its emit, and returns the single entry.
+func recordWith(t *testing.T, rc recorder, event string, payload map[string]string) notify.Event {
+	t.Helper()
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var posted []notify.Event
-	rc := recorder{
-		load:  load,
-		build: buildEntry,
-		emit:  func(ev notify.Event) { posted = append(posted, ev) },
-	}
+	rc.emit = func(ev notify.Event) { posted = append(posted, ev) }
 	rc.run(event, strings.NewReader(string(raw)))
 	if len(posted) != 1 {
 		t.Fatalf("posted %d entries, want 1", len(posted))
 	}
 	return posted[0]
+}
+
+// TestRecordTagsCwdAndEntrypoint: the record path reads the entrypoint from
+// CLAUDE_CODE_ENTRYPOINT at its edge (newRecorder) and the cwd from the
+// payload, and tags each only when set. A headless entrypoint from the
+// environment turns the session-end kind into belt-ledger.headless-end, and
+// no session end posts with a key.
+func TestRecordTagsCwdAndEntrypoint(t *testing.T) {
+	cwd := t.TempDir()
+	tests := []struct {
+		name           string
+		entrypoint     string
+		payload        map[string]string
+		wantCwd        string // "" means the tag must be absent
+		wantEntrypoint string
+		wantKind       string
+	}{
+		{
+			"headless, both set", "sdk-cli",
+			map[string]string{"session_id": "s1", "cwd": cwd},
+			cwd, "sdk-cli", "belt-ledger.headless-end",
+		},
+		{
+			"interactive", "cli",
+			map[string]string{"session_id": "s1"},
+			"", "cli", "belt-ledger.session-end",
+		},
+		{
+			"neither set", "",
+			map[string]string{"session_id": "s1"},
+			"", "", "belt-ledger.session-end",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(entrypointEnv, tt.entrypoint)
+			ev := recordWith(t, newRecorder(defaults), ledger.EventSessionEnd, tt.payload)
+			for key, want := range map[string]string{
+				"cwd": tt.wantCwd, "entrypoint": tt.wantEntrypoint,
+			} {
+				got, set := ev.Tags[key]
+				if got != want || set != (want != "") {
+					t.Errorf("tag %s = %q (set %v), want %q", key, got, set, want)
+				}
+			}
+			if ev.Key != "" {
+				t.Errorf("key = %q, want none", ev.Key)
+			}
+			if ev.Kind != tt.wantKind {
+				t.Errorf("kind = %q, want %q", ev.Kind, tt.wantKind)
+			}
+		})
+	}
 }
 
 // TestRecordTagsDeclaredAgentTypes: ledger.agent_types from the config in

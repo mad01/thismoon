@@ -310,7 +310,7 @@ func TestRecordSwallowsPanics(t *testing.T) {
 			var posted []notify.Event
 			rc := recorder{
 				load: tt.load,
-				build: func(string, recordPayload, error, config.AgentTypes) notify.Event {
+				build: func(string, recordPayload, error, recordEnv) notify.Event {
 					panic("builder bug")
 				},
 				emit: func(ev notify.Event) { posted = append(posted, ev) },
@@ -460,6 +460,7 @@ func TestToLedgerInput(t *testing.T) {
 			want: ledger.Input{
 				SessionID:            "s1",
 				TranscriptPath:       "/t/session.jsonl",
+				Cwd:                  "/x",
 				AgentID:              "def456",
 				AgentType:            "Explore",
 				AgentTranscriptPath:  "/t/agent-def456.jsonl",
@@ -519,6 +520,7 @@ func TestToLedgerInput(t *testing.T) {
 			want: ledger.Input{
 				SessionID:            "abc123",
 				TranscriptPath:       "/t/session.jsonl",
+				Cwd:                  "/x",
 				LastAssistantMessage: "API Error: Rate limit reached",
 				Error:                "rate_limit",
 				ErrorDetails:         "429 Too Many Requests",
