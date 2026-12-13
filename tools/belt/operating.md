@@ -265,12 +265,17 @@ and whether it skips the auto-mode classifier is not verified
 The large-read guard fails open on everything it cannot judge: a file it
 cannot read or that holds a NUL byte, a file outside the csl index, a file
 csl's index leaves out (under a hidden or generated directory, matched by
-.cslignore, or over 2 MiB), and a transcript it cannot
-find or read when it looks for an earlier edit of the file. A file in a
+.cslignore, or over 2 MiB), a transcript it cannot
+find or read when it looks for an earlier edit or Read of the file, and a
+Read offset or limit that is not a whole number. A file in a
 linked worktree counts when the worktree's main checkout is indexed, and
 the refusal then names the worktree root in its csl_ask call. A refusal
-names the way past it: a Read
-with offset and limit always passes. Past csl_ask's default of 6000 lines
+names the way past it: a Read with offset and limit passes until the
+agent's Reads of the file cover ranged_read_share of it (half by default),
+and one of at most small_range_lines lines (100 by default) always passes.
+A ranged refusal the agent did not expect usually means earlier Reads of
+the file in its own transcript, counted once per line; a Read the guard
+refused counts for nothing. Past csl_ask's default of 6000 lines
 the call sets max_lines to fit the file. Past its ceiling of 20000 lines
 the refusal hands over no csl_ask call and says to read in ranges. A
 refusal of a file the agent did

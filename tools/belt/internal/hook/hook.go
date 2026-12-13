@@ -708,10 +708,12 @@ func toInput(event string, p payload) guard.Input {
 		in.ToolInput = p.ToolInput
 	case guard.EventRead:
 		// offset and limit are JSON numbers; any non-null one names a range,
-		// the rule the read hint follows (readHintInput).
+		// the rule the read hint follows (readHintInput). large-read reads
+		// their values from ToolInput (docs/adr/0042).
 		in.FilePath = str("file_path")
 		in.Ranged = p.ToolInput["offset"] != nil || p.ToolInput["limit"] != nil
 		in.TranscriptPath = string(p.TranscriptPath)
+		in.ToolInput = p.ToolInput
 	}
 	return in
 }

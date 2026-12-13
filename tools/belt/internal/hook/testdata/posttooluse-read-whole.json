@@ -17,9 +17,9 @@
     "file": {
       "filePath": "/tmp/mad494/big.txt",
       "content": "line 1\nline 2\nline 3",
-      "numLines": 401,
+      "numLines": 801,
       "startLine": 1,
-      "totalLines": 401
+      "totalLines": 801
     }
   },
   "tool_use_id": "toolu_01J9dHbKfY68JsRfLhC27ezp",

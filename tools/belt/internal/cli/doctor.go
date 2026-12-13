@@ -427,7 +427,10 @@ func ruleNote(cfg config.Config, id string) string {
 	case guard.RmTempID:
 		return reachabilityNote([]string{guard.TossBin}, "guard is a no-op")
 	case guard.LargeReadID:
-		return fmt.Sprintf("  (large_file_lines: %d)", cfg.LargeFileThreshold())
+		t := cfg.Guards[guard.LargeReadID]
+		return fmt.Sprintf(
+			"  (large_file_lines: %d, ranged_read_share: %g, small_range_lines: %d)",
+			cfg.LargeFileThreshold(), t.RangedShare(), t.SmallRange())
 	case guard.MainCheckoutID:
 		t := cfg.Guards[guard.MainCheckoutID]
 		mode := config.ModeHint
