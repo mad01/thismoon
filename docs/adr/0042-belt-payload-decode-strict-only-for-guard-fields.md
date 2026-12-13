@@ -1,7 +1,7 @@
 # ADR-0042: belt denies a hook payload it cannot decode, and only the fields guards read are strict
 
 **Date:** 2026-10-19
-**Status:** Accepted, amended 2026-12-09
+**Status:** Accepted, amended 2026-12-09 and 2026-12-13
 
 **Scope:** `tools/belt/internal/hook`, the payload decode behind
 `belt hook`, `belt hint` and `belt record`. Recorded from the code on
@@ -70,3 +70,15 @@ as false). The rule above holds: neither can fail the guard decode. The
 ledger reads them through the `payload` that `recordPayload` embeds. A
 mistyped value there is now dropped with no warning, like the identity
 fields, where it used to record the entry at warn.
+
+## Amendment (2026-12-13)
+
+The large-read guard now judges ranged Reads too, so it reads the values
+of the read event's `offset` and `limit`, not only whether they are set.
+`toInput` hands the read event's `tool_input` to the guard for this. The
+two keys stay out of `guardInputFields`, which checks for strings, while
+both are JSON numbers. They are read leniently instead: a value that is
+not a whole number of zero or more passes the Read, since the guard
+cannot tell which lines it asks for. That is the guard's own rule for
+what it cannot judge, as with a mistyped `transcript_path`: a wrong
+refusal blocks work, a missed one costs tokens.

@@ -11,9 +11,14 @@ import (
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
 
+// bigLines is the length of the large fixture files: past the default
+// large_file_lines.
+const bigLines = 800
+
 // largeReadHome builds a hermetic home holding a csl shard for acme/widget,
-// a working tree for it with one file of 400 lines, and an empty session
-// transcript. It returns the tree's root, the large file and the transcript.
+// a working tree for it with one file of bigLines lines, and an empty
+// session transcript. It returns the tree's root, the large file and the
+// transcript.
 func largeReadHome(t *testing.T) (root, big, transcript string) {
 	t.Helper()
 	home := t.TempDir()
@@ -27,7 +32,7 @@ func largeReadHome(t *testing.T) (root, big, transcript string) {
 		"",
 	)
 	writeTestFile(t, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main\n")
-	writeTestFile(t, big, textLines(400))
+	writeTestFile(t, big, textLines(bigLines))
 	writeTestFile(t, transcript, "")
 	return root, big, transcript
 }
@@ -64,7 +69,7 @@ func checkRead(in Input) *Denial {
 
 // TestLargeReadDeniesAWholeReadOfALargeIndexedFile pins the refusal: it
 // names the file, hands over the csl_ask call for it with the path and repo
-// escaped and anchored, and says in one line that a ranged read passes.
+// escaped and anchored, and says in one line how far ranged reads pass.
 func TestLargeReadDeniesAWholeReadOfALargeIndexedFile(t *testing.T) {
 	_, big, transcript := largeReadHome(t)
 	d := checkRead(Input{FilePath: big, TranscriptPath: transcript})
@@ -72,9 +77,9 @@ func TestLargeReadDeniesAWholeReadOfALargeIndexedFile(t *testing.T) {
 		t.Fatal("Check = nil, want a denial")
 	}
 	wants := []string{
-		"belt[large-read]: ", big, "300 lines or more",
+		"belt[large-read]: ", big, fmt.Sprintf("%d lines or more", config.DefaultLargeFileLines),
 		`csl_ask(question: "<what you need from it>", queries: ["f:^internal/big\\.go$"], repo: "^acme/widget$")`,
-		"a ranged read passes this guard",
+		"ranges pass this guard until your Reads cover 50% of the file",
 	}
 	for _, want := range wants {
 		if !strings.Contains(d.Reason, want) {
@@ -153,7 +158,7 @@ func largeReadWorktree(t *testing.T, main, name string) (root, big string) {
 	root = filepath.Join(os.Getenv("HOME"), ".worktrees", filepath.Base(main), name)
 	writeTestFile(t, filepath.Join(root, ".git"), "gitdir: "+gitDir+"\n")
 	big = filepath.Join(root, "internal", "big.go")
-	writeTestFile(t, big, textLines(400))
+	writeTestFile(t, big, textLines(bigLines))
 	return root, big
 }
 
@@ -184,7 +189,7 @@ func TestLargeReadDeniesAWholeReadInALinkedWorktree(t *testing.T) {
 func TestLargeReadDeniesAGitignoredFile(t *testing.T) {
 	root, _, transcript := largeReadHome(t)
 	writeTestFile(t, filepath.Join(root, ".gitignore"), "out.log\n")
-	writeTestFile(t, filepath.Join(root, "out.log"), textLines(400))
+	writeTestFile(t, filepath.Join(root, "out.log"), textLines(bigLines))
 	if d := checkRead(Input{FilePath: filepath.Join(root, "out.log"), TranscriptPath: transcript}); d == nil {
 		t.Error("Check = nil, want a denial")
 	}
@@ -212,7 +217,7 @@ func noisyLines(n int) string {
 func TestLargeReadDeniesAFileZoektKeepsByName(t *testing.T) {
 	root, _, transcript := largeReadHome(t)
 	noise := filepath.Join(root, "noise.txt")
-	writeTestFile(t, noise, noisyLines(400))
+	writeTestFile(t, noise, noisyLines(bigLines))
 	if d := checkRead(Input{FilePath: noise, TranscriptPath: transcript}); d == nil {
 		t.Error("Check = nil, want a denial")
 	}
@@ -228,15 +233,15 @@ func TestLargeReadPassesWhatCSLSkips(t *testing.T) {
 	wt, _ := largeReadWorktree(t, root, "feature")
 	files := map[string]string{
 		".cslignore":               "generated/\n",
-		"generated/big.go":         textLines(400),
-		".cache/big.go":            textLines(400),
-		".github/workflows/ci.yml": textLines(400),
-		"huge.txt":                 textLines(400) + strings.Repeat("x", 2<<20),
+		"generated/big.go":         textLines(bigLines),
+		".cache/big.go":            textLines(bigLines),
+		".github/workflows/ci.yml": textLines(bigLines),
+		"huge.txt":                 textLines(bigLines) + strings.Repeat("x", 2<<20),
 		"late-nul.go":              textLines(2000) + "\x00",
-		"nul-first.go":             "\x00" + textLines(400),
+		"nul-first.go":             "\x00" + textLines(bigLines),
 	}
 	for _, dir := range []string{"node_modules", "vendor", "__pycache__", "build", "dist", "target"} {
-		files[dir+"/big.go"] = textLines(400)
+		files[dir+"/big.go"] = textLines(bigLines)
 	}
 	var paths []string
 	for rel, content := range files {
@@ -271,16 +276,16 @@ func TestLargeReadAllows(t *testing.T) {
 	home := os.Getenv("HOME")
 	unindexed := filepath.Join(home, "code", "beta", "other")
 	writeTestFile(t, filepath.Join(unindexed, ".git", "HEAD"), "")
-	writeTestFile(t, filepath.Join(unindexed, "big.go"), textLines(400))
+	writeTestFile(t, filepath.Join(unindexed, "big.go"), textLines(bigLines))
 	_, unindexedWT := largeReadWorktree(t, unindexed, "feature")
-	writeTestFile(t, filepath.Join(home, "loose", "big.go"), textLines(400))
-	writeTestFile(t, filepath.Join(root, "small.go"), textLines(299))
-	writeTestFile(t, filepath.Join(root, "image.png"), textLines(400))
-	writeTestFile(t, filepath.Join(root, "paper.PDF"), textLines(400))
-	writeTestFile(t, filepath.Join(root, "notes.ipynb"), textLines(400))
-	writeTestFile(t, filepath.Join(root, "blob.bin"), textLines(400)+"\x00")
+	writeTestFile(t, filepath.Join(home, "loose", "big.go"), textLines(bigLines))
+	writeTestFile(t, filepath.Join(root, "small.go"), textLines(config.DefaultLargeFileLines-1))
+	writeTestFile(t, filepath.Join(root, "image.png"), textLines(bigLines))
+	writeTestFile(t, filepath.Join(root, "paper.PDF"), textLines(bigLines))
+	writeTestFile(t, filepath.Join(root, "notes.ipynb"), textLines(bigLines))
+	writeTestFile(t, filepath.Join(root, "blob.bin"), textLines(bigLines)+"\x00")
 	unreadable := filepath.Join(root, "secret.go")
-	writeTestFile(t, unreadable, textLines(400))
+	writeTestFile(t, unreadable, textLines(bigLines))
 	if err := os.Chmod(unreadable, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -294,14 +299,14 @@ func TestLargeReadAllows(t *testing.T) {
 		filepath.Join(submodule, ".git"),
 		"gitdir: "+filepath.Join(root, ".git", "modules", "submodule")+"\n",
 	)
-	writeTestFile(t, filepath.Join(submodule, "big.go"), textLines(400))
+	writeTestFile(t, filepath.Join(submodule, "big.go"), textLines(bigLines))
 
 	tests := []struct {
 		name string
 		in   Input
 	}{
-		{"299 lines", Input{FilePath: filepath.Join(root, "small.go")}},
-		{"ranged read", Input{FilePath: big, Ranged: true}},
+		{"one line under the threshold", Input{FilePath: filepath.Join(root, "small.go")}},
+		{"ranged read", rangedInput(big, 1, 200)},
 		{"relative path", Input{FilePath: "internal/big.go"}},
 		{"repo csl does not index", Input{FilePath: filepath.Join(unindexed, "big.go")}},
 		{"outside any repo", Input{FilePath: filepath.Join(home, "loose", "big.go")}},
@@ -341,9 +346,9 @@ func TestLargeReadCountsLines(t *testing.T) {
 		minLines int
 		deny     bool
 	}{
-		{"exactly 300 lines", textLines(300), 0, true},
-		{"300th line without a newline", textLines(299) + "last", 0, true},
-		{"299 lines", textLines(299), 0, false},
+		{"exactly the default", textLines(config.DefaultLargeFileLines), 0, true},
+		{"last line without a newline", textLines(config.DefaultLargeFileLines-1) + "last", 0, true},
+		{"one line short", textLines(config.DefaultLargeFileLines - 1), 0, false},
 		{"configured threshold reached", textLines(50), 50, true},
 		{"configured threshold missed", textLines(49), 50, false},
 		{"empty file", "", 0, false},

@@ -90,7 +90,17 @@ const CustomHintTimeout = 400 * time.Millisecond
 // read counts as large when large_file_lines is unset: the large-read guard
 // refuses a whole-file Read of such a file, and the read-size hint speaks
 // after one. Below it, reading the whole file is usually the right call.
-const DefaultLargeFileLines = 300
+const DefaultLargeFileLines = 600
+
+// DefaultRangedReadShare is the share of a large file's lines an agent may
+// put in context through Reads before the large-read guard refuses the next
+// ranged Read of it, when guards.large-read.ranged_read_share is unset.
+const DefaultRangedReadShare = 0.5
+
+// DefaultSmallRangeLines is the longest ranged Read the large-read guard
+// lets through past that share, when guards.large-read.small_range_lines is
+// unset: room for the lines an agent is about to edit.
+const DefaultSmallRangeLines = 100
 
 // SoftModeGuards lists the built-in guards that read a `mode:` toggle.
 // Every other guard ignores it, so setting mode: soft on one of them is a
@@ -338,6 +348,29 @@ type Toggle struct {
 	// checkouts under a path, where another tool makes the worktrees; only
 	// the main-checkout guard reads it. Validated at load (worktreeCommandErrors).
 	WorktreeCommands []WorktreeCommand `toml:"worktree_commands" yaml:"worktree_commands,omitempty"`
+	// RangedReadShare and SmallRangeLines shape the large-read guard's rule
+	// for ranged Reads; only that guard reads them. 0 means unset: read
+	// them through RangedShare and SmallRange, which apply the defaults.
+	RangedReadShare float64 `toml:"ranged_read_share" yaml:"ranged_read_share,omitempty"`
+	SmallRangeLines int     `toml:"small_range_lines" yaml:"small_range_lines,omitempty"`
+}
+
+// RangedShare is ranged_read_share as written, or DefaultRangedReadShare
+// when it is unset. Validation keeps a set value in (0, 1].
+func (t Toggle) RangedShare() float64 {
+	if t.RangedReadShare > 0 {
+		return t.RangedReadShare
+	}
+	return DefaultRangedReadShare
+}
+
+// SmallRange is small_range_lines as written, or DefaultSmallRangeLines
+// when it is unset. Validation rejects a negative value.
+func (t Toggle) SmallRange() int {
+	if t.SmallRangeLines > 0 {
+		return t.SmallRangeLines
+	}
+	return DefaultSmallRangeLines
 }
 
 // WorktreeCommand is one guards.main-checkout.worktree_commands entry: the
@@ -1025,6 +1058,7 @@ func (f File) validate() error {
 	errs = append(errs, toggleFieldErrors("guards", f.Guards, GuardFields)...)
 	errs = append(errs, toggleFieldErrors("hints", f.Hints, HintFields)...)
 	errs = append(errs, worktreeCommandErrors(f.Guards["main-checkout"].WorktreeCommands)...)
+	errs = append(errs, rangedReadErrors(f.Guards["large-read"])...)
 	for i, r := range f.GitIdentity {
 		if err := validMode(r.Mode); err != nil {
 			errs = append(errs, fmt.Errorf("git_identity[%d].%w", i, err))
@@ -1071,6 +1105,27 @@ func customGuardErrors(guards map[string]CustomGuard) []error {
 		if err := validMode(cg.Mode); err != nil {
 			errs = append(errs, fmt.Errorf("custom_guards.%s.%w", name, err))
 		}
+	}
+	return errs
+}
+
+// rangedReadErrors rejects the large-read values the guard cannot use: a
+// negative share, which would refuse every ranged read, a share above 1,
+// which no read can pass (1 itself turns the rule off), and a negative
+// region size. 0 is the unset default for both.
+func rangedReadErrors(t Toggle) []error {
+	var errs []error
+	if share := t.RangedReadShare; share < 0 || share > 1 {
+		errs = append(errs, fmt.Errorf(
+			"guards.large-read.ranged_read_share is %g (must be 0 for the default, or above 0 and at most 1)",
+			share,
+		))
+	}
+	if t.SmallRangeLines < 0 {
+		errs = append(errs, fmt.Errorf(
+			"guards.large-read.small_range_lines is %d (must be 0 for the default, or positive)",
+			t.SmallRangeLines,
+		))
 	}
 	return errs
 }
@@ -1236,7 +1291,7 @@ var (
 		"direct-deny-list":       {},
 		"script-deny-list":       {"extra_patterns", "exclude_paths"},
 		"write-internal-names":   {"allow_repos", "exclude_paths"},
-		"large-read":             {},
+		"large-read":             {"ranged_read_share", "small_range_lines"},
 		"publish-internal-names": {"allow_repos"},
 		"git-discard":            {"allow_repos"},
 		"rm-temp":                {},
@@ -1262,7 +1317,7 @@ var (
 // in the order an error names them.
 var toggleFields = []string{
 	"exclude_paths", "extra_patterns", "allow_repos", "exclude_repos", "exclude_tools", "worktree_root",
-	"worktree_commands",
+	"worktree_commands", "ranged_read_share", "small_range_lines",
 }
 
 // toggleFieldErrors reports toggles on known ids carrying a key the id does
@@ -1283,6 +1338,8 @@ func toggleFieldErrors(kind string, toggles map[string]Toggle, schema map[string
 			"exclude_tools":     len(t.ExcludeTools) > 0,
 			"worktree_root":     t.WorktreeRoot != "",
 			"worktree_commands": len(t.WorktreeCommands) > 0,
+			"ranged_read_share": t.RangedReadShare != 0,
+			"small_range_lines": t.SmallRangeLines != 0,
 		}
 		for _, field := range toggleFields {
 			if !set[field] || slices.Contains(allowed, field) {

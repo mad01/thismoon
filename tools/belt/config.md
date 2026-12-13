@@ -60,6 +60,8 @@ nothing:
   to switch a different guard off;
 - a negative top-level `large_file_lines`: 0 or unset is the default, and a
   negative threshold would refuse every Read;
+- a `guards.large-read.ranged_read_share` below 0 or above 1, or a negative
+  `guards.large-read.small_range_lines`: 0 or unset is the default for both;
 - any list key on a built-in id that does not read it. Each id declares
   the toggle fields it reads (the `GuardFields`/`HintFields` tables in the
   config package), and the error names the fields that do work there.
@@ -165,7 +167,7 @@ doctor` prints which of the two modes is in effect. An empty present list
 
 ### large_file_lines (top-level)
 
-An integer, default 300 (unset or 0 means the default). The line count at
+An integer, default 600 (unset or 0 means the default). The line count at
 which a whole-file read counts as large, read by exactly the two checks
 whose subject is that: the `large-read` guard refuses a Read with no
 `offset` and no `limit` of a text file this long in a csl-indexed repo, and
@@ -598,12 +600,24 @@ entries match the same way as `git_identity[].repos` and
   - `guards.large-read.enabled` (bool, default `true`): refuses a Read with
     no `offset` and no `limit` of a text file of `large_file_lines` or more
     that csl indexes, in a csl-indexed repo or a linked worktree of one,
-    handing over the `csl_ask` call for it. A ranged read passes, and so do
-    a file csl's index leaves out and a file the reading agent already
-    edited or wrote in the session. The guard takes no other key and no `mode`; the
-    threshold is the top-level `large_file_lines`. It runs only where the
-    Claude settings wire `belt hook read` on PreToolUse with matcher
-    `Read`.
+    handing over the `csl_ask` call for it. Ranged reads of such a file
+    pass until the reading agent's Reads of it would cover
+    `ranged_read_share` of its lines; then the guard refuses the range with
+    the same `csl_ask` call. A file csl's index leaves out passes, and so
+    does a file the reading agent already edited or wrote in the session.
+    The guard takes no `mode`; the threshold is the top-level
+    `large_file_lines`. It runs only where the Claude settings wire `belt
+    hook read` on PreToolUse with matcher `Read`.
+  - `guards.large-read.ranged_read_share` (number, default `0.5`): the
+    share of a large file's lines the agent may put in context through
+    Reads before the guard refuses a ranged Read that would pass it. The
+    lines are those the agent's earlier Reads of the file returned, read
+    from its own transcript and counted once, plus the lines this Read asks
+    for. A Read the guard refused returned nothing, so it does not count.
+    Above 0 and at most 1; `1` turns the ranged rule off.
+  - `guards.large-read.small_range_lines` (int, default `100`): a ranged
+    Read of at most this many lines passes even past the share, so an
+    agent can still read the lines it is about to edit.
 - **main-checkout**
   - `guards.main-checkout.enabled` (bool, default `true`): one toggle for
     both of the guard's events (`write` and `bash`). The guard judges an
@@ -678,7 +692,7 @@ the repo's origin remote.
   under a different parent directory is still covered.
 - `hints.read-size.enabled` (bool, default `true`): PostToolUse (read),
   fires when a Read or a `csl_read` without a range pulls in
-  `large_file_lines` or more (300 by default) from an indexed repo or a
+  `large_file_lines` or more (600 by default) from an indexed repo or a
   linked worktree of one, for a file type `csl_outline` has symbols
   for. It points at `csl_ask`, `csl_outline` or a ranged read, once per
   file per agent per session.
@@ -774,7 +788,7 @@ public_repos:
   - github.com/you/your-open-source-tool
   - github.com/you/your-public-site
 
-large_file_lines: 300
+large_file_lines: 600
 
 internal_names:
   include:
@@ -886,6 +900,8 @@ guards:
 
   large-read:
     enabled: true
+    ranged_read_share: 0.5
+    small_range_lines: 100
 
   main-checkout:
     enabled: true

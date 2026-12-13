@@ -2626,15 +2626,47 @@ the commands git does not run.
 
 ### large-read
 
-Refuses a whole-file Read of a large file before the tokens are spent.
+Refuses a whole-file Read of a large file before the tokens are spent,
+and a ranged Read that would take the agent past a share of the file.
 
 - **Fires on** a Read with no `offset` and no `limit` of a text file of
-  `large_file_lines` or more (300 by default) that csl indexes: a file in
+  `large_file_lines` or more (600 by default) that csl indexes: a file in
   a repo csl indexes, or in a linked worktree of one. The index check is
   the shard listing read-size and prefer-csl read. The line count stops
   reading at the threshold, so a large file costs one bounded read. Every
   file type counts, not only the ones `csl_outline` knows, because
   `csl_ask` reads any indexed text file.
+- **Fires on a ranged Read** of such a file when the lines the calling
+  agent's earlier Reads of it returned, together with the lines this Read
+  asks for, would pass `ranged_read_share` of the file (half by default).
+  The earlier lines come from the agent's own transcript, the one the edit
+  check reads: Claude Code records each Read that ran with the first line
+  it returned and how many (`toolUseResult.file`), and the guard joins
+  those spans, so a line read twice counts once. A Read a hook refused
+  records an error there instead and counts for nothing, and so does a
+  Read still running. A compaction takes the lines out of context, so a
+  Read before the last one counts for nothing too; an edit before it
+  still passes the file. The lines this Read asks for start at its
+  `offset` (line 1 when it names none) and run for its `limit`. With no
+  `limit` they run for the 2000 lines Read returns by default, cut at the
+  end of the file. The reason names the file, says how many of its lines
+  the agent's Reads already put in context and where this Read would take
+  that (or that the count is past the share already), hands over the same
+  `csl_ask` call, and says in one line that a small region passes.
+- **A small region passes** past the share: a ranged Read of at most
+  `small_range_lines` lines (100 by default), so the agent can still read
+  the lines it is about to edit. A `limit` that small passes before the
+  guard opens the file. A file past `csl_ask`'s ceiling passes too: no
+  call can read it, and ranges are what its whole-file refusal points to.
+- **Keeping it cheap**: a ranged Read reaches the transcript only after
+  the region check, the line count, the index lookup and the `csl_ask`
+  check pass. The transcript is read once, a line at a time, and a line is
+  decoded only when it holds the file's base name and either a tool call
+  or the `"numLines":` key of a Read result, or when it holds the
+  `"subtype":"compact_boundary"` of a compaction. So only the lines about
+  the file and the compactions pay for a JSON decode. An offset or limit
+  that is not a whole number passes the Read: the guard cannot tell which
+  lines it asks for.
 - **A linked worktree** has no shard of its own, but csl builds it an
   index on the first call that names it. The guard finds the worktree from
   its files alone, as prefer-csl does (`cslindex.LinkedWorktree`): the
@@ -2646,9 +2678,11 @@ Refuses a whole-file Read of a large file before the tokens are spent.
   the path as an anchored `f:` query and the repo as an anchored regex. In
   a linked worktree the call sets `worktree` to the worktree's root instead
   of a repo, with the path relative to that root, so csl answers from the
-  worktree's files and not the main checkout's. Its last line says that a
-  ranged read passes. That is the way in for a file the agent will edit,
-  since an edit needs the real lines.
+  worktree's files and not the main checkout's. Its last line says that
+  ranged reads pass until the agent's Reads cover `ranged_read_share` of
+  the file, or, when its Reads are past that share already, that only a
+  range of at most `small_range_lines` lines passes. That is the way in
+  for a file the agent will edit, since an edit needs the real lines.
 - **The call fits the file.** `csl_ask` reads a file whole or skips it,
   and by default it reads 6000 lines in one call. For a longer file the
   call sets `max_lines` to the line count rounded up to a hundred. The
@@ -2675,17 +2709,19 @@ Refuses a whole-file Read of a large file before the tokens are spent.
   `.gitignore`. The NUL check reads the whole file and counts its lines
   the way `csl_ask` does, for `max_lines`. It runs after the line count and
   the index lookup, and before the transcript check.
-- **Allows** any Read with an `offset` or a `limit`, a relative path, an
-  image, PDF or notebook, a missing file, a directory, a file it cannot
-  read, a file with a NUL byte, a file under the threshold, and a file
-  outside the index.
+- **Allows** a ranged Read that stays within the share or the small
+  region, a relative path, an image, PDF or notebook, a missing file, a
+  directory, a file it cannot read, a file with a NUL byte, a file under
+  the threshold, and a file outside the index. Only the Read tool is
+  judged: a ranged `csl_read` and a shell read are not.
 - **Allows a file the agent already edited.** Only on a read it would
   refuse, the guard reads the calling agent's transcript and passes when it
   holds an `Edit`, `Write` or `MultiEdit` call on the same path. The main
   thread's calls are in the session transcript the payload names. A
   subagent's are in `<session>/subagents/agent-<id>.jsonl` beside it, and
   only those count for it. So a subagent reviewing what the main thread
-  changed is refused like any reader.
+  changed is refused like any reader, and the main thread's Reads do not
+  count toward a subagent's share.
 - **Why it exists**: the read-size hint gave the same advice after the
   read, when every line was already in context. Prose asking agents to try
   `csl_ask` first did not change the habit.
@@ -3207,7 +3243,7 @@ After a Read or a `csl_read` pulls in a large file without a range, points
 at the cheaper ways in.
 
 - **Fires when** a Read with no `offset` and no `limit` returns a file of
-  `large_file_lines` or more (300 by default) inside a repo csl indexes,
+  `large_file_lines` or more (600 by default) inside a repo csl indexes,
   or in a linked worktree of one. The lookup is the large-read guard's
   (`cslindex.Resolve`), over the same shard listing prefer-csl reads. The
   file must be a type `csl_outline` has symbols for: Go, TypeScript,
@@ -3709,6 +3745,7 @@ missing key:
 | in-flight paths per fire | 10 | moondb-inflight |
 | published-text excerpt | 200 bytes | humanizer-check |
 | transcript read cap | 64 MiB (a larger transcript is silence) | subagent-silent |
+| Read lines with no limit | 2000 (the Read tool's default) | large-read, for a ranged Read with an offset and no limit |
 | commands named per fire | 3 (the rest counted) | subagent-silent |
 | session dedupe store | `~/.cache/belt/seen-<session>` | all once-per-session hints |
 | agent-memory store paths | `~/.config/agent-memory[-work]/MEMORY.md` | agent-memory |

@@ -47,7 +47,7 @@ func TestReadSizeCheck(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(unindexed, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	in := func(path string) Input { return Input{FilePath: path, TotalLines: 412} }
+	in := func(path string) Input { return Input{FilePath: path, TotalLines: 812} }
 	tests := []struct {
 		name string
 		in   Input
@@ -64,7 +64,7 @@ func TestReadSizeCheck(t *testing.T) {
 			Input{FilePath: file, TotalLines: config.DefaultLargeFileLines - 1},
 			false,
 		},
-		{"ranged read", Input{FilePath: file, TotalLines: 412, Ranged: true}, false},
+		{"ranged read", Input{FilePath: file, TotalLines: 812, Ranged: true}, false},
 		{"unknown line count", Input{FilePath: file}, false},
 		{"relative path", in("internal/big.go"), false},
 		{"newline in path", in(file + "\nx"), false},
@@ -155,13 +155,13 @@ func TestReadSizeAdviceNamesTheCalls(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			writeEmpty(t, tt.path)
 			got := NewReadSize(config.Config{}).Check(Input{
-				Event: EventRead, FilePath: tt.path, TotalLines: 412, SessionID: tt.name,
+				Event: EventRead, FilePath: tt.path, TotalLines: 812, SessionID: tt.name,
 			})
 			if got == nil {
 				t.Fatal("Check = nil, want advice")
 			}
 			wants := []string{
-				tt.path, "412 lines", `csl_ask(question: "<what you need from it>", `,
+				tt.path, "812 lines", `csl_ask(question: "<what you need from it>", `,
 				tt.wantAsk, tt.wantOutline, "csl_read", "offset and limit",
 			}
 			for _, want := range wants {
@@ -214,7 +214,7 @@ func TestReadSizeSpeaksOncePerFilePerAgent(t *testing.T) {
 	}
 	for _, s := range steps {
 		in := Input{
-			Event: EventRead, FilePath: s.path, TotalLines: 412, Ranged: s.ranged,
+			Event: EventRead, FilePath: s.path, TotalLines: 812, Ranged: s.ranged,
 			SessionID: s.session, AgentID: s.agent,
 		}
 		if got := h.Check(in) != nil; got != s.want {
@@ -269,12 +269,12 @@ func TestReadSizeSpeaksInALinkedWorktree(t *testing.T) {
 	file := filepath.Join(worktree, "internal", "big.go")
 	writeEmpty(t, file)
 	h := NewReadSize(config.Config{})
-	got := h.Check(Input{Event: EventRead, FilePath: file, TotalLines: 412, SessionID: "s1"})
+	got := h.Check(Input{Event: EventRead, FilePath: file, TotalLines: 812, SessionID: "s1"})
 	if got == nil {
 		t.Fatal("Check in a linked worktree = nil, want advice")
 	}
 	wants := []string{
-		file + " is 412 lines",
+		file + " is 812 lines",
 		`queries: ["f:^internal/big\\.go$"], worktree: "` + worktree + `")`,
 		`csl_outline(worktree: "` + worktree + `", path: "internal/big.go", include_tests: true)`,
 	}
@@ -286,7 +286,7 @@ func TestReadSizeSpeaksInALinkedWorktree(t *testing.T) {
 	if strings.Contains(got.Text, "repo:") {
 		t.Errorf("advice %q names a repo; the calls would answer from the main checkout", got.Text)
 	}
-	main := Input{Event: EventRead, FilePath: mainFile, TotalLines: 412, SessionID: "s1"}
+	main := Input{Event: EventRead, FilePath: mainFile, TotalLines: 812, SessionID: "s1"}
 	if h.Check(main) == nil {
 		t.Error("Check of the main checkout's file after the worktree's = nil, want its own nudge")
 	}
@@ -318,13 +318,13 @@ func TestReadSizeIsSilentOnWhatCSLSkips(t *testing.T) {
 	paths = append(paths, nul, link, filepath.Join(root, "gone.go"))
 	h := NewReadSize(config.Config{})
 	for _, p := range paths {
-		in := Input{Event: EventRead, FilePath: p, TotalLines: 412, SessionID: "s1"}
+		in := Input{Event: EventRead, FilePath: p, TotalLines: 812, SessionID: "s1"}
 		if got := h.Check(in); got != nil {
 			t.Errorf("Check(%s) = %q, want silence", p, got.Text)
 		}
 	}
 	writeText(t, nul, "package x\n")
-	if h.Check(Input{Event: EventRead, FilePath: nul, TotalLines: 412, SessionID: "s1"}) == nil {
+	if h.Check(Input{Event: EventRead, FilePath: nul, TotalLines: 812, SessionID: "s1"}) == nil {
 		t.Error("Check after the NUL byte went = nil, want advice: the silence spent the nudge")
 	}
 }
@@ -517,7 +517,7 @@ func TestReadSizeSharesTheNudgeAcrossReadAndCSLRead(t *testing.T) {
 	}
 	for _, s := range steps {
 		in := Input{
-			Event: EventRead, CSLFile: s.cslFile, FilePath: s.path, TotalLines: 412,
+			Event: EventRead, CSLFile: s.cslFile, FilePath: s.path, TotalLines: 812,
 			Ranged: s.ranged, SessionID: "s1", AgentID: s.agent,
 		}
 		if got := h.Check(in) != nil; got != s.want {
@@ -547,7 +547,7 @@ func TestReadSizeKeepsTheJSONRepoBoundary(t *testing.T) {
 			"json form",
 			CSLFile{Repo: "group/sub", Path: "tool/cmd/main.go"},
 			[]string{
-				"group/sub/tool/cmd/main.go is 412 lines",
+				"group/sub/tool/cmd/main.go is 812 lines",
 				`queries: ["f:^tool/cmd/main\\.go$"], repo: "^group/sub$")`,
 				`csl_outline(repo: "group/sub", path: "tool/cmd/main.go", include_tests: true)`,
 			},
@@ -565,7 +565,7 @@ func TestReadSizeKeepsTheJSONRepoBoundary(t *testing.T) {
 			got := NewReadSize(config.Config{}).Check(Input{
 				Event:      EventRead,
 				CSLFile:    tt.file,
-				TotalLines: 412,
+				TotalLines: 812,
 				SessionID:  "b" + string(rune('a'+i)),
 			})
 			if got == nil {

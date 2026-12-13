@@ -54,9 +54,9 @@ public_repos:
 # The line count at which a whole-file read counts as large, for the two
 # checks about one: the large-read guard refuses a Read with no offset and
 # no limit of a text file this long in a csl-indexed repo, and the
-# read-size hint speaks after such a Read or csl_read. 0 or unset means 300;
+# read-size hint speaks after such a Read or csl_read. 0 or unset means 600;
 # a negative value is a config error.
-large_file_lines: 300
+large_file_lines: 600
 
 # The internal-name list for write-internal-names, owned by belt and
 # standalone: no other tool's file is consulted, and an unset or empty
@@ -246,9 +246,16 @@ guards:
     enabled: true
     # Refuses a Read with no offset and no limit of a text file of
     # large_file_lines or more in a csl-indexed repo, and hands over the
-    # csl_ask call for that file. A ranged read passes, and so does a file
-    # the reading agent already edited or wrote in the session. Runs only
-    # where the Claude settings wire belt hook read on PreToolUse (Read).
+    # csl_ask call for that file. Ranged reads of such a file pass until the
+    # agent's Reads of it would cover ranged_read_share of its lines, and a
+    # range of at most small_range_lines always passes. A file the reading
+    # agent already edited or wrote in the session passes. Runs only where
+    # the Claude settings wire belt hook read on PreToolUse (Read).
+    # Share of the file's lines, above 0 and at most 1 (1 turns the ranged
+    # rule off). 0 or unset means 0.5.
+    ranged_read_share: 0.5
+    # 0 or unset means 100; a negative value is a config error.
+    small_range_lines: 100
 
   main-checkout:
     enabled: true
@@ -512,7 +519,11 @@ func resolveEffective(cfg config.Config) effectiveConfig {
 		if _, ok := g.(*guard.Custom); ok {
 			continue // rendered under custom_guards with their full definition
 		}
-		e.Guards[g.ID()] = withEnabled(cfg.Guards[g.ID()], cfg.GuardEnabled(g.ID()))
+		t := withEnabled(cfg.Guards[g.ID()], cfg.GuardEnabled(g.ID()))
+		if g.ID() == guard.LargeReadID {
+			t.RangedReadShare, t.SmallRangeLines = t.RangedShare(), t.SmallRange()
+		}
+		e.Guards[g.ID()] = t
 	}
 	for _, h := range hints {
 		if _, ok := h.(*hint.Custom); ok {

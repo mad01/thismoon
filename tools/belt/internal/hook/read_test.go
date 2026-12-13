@@ -120,9 +120,9 @@ func TestRunHintReadOnCapturedPayloads(t *testing.T) {
 		}
 		got := d.HookSpecificOutput
 		if got.HookEventName != "PostToolUse" ||
-			!strings.HasPrefix(got.AdditionalContext, "belt[read-size]: "+file+" is 401 lines") {
+			!strings.HasPrefix(got.AdditionalContext, "belt[read-size]: "+file+" is 801 lines") {
 			t.Errorf(
-				"%s: advice = %+v, want PostToolUse belt[read-size] naming the file and 401 lines",
+				"%s: advice = %+v, want PostToolUse belt[read-size] naming the file and 801 lines",
 				s.name,
 				got,
 			)

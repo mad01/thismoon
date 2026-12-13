@@ -44,13 +44,15 @@ type Input struct {
 	ToolName string // external-text and bash: the tool about to run
 	// ToolInput carries the tool call's input fields. For external-text,
 	// every string in it is text that is about to leave the machine; for
-	// bash, only the allows read it.
+	// bash, only the allows read it; for read, large-read reads the offset
+	// and limit numbers from it.
 	ToolInput map[string]any
 	// Ranged and TranscriptPath describe a Read (read event, FilePath names
 	// the file): whether the call named an offset or a limit, and the
 	// session transcript, where large-read looks for an earlier edit of the
-	// file. A `belt check` dry-run is never ranged, and its transcript is
-	// the one --transcript names, if any.
+	// file and the lines earlier Reads of it returned. A `belt check`
+	// dry-run is never ranged, and its transcript is the one --transcript
+	// names, if any.
 	Ranged         bool
 	TranscriptPath string
 	// SessionID names the Claude Code session making the call. AgentID and

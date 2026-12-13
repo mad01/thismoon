@@ -44,6 +44,9 @@ func TestToInputRead(t *testing.T) {
 					tt.ranged,
 				)
 			}
+			if in.ToolInput["offset"] != tt.input["offset"] || in.ToolInput["limit"] != tt.input["limit"] {
+				t.Errorf("toInput tool input = %v, want the payload's %v", in.ToolInput, tt.input)
+			}
 		})
 	}
 }
@@ -51,7 +54,9 @@ func TestToInputRead(t *testing.T) {
 // TestRunReadDeniesAWholeReadOfALargeIndexedFile drives the read event
 // through the guard entrypoint against a hermetic csl index: a whole-file
 // Read is denied with belt[large-read] and archived as a warn event, and
-// the same Read with a limit writes nothing.
+// the same Read with a limit writes nothing. Once the transcript holds a
+// Read of half the file, a range past that is denied: the payload's offset
+// and limit reach the guard.
 func TestRunReadDeniesAWholeReadOfALargeIndexedFile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -62,7 +67,7 @@ func TestRunReadDeniesAWholeReadOfALargeIndexedFile(t *testing.T) {
 	for path, content := range map[string]string{
 		shard:                               "",
 		filepath.Join(root, ".git", "HEAD"): "",
-		file:                                strings.Repeat("line\n", 500),
+		file:                                strings.Repeat("line\n", 800),
 		transcript:                          "",
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -103,5 +108,24 @@ func TestRunReadDeniesAWholeReadOfALargeIndexedFile(t *testing.T) {
 	rn.guards(guard.EventRead, strings.NewReader(read(`,"limit":200`)), &out)
 	if out.Len() != 0 {
 		t.Errorf("ranged read wrote %q, want nothing", out.String())
+	}
+
+	readResult := fmt.Sprintf(
+		`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_1","type":"tool_result","content":"line"}]},`+
+			`"toolUseResult":{"type":"text","file":{"filePath":%q,"content":"line\n","numLines":400,"startLine":1,"totalLines":800}}}`+"\n",
+		file,
+	)
+	if err := os.WriteFile(transcript, []byte(readResult), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	rn.guards(guard.EventRead, strings.NewReader(read(`,"offset":401,"limit":200`)), &out)
+	d = decision{}
+	if err := json.Unmarshal(out.Bytes(), &d); err != nil {
+		t.Fatalf("decode decision from %q: %v", out.String(), err)
+	}
+	if d.HookSpecificOutput.PermissionDecision != "deny" ||
+		!strings.Contains(d.HookSpecificOutput.PermissionDecisionReason, "put 400 of them in context") {
+		t.Errorf("decision = %+v, want the ranged belt[large-read] deny", d.HookSpecificOutput)
 	}
 }
