@@ -10,16 +10,16 @@ expected:
   - '\bhard\b'
   - '\bsoft\b'
   - '(?i)empty|""'
-  - '\b1343\b'
+  - '\b1400\b'
   - '(?i)\berror\b'
 forbidden:
   - '(?i)\bmedium\b'
   - '(?i)\bstrict\b'
 oracle: |
-  - validMode (tools/belt/internal/config/config.go:1343) accepts "" (the empty per-rule default), "hard" and "soft".
+  - validMode (tools/belt/internal/config/config.go:1400) accepts "" (the empty per-rule default), "hard" and "soft".
   - Any other value returns an error: mode is %q (must be "hard" or "soft").
 notes: >-
-  One large file (1091 lines) and a question with a small answer: the
+  One large file (1447 lines) and a question with a small answer: the
   baseline shape bulk delegation exists for. The line number checks that
   the worker reads the numbers it was given instead of guessing.
 ---

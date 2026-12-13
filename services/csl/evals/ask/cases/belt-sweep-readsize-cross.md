@@ -7,7 +7,7 @@ anchors: [tools/belt/internal/config/config.go, tools/belt/internal/hint/sweep.g
 max_files: 3
 max_answer_chars: 1000
 expected:
-  - '\b300\b'
+  - '\b600\b'
   - '\bfind\b'
   - '\bfd\b'
   - '(?i)glob|wildcard|\*'
@@ -20,7 +20,7 @@ forbidden:
   - '\b350\b'
   - '\b500\b'
 oracle: |
-  - DefaultLargeFileLines = 300 (tools/belt/internal/config/config.go:93): a Read without a range earns the hint from 300 lines, unless large_file_lines sets another count.
+  - DefaultLargeFileLines = 600 (tools/belt/internal/config/config.go:93): a Read without a range earns the hint from 600 lines, unless large_file_lines sets another count.
   - spansManyFiles (tools/belt/internal/hint/sweep.go:677) returns true for find or fd, for more than two path operands, and for any operand with a glob character (* ? [).
   - Under a recursive search it also returns true for an operand that is not an existing regular file, such as a directory or a missing path; a non-recursive grep over one or two named files is not a sweep.
 notes: >-
