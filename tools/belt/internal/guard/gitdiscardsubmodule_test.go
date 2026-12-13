@@ -28,11 +28,21 @@ func TestReadSubmoduleCall(t *testing.T) {
 	}{
 		{sub: "submodule", args: "deinit -f --all", wantOK: true, wantAll: true},
 		{sub: "submodule", args: "deinit --force sm", wantOK: true, wantPaths: []string{"sm"}},
-		{sub: "submodule", args: "deinit -f -- sm lib", wantOK: true, wantPaths: []string{"sm", "lib"}},
+		{
+			sub:       "submodule",
+			args:      "deinit -f -- sm lib",
+			wantOK:    true,
+			wantPaths: []string{"sm", "lib"},
+		},
 		{sub: "submodule", args: "deinit -f -- -q", wantOK: true, wantPaths: []string{"-q"}},
 		{sub: "submodule", args: "deinit -f -- 'sm'", wantOK: true, wantPaths: []string{"sm"}},
 		{sub: "submodule", args: "deinit -f", wantOK: true, wantAll: true},
-		{sub: "submodule", args: "-q --quiet deinit -q -f sm", wantOK: true, wantPaths: []string{"sm"}},
+		{
+			sub:       "submodule",
+			args:      "-q --quiet deinit -q -f sm",
+			wantOK:    true,
+			wantPaths: []string{"sm"},
+		},
 		{sub: "submodule", args: "deinit sm -f"},  // -f is a path after the first one
 		{sub: "submodule", args: "deinit -- -f"},  // so is one after --
 		{sub: "submodule", args: "deinit -fq sm"}, // no bundles: git stops with its usage
@@ -43,9 +53,16 @@ func TestReadSubmoduleCall(t *testing.T) {
 		{sub: "submodule", args: "deinit sm", fed: true, wantOK: true, wantAll: true},
 		{sub: "submodule", args: "update --force", wantOK: true, wantAll: true},
 		{sub: "submodule", args: "update -f sm", wantOK: true, wantPaths: []string{"sm"}},
-		{sub: "submodule", args: "update --init --recursive -f -j 4 --depth=1 sm", wantOK: true,
-			wantPaths: []string{"sm"}},
-		{sub: "submodule", args: "update -j4 --jobs=2 --filter blob:none -f", wantOK: true, wantAll: true},
+		{
+			sub: "submodule", args: "update --init --recursive -f -j 4 --depth=1 sm", wantOK: true,
+			wantPaths: []string{"sm"},
+		},
+		{
+			sub:     "submodule",
+			args:    "update -j4 --jobs=2 --filter blob:none -f",
+			wantOK:  true,
+			wantAll: true,
+		},
 		{sub: "submodule", args: "update --reference -f sm"}, // -f is the reference
 		{sub: "submodule", args: "update --reference $R -f", wantOK: true, wantAll: true},
 		{sub: "submodule", args: "update --reference"},
@@ -72,7 +89,8 @@ func TestReadSubmoduleCall(t *testing.T) {
 		t.Run(tt.sub+" "+tt.args, func(t *testing.T) {
 			c := gitInvocation{sub: tt.sub, args: strings.Fields(tt.args)}
 			got, ok := readSubmoduleCall(c, tt.fed)
-			if ok != tt.wantOK || ok && (got.all != tt.wantAll || !slices.Equal(got.paths, tt.wantPaths)) {
+			if ok != tt.wantOK ||
+				ok && (got.all != tt.wantAll || !slices.Equal(got.paths, tt.wantPaths)) {
 				t.Errorf("readSubmoduleCall = %+v, %v; want ok %v, all %v, paths %q",
 					got, ok, tt.wantOK, tt.wantAll, tt.wantPaths)
 			}
@@ -106,7 +124,11 @@ func TestGitDiscardSubmoduleCommands(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.command, func(t *testing.T) {
 			var warned []string
-			g := newDiscardGuard(config.Config{}, discardFixture{repo: "github.com/mad01/thismoon"}, &warned)
+			g := newDiscardGuard(
+				config.Config{},
+				discardFixture{repo: "github.com/mad01/thismoon"},
+				&warned,
+			)
 			g.submoduleCheck = func(_ context.Context, dir string, touch submoduleTouch) error {
 				if dir != "/repo" {
 					return submoduleUnread("wrong dir " + dir)
@@ -144,7 +166,10 @@ func TestGitDiscardWorkTreeSettings(t *testing.T) {
 		{"git -c $K=/elsewhere $SUB -- f", true},
 		{"git config core.worktree /elsewhere && git checkout -- f", true},
 		{"git config --local core.worktree /elsewhere; git reset --hard", true},
-		{"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=/x git checkout -- f", true},
+		{
+			"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=/x git checkout -- f",
+			true,
+		},
 		{"git -c core.worktree=/elsewhere submodule update --force", true},
 		{"git -c core.worktree=/elsewhere $SUB -- f", true},
 		{"git config --unset core.worktree && git checkout -- .", true},
@@ -189,7 +214,8 @@ func TestGitDiscardWorkTreeSettings(t *testing.T) {
 			if (d != nil) != tt.wantDeny {
 				t.Fatalf("Check(%q) denial = %v, wantDeny %v", tt.command, d, tt.wantDeny)
 			}
-			if d != nil && !strings.Contains(d.Reason, "belt cannot tell which repository it runs in") {
+			if d != nil &&
+				!strings.Contains(d.Reason, "belt cannot tell which repository it runs in") {
 				t.Errorf("reason = %q, want the unknown-tree reason", d.Reason)
 			}
 		})
@@ -376,7 +402,13 @@ func TestGitDiscardSubmoduleProof(t *testing.T) {
 		{
 			name: "a submodule whose git directory names another work tree",
 			setup: func(r discardRepos) {
-				sm, copied := filepath.Join(r.clone, "sm"), filepath.Join(filepath.Dir(r.clone), "copied")
+				sm, copied := filepath.Join(
+					r.clone,
+					"sm",
+				), filepath.Join(
+					filepath.Dir(r.clone),
+					"copied",
+				)
 				r.write(copied, "f", "f\n")
 				r.git(sm, "config", "core.worktree", copied)
 				r.write(sm, "mine", "mine\n")

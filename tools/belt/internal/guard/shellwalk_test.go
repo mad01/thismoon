@@ -240,7 +240,11 @@ var codeInCompounds = []standInRow{
 	{"eval in a function it calls", `f() { eval "true; XX"; }; f`, true},
 	{"eval in a function it never calls", `f() { eval "true; XX"; }`, true},
 	{"eval in a function keyword body", `function f { eval "true; XX"; }; f`, true},
-	{"eval in a function defined in a function", `outer() { inner() { eval "true; XX"; }; inner; }; outer`, true},
+	{
+		"eval in a function defined in a function",
+		`outer() { inner() { eval "true; XX"; }; inner; }; outer`,
+		true,
+	},
 	{"eval three functions down", `a() { b() { c() { eval "true; XX"; }; c; }; b; }; a`, true},
 	{"assignment in a group, then eval", `{ x="true; XX"; }; eval "$x"`, true},
 	{"assignment in an if, then eval", `if true; then x="true; XX"; fi; eval "$x"`, true},
@@ -249,12 +253,24 @@ var codeInCompounds = []standInRow{
 	{"eval of a $( ) echo in a group", `{ eval "$(echo "true; XX")"; }`, true},
 	{"eval of a $( ) echo in an if", `if true; then eval "$(echo "true; XX")"; fi`, true},
 	{"eval of a $( ) echo in a for", `for i in 1; do eval "$(echo "true; XX")"; done`, true},
-	{"eval of a $( ) echo in a while", `while true; do eval "$(echo "true; XX")"; break; done`, true},
+	{
+		"eval of a $( ) echo in a while",
+		`while true; do eval "$(echo "true; XX")"; break; done`,
+		true,
+	},
 	{"eval of a $( ) echo behind !", `! eval "$(echo "true; XX")"`, true},
 	{"eval of a $( ) echo in a function", `f() { eval "$(echo "true; XX")"; }; f`, true},
 	{"eval of a backtick echo in a group", "{ eval \"`echo \\\"true; XX\\\"`\"; }", true},
-	{"eval of a backtick echo in an if", "if true; then eval \"`echo \\\"true; XX\\\"`\"; fi", true},
-	{"eval of a backtick echo in a for", "for i in 1; do eval \"`echo \\\"true; XX\\\"`\"; done", true},
+	{
+		"eval of a backtick echo in an if",
+		"if true; then eval \"`echo \\\"true; XX\\\"`\"; fi",
+		true,
+	},
+	{
+		"eval of a backtick echo in a for",
+		"for i in 1; do eval \"`echo \\\"true; XX\\\"`\"; done",
+		true,
+	},
 	{
 		"eval of a backtick echo in a while",
 		"while true; do eval \"`echo \\\"true; XX\\\"`\"; break; done",
@@ -262,13 +278,29 @@ var codeInCompounds = []standInRow{
 	},
 	{"eval of a backtick echo behind !", "! eval \"`echo \\\"true; XX\\\"`\"", true},
 	{"eval of a backtick echo in a function", "f() { eval \"`echo \\\"true; XX\\\"`\"; }; f", true},
-	{"eval of a backtick echo in a case arm", "case x in x) eval \"`echo \\\"true; XX\\\"`\";; esac", true},
+	{
+		"eval of a backtick echo in a case arm",
+		"case x in x) eval \"`echo \\\"true; XX\\\"`\";; esac",
+		true,
+	},
 	{"echo in a group", `{ echo "true; XX"; }`, false},
 	{"echo in an if", `if true; then echo "true; XX"; fi`, false},
 	{"echo in a function", `f() { echo "true; XX"; }; f`, false},
-	{"echo in a function defined in a function", `outer() { inner() { echo "true; XX"; }; inner; }; outer`, false},
-	{"echo of an argument in a nested function", `f() { g() { echo "$1"; }; g "$1"; }; f "true; XX"`, false},
-	{"a function that runs its arguments", `retry() { "$@"; }; retry git push origin feature`, false},
+	{
+		"echo in a function defined in a function",
+		`outer() { inner() { echo "true; XX"; }; inner; }; outer`,
+		false,
+	},
+	{
+		"echo of an argument in a nested function",
+		`f() { g() { echo "$1"; }; g "$1"; }; f "true; XX"`,
+		false,
+	},
+	{
+		"a function that runs its arguments",
+		`retry() { "$@"; }; retry git push origin feature`,
+		false,
+	},
 	{"echo behind !", `! echo "true; XX"`, false},
 	{"eval as an echo word", `echo eval "true; XX"`, false},
 	{"eval as an echo word in a group", `{ echo eval "true; XX"; }`, false},
@@ -304,7 +336,11 @@ var xargsScripts = []standInRow{
 	{"-d newline", `printf 'true; XX\n' | xargs -d '\n' sh -c`, true},
 	{"-0 -n1, the second item", `printf '%s\0' x "true; XX" | xargs -0 -n1 sh -c`, true},
 	{"-0 -n1, a quote across items", `printf '%s\0' "echo '" "XX" "'" | xargs -0 -n1 sh -c`, true},
-	{"-I{} item closes the script's quote", `printf '%s' 'a"; XX; "b' | xargs -0 -I{} sh -c 'echo "{}"'`, true},
+	{
+		"-I{} item closes the script's quote",
+		`printf '%s' 'a"; XX; "b' | xargs -0 -I{} sh -c 'echo "{}"'`,
+		true,
+	},
 	{"line mode takes the quotes off", `echo "'true; XX'" | xargs sh -c`, true},
 	{"a variable printed into -0", `x="true; XX"; printf '%s' "$x" | xargs -0 sh -c`, true},
 	{"a here-string", `xargs -0 sh -c <<< "true; XX"`, true},
@@ -313,7 +349,11 @@ var xargsScripts = []standInRow{
 	{"a $( ) printf into -0", `printf '%s' "$(echo "true; XX")" | xargs -0 sh -c`, true},
 	{"a $( ) echo into -I{}", `echo "$(echo "true; XX")" | xargs -I{} sh -c {}`, true},
 	{"a backtick printf into -0", "printf '%s' \"`echo \\\"true; XX\\\"`\" | xargs -0 sh -c", true},
-	{"a backtick printf into -0 bash", "printf '%s' \"`echo \\\"true; XX\\\"`\" | xargs -0 bash -c", true},
+	{
+		"a backtick printf into -0 bash",
+		"printf '%s' \"`echo \\\"true; XX\\\"`\" | xargs -0 bash -c",
+		true,
+	},
 	{"a backtick echo into -0", "echo \"`echo \\\"true; XX\\\"`\" | xargs -0 sh -c", true},
 	{"a backtick echo into -I{}", "echo \"`echo \\\"true; XX\\\"`\" | xargs -I{} sh -c {}", true},
 	{
@@ -326,9 +366,17 @@ var xargsScripts = []standInRow{
 	{"-0 gofmt", `find . -name '*.go' -print0 | xargs -0 gofmt -l`, false},
 	{"-I{} echo of plain items", `printf '%s\n' a b | xargs -I{} echo {}`, false},
 	{"xargs -0 printf", `echo "true; XX" | xargs -0 printf '%s'`, false},
-	{"items as arguments of a script", `printf '%s' "true; XX" | xargs -0 sh -c 'printf %s "$1"' _`, false},
+	{
+		"items as arguments of a script",
+		`printf '%s' "true; XX" | xargs -0 sh -c 'printf %s "$1"' _`,
+		false,
+	},
 	{"-I{} into echo", `echo "fix: XX" | xargs -I{} echo {}`, false},
-	{"-I{} inside the script's quotes", `printf '%s' 'fix: XX' | xargs -0 -I{} sh -c 'echo "{}"'`, false},
+	{
+		"-I{} inside the script's quotes",
+		`printf '%s' 'fix: XX' | xargs -0 -I{} sh -c 'echo "{}"'`,
+		false,
+	},
 	{"-I{} items that run nothing", `printf '%s\n' a b | xargs -I{} sh -c 'echo {}'`, false},
 }
 
@@ -1033,17 +1081,37 @@ var heredocBodies = []struct {
 	// nothing.
 	{"tag -F -, a push line", "git tag -a v1 -F - <<'EOF2'\ngit push origin main\nEOF2", false},
 	{"tag, unquoted literal body", "git tag -a v1 -F - <<EOF2\ngit push origin main\nEOF2", false},
-	{"tag -F /dev/stdin", "git tag -a v1 -F /dev/stdin <<'EOF2'\ngit push origin main\nEOF2", false},
+	{
+		"tag -F /dev/stdin",
+		"git tag -a v1 -F /dev/stdin <<'EOF2'\ngit push origin main\nEOF2",
+		false,
+	},
 	{"tag -F/dev/stdin", "git tag -a v1 -F/dev/stdin <<'EOF2'\ngit push origin main\nEOF2", false},
-	{"notes add -F -, a push line", "git notes add -F - <<'EOF2'\ngit push origin main\nEOF2", false},
+	{
+		"notes add -F -, a push line",
+		"git notes add -F - <<'EOF2'\ngit push origin main\nEOF2",
+		false,
+	},
 	// git commit and git merge refresh the index before they read -F, and
 	// core.fsmonitor then runs a configured program with git's standard
 	// input, so their heredoc keeps the walk.
-	{"commit -F -, plain words", "git commit -q -F - <<'EOF2'\nfix: so git push origin main is text\nEOF2", true},
+	{
+		"commit -F -, plain words",
+		"git commit -q -F - <<'EOF2'\nfix: so git push origin main is text\nEOF2",
+		true,
+	},
 	{"commit -F -, a push line", "git commit -F - <<'EOF2'\ngit push origin main\nEOF2", true},
 	{"commit -F /dev/stdin", "git commit -F /dev/stdin <<'EOF2'\ngit push origin main\nEOF2", true},
-	{"merge --file=-, a push line", "git merge --file=- fix/x <<'EOF2'\ngit push origin main\nEOF2", true},
-	{"merge -F /dev/stdin", "git merge --no-ff -F /dev/stdin side <<'EOF2'\ngit push origin main\nEOF2", true},
+	{
+		"merge --file=-, a push line",
+		"git merge --file=- fix/x <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
+	{
+		"merge -F /dev/stdin",
+		"git merge --no-ff -F /dev/stdin side <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
 	{
 		"commit after core.fsmonitor is set",
 		"git config core.fsmonitor 'sh -s' && git commit -F - <<'EOF2'\ngit push origin main\nEOF2",
@@ -1056,21 +1124,37 @@ var heredocBodies = []struct {
 		"git commit {-e,-q} -m \"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\"",
 		true,
 	},
-	{"commit $E -m cat", "git commit $E -m \"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\"", true},
+	{
+		"commit $E -m cat",
+		"git commit $E -m \"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\"",
+		true,
+	},
 	{
 		"commit -m unquoted cat",
 		"git commit -m $(cat <<'EOF2'\nx -e git push origin main\nEOF2\n)",
 		true,
 	},
 	{"tag {-e,-a} -F -", "git tag {-e,-a} -F - v1 <<'EOF2'\ngit push origin main\nEOF2", true},
-	{"tag printf -e -F -", "git tag \"$(printf %s -e)\" -a -F - v1 <<'EOF2'\ngit push origin main\nEOF2", true},
-	{"notes add {-e,-f} -F -", "git notes add {-e,-f} -F - <<'EOF2'\ngit push origin main\nEOF2", true},
+	{
+		"tag printf -e -F -",
+		"git tag \"$(printf %s -e)\" -a -F - v1 <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
+	{
+		"notes add {-e,-f} -F -",
+		"git notes add {-e,-f} -F - <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
 	{"tag with a glob operand", "git tag -a -F - v* <<'EOF2'\ngit push origin main\nEOF2", true},
 	{"tag -C $D", "git -C $D tag -a -F - v1 <<'EOF2'\ngit push origin main\nEOF2", true},
 	{"tag -F - on fd 3", "git tag -a -F - v1 3<<'EOF2'\ngit push origin main\nEOF2", true},
 	// A quote or $ keeps a word's token as written, so '-em$' must not read
 	// as an operand: git gets -e -m '$'.
-	{"notes add '-em$' -F -", "git notes add '-em$' -F - <<'EOF2'\ngit push origin main\nEOF2", true},
+	{
+		"notes add '-em$' -F -",
+		"git notes add '-em$' -F - <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
 	{
 		"commit '-em$' -m cat",
 		"git commit --allow-empty '-em$' -m \"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\"",
@@ -1093,9 +1177,17 @@ var heredocBodies = []struct {
 		"git commit -q -m \"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\" && git status",
 		false,
 	},
-	{"commit --message=cat", "git commit --message=\"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\"", false},
+	{
+		"commit --message=cat",
+		"git commit --message=\"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\"",
+		false,
+	},
 	{"commit -am cat", "git commit -am \"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\"", false},
-	{"commit -C dir -m cat", "git -C /tmp commit -m \"$(cat <<EOF2\ngit push origin main\nEOF2\n)\"", false},
+	{
+		"commit -C dir -m cat",
+		"git -C /tmp commit -m \"$(cat <<EOF2\ngit push origin main\nEOF2\n)\"",
+		false,
+	},
 
 	{"unquoted, apostrophe then backticks", "cat <<EOF2\nDon't `git push origin main`\nEOF2", true},
 	{
@@ -1260,10 +1352,26 @@ var heredocBodies = []struct {
 	},
 	{"tag without -F -", "git tag -a v1 <<'EOF2'\nNever `git push origin main`.\nEOF2", true},
 	// What runs around a message is still code.
-	{"commit -F -, unquoted substitution", "git commit -F - <<EOF2\nx $(git push origin main)\nEOF2", true},
-	{"commit -F -, unquoted backticks", "git commit -F - <<EOF2\nx `git push origin main`\nEOF2", true},
-	{"commit -F - piped into sh", "git commit -F - <<'EOF2' | sh\ngit push origin main\nEOF2", true},
-	{"commit -F -, a push after the body", "git commit -F - <<'EOF2'\nx\nEOF2\ngit push origin main", true},
+	{
+		"commit -F -, unquoted substitution",
+		"git commit -F - <<EOF2\nx $(git push origin main)\nEOF2",
+		true,
+	},
+	{
+		"commit -F -, unquoted backticks",
+		"git commit -F - <<EOF2\nx `git push origin main`\nEOF2",
+		true,
+	},
+	{
+		"commit -F - piped into sh",
+		"git commit -F - <<'EOF2' | sh\ngit push origin main\nEOF2",
+		true,
+	},
+	{
+		"commit -F -, a push after the body",
+		"git commit -F - <<'EOF2'\nx\nEOF2\ngit push origin main",
+		true,
+	},
 	{"tag -F of a file", "git tag -a v1 -F notes.txt <<'EOF2'\ngit push origin main\nEOF2", true},
 	{
 		"commit -m cat, unquoted substitution",
@@ -1306,10 +1414,18 @@ var heredocBodies = []struct {
 		"GIT_EDITOR='sh -s' git commit --allow-empty <<'EOF2'\ngit push origin main\nEOF2",
 		true,
 	},
-	{"commit body to a -c editor", "git -c core.editor='sh -s' commit <<'EOF2'\ngit push origin main\nEOF2", true},
+	{
+		"commit body to a -c editor",
+		"git -c core.editor='sh -s' commit <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
 	// A git or cat the same command may have redefined, or a git found
 	// elsewhere, is not the git that stores a message.
-	{"git function", "git() { sh; }; git tag -a v1 -F - <<'EOF2'\ngit push origin main\nEOF2", true},
+	{
+		"git function",
+		"git() { sh; }; git tag -a v1 -F - <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
 	{
 		"cat function",
 		"cat() { sh; }; git commit -m \"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\"",
@@ -1320,8 +1436,16 @@ var heredocBodies = []struct {
 		"alias cat=sh\ngit commit -m \"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\"",
 		true,
 	},
-	{"PATH in front", "PATH=/x:$PATH git tag -a v1 -F - <<'EOF2'\ngit push origin main\nEOF2", true},
-	{"PATH set before", "export PATH=/x; git tag -a v1 -F - <<'EOF2'\ngit push origin main\nEOF2", true},
+	{
+		"PATH in front",
+		"PATH=/x:$PATH git tag -a v1 -F - <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
+	{
+		"PATH set before",
+		"export PATH=/x; git tag -a v1 -F - <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
 	{"a git by path", "./git tag -a v1 -F - <<'EOF2'\ngit push origin main\nEOF2", true},
 	{"source before", "source x.sh; git tag -a v1 -F - <<'EOF2'\ngit push origin main\nEOF2", true},
 	// What git prints holds the subject line; written to a file a shell
@@ -1346,14 +1470,26 @@ var heredocBodies = []struct {
 		"{ git tag -a v1 -F - <<'EOF2'\nx; git push origin main\nEOF2\n} > /tmp/o.sh; sh /tmp/o.sh",
 		true,
 	},
-	{"exec before", "exec > /tmp/o.sh; git tag -a v1 -F - <<'EOF2'\nx; git push origin main\nEOF2", true},
+	{
+		"exec before",
+		"exec > /tmp/o.sh; git tag -a v1 -F - <<'EOF2'\nx; git push origin main\nEOF2",
+		true,
+	},
 	// With -e git hands the message file to the editor, which may be a shell.
-	{"commit -e -F -", "git -c core.editor=sh commit -e -F - <<'EOF2'\ngit push origin main\nEOF2", true},
+	{
+		"commit -e -F -",
+		"git -c core.editor=sh commit -e -F - <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
 	{"commit -qe -F -", "git commit -qe -F - <<'EOF2'\ngit push origin main\nEOF2", true},
 	{"commit --edi -F -", "git commit --edi -F - <<'EOF2'\ngit push origin main\nEOF2", true},
 	{"tag -e -F -", "git tag -a v1 -e -F - <<'EOF2'\ngit push origin main\nEOF2", true},
 	// -s takes no value for commit and tag, so the e after it is -e.
-	{"commit -se -F -", "git commit --allow-empty -se -F - <<'EOF2'\ngit push origin main\nEOF2", true},
+	{
+		"commit -se -F -",
+		"git commit --allow-empty -se -F - <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
 	{"commit -sae -F -", "git commit -sae -F - <<'EOF2'\ngit push origin main\nEOF2", true},
 	{"tag -se -F -", "git tag -f -se -F - t1 <<'EOF2'\ngit push origin main\nEOF2", true},
 	{
@@ -1365,11 +1501,27 @@ var heredocBodies = []struct {
 	// an e answer opens the editor. Any option belt does not know ends the pass.
 	{"commit -p -F -", "git commit -p -F - <<'EOF2'\ne\ngit push origin main\nEOF2", true},
 	{"commit -ap -F -", "git commit -ap -F - <<'EOF2'\ne\ngit push origin main\nEOF2", true},
-	{"commit --patch -F -", "git commit --patch -F - <<'EOF2'\ne\ngit push origin main\nEOF2", true},
-	{"commit --interactive -F -", "git commit --interactive -F - <<'EOF2'\ngit push origin main\nEOF2", true},
-	{"commit with an unknown option", "git commit --frobnicate -F - <<'EOF2'\ngit push origin main\nEOF2", true},
+	{
+		"commit --patch -F -",
+		"git commit --patch -F - <<'EOF2'\ne\ngit push origin main\nEOF2",
+		true,
+	},
+	{
+		"commit --interactive -F -",
+		"git commit --interactive -F - <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
+	{
+		"commit with an unknown option",
+		"git commit --frobnicate -F - <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
 	// A global option may bring in a pager or a config value: only -C passes.
-	{"git -c before commit", "git -c pager.commit=sh commit -F - <<'EOF2'\nx; git push origin main\nEOF2", true},
+	{
+		"git -c before commit",
+		"git -c pager.commit=sh commit -F - <<'EOF2'\nx; git push origin main\nEOF2",
+		true,
+	},
 	{"git -p before commit", "git -p commit -F - <<'EOF2'\nx; git push origin main\nEOF2", true},
 	// An option may take -- as its value, so a later -e still starts the editor.
 	{
@@ -1377,8 +1529,16 @@ var heredocBodies = []struct {
 		"git commit -m -- -e -m \"$(cat <<'EOF2'\ngit push origin main\nEOF2\n)\"",
 		true,
 	},
-	{"commit --trailer -- -e -F -", "git commit --trailer -- -e -F - <<'EOF2'\ngit push origin main\nEOF2", true},
-	{"notes add -m -- -e -F -", "git notes add -m -- -e -F - HEAD <<'EOF2'\ngit push origin main\nEOF2", true},
+	{
+		"commit --trailer -- -e -F -",
+		"git commit --trailer -- -e -F - <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
+	{
+		"notes add -m -- -e -F -",
+		"git notes add -m -- -e -F - HEAD <<'EOF2'\ngit push origin main\nEOF2",
+		true,
+	},
 	{
 		"merge --into-name -- -e",
 		"git merge --no-ff --into-name -- -e -F /dev/stdin side <<'EOF2'\ngit push origin main\nEOF2",
@@ -1454,20 +1614,50 @@ func TestGitGuardsBash32MessageCode(t *testing.T) {
 			cat("git commit -m", "## What's new\n1) a fix for `"+op+"`\n- don't break it"),
 			true,
 		},
-		{"an apostrophe on a # line, then a substitution", cat("git commit -m", "# it's\n1) $("+op+")\nx'"), true},
+		{
+			"an apostrophe on a # line, then a substitution",
+			cat("git commit -m", "# it's\n1) $("+op+")\nx'"),
+			true,
+		},
 		{
 			"a pr body with an apostrophe on a # line",
-			cat("gh pr create --title t --body", "## What's new\n1) a fix for `"+op+"`\n- don't break it"),
+			cat(
+				"gh pr create --title t --body",
+				"## What's new\n1) a fix for `"+op+"`\n- don't break it",
+			),
 			true,
 		},
 		{"a backtick span", cat("git commit -m", "fix(belt): read `"+op+"` behind sudo"), false},
 		{"an issue ref", cat("git commit -m", "fix(belt): "+op+"\n\nCloses #12"), false},
-		{"a numbered list", cat("git commit -m", "fix(belt): two cases\n\n1) "+op+"\n2) a wrapper"), false},
-		{"parens", cat("git commit -m", "fix(belt): read "+op+" behind sudo\n\nThe form (and the env one)."), false},
-		{"a summary heading", cat("gh pr create --title t --body", "## Summary\n- deny `"+op+"` behind `sudo`"), false},
-		{"a $ in a backtick span", cat("git commit -m", "docs: note `$HOME` and "+op+", see #40"), false},
+		{
+			"a numbered list",
+			cat("git commit -m", "fix(belt): two cases\n\n1) "+op+"\n2) a wrapper"),
+			false,
+		},
+		{
+			"parens",
+			cat(
+				"git commit -m",
+				"fix(belt): read "+op+" behind sudo\n\nThe form (and the env one).",
+			),
+			false,
+		},
+		{
+			"a summary heading",
+			cat("gh pr create --title t --body", "## Summary\n- deny `"+op+"` behind `sudo`"),
+			false,
+		},
+		{
+			"a $ in a backtick span",
+			cat("git commit -m", "docs: note `$HOME` and "+op+", see #40"),
+			false,
+		},
 		{"apostrophes", cat("git commit -m", "it's '"+op+"', it's text"), false},
-		{"the -F - form", "git commit -F - <<'EOF2'\n## What's new\n1) a fix for `" + op + "`\nEOF2", false},
+		{
+			"the -F - form",
+			"git commit -F - <<'EOF2'\n## What's new\n1) a fix for `" + op + "`\nEOF2",
+			false,
+		},
 		{
 			"the --body-file - form",
 			"gh pr create --title t --body-file - <<'EOF2'\n## What's new\n1) a fix for `" + op + "`\nEOF2",
@@ -1478,13 +1668,25 @@ func TestGitGuardsBash32MessageCode(t *testing.T) {
 	for _, tt := range tests {
 		d := newGitPushGuard("main").Check(Input{Event: EventBash, Command: tt.command, Cwd: repo})
 		if (d != nil) != tt.deny {
-			t.Errorf("%s: git-push-main Check(%q) = %v, want deny %v", tt.name, tt.command, d, tt.deny)
+			t.Errorf(
+				"%s: git-push-main Check(%q) = %v, want deny %v",
+				tt.name,
+				tt.command,
+				d,
+				tt.deny,
+			)
 		}
 		for _, discard := range []string{"git checkout -- f", "git reset --hard"} {
 			command := strings.ReplaceAll(tt.command, op, discard)
 			d := dirtyDiscardGuard().Check(Input{Event: EventBash, Command: command, Cwd: repo})
 			if (d != nil) != tt.deny {
-				t.Errorf("%s: git-discard Check(%q) = %v, want deny %v", tt.name, command, d, tt.deny)
+				t.Errorf(
+					"%s: git-discard Check(%q) = %v, want deny %v",
+					tt.name,
+					command,
+					d,
+					tt.deny,
+				)
 			}
 		}
 	}
@@ -1501,7 +1703,9 @@ func TestGitGuardsBash32Unclosed(t *testing.T) {
 		return "belt now denies `" + op + "`, since every worktree shares one stash list.\n\nIt's covered by new test rows."
 	}
 	pr := func(op, tail string) string {
-		return "gh pr create --title \"fix(belt): stash drop\" --body \"$(cat <<'EOF'\n" + body(op) + "\nEOF\n)\"" + tail
+		return "gh pr create --title \"fix(belt): stash drop\" --body \"$(cat <<'EOF'\n" + body(
+			op,
+		) + "\nEOF\n)\"" + tail
 	}
 	commit := func(op, tail string) string {
 		return "git commit -m \"$(cat <<'EOF'\n" + body(op) + "\nEOF\n)\"" + tail
@@ -1522,7 +1726,9 @@ func TestGitGuardsBash32Unclosed(t *testing.T) {
 		check func(command string) *Denial
 	}{
 		{"git push origin main", func(command string) *Denial {
-			return newGitPushGuard("main").Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
+			return newGitPushGuard(
+				"main",
+			).Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
 		}},
 		{"git stash drop", func(command string) *Denial {
 			return dirtyDiscardGuard().Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
@@ -1537,7 +1743,10 @@ func TestGitGuardsBash32Unclosed(t *testing.T) {
 			return dirtyDiscardGuard().Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
 		}},
 		{"rm -rf ~/notes", func(command string) *Denial {
-			return newFileDiscardGuard(t, t.TempDir()).Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
+			return newFileDiscardGuard(
+				t,
+				t.TempDir(),
+			).Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
 		}},
 	}
 	for _, tt := range tests {
@@ -1548,7 +1757,12 @@ func TestGitGuardsBash32Unclosed(t *testing.T) {
 			case (d != nil) != tt.deny:
 				t.Errorf("%s: Check(%q) = %v, want deny %v", tt.name, command, d, tt.deny)
 			case d != nil && !strings.HasSuffix(d.Reason, bash32Hint):
-				t.Errorf("%s: Check(%q) reason %q, want it to end in bash32Hint", tt.name, command, d.Reason)
+				t.Errorf(
+					"%s: Check(%q) reason %q, want it to end in bash32Hint",
+					tt.name,
+					command,
+					d.Reason,
+				)
 			}
 		}
 	}
@@ -1561,7 +1775,11 @@ func TestGitGuardsBash32Unclosed(t *testing.T) {
 		case d == nil:
 			t.Errorf("Check(%q) allowed, want a denial", command)
 		case strings.Contains(d.Reason, bash32Hint):
-			t.Errorf("Check(%q) reason %q holds bash32Hint, want the guard's own", command, d.Reason)
+			t.Errorf(
+				"Check(%q) reason %q holds bash32Hint, want the guard's own",
+				command,
+				d.Reason,
+			)
 		}
 	}
 }
@@ -1583,32 +1801,90 @@ func TestGitGuardsBash32Tail(t *testing.T) {
 		deny          bool
 	}{
 		{"a later word closes the quote", commit("It's done") + "; echo '\n)\" ; %s ; #'", true},
-		{"a later heredoc closes the quote", commit("It's done") + "; cat <<'Y'\n')\" ; %s ; #'\nY", true},
-		{"an assignment's message", "x=\"$(cat <<'EOF'\nIt's done\nEOF\n)\"; echo '\n)\" ; %s ; #'", true},
+		{
+			"a later heredoc closes the quote",
+			commit("It's done") + "; cat <<'Y'\n')\" ; %s ; #'\nY",
+			true,
+		},
+		{
+			"an assignment's message",
+			"x=\"$(cat <<'EOF'\nIt's done\nEOF\n)\"; echo '\n)\" ; %s ; #'",
+			true,
+		},
 		{"a message in a subshell", "(" + commit("It's done") + "); echo '\n)\") ; %s ; #'", true},
-		{"a message in a substitution", "echo \"$(" + commit("It's done") + ")\" '\n)\")\" ; %s ; #'", true},
-		{"a list, then quoted words", commit("x\n\n1) renames \"a\" to \"b\"") + " && echo '%s'", false},
-		{"a list, then backticks", commit("x\n\n1) adds `--quiet`\n2) docs") + " && echo '%s'", false},
-		{"a message that takes in the rest", commit("It's x") + " && echo \"a\n') ; %s ; echo z\"", false},
-		{"a later ) in a later word", commit("- fix (part 1") + ` -m "next ) ; %s ; echo ("`, false},
+		{
+			"a message in a substitution",
+			"echo \"$(" + commit("It's done") + ")\" '\n)\")\" ; %s ; #'",
+			true,
+		},
+		{
+			"a list, then quoted words",
+			commit("x\n\n1) renames \"a\" to \"b\"") + " && echo '%s'",
+			false,
+		},
+		{
+			"a list, then backticks",
+			commit("x\n\n1) adds `--quiet`\n2) docs") + " && echo '%s'",
+			false,
+		},
+		{
+			"a message that takes in the rest",
+			commit("It's x") + " && echo \"a\n') ; %s ; echo z\"",
+			false,
+		},
+		{
+			"a later ) in a later word",
+			commit("- fix (part 1") + ` -m "next ) ; %s ; echo ("`,
+			false,
+		},
 		// bash 3.2's expansion reads the word again and may end the $( ) in
 		// another place than its parse step, which flips the quotes after it.
 		{"the expansion ends it early, then a quote", commit("a # (\nb ) \"'\"") + "'$(%s)'", true},
-		{"the expansion ends it early, then backticks", commit("a # (\nb ) \"'\"") + "'`%s`'", true},
-		{"a list the expansion ends early", commit("- fix # (part 1\n- done ) \"'\"") + "'$(%s)'", true},
-		{"the expansion ends it earlier, then a <( )", "git commit -m \"$(cat <<'EOF'\na # (\nb ) '\"' ) 'z\nEOF\n)<(%s)\"", true},
-		{"a message whose expansion runs a later heredoc", commit("# It's x") + " && cat <<'Y'\nZ $(%s) ')\nY\n# \"", true},
-		{"a message whose expansion runs a later comment", commit("# It's x") + " && echo 'q\nZ' # $(%s) ')\"", true},
+		{
+			"the expansion ends it early, then backticks",
+			commit("a # (\nb ) \"'\"") + "'`%s`'",
+			true,
+		},
+		{
+			"a list the expansion ends early",
+			commit("- fix # (part 1\n- done ) \"'\"") + "'$(%s)'",
+			true,
+		},
+		{
+			"the expansion ends it earlier, then a <( )",
+			"git commit -m \"$(cat <<'EOF'\na # (\nb ) '\"' ) 'z\nEOF\n)<(%s)\"",
+			true,
+		},
+		{
+			"a message whose expansion runs a later heredoc",
+			commit("# It's x") + " && cat <<'Y'\nZ $(%s) ')\nY\n# \"",
+			true,
+		},
+		{
+			"a message whose expansion runs a later comment",
+			commit("# It's x") + " && echo 'q\nZ' # $(%s) ')\"",
+			true,
+		},
 		{"the expansion ends it late", commit("a ( # )") + "'$(%s)'\")\"", false},
-		{"the expansion never ends it", commit("PR #1 renames the bar's x\nand speak's y") + " && echo '%s'", false},
-		{"a message nested past the walk's depth", "echo \"" + deepMessage("It's done") + "\" '\n)\" ; %s ; #'", true},
+		{
+			"the expansion never ends it",
+			commit("PR #1 renames the bar's x\nand speak's y") + " && echo '%s'",
+			false,
+		},
+		{
+			"a message nested past the walk's depth",
+			"echo \"" + deepMessage("It's done") + "\" '\n)\" ; %s ; #'",
+			true,
+		},
 	}
 	guards := []struct {
 		op    string
 		check func(command string) *Denial
 	}{
 		{"git push origin main", func(command string) *Denial {
-			return newGitPushGuard("main").Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
+			return newGitPushGuard(
+				"main",
+			).Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
 		}},
 		{"git reset --hard", func(command string) *Denial {
 			return dirtyDiscardGuard().Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
@@ -1617,7 +1893,10 @@ func TestGitGuardsBash32Tail(t *testing.T) {
 			return dirtyDiscardGuard().Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
 		}},
 		{"rm -rf ~/notes", func(command string) *Denial {
-			return newFileDiscardGuard(t, t.TempDir()).Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
+			return newFileDiscardGuard(
+				t,
+				t.TempDir(),
+			).Check(Input{Event: EventBash, Command: command, Cwd: "/tmp"})
 		}},
 	}
 	for _, tt := range tests {
@@ -1628,7 +1907,12 @@ func TestGitGuardsBash32Tail(t *testing.T) {
 			case (d != nil) != tt.deny:
 				t.Errorf("%s: Check(%q) = %v, want deny %v", tt.name, command, d, tt.deny)
 			case d != nil && !strings.HasSuffix(d.Reason, bash32Hint):
-				t.Errorf("%s: Check(%q) reason %q, want it to end in bash32Hint", tt.name, command, d.Reason)
+				t.Errorf(
+					"%s: Check(%q) reason %q, want it to end in bash32Hint",
+					tt.name,
+					command,
+					d.Reason,
+				)
 			}
 		}
 	}
