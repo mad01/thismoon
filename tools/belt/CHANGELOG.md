@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0](https://github.com/mad01/thismoon/compare/belt/v3.0.0...belt/v3.1.0) (2026-12-13)
+
+
+### Features
+
+* **belt:** large-read refuses paging past half a file, and the threshold is 600 lines ([07b7c68](https://github.com/mad01/thismoon/commit/07b7c68addf8257f384ffe81035dd590c40d1e02))
+
 ## [3.0.0](https://github.com/mad01/thismoon/compare/belt/v2.32.0...belt/v3.0.0) (2026-12-13)
 
 
