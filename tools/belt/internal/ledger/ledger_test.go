@@ -445,6 +445,120 @@ func TestBuildKind(t *testing.T) {
 	if got := Build("frobnicate", Input{}, gitloc.Location{}, config.AgentTypes{}).Kind; got != "" {
 		t.Errorf("an event outside the catalog has kind %q, want none", got)
 	}
+	if !validKind.MatchString("belt-ledger.headless-end") {
+		t.Errorf("kind belt-ledger.headless-end is outside the events service's kind pattern")
+	}
+}
+
+// TestBuildHeadlessEnd: a session-end from a run whose entrypoint is set and
+// is not cli (`claude -p`, the SDK) posts under belt-ledger.headless-end, so
+// a workflow on belt-ledger.session-end never starts for it. It keeps the
+// event tag session-end and every other tag. cli or no entrypoint keeps
+// belt-ledger.session-end. Neither kind carries a key, so a resumed
+// session's second end is stored like the first.
+func TestBuildHeadlessEnd(t *testing.T) {
+	const sid = "3f2c1a9e-7b4d-4e8a-9c21-5d6e7f809a1b"
+	tests := []struct {
+		name, entrypoint, reason string
+		wantKind, wantTitle      string
+	}{
+		{
+			"claude -p", "sdk-cli", "other",
+			"belt-ledger.headless-end", "headless session ended (other)",
+		},
+		{
+			"another non-cli entrypoint", "sdk-ts", "",
+			"belt-ledger.headless-end", "headless session ended",
+		},
+		{
+			"interactive terminal", "cli", "prompt_input_exit",
+			"belt-ledger.session-end", "session ended (prompt_input_exit)",
+		},
+		{
+			"no entrypoint", "", "prompt_input_exit",
+			"belt-ledger.session-end", "session ended (prompt_input_exit)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := Input{
+				SessionID: sid, Reason: tt.reason, Entrypoint: tt.entrypoint, Cwd: "/work/repo",
+			}
+			got := Build(EventSessionEnd, in, mainCheckout, config.AgentTypes{})
+			if got.Kind != tt.wantKind || got.Title != tt.wantTitle {
+				t.Errorf("kind, title = %q, %q, want %q, %q",
+					got.Kind, got.Title, tt.wantKind, tt.wantTitle)
+			}
+			if got.Key != "" || got.Level != levelInfo {
+				t.Errorf("key, level = %q, %q, want no key and %q", got.Key, got.Level, levelInfo)
+			}
+			wantTags := map[string]string{
+				"event": "session-end", "session_id": sid, "cwd": "/work/repo",
+				"repo": "github.com/mad01/thismoon", "canonical": "/src/thismoon", "branch": "main",
+			}
+			if tt.entrypoint != "" {
+				wantTags["entrypoint"] = tt.entrypoint
+			}
+			if tt.reason != "" {
+				wantTags["reason"] = tt.reason
+			}
+			if !maps.Equal(got.Tags, wantTags) {
+				t.Errorf("tags = %v, want %v", got.Tags, wantTags)
+			}
+		})
+	}
+}
+
+// TestOnlySessionEndTurnsHeadless: every other event keeps its own kind and
+// title whatever the entrypoint.
+func TestOnlySessionEndTurnsHeadless(t *testing.T) {
+	for _, event := range Events() {
+		if event == EventSessionEnd {
+			continue
+		}
+		in := Input{SessionID: "s1", AgentType: "Explore", Reason: "r", Trigger: "auto"}
+		want := Build(event, in, gitloc.Location{}, config.AgentTypes{})
+		for _, entrypoint := range []string{"sdk-cli", "cli"} {
+			in.Entrypoint = entrypoint
+			got := Build(event, in, gitloc.Location{}, config.AgentTypes{})
+			if got.Kind != "belt-ledger."+event || got.Title != want.Title {
+				t.Errorf("%s with entrypoint %s: kind, title = %q, %q, want %q, %q",
+					event, entrypoint, got.Kind, got.Title, "belt-ledger."+event, want.Title)
+			}
+		}
+	}
+}
+
+// TestBuildTagsCwdAndEntrypoint: every event tags the payload's working
+// directory as cwd and the agent's entrypoint as entrypoint, each only when
+// set.
+func TestBuildTagsCwdAndEntrypoint(t *testing.T) {
+	tests := []struct {
+		name           string
+		in             Input
+		wantCwd        string // "" means the tag must be absent
+		wantEntrypoint string
+	}{
+		{"both set", Input{Cwd: "/work/repo/sub", Entrypoint: "cli"}, "/work/repo/sub", "cli"},
+		{"cwd only", Input{Cwd: "/work/repo"}, "/work/repo", ""},
+		{"entrypoint only", Input{Entrypoint: "sdk-cli"}, "", "sdk-cli"},
+		{"neither set", Input{}, "", ""},
+	}
+	for _, event := range Events() {
+		for _, tt := range tests {
+			t.Run(event+"/"+tt.name, func(t *testing.T) {
+				tags := Build(event, tt.in, gitloc.Location{}, config.AgentTypes{}).Tags
+				for key, want := range map[string]string{
+					"cwd": tt.wantCwd, "entrypoint": tt.wantEntrypoint,
+				} {
+					got, set := tags[key]
+					if got != want || set != (want != "") {
+						t.Errorf("tag %s = %q (set %v), want %q", key, got, set, want)
+					}
+				}
+			})
+		}
+	}
 }
 
 func TestEventsFollowTheCatalog(t *testing.T) {

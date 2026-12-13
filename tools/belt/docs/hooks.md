@@ -3536,10 +3536,22 @@ never reaches the model and never steers the session (`docs/adr/0024`).
   failed turn's API error. It is cut to 500 bytes on a character boundary.
 - **Kind.** `belt-ledger.<event>`, such as `belt-ledger.subagent-stop`, the
   name a reader of the events feed matches on. It keeps that prefix when
-  `ledger.source` names another source.
+  `ledger.source` names another source. A session end from a headless run
+  (`CLAUDE_CODE_ENTRYPOINT` set and not `cli`, such as `sdk-cli` for
+  `claude -p`) takes the kind `belt-ledger.headless-end` and the title
+  "headless session ended (reason)", so a workflow on
+  `belt-ledger.session-end` never starts for it. Its `event` tag stays
+  `session-end`. With `cli` or no entrypoint the kind stays
+  `belt-ledger.session-end`.
+- **Key.** No entry carries one. The events service drops a repeat of a
+  source and key, and a resumed session ends again under the same session
+  id, so a key would lose that second end. A consumer that wants one run per
+  session keys its own events by the `session_id` tag.
 - **Tags.** Every set field, nothing empty: `event`, `session_id`,
   `agent_id`, `agent_type`, `model` and `effort` (subagent-start only, see
-  below), `repo`, `worktree` (only for a linked worktree), `canonical` (the
+  below), `entrypoint` (`CLAUDE_CODE_ENTRYPOINT`, such as `cli` or
+  `sdk-cli`), `cwd` (the payload's working directory), `repo`, `worktree`
+  (only for a linked worktree), `canonical` (the
   main checkout), `branch`, `task_id`, `teammate`, `tool`, `tool_use_id`,
   `notification_type`, `trigger`, `reason`, `error` (stop-failure only),
   `transcript` (the subagent's own transcript when there is one) and
