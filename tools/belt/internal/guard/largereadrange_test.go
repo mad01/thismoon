@@ -79,7 +79,11 @@ func TestLargeReadCountsRangedReads(t *testing.T) {
 		deny          bool
 	}{
 		{name: "first range under the share", in: rangedInput(big, 1, 300)},
-		{name: "ranges up to the share", history: read([2]int{1, 200}), in: rangedInput(big, 201, 200)},
+		{
+			name:    "ranges up to the share",
+			history: read([2]int{1, 200}),
+			in:      rangedInput(big, 201, 200),
+		},
 		{
 			name:    "the range that crosses the share",
 			history: read([2]int{1, 200}, [2]int{201, 400}),
@@ -149,7 +153,11 @@ func TestLargeReadCountsRangedReads(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			writeTestFile(t, transcript, `{"type":"user","message":{"role":"user","content":"hi"}}`+"\n"+tt.history)
+			writeTestFile(
+				t,
+				transcript,
+				`{"type":"user","message":{"role":"user","content":"hi"}}`+"\n"+tt.history,
+			)
 			in := tt.in
 			in.TranscriptPath = transcript
 			d := checkRead(in)
@@ -166,7 +174,11 @@ func TestLargeReadCountsRangedReads(t *testing.T) {
 // csl_ask call, and says in one line that a small region passes.
 func TestLargeReadRangedRefusal(t *testing.T) {
 	_, big, transcript := largeReadHome(t)
-	writeTestFile(t, transcript, readResultLine(big, 1, 200, bigLines)+readResultLine(big, 201, 200, bigLines))
+	writeTestFile(
+		t,
+		transcript,
+		readResultLine(big, 1, 200, bigLines)+readResultLine(big, 201, 200, bigLines),
+	)
 	in := rangedInput(big, 401, 200)
 	in.TranscriptPath = transcript
 	d := checkRead(in)
@@ -226,7 +238,11 @@ func TestLargeReadRangedFollowsConfig(t *testing.T) {
 // own transcript, and the main thread's Reads are not in its context.
 func TestLargeReadRangedCountsTheAgentsOwnReads(t *testing.T) {
 	_, big, transcript := largeReadHome(t)
-	subagent := filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "subagents", "agent-a1.jsonl")
+	subagent := filepath.Join(
+		strings.TrimSuffix(transcript, ".jsonl"),
+		"subagents",
+		"agent-a1.jsonl",
+	)
 	writeTestFile(t, transcript, readResultLine(big, 1, 400, bigLines))
 	writeTestFile(t, subagent, "")
 	in := rangedInput(big, 401, 200)
@@ -264,7 +280,10 @@ func TestLargeReadCountsSinceTheLastCompaction(t *testing.T) {
 			history: read([2]int{501, 800}) + compactLine + read([2]int{1, 300}),
 			in:      rangedInput(big, 301, 150),
 			deny:    true,
-			wants:   []string{"put 300 of them in context", "bring that to 450, past 50% of the file"},
+			wants: []string{
+				"put 300 of them in context",
+				"bring that to 450, past 50% of the file",
+			},
 		},
 		{
 			name:    "only the last compaction counts",

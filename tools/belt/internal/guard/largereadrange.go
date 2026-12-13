@@ -134,7 +134,13 @@ func readSpan(line []byte, file string) (lineSpan, bool) {
 // can still read the lines it is about to edit, and so does a file it
 // edited or wrote. A file past csl_ask's ceiling passes too: no call can
 // read it, and ranges are the way the whole-file refusal points to.
-func (g *LargeRead) checkRanged(in Input, file string, loc cslindex.Located, lines int, asked readRange) *Denial {
+func (g *LargeRead) checkRanged(
+	in Input,
+	file string,
+	loc cslindex.Located,
+	lines int,
+	asked readRange,
+) *Denial {
 	now := asked.span(lines)
 	if now.size() <= g.smallRange {
 		return nil
@@ -152,7 +158,11 @@ func (g *LargeRead) checkRanged(in Input, file string, loc cslindex.Located, lin
 	if !g.pastShare(after, lines) {
 		return nil
 	}
-	cost := fmt.Sprintf("this one would bring that to %d, past %s of the file", after, percent(g.share))
+	cost := fmt.Sprintf(
+		"this one would bring that to %d, past %s of the file",
+		after,
+		percent(g.share),
+	)
 	if g.pastShare(before, lines) {
 		cost = fmt.Sprintf("that is past %s of the file already", percent(g.share))
 	}

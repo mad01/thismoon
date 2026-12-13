@@ -143,7 +143,9 @@ func (g *LargeRead) refuse(file string, loc cslindex.Located, lines, read int) *
 		edit = fmt.Sprintf(
 			"When you will edit it, Read only the lines you will change: your Reads already cover %d of its lines, "+
 				"past %s, so only a range of at most %d lines passes this guard.",
-			read, percent(g.share), g.smallRange,
+			read,
+			percent(g.share),
+			g.smallRange,
 		)
 	}
 	return Reasonf(
@@ -326,7 +328,8 @@ func compactBoundary(line []byte) bool {
 		Type    string `json:"type"`
 		Subtype string `json:"subtype"`
 	}
-	return json.Unmarshal(line, &rec) == nil && rec.Type == "system" && rec.Subtype == "compact_boundary"
+	return json.Unmarshal(line, &rec) == nil && rec.Type == "system" &&
+		rec.Subtype == "compact_boundary"
 }
 
 // editsFile reports whether a transcript line holds an Edit, Write or

@@ -347,7 +347,12 @@ func TestLargeReadCountsLines(t *testing.T) {
 		deny     bool
 	}{
 		{"exactly the default", textLines(config.DefaultLargeFileLines), 0, true},
-		{"last line without a newline", textLines(config.DefaultLargeFileLines-1) + "last", 0, true},
+		{
+			"last line without a newline",
+			textLines(config.DefaultLargeFileLines-1) + "last",
+			0,
+			true,
+		},
 		{"one line short", textLines(config.DefaultLargeFileLines - 1), 0, false},
 		{"configured threshold reached", textLines(50), 50, true},
 		{"configured threshold missed", textLines(49), 50, false},
