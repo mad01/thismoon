@@ -34,8 +34,9 @@ reads. A read with `wait` holds until an event with a kind is stored, up to
 
 The store is one append-only JSONL file per source under
 {{.StorePath}}/sources/ (override with EVENTS_WORKDIR), one JSON event per
-line, oldest first. Each source keeps its newest 500 events in memory. An
-older event with a kind also stays until it is 168h old, up to 20,000 events
+line, oldest first. Each source keeps its newest `--per-source-cap` events
+in memory: 500 by default, 2,500 under the ralph recipe. An older event with
+a kind also stays until it is 168h old, up to 20,000 events
 with a kind per source (`--kind-keep`, `--kind-cap`). The cut runs at each
 append to the source and at load. A file that outgrows 1.5x the events its
 source holds is compacted, rewritten atomically from memory. The store drops
