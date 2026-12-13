@@ -481,7 +481,8 @@ the original command:
 t-man add --name events \
   --extra-log sandbox=$HOME/.local/share/speak/logs/sandbox-denials.log \
   -- $HOME/code/bin/srt-run $HOME/.config/srt/events.json \
-  $HOME/code/bin/events serve --port 7430 --workdir $HOME/.local/share/events
+  $HOME/code/bin/events serve --port 7430 --workdir $HOME/.local/share/events \
+  --per-source-cap 2500
 ```
 
 events, moondb, present serve, deps, status and speak-web run this way.

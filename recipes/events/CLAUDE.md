@@ -19,8 +19,13 @@ ralph merges the recipe with the identity `thismoon/events`. The package
   guard skips the restart on first install (before registration).
 - **`hooks.builds.events_service`**: `t-man add --name events --extra-log
   sandbox=… -- srt-run ~/.config/srt/events.json events serve --port 7430
-  --workdir ~/.local/share/events`. Idempotent; `run = "always"` self-heals
-  if the agent was removed. Guarded on t-man being on PATH.
+  --workdir ~/.local/share/events --per-source-cap 2500`. Idempotent; `run =
+  "always"` self-heals if the agent was removed. A changed argument makes
+  `t-man add` rewrite the plist and restart serve, so the next `ralph up`
+  applies it. Guarded on t-man being on PATH.
+- **2,500 events per source**, five times serve's default of 500, so a
+  busy producer such as belt keeps more history of its plain events. Events
+  with a kind keep serve's defaults: a week, up to 20,000 per source.
 - **`dotfiles.events_srt_settings`**: links `events.srt.json` to
   `~/.config/srt/events.json`. The file is rendered from `spec.access` in
   `services/events/service-info.yaml` by `make sandbox-settings`; edit the

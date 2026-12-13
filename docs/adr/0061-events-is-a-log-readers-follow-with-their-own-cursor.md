@@ -44,7 +44,8 @@ MCP), and a reader needs a cursor and a loss flag beside the events.
   serve keeps none.
 - A source keeps its newest 500 events, as before. An event with a kind is
   also kept until it is a week old, up to 20,000 per source. Both limits are
-  serve flags.
+  serve flags. The events recipe runs serve with the first set to 2,500, so
+  a source's events without a kind reach back about a month.
 - An event with a kind that leaves the store, cut by those limits or purged,
   raises a lost mark. The mark is saved before the event's line is erased
   from disk. A reader whose cursor is below the mark gets `gap: true`.
@@ -59,7 +60,7 @@ MCP), and a reader needs a cursor and a loss flag beside the events.
   cap, loses nothing. A breach shows as `gap`, and what to do about it is the
   reader's call.
 - The store is larger: a source holds up to 20,500 events in memory, where
-  it held 500.
+  it held 500. With the recipe's cap of 2,500 that is 22,500.
 - Ids are stamps that always rise, not readings of the clock. After the
   clock steps back, new events carry times just past the newest one until
   the clock passes it.
