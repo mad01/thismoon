@@ -44,7 +44,8 @@ func TestToInputRead(t *testing.T) {
 					tt.ranged,
 				)
 			}
-			if in.ToolInput["offset"] != tt.input["offset"] || in.ToolInput["limit"] != tt.input["limit"] {
+			if in.ToolInput["offset"] != tt.input["offset"] ||
+				in.ToolInput["limit"] != tt.input["limit"] {
 				t.Errorf("toInput tool input = %v, want the payload's %v", in.ToolInput, tt.input)
 			}
 		})
@@ -125,7 +126,10 @@ func TestRunReadDeniesAWholeReadOfALargeIndexedFile(t *testing.T) {
 		t.Fatalf("decode decision from %q: %v", out.String(), err)
 	}
 	if d.HookSpecificOutput.PermissionDecision != "deny" ||
-		!strings.Contains(d.HookSpecificOutput.PermissionDecisionReason, "put 400 of them in context") {
+		!strings.Contains(
+			d.HookSpecificOutput.PermissionDecisionReason,
+			"put 400 of them in context",
+		) {
 		t.Errorf("decision = %+v, want the ranged belt[large-read] deny", d.HookSpecificOutput)
 	}
 }

@@ -58,7 +58,13 @@ func TestRangedReadValues(t *testing.T) {
 			"guards:\n  large-read:\n    ranged_read_share: 0.75\n    small_range_lines: 40\n",
 			0.75, 40, "",
 		},
-		{"share of 1", "guards:\n  large-read:\n    ranged_read_share: 1\n", 1, DefaultSmallRangeLines, ""},
+		{
+			"share of 1",
+			"guards:\n  large-read:\n    ranged_read_share: 1\n",
+			1,
+			DefaultSmallRangeLines,
+			"",
+		},
 		{
 			"share above 1",
 			"guards:\n  large-read:\n    ranged_read_share: 1.5\n",
