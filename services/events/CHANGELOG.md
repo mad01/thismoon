@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/mad01/thismoon/compare/events/v0.18.0...events/v1.0.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **belt:** give a headless session end its own kind ([#701](https://github.com/mad01/thismoon/issues/701))
+
+### Features
+
+* **belt:** give a headless session end its own kind ([#701](https://github.com/mad01/thismoon/issues/701)) ([dd18b72](https://github.com/mad01/thismoon/commit/dd18b728d68c74b9768478d568ad4ce69f76075f))
+
 ## [0.18.0](https://github.com/mad01/thismoon/compare/events/v0.17.0...events/v0.18.0) (2026-12-12)
 
 
