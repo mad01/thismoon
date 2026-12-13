@@ -102,6 +102,10 @@ events by the `session_id` tag.
 |--------|------|---------------|-----|
 | `belt` | `belt.override.set` | `belt override set` turns a guard override on | none |
 | `belt` | `belt.override.extended` | `belt override extend` pushes an override's expiry | none |
+| `belt` | `belt.guard.denied` | a guard denied a tool call, at `warn` | none |
+| `belt` | `belt.guard.advised` | a guard in hint mode let a call through with advice, at `info` | none |
+| `belt` | `belt.guard.warned` | a guard let through a call it would have denied, in soft mode or under a commit-guard override, at `warn` | none |
+| `belt` | `belt.hint.fired` | a hint added advice to a tool call or to a session or subagent start, at `info`. `agent-memory` and a custom hint set to `skip_event` post nothing | none |
 | `belt-ledger` | `belt-ledger.<event>` | `belt record <event>`, for each of its ten lifecycle events (`subagent-start`, `subagent-stop`, `task-completed`, `teammate-idle`, `permission-denied`, `notification`, `pre-compact`, `post-compact`, `session-end`, `stop-failure`) | none |
 | `belt-ledger` | `belt-ledger.headless-end` | `belt record session-end` for a headless run, one whose `CLAUDE_CODE_ENTRYPOINT` is set and is not `cli`. A headless run (`claude -p`, the SDK) ends under this kind, never under `belt-ledger.session-end`; its `event` tag stays `session-end` | none |
 | `csl` | `csl.sync.completed` | a sync run that pulled, indexed, pruned, or had a pull fail | none |
@@ -132,13 +136,14 @@ events by the `session_id` tag.
 | `t-man` | `t-man.service.created`, `.updated`, `.removed` | a reconcile created, updated or removed a service | none |
 | `t-man` | `t-man.service.create-failed`, `.update-failed`, `.delete-failed` | that reconcile action failed | none |
 
-Two producers post events with no kind on purpose. belt's guard denials,
-hint fires, soft-mode warnings and its own errors can fire on every tool
-call; with a kind, each would be held for a week instead of falling out
-past the newest 500. The ledger's `belt record failed` entry reports a bug
-in belt itself, which would fire on every hook call too. A `belt-ledger`
-entry keeps the `belt-ledger.` prefix when `ledger.source` names another
-source.
+belt and the ledger post their own errors with no kind, on purpose: an
+unreadable payload or config, a custom guard or hint whose command fails, a
+recovered panic, and the ledger's `belt record failed` entry. Each reports
+a fault in belt or its setup, which fires on every hook call until someone
+fixes it. With a kind, each would be held for a week, up to the 20,000
+events with a kind a source keeps, instead of falling out past the newest
+plain events. A `belt-ledger` entry keeps the `belt-ledger.` prefix when
+`ledger.source` names another source.
 
 ## Endpoints
 
@@ -175,9 +180,9 @@ On a standalone install, register the server once: `claude mcp add --scope user 
 - Binary: `~/code/bin/events`
 - Web + API: `http://events.this/` (or `http://localhost:7430/`)
 
-Each source keeps its newest 500 events in memory (`--per-source-cap`). An
-older event with a kind also stays for a week (`--kind-keep`), up to 20,000
-per source (`--kind-cap`). Once a source file grows past 1.5× the events
+Each source keeps its newest 500 events in memory (`--per-source-cap`); the
+ralph recipe runs serve with 2,500. An older event with a kind also stays
+for a week (`--kind-keep`), up to 20,000 per source (`--kind-cap`). Once a source file grows past 1.5× the events
 the source holds in lines, it's compacted in place (temp file + rename). Event IDs are time-sortable, so lexical order is time order;
 the ID doubles as the `after_id` cursor for polling. Removing the service doesn't
 delete the JSONL files.

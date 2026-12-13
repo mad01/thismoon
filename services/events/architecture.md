@@ -81,8 +81,9 @@ lost mark, the newest id of an event with a kind that left the store.
 The store lives under `~/.local/share/events/` (overridable with
 `EVENTS_WORKDIR`) as one JSONL file per source:
 `sources/<source>.jsonl`, one JSON event per line, oldest first. Each source
-keeps its newest 500 events in memory. An older event with a kind also stays
-until it is 168 hours old, up to 20,000 events with a kind per source. So a
+keeps its newest 500 events in memory (`--per-source-cap`; the ralph recipe
+sets 2,500). An older event with a kind also stays until it is 168 hours
+old, up to 20,000 events with a kind per source. So with the defaults a
 source holds at most 20,500. The cut runs at each append and at load. An
 event with a kind that it drops raises the lost mark, which serve saves to
 `feed-lost.json` before a rewrite or a purge erases the event's line.
