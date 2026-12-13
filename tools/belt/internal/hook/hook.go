@@ -417,7 +417,15 @@ func (rn runner) recoverHint(event string) {
 		return
 	}
 	defer func() { _ = recover() }()
-	rn.emit(beltEvent("error", "", "belt hint failed", fmt.Sprint(v), map[string]string{"event": event}))
+	rn.emit(
+		beltEvent(
+			"error",
+			"",
+			"belt hint failed",
+			fmt.Sprint(v),
+			map[string]string{"event": event},
+		),
+	)
 }
 
 // RunRecord reads a lifecycle hook payload from r and records the event to

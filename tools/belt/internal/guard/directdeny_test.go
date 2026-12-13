@@ -115,7 +115,12 @@ var directBlocks = []directBlock{
 	},
 	{
 		tool: "az", plain: "group delete -n g --yes",
-		before: []string{"--subscription s", "--subscription=s", "--only-show-errors", `--subscription "$SUB"`},
+		before: []string{
+			"--subscription s",
+			"--subscription=s",
+			"--only-show-errors",
+			`--subscription "$SUB"`,
+		},
 		passes: []string{"group list", "group show -n g", "group create -n g -l westeurope"},
 	},
 	{
@@ -193,14 +198,28 @@ var directBlocks = []directBlock{
 	{
 		tool: "mariadb", plain: "-e 'DROP DATABASE x'",
 		before: []string{"-h h", "-u u", "--host=h", "-uroot", `-D "$DB"`},
-		denies: []string{"-e 'TRUNCATE t'", "-e 'DELETE FROM t'", `-e"DROP DATABASE x"`, "-uroot -e'truncate t'"},
+		denies: []string{
+			"-e 'TRUNCATE t'",
+			"-e 'DELETE FROM t'",
+			`-e"DROP DATABASE x"`,
+			"-uroot -e'truncate t'",
+		},
 		passes: []string{"-e 'select 1'", `-e"show tables"`},
 	},
 	{
 		tool: "sqlite3", plain: "app.db 'DROP TABLE t'",
 		before: []string{"-bail", "-cmd '.timeout 1000'", "-header -csv", `-init "$RC"`},
-		denies: []string{"app.db 'DELETE FROM t'", `-cmd"DROP TABLE t" app.db`, `app.db "DELETE/**/FROM t"`},
-		passes: []string{"app.db 'select 1'", "app.db .tables", "app.db '.schema t'", `-cmd".timeout 1000" app.db .tables`},
+		denies: []string{
+			"app.db 'DELETE FROM t'",
+			`-cmd"DROP TABLE t" app.db`,
+			`app.db "DELETE/**/FROM t"`,
+		},
+		passes: []string{
+			"app.db 'select 1'",
+			"app.db .tables",
+			"app.db '.schema t'",
+			`-cmd".timeout 1000" app.db .tables`,
+		},
 	},
 	{
 		tool: "dropdb", plain: "mydb",
@@ -213,14 +232,26 @@ var directBlocks = []directBlock{
 	},
 	{
 		tool: "redis-cli", plain: "FLUSHALL",
-		before: []string{"-h h", "-p 6379", "-n 2", "-a pw", "-n2", `-a "$PW"`, "--no-auth-warning"},
+		before: []string{
+			"-h h",
+			"-p 6379",
+			"-n 2",
+			"-a pw",
+			"-n2",
+			`-a "$PW"`,
+			"--no-auth-warning",
+		},
 		denies: []string{"flushdb", "-h h flushall async"},
 		passes: []string{"get k", "-n 2 keys '*'", "info", "-h h ping"},
 	},
 	{
 		tool: "prisma", plain: "migrate reset --force",
 		before: []string{"--schema s.prisma", "--schema=s.prisma", `--schema "$S"`},
-		denies: []string{"db push --accept-data-loss", "db push --force-reset", "db push --schema s.prisma --accept-data-loss"},
+		denies: []string{
+			"db push --accept-data-loss",
+			"db push --force-reset",
+			"db push --schema s.prisma --accept-data-loss",
+		},
 		passes: []string{"migrate status", "db push", "migrate dev", "generate"},
 	},
 	{
@@ -230,24 +261,53 @@ var directBlocks = []directBlock{
 			"db:drop:all", "db:reset", "db:purge", "db:drop DISABLE_DATABASE_ENVIRONMENT_CHECK=1",
 			"RAILS_ENV=x db:reset", "db:create db:purge",
 		},
-		passes: []string{"db:migrate", "db:migrate:status", "db:seed", "db:dropper", "RAILS_ENV=x db:migrate", "db:create db:migrate"},
+		passes: []string{
+			"db:migrate",
+			"db:migrate:status",
+			"db:seed",
+			"db:dropper",
+			"RAILS_ENV=x db:migrate",
+			"db:create db:migrate",
+		},
 	},
 	{
 		tool: "rake", plain: "db:drop",
 		before: []string{"-f Rakefile", "--trace", "-f=Rakefile"},
-		denies: []string{"db:drop:all", "db:reset", "db:purge", "RAILS_ENV=production db:drop", "db:create db:drop"},
+		denies: []string{
+			"db:drop:all",
+			"db:reset",
+			"db:purge",
+			"RAILS_ENV=production db:drop",
+			"db:create db:drop",
+		},
 		passes: []string{"db:migrate", "-T", "db:create db:migrate"},
 	},
 	{
 		tool: "terraform", plain: "state rm aws_x.y",
 		before: []string{"-chdir=infra", `-chdir="$DIR"`},
-		denies: []string{"destroy", "workspace delete dev", "apply -destroy", "-chdir=infra apply -auto-approve -destroy"},
-		passes: []string{"plan", "state list", "workspace list", "plan -destroy", "apply -destroy=false"},
+		denies: []string{
+			"destroy",
+			"workspace delete dev",
+			"apply -destroy",
+			"-chdir=infra apply -auto-approve -destroy",
+		},
+		passes: []string{
+			"plan",
+			"state list",
+			"workspace list",
+			"plan -destroy",
+			"apply -destroy=false",
+		},
 	},
 	{
 		tool: "tofu", plain: "destroy",
 		before: []string{"-chdir=infra", `-chdir="$DIR"`},
-		denies: []string{"apply -destroy", "apply -destroy=true", "state rm a.b", "workspace delete dev"},
+		denies: []string{
+			"apply -destroy",
+			"apply -destroy=true",
+			"state rm a.b",
+			"workspace delete dev",
+		},
 		passes: []string{"plan", "apply -destroy=false", "plan -destroy", "state list"},
 	},
 	{
@@ -279,8 +339,21 @@ var directBlocks = []directBlock{
 	},
 	{
 		tool: "helm", plain: "uninstall rel",
-		before: []string{"-n ns", "--kube-context c", "--kubeconfig k", "--namespace=ns", "-nns", `-n "$NS"`},
-		denies: []string{"delete rel", "del rel", "un rel", "-n ns uninstall rel --keep-history", "$'uninstall' r"},
+		before: []string{
+			"-n ns",
+			"--kube-context c",
+			"--kubeconfig k",
+			"--namespace=ns",
+			"-nns",
+			`-n "$NS"`,
+		},
+		denies: []string{
+			"delete rel",
+			"del rel",
+			"un rel",
+			"-n ns uninstall rel --keep-history",
+			"$'uninstall' r",
+		},
 		passes: []string{"list", "status rel", "upgrade rel chart", "history rel", "undo rel"},
 	},
 }
@@ -506,7 +579,9 @@ func TestDirectDenyListReadsPastLaunchers(t *testing.T) {
 // read finds, for the tranche rows behind a launcher, split as text and as
 // the shell passes them.
 func TestLaunchedDenyReadsEveryWord(t *testing.T) {
-	patterns := compilePatterns(append(slices.Clone(trancheEntries), "rm -rf", "kubectl delete", `re:\bwipefs\b`))
+	patterns := compilePatterns(
+		append(slices.Clone(trancheEntries), "rm -rf", "kubectl delete", `re:\bwipefs\b`),
+	)
 	commands := []string{
 		"'' kubectl delete pod x", `"kubectl" "delete" pod x`, `[ "kubectl", "delete" ]`,
 		"' kubectl delete pod x'", `"" rm -rf /x`, "x wipefs -a /dev/sdb",
@@ -701,7 +776,9 @@ func TestLaunchedDenyReadIsLinear(t *testing.T) {
 // for a wrapper, a settings entry asks the user to run it, and a command a
 // launcher runs that no entry names passes.
 func TestScriptDenyListReadsPastLaunchers(t *testing.T) {
-	g := NewScriptDenyList(scriptDenyConfig([]string{"kubectl delete"}, []string{"rm -rf", `re:\bwipefs\b`}))
+	g := NewScriptDenyList(
+		scriptDenyConfig([]string{"kubectl delete"}, []string{"rm -rf", `re:\bwipefs\b`}),
+	)
 	tests := []struct {
 		command, want string
 	}{
@@ -853,7 +930,10 @@ func TestDirectDenyListRunsBeforeScriptDenyList(t *testing.T) {
 	at := slices.Index(ids, DirectDenyListID)
 	if at < 0 || ids[at+1] != ScriptDenyListID || at < slices.Index(ids, GitDiscardID) ||
 		at < slices.Index(ids, GitPushMainID) {
-		t.Fatalf("direct-deny-list must run after the git guards, right before script-deny-list: %v", ids)
+		t.Fatalf(
+			"direct-deny-list must run after the git guards, right before script-deny-list: %v",
+			ids,
+		)
 	}
 	cfg := config.Config{ClaudeDeny: []string{"kubectl delete"}}
 	d := Run(Input{Event: EventBash, Command: "sudo kubectl delete pod x"}, cfg)
@@ -884,7 +964,13 @@ func TestScriptDenyListAsksForSettingsEntries(t *testing.T) {
 			continue
 		}
 		if !strings.Contains(d.Reason, tt.want) || strings.Contains(d.Reason, tt.never) {
-			t.Errorf("%q: reason %q\nwant it to hold %q and not %q", tt.command, d.Reason, tt.want, tt.never)
+			t.Errorf(
+				"%q: reason %q\nwant it to hold %q and not %q",
+				tt.command,
+				d.Reason,
+				tt.want,
+				tt.never,
+			)
 		}
 	}
 }

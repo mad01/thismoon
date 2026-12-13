@@ -327,7 +327,9 @@ func newDiscardJudge(g *FileDiscard) *discardJudge {
 	home := g.home()
 	j := &discardJudge{
 		g: g, scan: rmScan{home: home, vars: map[string]tempVar{}}, home: home,
-		deadline: time.Now().Add(g.budget), spellings: map[string]string{}, walked: map[walkKey]bool{},
+		deadline: time.Now().
+			Add(g.budget),
+		spellings: map[string]string{}, walked: map[walkKey]bool{},
 		covered: map[int]bool{}, funcs: map[string]bool{}, committed: map[string]bool{},
 	}
 	if home != "" {
@@ -426,7 +428,13 @@ func (j *discardJudge) shapeCall(name string, words, args []shWord, s walkStep) 
 // edits: each operand, where an operand that is fd's mark stands for the
 // paths a feeder hands it, and one that is a whole $( ) or backtick
 // substitution for the paths that feeder prints.
-func (j *discardJudge) lossCall(call *lossCall, name string, args []shWord, s walkStep, fd *pathFeed) *fileLoss {
+func (j *discardJudge) lossCall(
+	call *lossCall,
+	name string,
+	args []shWord,
+	s walkStep,
+	fd *pathFeed,
+) *fileLoss {
 	ops := lossOperands(name, args)
 	for _, op := range ops {
 		if fd == nil || op.word.raw != feedMark {
@@ -444,7 +452,12 @@ func (j *discardJudge) lossCall(call *lossCall, name string, args []shWord, s wa
 // callOperand judges one operand of a loss call (lossCall). A file an
 // in-place edit names as plain text passes (namedLiterally,
 // docs/adr/0033).
-func (j *discardJudge) callOperand(call *lossCall, op lossOperand, s walkStep, fd *pathFeed) *fileLoss {
+func (j *discardJudge) callOperand(
+	call *lossCall,
+	op lossOperand,
+	s walkStep,
+	fd *pathFeed,
+) *fileLoss {
 	v, lit := op.word.literal()
 	switch {
 	case fd != nil && lit && v == fd.mark:
@@ -452,8 +465,10 @@ func (j *discardJudge) callOperand(call *lossCall, op lossOperand, s walkStep, f
 	case fd != nil && fd.mark != feedMark && strings.Contains(op.word.raw, fd.mark):
 		return j.unknown(unresolvable(call, op.word))
 	case fd != nil && fd.inMatchDir && (!lit || !path.IsAbs(v)):
-		return j.unknown(&fileLoss{call: call, why: "`" + op.word.raw + "` is relative to the folder of " +
-			"each match, so belt cannot tell which path it names"})
+		return j.unknown(
+			&fileLoss{call: call, why: "`" + op.word.raw + "` is relative to the folder of " +
+				"each match, so belt cannot tell which path it names"},
+		)
 	}
 	if body, ok := substBody(op.word); ok {
 		return j.fed(call, op, substFeed(op.word, body), s)
