@@ -27,10 +27,10 @@ const TODO_BLUE = '#4589ff'
 const QUESTION_PURPLE = '#a56eff'
 
 // Gray for work set aside on purpose: present but quiet. Carbon's gray 50.
-const PARKED_GRAY = '#8d8d8d'
+const HOLD_GRAY = '#8d8d8d'
 
 const COLORS: Record<Level, string | undefined> = {
-  parked: PARKED_GRAY,
+  hold: HOLD_GRAY,
   todo: TODO_BLUE,
   ok: 'success',
   watch: WATCH_ORANGE,
@@ -51,7 +51,7 @@ export const register: Register = on => {
   // ```status-lines fence also draws a dim line between rows (the engine
   // passes only the info string's first word, so it is a second name). A
   // fence with no rows draws as a normal code block. A table with open
-  // questions or parked rows ends with a line that counts them.
+  // questions or rows on hold ends with a line that counts them.
   on('ui.render', { component: 'CodeBlock', props: { language: [STATUS, STATUS_LINES] } }, async ($, e, next) => {
     const { Box, Link, Text } = $.ui.resolve(e)
     if (!e.props.isClosed) return <Box />
