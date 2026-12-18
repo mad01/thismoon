@@ -347,6 +347,7 @@ component, is in [docs/RELEASING.md](docs/RELEASING.md).
 | `mods/` | Claude Code mods: optional status lines and hooks, installed from the `thismoon` plugin marketplace |
 | `examples/dotfiles/` | Worked private config repo: overlays + example CLAUDE.md |
 | `llms.txt` | Index of the docs for agents and LLM crawlers, one line per component and guide |
+| `llms-full.txt` | The docs `llms.txt` links, whole and in one file, written by `make llms-full` |
 | `docs/adr/` | Architecture decision records, pointed at from code and docs as `docs/adr/NNNN` and checked by `go test ./kit/adrcheck/` |
 | `docs/GETTING-STARTED.md` | Install guide: one tool vs the fleet |
 | `docs/HOW-IT-FITS-TOGETHER.md` | The fleet pitch, ralph vocabulary, rollout order |
