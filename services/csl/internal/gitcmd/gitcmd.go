@@ -42,11 +42,22 @@ var overrides = []string{
 	"-c", "hook.pre-auto-gc.enabled=false",
 }
 
+// env is what every git csl runs adds to csl's own environment. git passes
+// it on to every git it starts.
+//
+//   - GIT_NO_LAZY_FETCH=1: in a checkout whose config marks a promisor
+//     remote, a read that needs an object the checkout lacks fetches it,
+//     and the fetch runs the upload-pack or ssh command the checkout's own
+//     config names for that remote. With this set, the read fails instead.
+var env = []string{"GIT_NO_LAZY_FETCH=1"}
+
 // Command returns the git command that runs args in dir with the
-// overrides in front of them. ctx stops it as exec.CommandContext does; a
-// caller sets its own process group, cancel and wait delay on the result.
+// overrides in front of them and env added to the environment. ctx stops
+// it as exec.CommandContext does; a caller sets its own process group,
+// cancel and wait delay on the result, and keeps Env as it is.
 func Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", slices.Concat(overrides, args)...)
 	cmd.Dir = dir
+	cmd.Env = slices.Concat(cmd.Environ(), env)
 	return cmd
 }
