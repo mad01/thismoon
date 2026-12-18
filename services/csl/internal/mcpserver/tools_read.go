@@ -1,7 +1,6 @@
 package mcpserver
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mad01/thismoon/services/csl/internal/linerange"
 	"github.com/mad01/thismoon/services/csl/internal/repo/repopath"
 )
 
@@ -120,25 +120,14 @@ func readLines(path string, start, end int) ([]readLine, int, error) {
 	}
 	defer f.Close()
 
-	scanner := bufio.NewScanner(f)
-	// Increase the buffer so lines longer than 64 KB don't trip the scanner.
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-
-	lines := make([]readLine, 0, 256)
-	lineNum := 0
-	for scanner.Scan() {
-		lineNum++
-		if start > 0 && lineNum < start {
-			continue
-		}
-		if end > 0 && lineNum > end {
-			// Keep counting for the total but stop collecting.
-			continue
-		}
-		lines = append(lines, readLine{Number: lineNum, Text: scanner.Text()})
-	}
-	if err := scanner.Err(); err != nil {
+	read, total, err := linerange.Read(f, start, end)
+	if err != nil {
 		return nil, 0, fmt.Errorf("read %s: %w", path, err)
 	}
-	return lines, lineNum, nil
+	// Never nil, so a range with no lines is "lines": [] in the result.
+	lines := make([]readLine, 0, len(read))
+	for _, l := range read {
+		lines = append(lines, readLine(l))
+	}
+	return lines, total, nil
 }

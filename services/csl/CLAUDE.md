@@ -38,6 +38,8 @@ internal/
   outline/         the repo outline behind `csl outline` / csl_outline:
                     definitions from symbols/ ranked by cross-file reference
                     count, read straight from the working tree
+  linerange/       the one line-range reader, shared by `csl read`, csl_read
+                    and engine/
   semantic/        text embedding + code chunking for vector search, and the
                     docs index (docs.go, docs_search.go, and the search's
                     own refresh in docs_refresh.go): markdown of the
