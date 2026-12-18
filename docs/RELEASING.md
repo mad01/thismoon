@@ -128,8 +128,8 @@ On a release of that component, the artifacts job:
    `io.github.mad01` name space with no secret stored in the repo.
 
 The registry refuses a second publish of a version with other content, so a
-wrong description is fixed by the next release. `clipboard` is the one
-component listed so far. To list another, add its `server.json`;
+wrong description is fixed by the next release. Every component
+whose CLI has an `mcp` subcommand is listed. A new one needs its `server.json`;
 `bash .github/scripts/mcpb-pack-test.sh` checks the file and CI runs it.
 
 Artifacts target darwin/arm64 only; the platform is macOS-focused and the

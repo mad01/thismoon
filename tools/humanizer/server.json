@@ -1,0 +1,29 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mad01/humanizer",
+  "title": "humanizer",
+  "description": "Detects AI-writing patterns in prose and profiles voice. Needs vale. macOS on Apple Silicon only.",
+  "version": "0.0.0",
+  "repository": {
+    "url": "https://github.com/mad01/thismoon",
+    "source": "github",
+    "subfolder": "tools/humanizer"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/mad01/thismoon/releases/download/mcpb-humanizer-0.0.0/humanizer_v0.0.0_darwin_arm64.mcpb",
+      "version": "0.0.0",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}
