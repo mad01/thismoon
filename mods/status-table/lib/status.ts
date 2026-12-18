@@ -10,7 +10,7 @@
 // the cell takes that level, and the prefix is dropped from its text.
 // A markdown link `[label](url)` in any cell draws as its label, clickable.
 
-export type Level = 'parked' | 'todo' | 'ok' | 'watch' | 'question' | 'bad' | 'none'
+export type Level = 'hold' | 'todo' | 'ok' | 'watch' | 'question' | 'bad' | 'none'
 
 // cellLevels[0] is the row's level; a cell without a state prefix is `none`.
 export type StatusRow = { level: Level; cells: string[]; cellLevels: Level[] }
@@ -22,7 +22,7 @@ export type StatusTable = {
 }
 
 const LEVEL_WORDS: Record<Exclude<Level, 'none'>, readonly string[]> = {
-  parked: ['parked', 'hold', 'deferred'],
+  hold: ['hold', 'parked', 'deferred'],
   todo: ['todo', 'planned', 'later'],
   ok: ['ok', 'good', 'pass', 'passed', 'done', 'green', 'healthy', 'up', 'ready'],
   watch: ['watch', 'changed', 'change', 'warn', 'warning', 'pending', 'check', 'orange', 'degraded', 'slow', 'wip'],
@@ -34,7 +34,7 @@ const LEVELS = Object.keys(LEVEL_WORDS) as Exclude<Level, 'none'>[]
 
 // The mark drawn before the state word, so the level reads without color.
 export const MARKS: Record<Level, string> = {
-  parked: '‖',
+  hold: '‖',
   todo: '○',
   ok: '✓',
   watch: '!',
@@ -43,10 +43,10 @@ export const MARKS: Record<Level, string> = {
   none: '·',
 }
 
-// parked and todo rank below ok: set-aside and planned work is no news, so
-// a table of done, planned and parked rows reads as fine. question ranks
+// hold and todo rank below ok: set-aside and planned work is no news, so
+// a table of done, planned and on-hold rows reads as fine. question ranks
 // above watch, so an open question colors the edge; only bad beats it.
-const SEVERITY: Record<Level, number> = { none: 0, parked: 1, todo: 2, ok: 3, watch: 4, question: 5, bad: 6 }
+const SEVERITY: Record<Level, number> = { none: 0, hold: 1, todo: 2, ok: 3, watch: 4, question: 5, bad: 6 }
 
 export const COLUMN_SEPARATOR = ' │ '
 
@@ -107,21 +107,21 @@ export function worstLevel(rows: readonly StatusRow[]): Level {
   return worst
 }
 
-// The line under a table that has open questions or parked rows, such as
-// `? 2 open questions · ‖ 1 parked`: one part per level, in that order. A
+// The line under a table that has open questions or rows on hold, such as
+// `? 2 open questions · ‖ 1 on hold`: one part per level, in that order. A
 // row counts once, whether the state word or a cell prefix gave the level.
-export type TallyPart = { level: 'question' | 'parked'; text: string }
+export type TallyPart = { level: 'question' | 'hold'; text: string }
 
 export function tallyOf(rows: readonly StatusRow[]): TallyPart[] {
   const count = (level: Level) => rows.filter(row => row.cellLevels.includes(level)).length
   const questions = count('question')
-  const parked = count('parked')
+  const hold = count('hold')
   const parts: TallyPart[] = []
   if (questions > 0) {
     const noun = questions === 1 ? 'open question' : 'open questions'
     parts.push({ level: 'question', text: `${MARKS.question} ${questions} ${noun}` })
   }
-  if (parked > 0) parts.push({ level: 'parked', text: `${MARKS.parked} ${parked} parked` })
+  if (hold > 0) parts.push({ level: 'hold', text: `${MARKS.hold} ${hold} on hold` })
   return parts
 }
 

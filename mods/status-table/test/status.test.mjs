@@ -16,9 +16,9 @@ describe('levelOf', () => {
     assert.equal(levelOf('later'), 'todo')
     assert.equal(levelOf('Question'), 'question')
     assert.equal(levelOf('ask'), 'question')
-    assert.equal(levelOf('parked'), 'parked')
-    assert.equal(levelOf('hold'), 'parked')
-    assert.equal(levelOf('deferred'), 'parked')
+    assert.equal(levelOf('parked'), 'hold')
+    assert.equal(levelOf('hold'), 'hold')
+    assert.equal(levelOf('deferred'), 'hold')
   })
 
   test('an unknown word has no level', () => {
@@ -64,10 +64,10 @@ describe('parseStatus', () => {
     assert.equal(parseStatus('todo | a\nchanged | b').worst, 'watch')
   })
 
-  test('parked ranks lowest, a question beats watch, broken beats a question', () => {
-    assert.equal(parseStatus('parked | a').worst, 'parked')
-    assert.equal(parseStatus('parked | a\ntodo | b').worst, 'todo')
-    assert.equal(parseStatus('parked | a\nok | b').worst, 'ok')
+  test('hold ranks lowest, a question beats watch, broken beats a question', () => {
+    assert.equal(parseStatus('hold | a').worst, 'hold')
+    assert.equal(parseStatus('hold | a\ntodo | b').worst, 'todo')
+    assert.equal(parseStatus('hold | a\nok | b').worst, 'ok')
     assert.equal(parseStatus('changed | a\nquestion | b').worst, 'question')
     assert.equal(parseStatus('question | a\nbroken | b').worst, 'bad')
   })
@@ -117,11 +117,11 @@ describe('layoutStatus', () => {
     assert.deepEqual(laid.rows[0].cells, ['○ todo', 'a'])
   })
 
-  test('question and parked rows get their own marks', () => {
-    const laid = layoutStatus(parseStatus('question | Q1\nparked | P1'))
+  test('question and hold rows get their own marks', () => {
+    const laid = layoutStatus(parseStatus('question | Q1\nhold | H1'))
     assert.deepEqual(
       laid.rows.map(r => r.cells[0]),
-      ['? question', '‖ parked  '],
+      ['? question', '‖ hold    '],
     )
   })
 
@@ -132,11 +132,11 @@ describe('layoutStatus', () => {
 })
 
 describe('tallyOf', () => {
-  test('counts open questions and parked rows, questions first', () => {
-    const table = parseStatus('parked | P1\nquestion | Q1\nok | done\nquestion | Q2')
+  test('counts open questions and hold rows, questions first', () => {
+    const table = parseStatus('hold | H1\nquestion | Q1\nok | done\nquestion | Q2')
     assert.deepEqual(tallyOf(table.rows), [
       { level: 'question', text: '? 2 open questions' },
-      { level: 'parked', text: '‖ 1 parked' },
+      { level: 'hold', text: '‖ 1 on hold' },
     ])
   })
 
@@ -145,10 +145,10 @@ describe('tallyOf', () => {
   })
 
   test('a cell prefix counts, and a row counts once', () => {
-    const table = parseStatus('ok | build | parked: docs\nquestion | Q1 | question: which color')
+    const table = parseStatus('ok | build | hold: docs\nquestion | Q1 | question: which color')
     assert.deepEqual(tallyOf(table.rows), [
       { level: 'question', text: '? 1 open question' },
-      { level: 'parked', text: '‖ 1 parked' },
+      { level: 'hold', text: '‖ 1 on hold' },
     ])
   })
 

@@ -1,6 +1,6 @@
 # status-table
 
-A Claude Code mod that draws a `status` fenced block in a reply as a table. Each row gets a mark and a color from its state word, and the box edge takes the color of the worst row. A table with open questions or parked rows ends with a line that counts them, such as `? 2 open questions · ‖ 1 parked`.
+A Claude Code mod that draws a `status` fenced block in a reply as a table. Each row gets a mark and a color from its state word, and the box edge takes the color of the worst row. A table with open questions or hold rows ends with a line that counts them, such as `? 2 open questions · ‖ 1 hold`.
 
 The model writes:
 
@@ -25,7 +25,7 @@ Write the fence as `status-lines` instead of `status` to draw a dim line between
 
 | Level | Mark | Color | Words |
 |---|---|---|---|
-| parked | ‖ | gray `#8d8d8d` | parked, hold, deferred |
+| hold | ‖ | gray `#8d8d8d` | hold, parked, deferred |
 | todo | ○ | blue `#4589ff` | todo, planned, later |
 | ok | ✓ | theme `success` | ok, good, pass, passed, done, green, healthy, up, ready |
 | watch | ! | orange `#ff832b` | watch, changed, change, warn, warning, pending, check, orange, degraded, slow, wip |
@@ -35,9 +35,9 @@ Write the fence as `status-lines` instead of `status` to draw a dim line between
 
 The mark and the word stay, so a row reads the same without color. Orange is a fixed color because the theme's `warning` is amber, close to green for some readers.
 
-Use `todo` for work that is planned but not built yet, and keep `bad` for a real failure. `parked` and `todo` rank below `ok` when the edge takes its color, so a table of done, planned and parked rows is edged green.
+Use `todo` for work that is planned but not built yet, and keep `bad` for a real failure. `hold` and `todo` rank below `ok` when the edge takes its color, so a table of done, planned and on-hold rows is edged green.
 
-Use `question` for a question the person still has to answer, and `parked` for work set aside on purpose. `question` ranks above `watch`, so an open question edges the table purple, the ask-box color; only `bad` beats it. Give such rows an ID cell (`Q1`, `P1`) so the person can answer by ID.
+Use `question` for a question the person still has to answer, and `hold` for work set aside on purpose. `question` ranks above `watch`, so an open question edges the table purple, the ask-box color; only `bad` beats it. Give such rows an ID cell (`Q1`, `H1`) so the person can answer by ID.
 
 ## Cells
 

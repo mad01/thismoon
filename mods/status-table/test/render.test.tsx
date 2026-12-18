@@ -87,7 +87,7 @@ test('a named link in a cell draws as a Link with its label', async $ => {
 })
 
 test('an open question edges the table purple and adds a count line', async $ => {
-  const source = 'state | id | item\nchanged | 1 | config\nquestion | Q1 | which color\nparked | P1 | auto-number\n'
+  const source = 'state | id | item\nchanged | 1 | config\nquestion | Q1 | which color\nhold | H1 | auto-number\n'
   const ui = await $.ui.mount({ ...BLOCK, props: { language: 'status', source, isClosed: true } })
 
   const box = await ui.find({ type: 'Box' })
@@ -108,8 +108,8 @@ test('a broken row keeps the edge red beside an open question', async $ => {
   await ui.unmount()
 })
 
-test('a table of parked rows only is edged gray', async $ => {
-  const ui = await $.ui.mount({ ...BLOCK, props: { language: 'status', source: 'parked | P1\n', isClosed: true } })
+test('a table of hold rows only is edged gray', async $ => {
+  const ui = await $.ui.mount({ ...BLOCK, props: { language: 'status', source: 'hold | H1\n', isClosed: true } })
 
   const box = await ui.find({ type: 'Box' })
   expect(box?.props.borderColor).toBe('#8d8d8d')
