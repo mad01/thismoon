@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.3](https://github.com/mad01/thismoon/compare/belt/v3.1.2...belt/v3.1.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **belt:** close bypasses in the git-discard, script and publish guards ([#743](https://github.com/mad01/thismoon/issues/743)) ([f8ee41d](https://github.com/mad01/thismoon/commit/f8ee41de20e76e55f4af82581907b51e58004fcc))
+
 ## [3.1.2](https://github.com/mad01/thismoon/compare/belt/v3.1.1...belt/v3.1.2) (2026-12-18)
 
 
