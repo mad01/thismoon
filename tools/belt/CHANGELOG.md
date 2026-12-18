@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.5](https://github.com/mad01/thismoon/compare/belt/v3.1.4...belt/v3.1.5) (2026-12-18)
+
+
+### Bug Fixes
+
+* **belt:** pass plain git lookups and deny a discard over an ignored file ([#748](https://github.com/mad01/thismoon/issues/748)) ([400bd5f](https://github.com/mad01/thismoon/commit/400bd5f2e0d68fa2f20e016eaf3a747f63550ce6))
+
 ## [3.1.4](https://github.com/mad01/thismoon/compare/belt/v3.1.3...belt/v3.1.4) (2026-12-18)
 
 
