@@ -29,11 +29,13 @@ type Launcher interface {
 	// Run starts the command of a run event without waiting for it.
 	Run(ev Event) error
 	// Popup returns the command of a popup event, not started. The board
-	// has the program run it with the terminal handed over.
-	Popup(ev Event) *exec.Cmd
+	// has the program run it with the terminal handed over. On an error
+	// nothing starts, and the board shows the error in the panel.
+	Popup(ev Event) (*exec.Cmd, error)
 	// Preview runs ev's command for text panel panel and sends its output
 	// there as an input.TextMsg in a PanelMsg, without waiting for it. A
-	// newer call replaces one still running. ev.Action is empty.
+	// newer call replaces one still running. ev.Action is empty. A command
+	// the Launcher refuses is not run: the TextMsg carries only the error.
 	Preview(panel int, ev Event)
 	// ClearPreview empties text panel panel: no card is under the cursor.
 	ClearPreview(panel int)
@@ -111,15 +113,21 @@ type popup struct {
 
 // openPopups returns the command that opens the queued popups one after
 // the other, each with the terminal to itself, and empties the queue. It is
-// nil when none is queued. A popup that fails reports to its panel as an
-// input.FailMsg, which the panel shows in its footer.
+// nil when none is queued. A popup that fails, or that the Launcher refuses
+// to start, reports to its panel as an input.FailMsg, which the panel shows
+// in its footer.
 func (m *Model) openPopups() tea.Cmd {
 	if len(m.popups) == 0 {
 		return nil
 	}
 	cmds := make([]tea.Cmd, 0, len(m.popups))
 	for _, p := range m.popups {
-		cmds = append(cmds, tea.ExecProcess(m.launcher.Popup(p.event), popupResult(p)))
+		cmd, err := m.launcher.Popup(p.event)
+		if err != nil {
+			cmds = append(cmds, func() tea.Msg { return popupResult(p)(err) })
+			continue
+		}
+		cmds = append(cmds, tea.ExecProcess(cmd, popupResult(p)))
 	}
 	m.popups = nil
 	return tea.Sequence(cmds...)

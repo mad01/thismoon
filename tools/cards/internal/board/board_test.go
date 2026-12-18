@@ -22,7 +22,7 @@ var (
 )
 
 // fakeStarter records each argv and each event instead of starting a
-// process. runErr is what Run returns.
+// process. runErr is what Run returns, and popupErr what Popup returns.
 type fakeStarter struct {
 	started [][]string
 	ran     []Event
@@ -31,6 +31,7 @@ type fakeStarter struct {
 	// "panel:clear".
 	previews []string
 	runErr   error
+	popupErr error
 }
 
 func (f *fakeStarter) Start(argv []string) error {
@@ -51,9 +52,12 @@ func (f *fakeStarter) ClearPreview(panel int) {
 	f.previews = append(f.previews, fmt.Sprintf("%d:clear", panel))
 }
 
-func (f *fakeStarter) Popup(ev Event) *exec.Cmd {
+func (f *fakeStarter) Popup(ev Event) (*exec.Cmd, error) {
 	f.popups = append(f.popups, ev)
-	return exec.Command("true")
+	if f.popupErr != nil {
+		return nil, f.popupErr
+	}
+	return exec.Command("true"), nil
 }
 
 // boardFile is a board of a list panel and a feed panel; layout and style
@@ -415,6 +419,23 @@ func TestAFailedPopupShowsInItsPanel(t *testing.T) {
 	}
 }
 
+func TestARefusedPopupShowsInItsPanel(t *testing.T) {
+	m, starter := newBoard(t, "rows: [todo, log]", "line", 200, 14)
+	starter.popupErr = errors.New("less: card id \"--web\" starts with -")
+	feed(m, 0, emitCard("a", "view", "ignore"))
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("a refused popup returned no command, want one that reports it")
+	}
+	m.Update(cmd())
+	if got := strings.Join(screen(m), "\n"); !strings.Contains(
+		got,
+		`popup view: less: card id "--web" starts with -`,
+	) {
+		t.Errorf("screen = %q, want the refusal in the list panel", got)
+	}
+}
+
 // textBoard is a board of a list panel and a text panel that follows it.
 const textBoard = `
 layout: {columns: [todo, detail]}
@@ -489,6 +510,10 @@ func TestTheTextStartsOnTheRowOfTheFirstCard(t *testing.T) {
 		}
 	}
 	if cardRow != textRow {
-		t.Errorf("the card is on row %d and the text on row %d, want the same row", cardRow, textRow)
+		t.Errorf(
+			"the card is on row %d and the text on row %d, want the same row",
+			cardRow,
+			textRow,
+		)
 	}
 }

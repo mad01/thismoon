@@ -66,11 +66,12 @@ type Preview struct {
 	running bool
 }
 
-// shown is one Show: its request and its number, one more than the Show
-// before it.
+// shown is one Show or Fail: its request, or the error a Fail sends in
+// place of a run, and its number, one more than the one before it.
 type shown struct {
-	req Request
-	seq uint64
+	req  Request
+	fail error
+	seq  uint64
 }
 
 // previewResult is what the run for the Show numbered seq gave.
@@ -115,13 +116,26 @@ func newPreview(send func(tea.Msg), settle, timeout time.Duration) *Preview {
 //
 // Show returns at once: it never waits for a command or for send.
 func (p *Preview) Show(req Request) {
-	req = Request{Argv: slices.Clone(req.Argv), Env: slices.Clone(req.Env), Dir: req.Dir}
+	p.replace(shown{
+		req: Request{Argv: slices.Clone(req.Argv), Env: slices.Clone(req.Env), Dir: req.Dir},
+	})
+}
+
+// Fail sends an input.TextMsg with err and no text at once, in place of a
+// run, unless a newer Show or Fail came first. Like Show, it stops the run
+// in progress, whose result is then never sent, and it returns at once.
+func (p *Preview) Fail(err error) { p.replace(shown{fail: err}) }
+
+// replace makes next the newest Show, numbered one past the one before it,
+// stops the run in progress and wakes the loop. After Close it does nothing.
+func (p *Preview) replace(next shown) {
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
 		return
 	}
-	p.newest = shown{req: req, seq: p.newest.seq + 1}
+	next.seq = p.newest.seq + 1
+	p.newest = next
 	if p.stopRun != nil {
 		p.stopRun()
 	}
@@ -168,15 +182,16 @@ func (p *Preview) loop() {
 	}
 }
 
-// take takes the newest Show. A zero Request sends the empty text and
-// drops the pending one; any other is pending until it settles.
+// take takes the newest Show. A Fail sends its error and a zero Request
+// sends the empty text, and both drop the pending one; any other is pending
+// until it settles.
 func (p *Preview) take() {
 	p.mu.Lock()
 	p.want = p.newest
 	p.mu.Unlock()
-	if len(p.want.req.Argv) == 0 {
+	if p.want.fail != nil || len(p.want.req.Argv) == 0 {
 		p.pending.clear()
-		p.deliver(p.want.seq, input.TextMsg{})
+		p.deliver(p.want.seq, input.TextMsg{Err: p.want.fail})
 		return
 	}
 	p.pending.trigger(time.Now())

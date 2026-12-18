@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -26,6 +27,11 @@ const (
 	envID     = "CARDS_ID"
 	envAction = "CARDS_ACTION"
 )
+
+// errOptionID is why an argv list refuses a card id: in an argument that
+// starts with {id}, an id that starts with "-" would be read as an option of
+// the program, not as the card's id.
+var errOptionID = errors.New("starts with - and would be read as an option")
 
 // launcher starts what a board starts for its cards: a card's own run
 // action as list mode starts it, and the events of the board file in dir,
@@ -58,11 +64,19 @@ func (l *launcher) attach(cfg boardconfig.Config, send func(tea.Msg)) (closeAll 
 }
 
 // Preview runs the command of ev for text panel panel, in place of the run
-// still going for it, if any.
+// still going for it, if any. A command eventArgv refuses is not run: the
+// panel shows why.
 func (l *launcher) Preview(panel int, ev board.Event) {
-	if p := l.previews[panel]; p != nil {
-		p.Show(source.Request{Argv: eventArgv(ev), Env: eventEnv(ev), Dir: l.dir})
+	p := l.previews[panel]
+	if p == nil {
+		return
 	}
+	argv, err := eventArgv(ev)
+	if err != nil {
+		p.Fail(err)
+		return
+	}
+	p.Show(source.Request{Argv: argv, Env: eventEnv(ev), Dir: l.dir})
 }
 
 // ClearPreview empties text panel panel and stops its run.
@@ -76,7 +90,10 @@ func (l *launcher) ClearPreview(panel int) {
 // board and never reads the terminal. Its output is discarded. A goroutine
 // waits for it, which reaps it when it exits.
 func (l *launcher) Run(ev board.Event) error {
-	cmd := l.command(ev)
+	cmd, err := l.command(ev)
+	if err != nil {
+		return err
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start %q: %w", cmd.Args[0], err)
@@ -87,16 +104,20 @@ func (l *launcher) Run(ev board.Event) error {
 
 // Popup returns the command of ev, not started and with no input or output
 // set: the program gives it the terminal.
-func (l *launcher) Popup(ev board.Event) *exec.Cmd { return l.command(ev) }
+func (l *launcher) Popup(ev board.Event) (*exec.Cmd, error) { return l.command(ev) }
 
 // command returns the command of ev, set to start in the board file's
-// folder with the card's id and the action's name in its environment.
-func (l *launcher) command(ev board.Event) *exec.Cmd {
-	argv := eventArgv(ev)
+// folder with the card's id and the action's name in its environment, or
+// the error of eventArgv.
+func (l *launcher) command(ev board.Event) (*exec.Cmd, error) {
+	argv, err := eventArgv(ev)
+	if err != nil {
+		return nil, err
+	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = l.dir
 	cmd.Env = append(os.Environ(), eventEnv(ev)...)
-	return cmd
+	return cmd, nil
 }
 
 // eventEnv returns what ev adds to the environment of its command.
@@ -105,15 +126,22 @@ func eventEnv(ev board.Event) []string {
 }
 
 // eventArgv returns the argv of ev with the card's id filled in. An argv
-// list gets the id wherever an argument holds {id}. A shell line gets it as
-// $1 and is never rewritten, so no card id is read as shell.
-func eventArgv(ev board.Event) []string {
+// list gets the id wherever an argument holds {id}, and is refused with
+// errOptionID when an argument starts with {id} and the id starts with "-":
+// the id would start that argument, so the program would read it as an
+// option. In the middle of an argument, as in --repo={id} or pr-{id}, the
+// id cannot start an option. A shell line gets the id as $1 and is never
+// rewritten, so no card id is read as shell or as an option of sh.
+func eventArgv(ev board.Event) ([]string, error) {
 	if ev.Command.Line != "" {
-		return append(ev.Command.Argv(), shellName, ev.ID)
+		return append(ev.Command.Argv(), shellName, ev.ID), nil
 	}
 	argv := ev.Command.Argv()
 	for i, arg := range argv {
+		if strings.HasPrefix(arg, idPlaceholder) && strings.HasPrefix(ev.ID, "-") {
+			return nil, fmt.Errorf("%s: card id %q %w", argv[0], ev.ID, errOptionID)
+		}
 		argv[i] = strings.ReplaceAll(arg, idPlaceholder, ev.ID)
 	}
-	return argv
+	return argv, nil
 }

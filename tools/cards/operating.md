@@ -289,7 +289,11 @@ The command runs once for each marked card, or for the cursor card when
 none is marked; popups open one after the other. It gets the card's id
 three ways: in a list, every `{id}` is replaced by it; in a string it is
 `$1`, and the string itself is never rewritten, so quote it as `"$1"`;
-and in both, the environment has `CARDS_ID` and `CARDS_ACTION`. An
+and in both, the environment has `CARDS_ID` and `CARDS_ACTION`. In a
+list, an id that starts with `-` is refused where an argument starts
+with `{id}`, since the program would read it as an option. The command
+does not start, and the panel's footer says why. Inside an argument, as
+in `--repo={id}` or `pr-{id}`, any id is filled in. An
 `emit` action with no event of its name under `on` fails with a footer
 error. To show the result of an event, let it change a file a `refresh`
 trigger watches.
@@ -306,11 +310,14 @@ under the cursor of the other panel, which must be a list:
 cards runs the command when the cursor lands on another card, a moment
 after the cursor stops, and stops a run still going for the card before.
 The command gets the card's id as an event does: `{id}` in a list, `$1`
-in a string, and `CARDS_ID` in both. The panel shows what it writes to
-standard output as plain text, wrapped to the panel; colour codes are
-dropped. A failed command shows its error in the footer, above what it
-did write. A run is stopped after 30 seconds, and output past 1 MiB or
-5000 lines is cut. With the focus on the text panel, the arrows, Page
+in a string, and `CARDS_ID` in both. A list refuses an id that starts
+with `-` where an argument starts with `{id}`, as for an event: the
+command does not run, and the footer shows the refusal. The panel shows
+what it writes to standard output as plain text, wrapped to the panel;
+colour codes are dropped. A failed command shows its error in the
+footer, above what it did write. A run is stopped after 30 seconds, and
+output past 1 MiB or 5000 lines is cut. With the focus on the text
+panel, the arrows, Page
 Up, Page Down, Home and End scroll it. It takes `title` and
 `style.border` and no other style key.
 
