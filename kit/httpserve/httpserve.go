@@ -2,7 +2,8 @@
 // only after the server has shut down. A shutdown started in a goroutine
 // does not do that: Serve returns http.ErrServerClosed the moment Shutdown
 // begins, so the caller moves on (closes its store, exits) while requests
-// are still running.
+// are still running. LocalOnly keeps web pages out of a service on
+// loopback that authenticates nothing.
 package httpserve
 
 import (

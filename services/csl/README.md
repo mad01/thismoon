@@ -133,7 +133,7 @@ A localhost web UI over the same index: a search box (lexical/semantic/hybrid) w
 
 ## Endpoints
 
-A JSON API backs the web UI and you can call it directly (`127.0.0.1` only):
+A JSON API backs the web UI and you can call it directly (`127.0.0.1` only). It refuses what a web page could send: a `Host` other than `localhost`, `127.0.0.1` or `[::1]` with the web port is a 403, and so is a POST from another origin. curl and the UI, also through d-man as `http://csl.this/`, pass:
 
 ```sh
 curl 'http://localhost:7424/api/search?q=func%20Walk&mode=files_with_matches'

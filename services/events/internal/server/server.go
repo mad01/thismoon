@@ -11,12 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/httpserve"
 	"github.com/mad01/thismoon/kit/timespan"
 	"github.com/mad01/thismoon/webkit"
 
@@ -41,8 +43,38 @@ func New(st *store.Store, info buildinfo.Info) *Server {
 	return &Server{store: st, info: info, now: time.Now}
 }
 
-// Handler builds the routes, wrapped in request logging.
+// Handler builds the routes, behind guard, wrapped in request logging.
 func (s *Server) Handler() http.Handler {
+	return logRequests(guard(s.routes()))
+}
+
+// guard refuses, before any route, a request that a web page could have
+// sent (docs/adr/0011): one whose Host is not a loopback name with the port
+// serve listens on, and a cross-origin request that changes state, a POST
+// or a DELETE (httpserve.LocalOnly). A page on a rebound name could read
+// the log and purge it, and a forged event starts flows runs. The CLI, the
+// MCP server, kit/notify, curl and the timeline page pass.
+func guard(next http.Handler) http.Handler {
+	return httpserve.LocalOnly(
+		next,
+		func(w http.ResponseWriter, r *http.Request, why httpserve.Refusal) {
+			if why == httpserve.ForeignHost {
+				writeErr(
+					w,
+					http.StatusForbidden,
+					fmt.Errorf("events: Host %q is not this service: "+
+						"use localhost, 127.0.0.1 or [::1] with the port serve listens on", r.Host),
+				)
+				return
+			}
+			writeErr(w, http.StatusForbidden, errors.New("events: a request from another origin "+
+				"cannot change events; use the events CLI or the API from this machine"))
+		},
+	)
+}
+
+// routes builds the routes with no guard and no logging.
+func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.HandleFunc("GET /api/events", s.handleQuery)
@@ -56,7 +88,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /version", s.info.Handler())
 	webkit.Mount(mux)
-	return logRequests(mux)
+	return mux
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, _ *http.Request) {
@@ -112,7 +144,16 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 // '>' and '&' as <, so 512 KiB keeps the worst case near 3 MiB.
 const maxEmitBody = 512 << 10
 
+// handleEmit stores one event. The body must be declared JSON: a form or a
+// text/plain fetch, which a web page may send to any origin unasked, is a
+// 415 and never read (docs/adr/0011).
 func (s *Server) handleEmit(w http.ResponseWriter, r *http.Request) {
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil ||
+		mediaType != "application/json" {
+		writeErr(w, http.StatusUnsupportedMediaType,
+			errors.New("events: an event body needs Content-Type: application/json"))
+		return
+	}
 	var ev event.Event
 	r.Body = http.MaxBytesReader(w, r.Body, maxEmitBody)
 	if err := json.NewDecoder(r.Body).Decode(&ev); err != nil {

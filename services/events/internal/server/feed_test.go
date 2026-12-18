@@ -168,7 +168,7 @@ func TestFeedRejectsBadParams(t *testing.T) {
 // limit: only the wake ends the read that early.
 func TestFeedHeldReadWakesOnAppend(t *testing.T) {
 	srv, waiting := holdingServer(t)
-	h := srv.Handler()
+	h := srv.routes()
 	live := httptest.NewServer(h)
 	t.Cleanup(live.Close)
 	cursor := post(t, h, `{"source":"demo","title":"plain"}`)
@@ -192,7 +192,7 @@ func TestFeedHeldReadWakesOnAppend(t *testing.T) {
 // newest id as its cursor.
 func TestFeedHeldReadSleepsThroughPlainEvents(t *testing.T) {
 	srv, waiting := holdingServer(t)
-	h := srv.Handler()
+	h := srv.routes()
 	live := httptest.NewServer(h)
 	t.Cleanup(live.Close)
 	cursor := post(t, h, `{"source":"demo","title":"plain"}`)

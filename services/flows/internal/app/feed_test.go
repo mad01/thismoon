@@ -573,11 +573,7 @@ func TestEmitRetriesA503(t *testing.T) {
 // POST with status, counting them, and passes every other request on.
 func refusingEvents(t *testing.T, events string, status int) (string, *atomic.Int32) {
 	t.Helper()
-	target, err := url.Parse(events)
-	if err != nil {
-		t.Fatal(err)
-	}
-	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy := proxyTo(t, events)
 	var posts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -830,11 +826,7 @@ type eventsSwitch struct {
 
 func newSwitch(t *testing.T, events string) *eventsSwitch {
 	t.Helper()
-	target, err := url.Parse(events)
-	if err != nil {
-		t.Fatal(err)
-	}
-	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy := proxyTo(t, events)
 	sw := &eventsSwitch{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch mode := sw.mode.Load(); {
@@ -853,3 +845,16 @@ func newSwitch(t *testing.T, events string) *eventsSwitch {
 }
 
 func (sw *eventsSwitch) set(mode int32) { sw.mode.Store(mode) }
+
+// proxyTo passes a request on to the events service at events with that
+// service's address as its Host, as d-man's proxy does: events refuses a
+// Host that is not its own, and httputil.NewSingleHostReverseProxy keeps
+// the Host the request came in with.
+func proxyTo(t *testing.T, events string) *httputil.ReverseProxy {
+	t.Helper()
+	target, err := url.Parse(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) { pr.SetURL(target) }}
+}

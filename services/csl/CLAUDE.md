@@ -403,6 +403,8 @@ Typically run as a background service: `t-man add --name csl-web -- csl web --po
 
 All handlers run the same daemon-first-then-fallback search path as the CLI and MCP server.
 
+Every route sits behind `guard` (`internal/web/server.go`, `httpserve.LocalOnly`, docs/adr/0011): a `Host` that is not `localhost`, `127.0.0.1` or `[::1]` with the web port is a 403, so a page on a name rebound to `127.0.0.1` reads nothing, and a POST from another origin is a 403, so a page cannot start a refresh. d-man's proxy sends the backend address as the `Host`, so `http://csl.this/` passes. A handler test that uses `httptest.NewRecorder` calls `routes()`, since the Host check needs a listener's address.
+
 ## Commands
 
 CLI subcommands beyond `web` and `mcp` (see HTTP API and MCP tools above/below):

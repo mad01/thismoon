@@ -2,11 +2,13 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/httpserve"
 	"github.com/mad01/thismoon/services/csl/internal/refresh"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
@@ -53,8 +55,37 @@ func New(svc *Service, info buildinfo.Info, ref refresher) *Server {
 	return &Server{svc: svc, info: info, ref: ref}
 }
 
-// Handler builds the HTTP routes, wrapped in request logging.
+// Handler builds the HTTP routes, behind guard, wrapped in request logging.
 func (s *Server) Handler() http.Handler {
+	return logRequests(guard(s.routes()))
+}
+
+// guard refuses, before any route, a request that a web page could have
+// sent (docs/adr/0011): one whose Host is not a loopback name with the port
+// csl web listens on, and a cross-origin request that changes state, such
+// as POST /api/refresh (httpserve.LocalOnly). The pages csl web serves, the
+// same pages through d-man's proxy, and curl pass.
+func guard(next http.Handler) http.Handler {
+	return httpserve.LocalOnly(
+		next,
+		func(w http.ResponseWriter, r *http.Request, why httpserve.Refusal) {
+			if why == httpserve.ForeignHost {
+				writeError(
+					w,
+					http.StatusForbidden,
+					fmt.Sprintf("csl web: Host %q is not this service: "+
+						"use localhost, 127.0.0.1 or [::1] with the port csl web listens on", r.Host),
+				)
+				return
+			}
+			writeError(w, http.StatusForbidden, "csl web: a request from another origin "+
+				"cannot start a refresh; use the refresh page or csl sync on this machine")
+		},
+	)
+}
+
+// routes builds the HTTP routes with no guard and no logging.
+func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.handlePage("index.html"))
 	mux.HandleFunc("GET /health", s.handlePage("health.html"))
@@ -73,7 +104,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /version", s.info.Handler())
 	mux.Handle("GET /assets/", assetsHandler())
 	webkit.Mount(mux)
-	return logRequests(mux)
+	return mux
 }
 
 // handlePage serves an embedded HTML page by file name.

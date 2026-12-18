@@ -154,12 +154,20 @@ plain events. A `belt-ledger` entry keeps the `belt-ledger.` prefix when
 | `GET /` | Client-rendered timeline (filters, day separators, burst coalescing, infinite scroll, ~7s live tail) |
 | `GET /api/events` | JSON array, newest first (`?source=&level=&kind=&q=&since=&after_id=&before=&limit=`); `since` is a time window such as `24h` or `7d`, `after_id` and `before` are event-id cursors |
 | `GET /api/feed` | Events with a kind, oldest first after a cursor (`?after=&limit=&wait=`); returns `{"events":[…],"cursor":"…","gap":false}`. `after=head` starts at the newest event, `wait` (up to `60s`) holds an empty read until the next one |
-| `POST /api/events` | Emit one event; returns `{"id":"…"}` (201), or the held event's id with `"duplicate":true` (200) on a repeat of its source and key; 413 for a body over 512 KiB |
+| `POST /api/events` | Emit one event, with `Content-Type: application/json` (415 otherwise); returns `{"id":"…"}` (201), or the held event's id with `"duplicate":true` (200) on a repeat of its source and key; 413 for a body over 512 KiB |
 | `DELETE /api/events?source=<s>[&before=<id>]` | Purge a source; returns `{"purged":n}` |
 | `GET /api/sources` | Sources with counts |
 | `GET /healthz` | 200 |
 | `GET /version` | Build metadata: `version`, `commit`, `tag`, `build_time` |
 | `GET /webkit/` | Shared chrome from the in-module `webkit` package |
+
+serve authenticates no request, so it refuses the ones a web page could
+send. On every route, a `Host` other than `localhost`, `127.0.0.1` or
+`[::1]` with serve's port is a 403: a page on a name rebound to `127.0.0.1`
+can't read the log. A POST or DELETE from another origin is a 403 too
+(Go's cross-origin protection), so a page can't forge or purge events. The
+CLI, the MCP server, curl and the timeline page, also through d-man as
+`http://events.this/`, pass.
 
 ## MCP
 

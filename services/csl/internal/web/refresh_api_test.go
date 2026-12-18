@@ -29,7 +29,7 @@ func TestRefreshStatusEndpoint(t *testing.T) {
 		IntervalMinutes: 15,
 		Repos:           []refresh.RepoStatus{{Name: "org/a", Path: "/repos/a", Status: "ok"}},
 	}}
-	h := (&Server{ref: fake}).Handler()
+	h := (&Server{ref: fake}).routes()
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/refresh_status", nil))
@@ -48,7 +48,7 @@ func TestRefreshStatusEndpoint(t *testing.T) {
 
 func TestRefreshKickEndpoint(t *testing.T) {
 	fake := &fakeRefresher{}
-	h := (&Server{ref: fake}).Handler()
+	h := (&Server{ref: fake}).routes()
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/refresh?repo=org/a", nil))
@@ -63,7 +63,7 @@ func TestRefreshKickEndpoint(t *testing.T) {
 
 func TestRefreshKickBusy(t *testing.T) {
 	fake := &fakeRefresher{kickErr: refresh.ErrBusy}
-	h := (&Server{ref: fake}).Handler()
+	h := (&Server{ref: fake}).routes()
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/refresh", nil))
@@ -74,7 +74,7 @@ func TestRefreshKickBusy(t *testing.T) {
 }
 
 func TestRefreshEndpointsWithoutRefresher(t *testing.T) {
-	h := (&Server{}).Handler()
+	h := (&Server{}).routes()
 
 	for _, req := range []*http.Request{
 		httptest.NewRequest(http.MethodGet, "/api/refresh_status", nil),
