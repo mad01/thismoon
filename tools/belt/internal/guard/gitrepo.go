@@ -32,6 +32,71 @@ func (r gitRepo) within(roots []string) bool {
 	})
 }
 
+// commonDir is the git directory that holds the repo's objects and refs:
+// the .git directory of a main checkout, or the main checkout's .git for a
+// linked worktree. Two work trees with one commonDir are one repository.
+func (r gitRepo) commonDir() string {
+	return r.gitDirs[len(r.gitDirs)-1]
+}
+
+// nestedInForeign reports whether the repo's work tree sits inside the work
+// tree of another repository, below the nearest root that holds it: some
+// directory above its top, up to and including that root, has a .git entry
+// that is not this repository's own (sameRepoAt). Under the session's work
+// tree, which is a root, that leaves the session's repository and its
+// linked worktrees. A nested tree with a .git directory of its own, such as
+// an unpacked archive, carries config and hooks its author wrote
+// (docs/adr/0032).
+func (r gitRepo) nestedInForeign(roots []string) bool {
+	root, ok := nearestRoot(r.top, roots)
+	if !ok {
+		return true
+	}
+	for d := r.top; d != root; {
+		parent := filepath.Dir(d)
+		if parent == d {
+			return true
+		}
+		d = parent
+		if !sameRepoAt(d, r.commonDir()) {
+			return true
+		}
+	}
+	return false
+}
+
+// nearestRoot returns the deepest root that holds dir.
+func nearestRoot(dir string, roots []string) (string, bool) {
+	nearest := ""
+	for _, root := range roots {
+		if len(root) > len(nearest) && insideAny(dir, []string{root}) {
+			nearest = root
+		}
+	}
+	return nearest, nearest != ""
+}
+
+// sameRepoAt reports whether directory d has no .git entry, or one that
+// belongs to the repository whose commonDir is common: that .git directory
+// itself, or the .git file of one of its linked worktrees (linkedWorktree).
+// An entry belt cannot read counts as another repository's.
+func sameRepoAt(d, common string) bool {
+	dotGit := filepath.Join(d, ".git")
+	fi, err := os.Lstat(dotGit)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return true
+	case err != nil:
+		return false
+	case fi.IsDir():
+		return dotGit == common
+	case fi.Mode().IsRegular():
+		wt, ok := linkedWorktree(d, dotGit)
+		return ok && wt.commonDir() == common
+	}
+	return false
+}
+
 // discoverRepo walks up from dir, a resolved absolute path, the way git
 // does. At each directory git first looks for a .git entry and then asks
 // whether the directory is a git directory itself. The first .git entry

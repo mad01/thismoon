@@ -47,6 +47,9 @@ type GitPushMain struct {
 	// resolveInRepo reports whether dir is inside a git repository
 	// (opaqueDenial). Injectable for tests.
 	resolveInRepo func(dir string) bool
+	// resolvePushConfig reads the config git maps a push from dir through
+	// (pushConfig). Injectable for tests.
+	resolvePushConfig func(dir string) pushConfig
 }
 
 // NewGitPushMain builds the guard with the real git-backed resolvers.
@@ -58,6 +61,7 @@ func NewGitPushMain(cfg config.Config) *GitPushMain {
 		resolvePushRemote: gitPushRemote,
 		resolveHasBranch:  gitHasBranch,
 		resolveInRepo:     gitInRepo,
+		resolvePushConfig: gitPushConfig,
 	}
 }
 
@@ -107,7 +111,8 @@ func (g *GitPushMain) Check(in Input) *Denial {
 // push is judged on each branch it may find (pushHeads.candidates). In an
 // exempt repo those switches never turn an allow into a denial: a push they
 // would deny is judged on the branch git reads, as if the command had no
-// switch.
+// switch. A push the config git reads at push time may send elsewhere
+// (gitPush.mayBeMapped) reads that config once, for mappedDenial.
 func (g *GitPushMain) checkPush(push gitPush) *Denial {
 	switch {
 	case push.opaque.what != "":
@@ -118,6 +123,10 @@ func (g *GitPushMain) checkPush(push gitPush) *Denial {
 		return shellWordDenial(push.shellWord)
 	case push.dir == "":
 		return unknownDirDenial(push)
+	}
+	if push.mayBeMapped() {
+		cfg := g.resolvePushConfig(push.dir)
+		push.mapConfig = &cfg
 	}
 	push.heads = push.heads.verified(
 		func(name string) bool { return g.resolveHasBranch(push.dir, name) },
@@ -139,7 +148,9 @@ func (g *GitPushMain) checkPush(push gitPush) *Denial {
 // guard could not read is unreadSwitchDenial; one on a default branch goes to
 // defaultBranchDenial. A push that sweeps branches it does not name goes to
 // sweepDenial: one with no refspec first, whatever branch is checked out,
-// and one with refspecs once they name no default branch outright.
+// and one with refspecs once they name no default branch outright. A push
+// that names no default branch is then judged on where the persisted
+// config sends it (mappedDenial).
 func (g *GitPushMain) checkPushOn(push gitPush, head pushHead) *Denial {
 	if push.sweep != "" && !push.explicit {
 		return g.sweepDenial(push, head)
@@ -164,6 +175,36 @@ func (g *GitPushMain) checkPushOn(push gitPush, head pushHead) *Denial {
 		return g.defaultBranchDenial(push, head, branch, current)
 	case push.sweep != "":
 		return g.sweepDenial(push, head)
+	}
+	return g.mappedDenial(push, current)
+}
+
+// mappedDenial decides a push the config read before the command may send
+// to a default branch it does not name (pushConfig.mapsToDefault), or one
+// whose config belt could not read. It is judged like `git push origin
+// main`: denied unless the repo is exempt and the push plainly goes to
+// origin. current is the branch a bare push sends.
+func (g *GitPushMain) mappedDenial(push gitPush, current string) *Denial {
+	if push.mapConfig == nil {
+		return nil
+	}
+	why := push.mapConfig.mapsToDefault(push, current)
+	switch {
+	case why == "":
+		return nil
+	case !g.pushExempt(push.dir):
+		return Reasonf(
+			GitPushMainID,
+			"%s, so git may send this push to main or master, and direct pushes to the default "+
+				"branch are never allowed here. Name the destination after a colon: "+
+				"git push origin <branch>:<branch>.",
+			why,
+		)
+	case !g.toPlainOrigin(push, current):
+		return originOnlyDenial(
+			"a push the git config may send to main or master",
+			"git push origin <branch>",
+		)
 	}
 	return nil
 }
@@ -631,6 +672,24 @@ type gitPush struct {
 	// opaque names text the command runs that the walk could not read
 	// (gitInvocation.opaque).
 	opaque opacity
+	// setsUpstream marks a command with a step that may give a branch an
+	// upstream (gitInvocation.setsUpstream).
+	setsUpstream bool
+	// mapConfig is the persisted config git maps the push through, read in
+	// checkPush; nil when the push names every destination itself
+	// (mayBeMapped).
+	mapConfig *pushConfig
+}
+
+// mayBeMapped reports whether config git reads at push time may change
+// where the push lands: a push with no refspec, unless --all, --mirror or
+// --tags fix what it sends, or one with a refspec that has no :dst
+// (mappedRefspec), unless it deletes.
+func (p gitPush) mayBeMapped() bool {
+	if !p.explicit {
+		return !p.all && !p.mirror && !p.tags
+	}
+	return !p.del && slices.ContainsFunc(p.refspecs, mappedRefspec)
 }
 
 // targetBranch resolves which branch the push lands on. For explicit refspecs

@@ -25,19 +25,21 @@ import (
 // config holds the value of each -c as written and the key of each
 // --config-env, whose value only the environment holds. setsConfig marks a
 // command that sets or changes config in a way belt does not read key by
-// key (gitCommandsAt).
+// key (gitCommandsAt). setsUpstream marks a command with a step that may
+// give a branch an upstream (mayTrackBranch).
 type gitInvocation struct {
-	dir        string
-	sub        string
-	args       []string
-	configured bool
-	config     []string
-	setsConfig bool
-	unread     bool
-	bash32     bool
-	moved      bool
-	optioned   bool
-	heads      pushHeads
+	dir          string
+	sub          string
+	args         []string
+	configured   bool
+	config       []string
+	setsConfig   bool
+	setsUpstream bool
+	unread       bool
+	bash32       bool
+	moved        bool
+	optioned     bool
+	heads        pushHeads
 	// opaque names text a command runs that the walk could not read
 	// (walkStep.opaque); such a command counts as a possible push.
 	opaque opacity
@@ -64,7 +66,9 @@ type gitInvocation struct {
 // config before the command runs, and a step after a push may run beside it.
 // Such a step, or one that assigns a variable git reads config from
 // (setsConfigEnv), marks every invocation setsConfig as well, since that
-// config may also pick or map the refspecs of a push.
+// config may also pick or map the refspecs of a push. A step anywhere that
+// may give a branch an upstream (mayTrackBranch) marks every invocation
+// setsUpstream, for a push the persisted config sends to its upstream.
 // A git checkout or switch before an invocation changes the branch it may
 // find checked out (headTracker), read before the invocation itself counts as
 // a step. A step after it may run beside it, behind a & or in a pipeline, so
@@ -80,11 +84,12 @@ type gitInvocation struct {
 func gitCommandsAt(command, cwd, sub string) []gitInvocation {
 	var cmds []gitInvocation
 	var seen []int // len(headTracker.changed) after each invocation
-	retargets, setsConfig := false, false
+	retargets, setsConfig, tracks := false, false, false
 	var heads headTracker
 	walkCommands(command, cwd, func(s walkStep) {
 		retargets = retargets || retargetsPush(s)
 		setsConfig = setsConfig || setsConfigEnv(s)
+		tracks = tracks || mayTrackBranch(s)
 		c, ok := segmentGitCommand(s.tokens, s.dir)
 		if ok && sub == "push" && c.sub != sub {
 			if push, hidden := hidesPush(c); hidden {
@@ -111,6 +116,7 @@ func gitCommandsAt(command, cwd, sub string) []gitInvocation {
 	for i := range cmds {
 		cmds[i].configured = cmds[i].configured || retargets
 		cmds[i].setsConfig = retargets || setsConfig
+		cmds[i].setsUpstream = tracks
 		cmds[i].heads = heads.settle(cmds[i].heads, seen[i])
 	}
 	return cmds

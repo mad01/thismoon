@@ -16,6 +16,7 @@ func newGitPushGuard(currentBranch string) *GitPushMain {
 	g.resolveRepo = func(dir string) string { return "" }
 	g.resolveHasBranch = func(string, string) bool { return false }
 	g.resolveInRepo = func(string) bool { return true }
+	g.resolvePushConfig = func(string) pushConfig { return pushConfig{} }
 	return g
 }
 

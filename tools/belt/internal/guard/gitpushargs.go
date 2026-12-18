@@ -19,16 +19,33 @@ type pushOption struct {
 // of one as that option (--mir is --mirror), and --branches is an alias of
 // --all.
 var pushOptions = []pushOption{
-	{name: "verbose"}, {name: "quiet"}, {name: "repo", value: true},
-	{name: "all"}, {name: "branches"}, {name: "mirror"}, {name: "delete"},
-	{name: "tags"}, {name: "dry-run"}, {name: "porcelain"}, {name: "force"},
-	{name: "force-with-lease"}, {name: "force-if-includes"},
-	{name: "recurse-submodules", value: true}, {name: "thin"},
-	{name: "receive-pack", value: true}, {name: "exec", value: true},
-	{name: "set-upstream"}, {name: "progress"}, {name: "prune"},
-	{name: "no-verify"}, {name: "follow-tags"}, {name: "signed"},
-	{name: "atomic"}, {name: "push-option", value: true},
-	{name: "ipv4"}, {name: "ipv6"},
+	{name: "verbose"},
+	{name: "quiet"},
+	{name: "repo", value: true},
+	{name: "all"},
+	{name: "branches"},
+	{name: "mirror"},
+	{name: "delete"},
+	{name: "tags"},
+	{name: "dry-run"},
+	{name: "porcelain"},
+	{name: "force"},
+	{name: "force-with-lease"},
+	{name: "force-if-includes"},
+	{name: "recurse-submodules", value: true},
+	{name: "thin"},
+	{name: "receive-pack", value: true},
+	{name: "exec", value: true},
+	{name: "set-upstream"},
+	{name: "progress"},
+	{name: "prune"},
+	{name: "no-verify"},
+	{name: "follow-tags"},
+	{name: "signed"},
+	{name: "atomic"},
+	{name: "push-option", value: true},
+	{name: "ipv4"},
+	{name: "ipv6"},
 }
 
 // pushShortOptions are the short options of git push, by the long option
@@ -101,7 +118,7 @@ func shortPushOptions(letters string) (names []string, next bool) {
 func parsePushArgs(c gitInvocation) gitPush {
 	push := gitPush{
 		dir: c.dir, configured: c.configured, unread: c.unread, bash32: c.bash32, moved: c.moved,
-		heads: c.heads, opaque: c.opaque,
+		heads: c.heads, opaque: c.opaque, setsUpstream: c.setsUpstream,
 	}
 	var positional []string
 	ended := false
@@ -251,7 +268,8 @@ func configSetting(word string) (key, value string, valued bool) {
 // include.path or includeIf.<condition>.path, whose keys may set any of the
 // ones that pick or map a push's refspecs.
 func includeKey(key string) bool {
-	return key == "include.path" || (strings.HasPrefix(key, "includeif.") && strings.HasSuffix(key, ".path"))
+	return key == "include.path" ||
+		(strings.HasPrefix(key, "includeif.") && strings.HasSuffix(key, ".path"))
 }
 
 // sweepConfigKey reports whether a gitInvocation.config word sets a key that

@@ -36,7 +36,8 @@ func (*GitCRead) Event() string { return EventBash }
 // Approve answers a Bash tool call that runs sandboxed in the foreground
 // (plainBashInput) when every command in it is a read-only git -C command
 // and the repo git would find from its directory (discoverRepo) is a
-// normal repo whose work tree and git directories all sit inside a root.
+// normal repo whose work tree and git directories all sit inside a root,
+// not nested in another repository's work tree there (nestedInForeign).
 func (g *GitCRead) Approve(in Input) *Approval {
 	if in.ToolName != "Bash" || !plainBashInput(in.ToolInput) || gitEnvRedirected() {
 		return nil
@@ -55,7 +56,8 @@ func (g *GitCRead) Approve(in Input) *Approval {
 		if !ok {
 			return nil
 		}
-		if repo, ok := discoverRepo(dir); !ok || !repo.within(roots) {
+		if repo, ok := discoverRepo(dir); !ok || !repo.within(roots) ||
+			repo.nestedInForeign(roots) {
 			return nil
 		}
 	}

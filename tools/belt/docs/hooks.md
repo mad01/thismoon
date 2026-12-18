@@ -734,8 +734,7 @@ Blocks `git push` to `main` or `master` before it happens.
   them. It is also a command that sets config another way: a
   `GIT_CONFIG*`, `HOME` or `XDG_CONFIG_HOME` assignment, `sudo` in front of
   git, or a step that drops the exemption below. Either way the exemption
-  is gone. belt reads only the command, so config set in an earlier command
-  is out of its reach.
+  is gone.
 - **A refspec with no `:dst` can be mapped.** git sends a refspec like
   `feature` where `remote.<name>.push` maps it, or to its upstream when
   `push.default` is `upstream`. So such a push counts as a push to main
@@ -743,6 +742,25 @@ Blocks `git push` to `main` or `master` before it happens.
   `push.default` of `upstream` or `tracking`, a `branch.<name>.merge`, an
   include, or config the command sets another way. A refspec that names its
   destination, or a `--delete`, is judged on what it names.
+- **Config set before the command counts too.** For a push with no refspec
+  (bare, or naming only the remote, unless `--all`, `--mirror` or `--tags`
+  fix what it sends) and for a refspec with no `:dst`, belt reads the
+  config git will read: `git config --get-regexp` for `push.default`,
+  `remote.<name>.push`, `remote.<name>.mirror` and `branch.<name>.merge`
+  in the push's directory, every scope and include git reads, under a 2 s
+  budget. It maps the push the way git does. A bare push goes through a
+  remote's `mirror` flag or `push` refspecs (every remote's, since belt does
+  not pick the remote), then `push.default`: `matching` pushes every
+  branch both sides have, and `upstream` or `tracking` sends the branch to
+  its `branch.<name>.merge`. A refspec goes through the remote's `push`
+  refspecs, then to its upstream under `upstream`. A push that lands on
+  main or master that way is denied like `git push origin main`, an exempt
+  repo with a plain origin push aside. So is one belt cannot map: a failed
+  or slow config read, a `push.default` value git refuses, or, under
+  `upstream`, a `git checkout`, `git switch`, `git branch` (a listing
+  aside) or `git worktree` (`list` aside) step in the same command, since
+  that step may give the branch an upstream before the push runs. `git push origin <branch>:<branch>` names the destination
+  and passes. Under git's default `simple` nothing is mapped.
 - **Options and the remote must be plain text.** A variable, a
   substitution, a `$'...'` string, a brace or a glob in an option, an option
   value or the remote may turn into `--mirror` or a refspec. So may one in
@@ -2991,6 +3009,15 @@ lists each allow with its state and roots.
        directory and `<main>/.git`. A worktree under `~/.worktrees` whose
        main checkout lives under `~/code/src` needs both folders in the
        roots.
+     - The work tree is not nested in another repository's work tree below
+       the nearest root that holds its top. Every directory above the top,
+       up to and including that root, has no `.git` entry, or one of the
+       same repository: its own `.git` directory, or the `.git` file of one
+       of its linked worktrees. A `.git` entry belt cannot read counts as
+       another repository's. So under the session's work tree only the
+       session's repository and its linked worktrees get an answer, and an
+       unpacked archive or a copied tree with its own `.git` directory gets
+       none. A root listed at or inside such a tree vouches for it.
      - The repo's `config` and `config.worktree` set no `core.worktree`,
        no `core.bare` other than false, no `core.hooksPath`, and no
        `include` or `includeIf` section. A file the scan cannot read with
@@ -3018,9 +3045,12 @@ lists each allow with its state and roots.
   -p` and `git show` run textconv filters, and a partial clone fetches
   missing objects. A tracked `.gitattributes` picks which configured
   driver or filter applies. `Bash(git status:*)` already accepts all that
-  for the cwd repo; the roots widen it to every repo under them, so keep
-  out of them any tree that carries its own `.git` directory without being
-  a clone, such as an unpacked archive. belt sees only its own environment,
+  for the cwd repo; the roots widen it to every repo under them. A tree
+  nested in another repository gets no answer, but a tree with its own
+  `.git` directory that sits straight under a configured root does, so
+  keep any such tree that is not a clone, such as an unpacked archive, out
+  of the configured roots. A session whose cwd is inside such a tree has it
+  as its own repository. belt sees only its own environment,
   so a `GIT_DIR` that the session's shell sets in an rc file is out of its
   sight.
 - **Fails toward the prompt**: an allow that is off, a call it cannot read,
