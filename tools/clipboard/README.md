@@ -30,6 +30,9 @@ appends a newline.
 tools so an agent can use the clipboard without shelling out:
 `clipboard_copy(text)` and `clipboard_paste()`.
 
+The server is listed in the [MCP registry](https://registry.modelcontextprotocol.io)
+as `io.github.mad01/clipboard`, for a client that installs from there.
+
 On a standalone install, register it once:
 
 ```sh

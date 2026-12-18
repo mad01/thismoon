@@ -62,8 +62,15 @@ check_one() {
     .version == "1.2.3" and .packages[0].version == "1.2.3"
     and .packages[0].fileSha256 == $sha
     and .packages[0].identifier ==
-      ("https://github.com/mad01/thismoon/releases/download/" + $bin + "/v1.2.3/" + $bin + "_v1.2.3_darwin_arm64.mcpb")
+      ("https://github.com/mad01/thismoon/releases/download/mcpb-" + $bin + "-1.2.3/" + $bin + "_v1.2.3_darwin_arm64.mcpb")
   ' "$out/dist/server.json" > /dev/null || fail "$component: published server.json is not filled"
+  # The registry refuses a bundle URL with more path parts than these, which
+  # is what a slash in the tag adds.
+  jq -e '.packages[0].identifier
+    | test("^https://github\\.com/[^/]+/[^/]+/releases/download/[^/]+/[^/]+$")' \
+    "$out/dist/server.json" > /dev/null \
+    || fail "$component: the bundle URL is not owner/repo/releases/download/tag/file"
+  [ "$(cat "$out/dist/bundle-tag")" = "mcpb-$bin-1.2.3" ] || fail "$component: bundle-tag is not mcpb-$bin-1.2.3"
   printf 'ok: %s\n' "$component"
 }
 
