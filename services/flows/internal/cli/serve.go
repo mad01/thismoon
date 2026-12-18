@@ -69,6 +69,9 @@ type serveConfig struct {
 	stateDir  string
 	addr      string       // where to listen, when listener is nil
 	listener  net.Listener // a listener to serve on, for a test
+	// wrap, when set, wraps the API handler, for a test that has to know
+	// when a request reached it.
+	wrap func(http.Handler) http.Handler
 }
 
 // serve runs the app and the HTTP server until ctx ends, then stops both
@@ -100,8 +103,12 @@ func serve(ctx context.Context, sc serveConfig) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	handler := server.New(a, buildinfo.Get()).Handler()
+	if sc.wrap != nil {
+		handler = sc.wrap(handler)
+	}
 	srv := &http.Server{
-		Handler: server.New(a, buildinfo.Get()).Handler(),
+		Handler: handler,
 		// Requests derive from ctx, so a held wait ends at shutdown instead
 		// of holding it past shutdownTimeout. The server sets no read or
 		// write timeout, which would cut a wait short.

@@ -7,10 +7,10 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,8 +20,13 @@ import (
 // serving runs serve on a loopback listener with configDir and a new
 // state dir until the returned stop is called, and returns the base URL.
 // stop returns what serve returned. serve follows the feed of an events
-// service of the test's own, never the one on this machine.
-func serving(t *testing.T, configDir string) (string, func() error) {
+// service of the test's own, never the one on this machine. wrap, when
+// not nil, wraps the API handler.
+func serving(
+	t *testing.T,
+	configDir string,
+	wrap func(http.Handler) http.Handler,
+) (string, func() error) {
 	t.Helper()
 	t.Setenv("EVENTS_BASE_URL", eventstest.Start(t))
 	log.SetOutput(io.Discard)
@@ -33,7 +38,9 @@ func serving(t *testing.T, configDir string) (string, func() error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- serve(ctx, serveConfig{configDir: configDir, stateDir: t.TempDir(), listener: ln})
+		done <- serve(ctx, serveConfig{
+			configDir: configDir, stateDir: t.TempDir(), listener: ln, wrap: wrap,
+		})
 	}()
 	stop := func() error {
 		cancel()
@@ -72,7 +79,7 @@ func getJSON(t *testing.T, url string, out any) {
 }
 
 func TestServeRunsWithAMissingConfigDir(t *testing.T) {
-	url, stop := serving(t, filepath.Join(t.TempDir(), "absent"))
+	url, stop := serving(t, filepath.Join(t.TempDir(), "absent"), nil)
 	var st struct {
 		Workflows []any `json:"workflows"`
 	}
@@ -95,27 +102,26 @@ func TestServeEndsAHeldWaitAtShutdown(t *testing.T) {
 		filepath.Join(configDir, "workflows", "demo.toml"),
 		"[workflow.demo]\nsandbox = \"off\"\n[[workflow.demo.step]]\nname = \"ack\"\nwait = \"0\"\n",
 	)
-	url, stop := serving(t, configDir)
+	// The wait is held once its handler runs. A request the server reads
+	// only after shutdown began gets no answer at all: net/http drops it.
+	// So the test waits for the handler, not for the request to be written.
+	entered := make(chan struct{})
+	var once sync.Once
+	wrap := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/wait" {
+				once.Do(func() { close(entered) })
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+	url, stop := serving(t, configDir, wrap)
 	var st map[string]any
 	getJSON(t, url+"/api/state", &st)
 
-	// Each request on a connection of its own. Once the wait's request is
-	// written and a later connection has been answered, the server has
-	// accepted the wait's connection (it accepts in order), and shutdown
-	// waits for that request, whose context ends with serve's.
-	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
-	written := make(chan struct{})
-	trace := &httptrace.ClientTrace{
-		WroteRequest: func(httptrace.WroteRequestInfo) { close(written) },
-	}
-	req, err := http.NewRequestWithContext(httptrace.WithClientTrace(context.Background(), trace),
-		http.MethodGet, url+"/api/wait?prefix=demo.&for=ack&timeout=30m", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	held := make(chan int, 1)
 	go func() {
-		resp, err := client.Do(req)
+		resp, err := http.Get(url + "/api/wait?prefix=demo.&for=ack&timeout=30m")
 		if err != nil {
 			t.Errorf("the held wait: %v", err)
 			held <- 0
@@ -124,12 +130,11 @@ func TestServeEndsAHeldWaitAtShutdown(t *testing.T) {
 		_ = resp.Body.Close()
 		held <- resp.StatusCode
 	}()
-	<-written
-	resp, err := client.Get(url + "/healthz")
-	if err != nil {
-		t.Fatal(err)
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the wait never reached its handler")
 	}
-	_ = resp.Body.Close()
 	if err := stop(); err != nil {
 		t.Errorf("serve with a held wait = %v, want nil", err)
 	}
