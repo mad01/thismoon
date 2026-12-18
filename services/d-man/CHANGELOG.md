@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.2](https://github.com/mad01/thismoon/compare/d-man/v0.10.1...d-man/v0.10.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **d-man:** as root, read and create in the config folder only where its owner controls the path ([#723](https://github.com/mad01/thismoon/issues/723)) ([623222f](https://github.com/mad01/thismoon/commit/623222f5f87a31aecc12981ab179bbdd5ef18c4d))
+
 ## [0.10.1](https://github.com/mad01/thismoon/compare/d-man/v0.10.0...d-man/v0.10.1) (2026-12-18)
 
 
