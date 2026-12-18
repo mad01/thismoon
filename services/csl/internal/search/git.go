@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/mad01/thismoon/services/csl/internal/gitcmd"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 )
 
@@ -51,7 +51,8 @@ func gitTimeout() time.Duration {
 	return GitTimeout
 }
 
-// gitOutput runs git with args in dir and returns its trimmed stdout. It
+// gitOutput runs git with args in dir and returns its trimmed stdout. git
+// runs through gitcmd, so the repo's own config starts no program. It
 // kills git after gitTimeout. git stays in csl's process group, so a Ctrl-C
 // in the terminal reaches it as it reaches csl. A child git started that
 // outlives the kill may hold the output pipe; gitWaitDelay bounds how long
@@ -62,8 +63,7 @@ func gitOutput(dir string, args ...string) (string, error) {
 	timeout := gitTimeout()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
+	cmd := gitcmd.Command(ctx, dir, args...)
 	cmd.WaitDelay = gitWaitDelay
 	out, err := cmd.Output()
 	switch {

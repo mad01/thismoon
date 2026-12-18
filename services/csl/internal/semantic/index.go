@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
 
 	"github.com/mad01/thismoon/kit/cslignore"
 	"github.com/mad01/thismoon/services/csl"
+	"github.com/mad01/thismoon/services/csl/internal/gitcmd"
 	"github.com/mad01/thismoon/services/csl/internal/grammar"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
@@ -400,11 +400,9 @@ func looksLikeBinary(content []byte) bool {
 }
 
 // rawGitFiles returns every git-tracked path under root, unfiltered, or an
-// error when root is not a git work tree.
+// error when root is not a git work tree. git runs through gitcmd.
 func rawGitFiles(root string) ([]string, error) {
-	cmd := exec.Command("git", "ls-files", "-z")
-	cmd.Dir = root
-	out, err := cmd.Output()
+	out, err := gitcmd.Command(context.Background(), root, "ls-files", "-z").Output()
 	if err != nil {
 		return nil, err
 	}

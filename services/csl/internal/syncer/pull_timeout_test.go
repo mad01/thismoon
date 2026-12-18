@@ -216,7 +216,9 @@ func TestPullRepo_HungStatusFailsTheRepo(t *testing.T) {
 	}
 	bin := t.TempDir()
 	standIn := filepath.Join(bin, "git")
-	body := "#!/bin/sh\n[ \"$1\" = status ] && exec sleep 60\nexec '" + realGit + "' \"$@\"\n"
+	// The subcommand follows csl's -c overrides, so look past them for it.
+	body := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = status ] && exec sleep 60; done\n" +
+		"exec '" + realGit + "' \"$@\"\n"
 	if err := os.WriteFile(standIn, []byte(body), 0o755); err != nil {
 		t.Fatalf("write stand-in git: %v", err)
 	}

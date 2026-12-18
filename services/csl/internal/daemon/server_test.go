@@ -55,11 +55,20 @@ func indexTestRepo(t *testing.T, repoPath string) string {
 // stops the daemon.
 func startServer(t *testing.T, idleTimeout time.Duration) (pb.SearchDaemonClient, string) {
 	t.Helper()
+	socketPath := filepath.Join(t.TempDir(), "test.sock")
+	return startServerAt(t, socketPath, idleTimeout), socketPath
+}
+
+// startServerAt is startServer on the socket at socketPath.
+func startServerAt(
+	t *testing.T,
+	socketPath string,
+	idleTimeout time.Duration,
+) pb.SearchDaemonClient {
+	t.Helper()
 
 	repoPath := setupTestRepo(t)
 	indexDir := indexTestRepo(t, repoPath)
-
-	socketPath := filepath.Join(t.TempDir(), "test.sock")
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -109,7 +118,7 @@ func startServer(t *testing.T, idleTimeout time.Duration) (pb.SearchDaemonClient
 		t.Fatalf("initial ping failed: %v", err)
 	}
 
-	return client, socketPath
+	return client
 }
 
 func TestSearch(t *testing.T) {
