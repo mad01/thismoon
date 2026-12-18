@@ -209,7 +209,7 @@ func TestOpenCorruptFileIsEmpty(t *testing.T) {
 
 func TestOpenDropsRefusedEntries(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ui-settings.json")
-	body := `{"v":1,"settings":{"webkit-theme":"dark","webkit-size":"9911","other":"x-unlogged"}}`
+	body := `{"v":1,"settings":{"webkit-theme":"dark","webkit-size":"size-unlogged","other":"x-unlogged"}}`
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,9 @@ func TestOpenDropsRefusedEntries(t *testing.T) {
 			t.Errorf("logged %q, want it to say %q", buf.String(), want)
 		}
 	}
-	for _, value := range []string{"9911", "x-unlogged"} {
+	// The log line holds the file path, and t.TempDir puts random digits in
+	// it, so a dropped value made of digits would match the path by chance.
+	for _, value := range []string{"size-unlogged", "x-unlogged"} {
 		if strings.Contains(buf.String(), value) {
 			t.Errorf("logged %q, which repeats the dropped value %q", buf.String(), value)
 		}
