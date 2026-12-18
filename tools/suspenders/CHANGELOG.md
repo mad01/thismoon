@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/mad01/thismoon/compare/suspenders/v0.13.0...suspenders/v1.0.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **suspenders:** count a repo's suppressions only in trusted repos ([#732](https://github.com/mad01/thismoon/issues/732))
+
+### Features
+
+* **suspenders:** count a repo's suppressions only in trusted repos ([#732](https://github.com/mad01/thismoon/issues/732)) ([d6b516b](https://github.com/mad01/thismoon/commit/d6b516bfbfc8950f5500b5feb8791a28f7510fb5))
+
 ## [0.13.0](https://github.com/mad01/thismoon/compare/suspenders/v0.12.10...suspenders/v0.13.0) (2026-12-12)
 
 

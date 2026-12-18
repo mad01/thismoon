@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/mad01/thismoon/compare/csl/v1.0.0...csl/v1.0.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **csl:** turn off lazy fetch in the git csl runs ([#729](https://github.com/mad01/thismoon/issues/729)) ([573da99](https://github.com/mad01/thismoon/commit/573da995ba20acaa9d9074c6df1edda4cd0ade99))
+
 ## [1.0.0](https://github.com/mad01/thismoon/compare/csl/v0.49.1...csl/v1.0.0) (2026-12-18)
 
 
