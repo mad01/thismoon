@@ -40,9 +40,10 @@ type PublishInternalNames struct {
 	// Injectable for tests.
 	git func(dir string, args ...string) string
 	// openFile opens a file a command references (--body-file, commit -F,
-	// a release asset) for reading: errNotOpened for one that is missing or
-	// not a regular file, any other error for a regular file belt cannot
-	// open. Injectable for tests.
+	// a release asset) for reading: errNotOpened for one that holds nothing
+	// to publish (missing, a folder, /dev/null), errSpecialFile for a FIFO,
+	// a socket or another device, any other error for a regular file belt
+	// cannot open. Injectable for tests.
 	openFile func(path string) (referencedReader, error)
 	// emit sends the soft-mode warning to the events service. Injectable
 	// for tests.
@@ -71,10 +72,13 @@ type publication struct {
 	repo   string // canonical target repo; "" when the action has none (a gist, a new repo)
 	where  string // the part carrying the text: "branch name x", "commit 1a2b3c4 message", "field body"
 	text   string
-	// unread marks a file the check's budget stopped belt from reading in
-	// full (readReferenced), and failed one belt could not read at all: its
-	// text is unknown, so the check denies.
-	unread, failed bool
+	// unread marks a file belt did not read in full, and read says why: the
+	// check's budget stopped it (fileOver, readReferenced), it could not
+	// read the file (fileFailed), the file is no regular file
+	// (fileNotRegular), or the path names one of the shell's descriptors
+	// (fileDescriptor). Its text is unknown, so the check denies.
+	unread bool
+	read   fileRead
 }
 
 // Check collects the text the tool call would publish, then matches the
@@ -120,23 +124,43 @@ func (g *PublishInternalNames) Check(in Input) *Denial {
 			"Internal org/repo/host names must never reach a public repo — "+
 			"rename, reword, or drop them before retrying.",
 			first.action, target, strings.Join(found, "; ")))
-	case unread != nil && unread.failed:
-		return g.deny(unread, fmt.Sprintf("%s would publish the %s, which belt cannot read, "+
-			"so it cannot tell what the file holds. "+
-			"Let the user run it with ! <command> in the prompt.",
-			unread.action, unread.where))
 	case unread != nil:
-		return g.deny(
-			unread,
-			fmt.Sprintf("%s would publish more text than belt can check in time: "+
-				"it stops at the %s, past the %d KiB of files one check reads. "+
-				"A file passes unread only in a binary format belt knows (%s). "+
-				"Split the command so each part names fewer files, "+
-				"or let the user run it with ! <command> in the prompt.",
-				unread.action, unread.where, maxReferencedBytes>>10, binaryFormatNames),
-		)
+		return g.deny(unread, unreadReason(unread))
 	}
 	return nil
+}
+
+// unreadReason is the deny reason for a file belt did not read, by why it
+// did not (publication.read).
+func unreadReason(p *publication) string {
+	switch p.read {
+	case fileFailed:
+		return fmt.Sprintf("%s would publish the %s, which belt cannot read, "+
+			"so it cannot tell what the file holds. "+
+			"Let the user run it with ! <command> in the prompt.",
+			p.action, p.where)
+	case fileNotRegular:
+		return fmt.Sprintf("%s would publish the %s, which is not a regular file. "+
+			"belt reads regular files only: it does not open a FIFO, a socket or a device, "+
+			"so it cannot tell what a writer puts there. "+
+			"Write the text to a regular file and name that, "+
+			"or let the user run it with ! <command> in the prompt.",
+			p.action, p.where)
+	case fileDescriptor:
+		return fmt.Sprintf("%s would publish the %s, which names one of the shell's "+
+			"descriptors (/dev/stdin, /dev/fd/N, a process substitution) "+
+			"or another path under /dev or /proc. belt runs in a process of its own, "+
+			"so it cannot read what the shell connects there. "+
+			"Write the text to a regular file and name that, or name - and give the text "+
+			"in a heredoc, or let the user run it with ! <command> in the prompt.",
+			p.action, p.where)
+	}
+	return fmt.Sprintf("%s would publish more text than belt can check in time: "+
+		"it stops at the %s, past the %d KiB of files one check reads. "+
+		"A file passes unread only in a binary format belt knows (%s). "+
+		"Split the command so each part names fewer files, "+
+		"or let the user run it with ! <command> in the prompt.",
+		p.action, p.where, maxReferencedBytes>>10, binaryFormatNames)
 }
 
 // deny is the verdict on the publication at with reason: a denial, or in
@@ -352,18 +376,21 @@ func (g *PublishInternalNames) unknownTargetGuarded() bool {
 	return !g.cfg.HasPublicRepos()
 }
 
-// commitPublications covers `git commit -m` and `-F`: the message travels
+// commitPublications covers a git commit that carries its message: -m, a
+// message file (-F) or a template (-t), which a commit run with an editor
+// that changes nothing keeps as the message, and a --trailer, which git adds
+// to any message, an --amend --no-edit one included. The message travels
 // with the next push, so the check happens where it is cheapest to reword.
-// A commit that opens an editor carries no text to scan.
+// A commit that only opens an editor carries no text to scan, and -C, -c,
+// --fixup and --squash take a message from a commit, which the push reads.
 func (g *PublishInternalNames) commitPublications(
 	command string,
 	c gitInvocation,
 	dir string,
 	files *fileBudget,
 ) []publication {
-	hasMessage := hasFlag(c.args, "-m", "--message")
-	file, _ := flagValue(c.args, "-F", "--file")
-	if !hasMessage && file == "" {
+	opts := readCommitOptions(c.args)
+	if !slices.ContainsFunc(opts, carriesMessage) {
 		return nil
 	}
 	repo := g.publicRepoAt(dir)
@@ -371,10 +398,110 @@ func (g *PublishInternalNames) commitPublications(
 		return nil
 	}
 	pubs := []publication{{action: "git commit", repo: repo, where: "command text", text: command}}
-	body, read := g.readReferenced(files, dir, file)
-	return append(
-		pubs,
-		referencedPublication("git commit", repo, "message file "+file, body, read)...)
+	for _, o := range opts {
+		if where, ok := commitMessageFiles[o.name]; ok {
+			body, read := g.readReferenced(files, dir, o.value)
+			pubs = append(
+				pubs,
+				referencedPublication("git commit", repo, where+" "+o.value, body, read)...)
+		}
+	}
+	return pubs
+}
+
+// commitMessageFiles are the git commit options whose value names a file
+// the message comes from, each with how a deny reason names that file.
+var commitMessageFiles = map[string]string{"file": "message file", "template": "template file"}
+
+// carriesMessage reports whether a read git commit option gives the commit
+// message text: -m, --trailer, or a file commitMessageFiles names.
+func carriesMessage(o gitOptRead) bool {
+	_, file := commitMessageFiles[o.name]
+	return o.name == "message" || o.name == "trailer" || file
+}
+
+// readCommitOptions reads a git commit call's words the way git's option
+// parser does (readOptWord over commitOptions), so a value counts in every
+// form git takes: in a bundle (-aF msg.md, -am text), stuck on (-Fmsg.md),
+// after = and behind an abbreviated long name (--fil msg.md). Options count
+// up to -- or --end-of-options. A word git refuses is passed over: the
+// commit then fails and publishes nothing. A --no- form gives no value and
+// is left out.
+func readCommitOptions(args []string) []gitOptRead {
+	var opts []gitOptRead
+	for i := 0; i < len(args); i++ {
+		word := args[i]
+		switch {
+		case word == "--" || word == "--end-of-options":
+			return opts
+		case word == "-" || !strings.HasPrefix(word, "-"):
+			continue
+		}
+		read, next, err := readOptWord(word, commitOptions)
+		switch {
+		case err != nil:
+			continue
+		case next && i+1 == len(args):
+			continue
+		case next:
+			i++
+			read[len(read)-1].value = args[i]
+		}
+		for _, o := range read {
+			if !o.unset {
+				opts = append(opts, o)
+			}
+		}
+	}
+	return opts
+}
+
+// commitOptions are the options of `git commit -h` (git 2.56) and its
+// hidden --allow-empty and --allow-empty-message, so an abbreviated long
+// name resolves to the option git resolves it to.
+var commitOptions = []gitOpt{
+	{long: "quiet", short: 'q', negates: true},
+	{long: "verbose", short: 'v', negates: true},
+	{long: "file", short: 'F', arg: argNeeded, negates: true},
+	{long: "author", arg: argNeeded, negates: true},
+	{long: "date", arg: argNeeded, negates: true},
+	{long: "message", short: 'm', arg: argNeeded, negates: true},
+	{long: "reedit-message", short: 'c', arg: argNeeded, negates: true},
+	{long: "reuse-message", short: 'C', arg: argNeeded, negates: true},
+	{long: "fixup", arg: argNeeded, negates: true},
+	{long: "squash", arg: argNeeded, negates: true},
+	{long: "reset-author", negates: true},
+	{long: "trailer", arg: argNeeded, negates: true},
+	{long: "signoff", short: 's', negates: true},
+	{long: "template", short: 't', arg: argNeeded, negates: true},
+	{long: "edit", short: 'e', negates: true},
+	{long: "cleanup", arg: argNeeded, negates: true},
+	{long: "status", negates: true},
+	{long: "gpg-sign", short: 'S', arg: argOptional, negates: true},
+	{long: "all", short: 'a', negates: true},
+	{long: "include", short: 'i', negates: true},
+	{long: "interactive", negates: true},
+	{long: "patch", short: 'p', negates: true},
+	{long: "unified", short: 'U', arg: argNeeded},
+	{long: "inter-hunk-context", arg: argNeeded},
+	{long: "only", short: 'o', negates: true},
+	{long: "no-verify", short: 'n'},
+	{long: "verify"},
+	{long: "dry-run", negates: true},
+	{long: "short", negates: true},
+	{long: "branch", negates: true},
+	{long: "ahead-behind", negates: true},
+	{long: "porcelain", negates: true},
+	{long: "long", negates: true},
+	{long: "null", short: 'z', negates: true},
+	{long: "amend", negates: true},
+	{long: "no-post-rewrite"},
+	{long: "post-rewrite"},
+	{long: "untracked-files", short: 'u', arg: argOptional, negates: true},
+	{long: "pathspec-from-file", arg: argNeeded, negates: true},
+	{long: "pathspec-file-nul", negates: true},
+	{long: "allow-empty", negates: true},
+	{long: "allow-empty-message", negates: true},
 }
 
 // tagPublications covers tag creation: the name and any -m message. Listing,
@@ -706,7 +833,8 @@ func (c ghInvocation) label() string {
 
 // ghPublications covers the gh CLI: the invocation's own text (title, body,
 // head, tag, heredoc bodies are all in the command) plus the files it
-// reads text from, out of the check's files budget.
+// reads text from and the ones it attaches, out of the check's files
+// budget.
 func (g *PublishInternalNames) ghPublications(
 	command string,
 	c ghInvocation,
@@ -721,7 +849,7 @@ func (g *PublishInternalNames) ghPublications(
 		return nil
 	}
 	pubs := []publication{{action: c.label(), repo: repo, where: "command text", text: command}}
-	for _, file := range c.files() {
+	for _, file := range slices.Concat(c.files(), c.attachments()) {
 		body, read := g.readReferenced(files, cwd, file)
 		pubs = append(pubs, referencedPublication(c.label(), repo, "file "+file, body, read)...)
 	}
@@ -835,9 +963,10 @@ func ghRepoArg(v string) string {
 
 // files lists the paths a gh call reads text from: the file flags'
 // values (ghFileFlags), `key=@path` field values, the file arguments of
-// gist create, and the asset files of release create and upload, after the
-// tag. The flag values and the operands come from one reading of the
-// call's words (readArgs), so no word is taken for neither.
+// gist create, the file gist edit adds (--add) or takes the new text from
+// (the operand after the gist), and the asset files of release create and
+// upload, after the tag. The flag values and the operands come from one
+// reading of the call's words (readArgs), so no word is taken for neither.
 func (c ghInvocation) files() []string {
 	a := c.readArgs()
 	files := a.valuesOf(ghFileFlags...)
@@ -851,11 +980,35 @@ func (c ghInvocation) files() []string {
 		if len(a.operands) > 2 {
 			files = append(files, a.operands[2:]...)
 		}
+	case c.group == "gist" && c.sub == "edit":
+		files = append(files, a.valuesOf("-a", "--add")...)
+		if len(a.operands) > 3 {
+			files = append(files, a.operands[3])
+		}
 	case c.group == "release" && (c.sub == "create" || c.sub == "upload"):
 		if len(a.operands) > 3 {
 			for _, asset := range a.operands[3:] {
 				files = append(files, assetFile(asset))
 			}
+		}
+	}
+	return files
+}
+
+// attachments lists the files a gh call uploads with --attach (pr and
+// issue create, edit and comment). gh reads a value as <file>#<alt text>:
+// the whole value when that file exists, else the longest part before a #
+// that does (gh 2.106, attachments.SplitFileArg). Every candidate is listed,
+// longest first, since a missing file is skipped: the one gh uploads is read
+// whichever it is. gh takes the type from the extension alone and uploads
+// the bytes as they are, so an attachment is read like a release asset.
+// files leaves them out because the em-dash hint reads files() as text.
+func (c ghInvocation) attachments() []string {
+	var files []string
+	for _, v := range c.readArgs().valuesOf("--attach") {
+		files = append(files, v)
+		for i := strings.LastIndex(v, "#"); i > 0; i = strings.LastIndex(v[:i], "#") {
+			files = append(files, v[:i])
 		}
 	}
 	return files
@@ -911,29 +1064,47 @@ func newFileBudget() *fileBudget {
 type fileRead int
 
 const (
-	fileSkipped fileRead = iota // nothing to scan: missing, not regular, or a known binary
-	fileText                    // read whole, within the budget
-	fileOver                    // a file past what is left of the budget
-	fileFailed                  // a regular file belt could not read
+	fileSkipped    fileRead = iota // nothing to scan: missing, a folder, /dev/null, or a known binary
+	fileText                       // read whole, within the budget
+	fileOver                       // a file past what is left of the budget
+	fileFailed                     // a regular file belt could not read
+	fileNotRegular                 // a FIFO, a socket or a device, never opened
+	fileDescriptor                 // a process substitution, or a path under /dev or /proc, never opened
 )
 
-// readReferenced reads a file a command names, resolved against dir, out
-// of what is left of the check's budget. A missing file (or "-" for stdin)
-// and one that is not a regular file contribute nothing: the same command
-// may be creating it, and its text is then in the command. A file in a
-// binary format belt knows (knownBinary) is neither scanned nor charged,
-// and only as much of it is read as its header check needs. Any other file
-// is scanned byte for byte, as it is published, a NUL, an uncompressed tar
-// or an unknown format included, and a UTF-16 file with a byte order mark
-// is decoded as well (referencedText). One longer than what is left is
+// readReferenced reads the file a command names with word, resolved
+// against dir, out of what is left of the check's budget. A process
+// substitution (processSubstitution) and a clean path specialPath names are
+// fileDescriptor, and are never opened or looked at: /dev/stdin, /dev/fd/N
+// and /proc/<pid>/fd/N name a descriptor of the process that opens them,
+// so belt would find its own and not the one the shell hands the command,
+// and any other path under /dev or /proc but /dev/null is a device or a
+// file of the process table. A missing file (or "-" for stdin)
+// contributes nothing: the same command may be creating it, and its text
+// is then in the command. Nor do a folder, which gh and git fail to read,
+// and /dev/null, which reads empty. A FIFO, a socket or another device is
+// never opened, since a read of one may never end, and is fileNotRegular:
+// whatever writes into it may publish anything, so the check denies. A
+// file in a binary format belt knows (knownBinary) is neither scanned nor
+// charged, and only as much of it is read as its header check needs. Any
+// other file is scanned byte for byte, as it is published, a NUL, an
+// uncompressed tar or an unknown format included, and its decoded text as
+// well (referencedText). One longer than what is left is
 // fileOver, and a regular file belt fails to read is fileFailed: belt
 // cannot tell what it holds, so the check denies. A file named again gets
 // its first reading back, with no read and no charge, so a call that names
 // one file many times costs one read.
-func (g *PublishInternalNames) readReferenced(b *fileBudget, dir, path string) (string, fileRead) {
-	path, ok := ReferencedPath(dir, path)
+func (g *PublishInternalNames) readReferenced(b *fileBudget, dir, word string) (string, fileRead) {
+	if processSubstitution(word) {
+		return "", fileDescriptor
+	}
+	path, ok := ReferencedPath(dir, word)
 	if !ok {
 		return "", fileSkipped
+	}
+	path = filepath.Clean(path)
+	if specialPath(path) != "" {
+		return "", fileDescriptor
 	}
 	if f, ok := b.read[path]; ok {
 		return f.body, f.read
@@ -943,12 +1114,25 @@ func (g *PublishInternalNames) readReferenced(b *fileBudget, dir, path string) (
 	return body, read
 }
 
+// processSubstitution reports whether a file word the walk gives is a
+// process substitution, which the shell swaps for a path before the
+// command runs: bash and zsh put /dev/fd/N in place of a <( ) or >( )
+// anywhere in the word (`/<(cat x)` is //dev/fd/63), and zsh puts a
+// temporary file in place of a =( ) that starts a word, which the walk
+// gives as the word = before a subshell. A file literally named = is taken
+// for one too, and denies.
+func processSubstitution(word string) bool {
+	return word == "=" || strings.Contains(word, "<(") || strings.Contains(word, ">(")
+}
+
 // readNew is readReferenced's reading of a file the check has not read.
 func (g *PublishInternalNames) readNew(b *fileBudget, path string) (string, fileRead) {
 	f, err := g.openFile(path)
 	switch {
 	case errors.Is(err, errNotOpened):
 		return "", fileSkipped
+	case errors.Is(err, errSpecialFile):
+		return "", fileNotRegular
 	case err != nil:
 		return "", fileFailed
 	}
@@ -972,16 +1156,14 @@ func (g *PublishInternalNames) readNew(b *fileBudget, path string) (string, file
 }
 
 // referencedPublication is the publication of the file a command names,
-// when it has one to scan: its text, or none when the budget stopped belt
-// from reading it (publication.unread).
+// when it has one to scan: its text, or none when belt did not read it
+// (publication.unread).
 func referencedPublication(action, repo, where, body string, read fileRead) []publication {
 	switch read {
 	case fileText:
 		return []publication{{action: action, repo: repo, where: where, text: body}}
-	case fileOver, fileFailed:
-		return []publication{{
-			action: action, repo: repo, where: where, unread: true, failed: read == fileFailed,
-		}}
+	case fileOver, fileFailed, fileNotRegular, fileDescriptor:
+		return []publication{{action: action, repo: repo, where: where, unread: true, read: read}}
 	}
 	return nil
 }
@@ -1043,9 +1225,13 @@ func (c GhCall) FlagValues(flags ...string) []string {
 	return ghInvocation{group: c.Group, sub: c.Sub, args: c.Args}.readArgs().valuesOf(flags...)
 }
 
-// errNotOpened is openReferenced's error for a file that is missing or not
-// a regular file.
-var errNotOpened = errors.New("not a regular file")
+// errNotOpened is openReferenced's error for a path that holds nothing to
+// publish: a missing file, a folder or /dev/null.
+var errNotOpened = errors.New("nothing to read")
+
+// errSpecialFile is openReferenced's error for a FIFO, a socket or a device
+// other than /dev/null, which belt never opens.
+var errSpecialFile = errors.New("not a regular file")
 
 // referencedReader is a file the publish guard reads: what it holds at an
 // offset, and its size.
@@ -1065,12 +1251,12 @@ type sizedFile struct {
 func (f sizedFile) Size() int64 { return f.size }
 
 // openReferenced is the real openFile backend: the regular file at path. A
-// FIFO, a socket or a device is never read, since a read of one may never
-// end (openRegularFile).
+// FIFO, a socket or a device is never opened, since a read of one may never
+// end (openRegularFile), and gives the error unopened says.
 func openReferenced(path string) (referencedReader, error) {
 	f, err := openRegularFile(path)
 	if errors.Is(err, errNotRegular) {
-		return nil, errNotOpened
+		return nil, unopened(path)
 	}
 	if err != nil {
 		return nil, err
@@ -1083,6 +1269,24 @@ func openReferenced(path string) (referencedReader, error) {
 	return sizedFile{File: f, size: fi.Size()}, nil
 }
 
+// unopened is openReferenced's error for a path openRegularFile opened
+// nothing at, from a look that opens nothing. A missing file and a folder
+// are errNotOpened, since gh and git fail to read them and publish nothing,
+// and so is /dev/null, known by its identity and not its name
+// (os.SameFile), which reads empty. Anything else there is errSpecialFile:
+// a FIFO, a socket or another device, and a file swapped in between the
+// two looks.
+func unopened(path string) error {
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return errNotOpened
+	}
+	if null, err := os.Stat(os.DevNull); err == nil && os.SameFile(fi, null) {
+		return errNotOpened
+	}
+	return errSpecialFile
+}
+
 // hasFlag reports whether any of the flags appears among the args, in bare
 // or =value form.
 func hasFlag(args []string, flags ...string) bool {
@@ -1093,16 +1297,6 @@ func hasFlag(args []string, flags ...string) bool {
 		}
 	}
 	return false
-}
-
-// flagValue returns the value of the first of the given flags: the next
-// token, or the part after = for long flags.
-func flagValue(args []string, flags ...string) (string, bool) {
-	values := flagValues(args, flags...)
-	if len(values) == 0 {
-		return "", false
-	}
-	return values[0], true
 }
 
 // flagValues returns every value given to any of the flags, in order.
