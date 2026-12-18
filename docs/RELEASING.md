@@ -117,7 +117,12 @@ On a release of that component, the artifacts job:
 
 1. Packs the bundle with `.github/scripts/mcpb-pack.sh`, which derives the
    bundle's `manifest.json` from `server.json`.
-2. Uploads the bundle with the other assets.
+2. Uploads the bundle with the other assets, and again on a release of its
+   own, tagged `mcpb-<name>-<X.Y.Z>`. The registry entry points at that
+   second copy: the registry takes a bundle URL only when the tag holds no
+   slash, and a component's tag is `<name>/vX.Y.Z`. That release is never
+   marked latest. Its bundle is the same file as on the component's
+   release, where `checksums.txt` covers it.
 3. Publishes the filled copy with `mcp-publisher`, logged in through the
    job's GitHub OIDC token. The registry accepts that token for the
    `io.github.mad01` name space with no secret stored in the repo.

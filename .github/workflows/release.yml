@@ -256,7 +256,7 @@ jobs:
             # manifest to publish, kept out of dist/ so no glob uploads it.
             if [ -f "${COMPONENT_PATH}/server.json" ]; then
               .github/scripts/mcpb-pack.sh "${COMPONENT_PATH}/server.json" "dist/${name}" "$TAG" mcpb
-              mv mcpb/*.mcpb dist/
+              cp mcpb/*.mcpb dist/
             fi
             rm "dist/${name}"
           done
@@ -283,7 +283,31 @@ jobs:
           shopt -s nullglob
           gh release upload "$TAG" dist/*.tar.gz dist/*.mcpb dist/checksums.txt dist/checksums.txt.bundle --clobber
 
-      # The registry entry points at the bundle uploaded above, so this runs
+      # The registry takes a bundle URL only with a tag that holds no slash,
+      # and this repo's tags are <component>/vX.Y.Z. So the bundle also goes
+      # on a release of its own, tagged mcpb-<name>-<X.Y.Z> and never marked
+      # latest. A re-run builds new bytes: when that release exists, its
+      # bundle stays and the manifest takes that bundle's hash, so the
+      # registry entry and the file never differ.
+      - name: Release the MCP bundle under a tag without a slash
+        if: ${{ hashFiles(format('{0}/server.json', matrix.path)) != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bundle_tag=$(cat mcpb/bundle-tag)
+          if gh release view "$bundle_tag" > /dev/null 2>&1; then
+            gh release download "$bundle_tag" --pattern '*.mcpb' --dir mcpb/published
+            sha=$(shasum -a 256 mcpb/published/*.mcpb | cut -d' ' -f1)
+            jq --arg sha "$sha" '.packages[0].fileSha256 = $sha' mcpb/server.json > mcpb/server.json.tmp
+            mv mcpb/server.json.tmp mcpb/server.json
+          else
+            gh release create "$bundle_tag" mcpb/*.mcpb --target "$(git rev-parse HEAD)" --latest=false \
+              --title "$bundle_tag" \
+              --notes "The MCP Bundle of ${TAG}, the file its MCP registry entry points at. The release ${TAG} holds the same file with its checksum and signature."
+          fi
+
+      # The registry entry points at the bundle released above, so this runs
       # last. mcp-publisher is pinned and its Sigstore bundle checked before
       # it runs. The login uses this job's GitHub OIDC token, which proves
       # the io.github.mad01 name space, and comes right before the publish

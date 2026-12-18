@@ -4,9 +4,15 @@
 # the copy written to the out directory carries the release's version, bundle
 # URL and bundle hash, which the committed file leaves as zeros.
 #
-# Writes two files to <out-dir>:
+# Writes three files to <out-dir>:
 #   <bin>_<version>_darwin_arm64.mcpb   a zip of manifest.json and server/<bin>
 #   server.json                         the manifest to publish
+#   bundle-tag                          the tag of the release that holds the bundle
+#
+# The bundle gets a release of its own, tagged mcpb-<bin>-<X.Y.Z>. The
+# registry takes a bundle URL only in the form
+# /owner/repo/releases/download/<tag>/<file> with no slash in the tag, and a
+# component's own tag is <component>/vX.Y.Z.
 #
 #   mcpb-pack.sh <server.json> <binary> <tag> <out-dir>
 #
@@ -30,6 +36,7 @@ bin=$(basename "$binary")
 version=${tag##*/}
 semver=${version#v}
 bundle="${bin}_${version}_darwin_arm64.mcpb"
+bundle_tag="mcpb-${bin}-${semver}"
 
 stage=$(mktemp -d "${TMPDIR:-/tmp}/mcpb-pack.XXXXXX")
 trap 'rm -r "$stage"' EXIT
@@ -62,9 +69,10 @@ out_abs=$(cd "$out" && pwd)
 
 sha=$(shasum -a 256 "$out_abs/$bundle" | cut -d' ' -f1)
 jq --arg version "$semver" --arg sha "$sha" \
-  --arg url "$REPO_URL/releases/download/$tag/$bundle" '
+  --arg url "$REPO_URL/releases/download/$bundle_tag/$bundle" '
   .version = $version
   | .packages[0].version = $version
   | .packages[0].identifier = $url
   | .packages[0].fileSha256 = $sha
 ' "$server_json" > "$out_abs/server.json"
+printf '%s\n' "$bundle_tag" > "$out_abs/bundle-tag"
