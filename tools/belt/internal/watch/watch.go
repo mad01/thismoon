@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mad01/thismoon/tools/belt/internal/cache"
 )
@@ -101,23 +102,71 @@ func Run(ctx context.Context, cfg Config) []Item {
 }
 
 // Render formats delivered items for the wake reminder, prefixed belt[watch]:
-// like every other belt output the model reads.
+// like every other belt output the model reads. Every field is text a
+// producer wrote, which may come from a repository or a command, so none
+// reaches the terminal raw: the sender and the title go through oneLine,
+// the message through multiLine. Each item starts with its header line and
+// items are split by a blank line, so every message line gets
+// messageLinePrefix: no line of a message can pass for a header, a blank
+// line inside it included.
 func Render(items []Item) string {
 	var b strings.Builder
 	for i, it := range items {
 		if i > 0 {
 			b.WriteString("\n\n")
 		}
-		fmt.Fprintf(&b, "belt[watch]: from %s: %s", orUnknown(it.From), it.Title)
-		if it.Message != "" {
-			b.WriteString("\n" + it.Message)
+		fmt.Fprintf(&b, "belt[watch]: from %s: %s", orUnknown(oneLine(it.From)), oneLine(it.Title))
+		if msg := multiLine(it.Message); msg != "" {
+			b.WriteString("\n" + messageLinePrefix +
+				strings.ReplaceAll(msg, "\n", "\n"+messageLinePrefix))
 		}
 	}
 	return b.String()
 }
 
+// messageLinePrefix starts every line of a rendered message. It is the
+// quote mark hint.Render puts in front of a line that reads as a hint line,
+// and not an indent: an agent still reads an indented belt[watch]: line as
+// a header.
+const messageLinePrefix = "> "
+
+// oneLine is producer text for a field that stays on the item's first line,
+// the sender or the title. A line feed there would start a line of its own
+// that could pass for another item, so it becomes a space like every other
+// control character.
+func oneLine(s string) string { return strings.Map(printable(""), s) }
+
+// multiLine is producer text for the message, which keeps its line feeds and
+// tabs. A CRLF line end reads as a line feed.
+func multiLine(s string) string {
+	return strings.Map(printable("\n\t"), strings.ReplaceAll(s, "\r\n", "\n"))
+}
+
+// printable maps what a terminal acts on instead of showing: each control
+// character not in keep (ESC, CR, the other C0 and C1 codes) becomes a
+// space, and a format character (a bidi override, a zero-width space, the
+// byte order mark) is dropped. The line and paragraph separators (U+2028,
+// U+2029) become a space too, since a reader can show either as a new line.
+// strings.Map also turns invalid UTF-8 into U+FFFD, so a raw C1 byte cannot
+// pass either.
+func printable(keep string) func(rune) rune {
+	return func(r rune) rune {
+		switch {
+		case strings.ContainsRune(keep, r):
+			return r
+		case unicode.IsControl(r), unicode.In(r, unicode.Zl, unicode.Zp):
+			return ' '
+		case unicode.Is(unicode.Cf, r):
+			return -1
+		}
+		return r
+	}
+}
+
+// orUnknown names the sender, or says it is unknown when the cleaned tag
+// holds nothing to show, as one made only of control characters does.
 func orUnknown(s string) string {
-	if s == "" {
+	if strings.TrimSpace(s) == "" {
 		return "unknown sender"
 	}
 	return s

@@ -3634,6 +3634,10 @@ After a publishing call, flags em dashes in the text that just went out.
   anywhere in its input, or a `gh pr|issue create|edit|comment` or a `gh
   api` call sending fields (`-f`, `-F`, `--field`, `--raw-field`, `--input`)
   carries one in its command text or in a body file it names.
+- **Body files** are read only when they are regular files of at most
+  256 KiB, enough for any body GitHub accepts. A FIFO, a device or a larger
+  file adds nothing, so the hook never waits on a writer or reads a huge
+  file whole.
 - **The advice** gives the count and asks for an edit now (`gh pr edit`, the
   MCP update call), replacing each with a colon, comma, parentheses, or a
   new sentence.
@@ -3868,8 +3872,16 @@ events service. It is opt-in: nothing happens until `watch.enabled: true`.
   so an entry that only mentions the id is skipped.
 - **Waking.** On a hit it writes the newest delivered id to its cursor
   file, prints each item as `belt[watch]: from <from tag>: <title>` with
-  the message below it on stderr, and exits 2. Claude Code shows that text
-  to the session as a system reminder and wakes it. The cursor moves before
+  the message below it on stderr, and exits 2. Items are split by a blank
+  line, and every message line starts with `> `, so no line of a message
+  passes for an item header. A `from` tag with nothing to show reads
+  `unknown sender`. No field reaches the terminal raw. Each control
+  character (escape, carriage return, the other C0 and C1 codes) and each
+  line or paragraph separator (U+2028, U+2029) becomes a space. Each format
+  character (a bidi override, a zero-width space) is dropped. The message
+  keeps its line feeds and tabs. A line feed in the sender or title becomes
+  a space, so neither can start a line of its own. Claude Code shows
+  that text to the session as a system reminder and wakes it. The cursor moves before
   the wake, so each item is delivered once. The watcher also skips any entry
   at or before its cursor itself, so even a service that ignored `since`
   could not repeat an item. If the cursor cannot be written
@@ -3955,6 +3967,7 @@ missing key:
 | in-flight paths per fire | 10 | moondb-inflight |
 | published-text excerpt | 200 bytes | humanizer-check |
 | transcript read cap | 64 MiB (a larger transcript is silence) | subagent-silent |
+| body file read cap | 256 KiB, regular files only (a larger file or any other kind adds nothing) | em-dash |
 | Read lines with no limit | 2000 (the Read tool's default) | large-read, for a ranged Read with an offset and no limit |
 | commands named per fire | 3 (the rest counted) | subagent-silent |
 | session dedupe store | `~/.cache/belt/seen-<session>` | all once-per-session hints |
