@@ -55,7 +55,9 @@ d-man/
                            tlsca; every step after opening the directory goes
                            through its handle or the temp file's descriptor;
                            dir.go is the handle that decides, as root, whether a
-                           folder may get new entries
+                           folder may get new entries; read.go is the root read
+                           of one regular file through a handle (settings,
+                           blockpage)
     tlsca/                local CA: persist + mint leaf certs for the configured
                            hosts only, set on every routes load (+ tlsca_test.go)
     blockpage/            embedded retro arcade served on blocked hosts, random
@@ -243,7 +245,9 @@ d-man docs                                # print the embedded operating doc: fa
   file. Keep new root-side writes on the handle. The settings file is read
   through the same handle, only when it is a regular file with one link,
   owned by root or the folder's owner, and a dropped entry is logged by key,
-  never by value.
+  never by value. The block page reads and lists `games_dir` the same way.
+  It serves only files of the folder's owner, never root's, so a link or a
+  `games_dir` aimed at a root-only file serves nothing (`docs/adr/0011`).
 - **The user can point the whole config directory elsewhere**, by a link at
   it or at a parent, before root opens it. Who controls a folder or link on
   the way is whoever can change the folder that holds it (its owner, plus

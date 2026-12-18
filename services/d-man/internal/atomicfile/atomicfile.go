@@ -5,7 +5,8 @@
 // user can swap any name between two steps. So after the directory is opened,
 // every step goes through the directory's handle or the temp file's
 // descriptor: a name is never looked up again from the top of the file system,
-// and a symlink is never followed out of the directory.
+// and a symlink is never followed out of the directory. ReadRegular is the
+// read side: root reads a file there only through the directory's handle.
 package atomicfile
 
 import (
