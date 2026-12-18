@@ -3,6 +3,9 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,7 +56,13 @@ func TestBuildZeroHintFilterMiss(t *testing.T) {
 // and a config path with no file behind it, so no remote is ever pushed to.
 func connect(t *testing.T) *mcp.ClientSession {
 	t.Helper()
-	t.Setenv("WORKLOG_DIR", t.TempDir())
+	return connectAt(t, t.TempDir())
+}
+
+// connectAt is connect with the store rooted at root.
+func connectAt(t *testing.T, root string) *mcp.ClientSession {
+	t.Helper()
+	t.Setenv("WORKLOG_DIR", root)
 	s := New("test", filepath.Join(t.TempDir(), "config.yaml"))
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
@@ -131,6 +140,46 @@ func TestCheckpointRejectsUnknownStatus(t *testing.T) {
 	})
 	if err != nil || !res.IsError {
 		t.Errorf("a rejected checkpoint created the item: %s, %v", text(res), err)
+	}
+}
+
+// TestToolsRefuseNamesOutsideTheStore: a repo or key that climbs out of the
+// store root is a tool error, and neither worklog_checkpoint nor worklog_show
+// reaches the file it names.
+func TestToolsRefuseNamesOutsideTheStore(t *testing.T) {
+	parent := t.TempDir()
+	cs := connectAt(t, filepath.Join(parent, "store"))
+	outside := filepath.Join(parent, "escape.md")
+	const planted = "outside the store\n"
+	if err := os.WriteFile(outside, []byte(planted), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res := checkpoint(t, cs, map[string]any{"key": "x", "note": "n", "repo": "../../../escape"})
+	if !res.IsError || !strings.Contains(text(res), "invalid name") {
+		t.Errorf("checkpoint with a climbing repo = %s, want an invalid name tool error", text(res))
+	}
+	if b, err := os.ReadFile(outside); err != nil || string(b) != planted {
+		t.Errorf("file outside the store = %q, %v, want it untouched", b, err)
+	}
+
+	res = checkpoint(t, cs, map[string]any{"key": "..", "note": "n"})
+	if !res.IsError || !strings.Contains(text(res), "invalid name") {
+		t.Errorf("checkpoint with key .. = %s, want an invalid name tool error", text(res))
+	}
+	if _, err := os.Stat(filepath.Join(parent, "CONTEXT.md")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("checkpoint with key .. wrote CONTEXT.md beside the store: %v", err)
+	}
+
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
+		Name: "worklog_show", Arguments: map[string]any{"key": "x", "repo": "../../../escape"},
+	})
+	if err != nil || !res.IsError || strings.Contains(text(res), planted) {
+		t.Errorf(
+			"worklog_show with a climbing repo = %s, %v, want a tool error without the file",
+			text(res),
+			err,
+		)
 	}
 }
 

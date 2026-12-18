@@ -276,12 +276,18 @@ func (h *handlers) handleShow(
 	key := store.Sanitize(in.Key)
 	if in.Repo != "" {
 		note, err := s.RepoNote(key, in.Repo)
+		if errors.Is(err, store.ErrInvalidName) {
+			return nil, showOutput{}, err
+		}
 		if err != nil {
 			return nil, showOutput{}, fmt.Errorf("no notes for repo %q on %q", in.Repo, key)
 		}
 		return nil, showOutput{Markdown: note}, nil
 	}
 	it, err := s.Load(key)
+	if errors.Is(err, store.ErrInvalidName) {
+		return nil, showOutput{}, err
+	}
 	if err != nil {
 		return nil, showOutput{}, fmt.Errorf(
 			"no item %q — only explicitly checkpointed tasks have worklog items; run worklog_search(query: %q) to check what exists before assuming saved state",
