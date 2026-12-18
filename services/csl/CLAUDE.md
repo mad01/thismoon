@@ -8,6 +8,9 @@ the name is the source repo's initialism.
 
 ```
 cmd/csl/           entrypoint
+engine/            the one public package: lexical index, search, count and
+                    read over the repos and index dir the caller names, for
+                    other Go modules to import
 internal/
   cli/             Cobra commands (web, mcp, search, count, query, read,
                     ask, repo, index, semantic, hybrid, sync, hooks, doctor,
@@ -93,6 +96,11 @@ Makefile
 
 Part of the thismoon single Go module. There is no go.mod here: packages live
 under `github.com/mad01/thismoon/services/csl/...`.
+
+`engine/` is public API (docs/adr/0064). Its exported signatures are
+additive-only, and no `internal/` or zoekt type appears in one.
+`engine/deps_test.go` fails when it pulls in the daemon, semantic search,
+`internal/lexical` or a shell.
 
 ## How it works
 

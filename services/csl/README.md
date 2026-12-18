@@ -207,6 +207,28 @@ An install made before config and state were split keeps using `~/.config/csl` f
 
 `make install` puts the binary at `~/code/bin/csl`; `make install PREFIX=/somewhere/else` puts it there instead.
 
+## Use as a Go package
+
+`github.com/mad01/thismoon/services/csl/engine` is csl's lexical search as a library. You name the index directory and the repos; it reads no csl config or state. Its exported API only grows, and nothing in it changes or goes away (see `docs/adr/0064` at the repository root).
+
+```go
+eng, err := engine.Open(engine.Options{
+	IndexDir: "/abs/path/to/index",
+	Repos:    []engine.Repo{{Name: "acme/app", Path: "/abs/path/to/app"}},
+})
+if err != nil {
+	return err
+}
+if err := eng.Index(ctx); err != nil {
+	return err
+}
+matches, err := eng.Search(ctx, engine.SearchRequest{Query: "func main", File: `\.go$`})
+```
+
+`Search` takes the query language the CLI takes. `Count` counts matches, by repo or by language. `Read` returns a range of lines of a file. Search and Count match only in the repos you named, so the index directory can be shared. Index writes shards into it and never deletes one.
+
+Your program needs cgo (the tree-sitter grammars are C), the `git` binary on `PATH`, and macOS or Linux. zoekt and the indexer log to stderr through Go's default `log` and `log/slog` loggers; set those to change it. Semantic search, `csl ask` and the outline are not part of the package.
+
 ## Develop
 
 ```sh
