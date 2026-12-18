@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/mad01/thismoon/compare/clipboard/v0.3.0...clipboard/v0.3.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **clipboard:** release the MCP bundle under a tag without a slash ([#735](https://github.com/mad01/thismoon/issues/735)) ([6f9e5df](https://github.com/mad01/thismoon/commit/6f9e5df8354ca9f19a1e8acb67e3e0fb5d78bbd2))
+
 ## [0.3.0](https://github.com/mad01/thismoon/compare/clipboard/v0.2.1...clipboard/v0.3.0) (2026-12-18)
 
 
