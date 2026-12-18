@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.4](https://github.com/mad01/thismoon/compare/belt/v3.1.3...belt/v3.1.4) (2026-12-18)
+
+
+### Bug Fixes
+
+* **belt:** keep control characters out of watch output and cap the em-dash file read ([#745](https://github.com/mad01/thismoon/issues/745)) ([fee0f5f](https://github.com/mad01/thismoon/commit/fee0f5f5452873bfed4473c07faab30ba265df7a))
+
 ## [3.1.3](https://github.com/mad01/thismoon/compare/belt/v3.1.2...belt/v3.1.3) (2026-12-18)
 
 
