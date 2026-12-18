@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/mad01/thismoon/compare/srtspec/v0.3.1...srtspec/v0.3.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **srtspec:** run bun without its transpiler cache ([#730](https://github.com/mad01/thismoon/issues/730)) ([72d1892](https://github.com/mad01/thismoon/commit/72d1892307f6cba9f58ee9721444c36cabf630c7))
+
 ## [0.3.1](https://github.com/mad01/thismoon/compare/srtspec/v0.3.0...srtspec/v0.3.1) (2026-12-18)
 
 

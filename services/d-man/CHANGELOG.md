@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.3](https://github.com/mad01/thismoon/compare/d-man/v0.10.2...d-man/v0.10.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **d-man:** serve only the folder owner's own games from games_dir ([#731](https://github.com/mad01/thismoon/issues/731)) ([22cf2d9](https://github.com/mad01/thismoon/commit/22cf2d97a8491ded4f7f7165cffc85efa3b1d485))
+
 ## [0.10.2](https://github.com/mad01/thismoon/compare/d-man/v0.10.1...d-man/v0.10.2) (2026-12-18)
 
 

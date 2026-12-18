@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.2](https://github.com/mad01/thismoon/compare/belt/v3.1.1...belt/v3.1.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **belt:** keep repo text from forging hint lines ([#734](https://github.com/mad01/thismoon/issues/734)) ([dc41d10](https://github.com/mad01/thismoon/commit/dc41d106531184946ac5e9f73e630d5a0044fa8b))
+
 ## [3.1.1](https://github.com/mad01/thismoon/compare/belt/v3.1.0...belt/v3.1.1) (2026-12-18)
 
 
