@@ -72,6 +72,12 @@ const (
 	systemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 	// defaultTmp is the child's TMPDIR when the caller has none.
 	defaultTmp = "/private/tmp"
+	// bunCacheVar names bun's runtime transpiler cache folder; "0" turns the
+	// cache off. bun runs srt's JavaScript before srt confines anything, so a
+	// cache entry a sandbox wrote would run outside every sandbox. Plan sets
+	// it over the caller's value, beside the flags that keep bun off .env,
+	// bunfig.toml and the package registry.
+	bunCacheVar = "BUN_RUNTIME_TRANSPILER_CACHE_PATH"
 )
 
 // Plan resolves one launch without starting anything. The returned Command
@@ -118,18 +124,21 @@ func Plan(in Input) (Command, error) {
 	}
 	env["CLAUDE_CODE_TMPDIR"] = tmp
 
-	c := Command{Label: label, Runtime: rt.name, Env: environ(env)}
+	c := Command{Label: label, Runtime: rt.name}
 	tail := append([]string{"--settings", settings, "--", "env", "SRT_RUN=" + label}, in.Argv...)
 	if rt.name == "bun" {
+		env[bunCacheVar] = "0"
 		c.Path = rt.bun
 		c.Argv = append(
 			[]string{rt.bun, "--no-env-file", "--config=/dev/null", "--no-install", rt.cli},
 			tail...,
 		)
+		c.Env = environ(env)
 		return c, nil
 	}
 	c.Path = srt
 	c.Argv = append([]string{srt}, tail...)
+	c.Env = environ(env)
 	return c, nil
 }
 

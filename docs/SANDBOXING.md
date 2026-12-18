@@ -178,7 +178,12 @@ stops with exit 127, and `SRT_RUN_RUNTIME=node` goes back to the wrapper.
 bun runs with `--no-env-file` and `--config=/dev/null`. By default it loads
 `.env` and `bunfig.toml` from the cwd, and a `bunfig.toml` preload would run
 a project's code in the unsandboxed parent. `--no-install` keeps it from
-fetching a package that is missing.
+fetching a package that is missing. `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`
+turns off bun's transpiler cache (bun's cache folder, `~/Library/Caches/bun`
+on macOS unless `XDG_CACHE_HOME` moves it), set
+over any value the caller had, so a cache entry a sandbox wrote never runs
+in the parent. srt passes its environment on, so the confined command gets
+the setting too.
 
 The policy and the denial tag don't depend on the runtime, since srt's own
 JS builds both. Under bun, an allowed host answers 200 through the proxy and
