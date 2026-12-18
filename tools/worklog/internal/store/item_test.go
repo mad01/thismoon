@@ -10,9 +10,15 @@ import (
 
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	dir := t.TempDir()
+	return testStoreAt(t, t.TempDir())
+}
+
+// testStoreAt is testStore rooted at root, for tests that look at what lands
+// beside the store.
+func testStoreAt(t *testing.T, root string) *Store {
+	t.Helper()
 	tick := time.Date(2026, 6, 17, 10, 0, 0, 0, time.UTC)
-	s := New(dir)
+	s := New(root)
 	s.Now = func() time.Time { now := tick; tick = tick.Add(time.Hour); return now }
 	return s
 }

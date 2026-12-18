@@ -17,7 +17,9 @@ cmd/worklog/         entrypoint
 internal/cli/        cobra command tree, including the mcp subcommand
 internal/store/      the on-disk tree: store.go (root, git plumbing, List,
                      Search), item.go (Checkpoint, Load, SetStatus,
-                     RepoNote), repo.go (DetectRepo from cwd)
+                     RepoNote), path.go (every store path, with the
+                     key and repo name checks), repo.go (DetectRepo
+                     from cwd)
 internal/scan/       session-transcript digestion and the ticket firewall
 internal/config/     optional ~/.config/worklog/config.yaml (firewall
                      strings), path override via $WORKLOG_CONFIG

@@ -145,7 +145,11 @@ ever reaches its own private repo. csl indexes the store for free.
 ```
 
 `<key>` is a ticket id (`ABC-1234`) passed through unchanged, or a slugified
-topic. The CONTEXT.md contract is borrowed from an earlier internal experiment.
+topic. A `<repo>` with `/` (`org/repo`) nests its note as
+`repos/org/repo.md`. `internal/store/path.go` builds every store path and
+refuses a key or repo that would resolve outside the store root. It refuses
+an empty name or segment, `.`, `..` and a leading `/`, and in a key any `/`
+or a leading dot. The CONTEXT.md contract is borrowed from an earlier internal experiment.
 Deliberately skipped: stage folders, per-stage state.json,
 context-pipeline.json, agent-card.json.
 

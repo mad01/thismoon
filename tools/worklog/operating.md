@@ -64,6 +64,11 @@ leave `status` out to keep the item's current one. A rejected checkpoint
 writes nothing. "unexpected additional properties" naming `status` means the
 registered MCP binary predates the argument: reinstall as above.
 
+Checkpoint or show fails with "worklog: invalid name": the key or repo would
+name a path outside the store. A key is one directory name, not led by a
+dot. A repo is one or more names joined by `/` (org/repo is fine), none of
+them empty, `.` or `..`. A refused checkpoint writes nothing.
+
 ## version skew
 
 There is no serve process, so skew is between binaries: the MCP host keeps

@@ -68,22 +68,14 @@ func NewDefault() (*Store, error) {
 
 func (s *Store) now() time.Time { return s.Now().UTC().Truncate(time.Second) }
 
-func (s *Store) itemDir(key string) string { return filepath.Join(s.Root, key) }
-
-// ItemDir returns the on-disk directory for a work item.
-func (s *Store) ItemDir(key string) string { return s.itemDir(key) }
-
-func (s *Store) contextPath(key string) string {
-	return filepath.Join(s.itemDir(key), "CONTEXT.md")
-}
-
-func (s *Store) repoPath(key, repo string) string {
-	return filepath.Join(s.itemDir(key), "repos", repo+".md")
-}
-
-// Exists reports whether a work item already has a CONTEXT.md.
+// Exists reports whether a work item already has a CONTEXT.md. An invalid key
+// has none.
 func (s *Store) Exists(key string) bool {
-	_, err := os.Stat(s.contextPath(key))
+	p, err := s.contextPath(key)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(p)
 	return err == nil
 }
 
@@ -292,7 +284,11 @@ func (s *Store) Search(query string) ([]*Item, error) {
 }
 
 func (s *Store) repoNotesMatch(key, q string) bool {
-	dir := filepath.Join(s.itemDir(key), "repos")
+	item, err := s.itemDir(key)
+	if err != nil {
+		return false
+	}
+	dir := filepath.Join(item, "repos")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return false

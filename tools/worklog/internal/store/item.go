@@ -60,8 +60,10 @@ type CheckpointInput struct {
 
 var keyRe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-// Sanitize turns an arbitrary key into a safe directory name. Ticket ids
-// (ABC-1234) pass through unchanged; free text is slugified.
+// Sanitize turns an arbitrary key into a directory name. Ticket ids
+// (ABC-1234) pass through unchanged; free text is slugified. Dots survive,
+// so the result can still be a name the store refuses, such as "..":
+// ValidateKey has the last word.
 func Sanitize(key string) string {
 	k := keyRe.ReplaceAllString(strings.TrimSpace(key), "-")
 	k = strings.Trim(k, "-")
@@ -73,7 +75,11 @@ func Sanitize(key string) string {
 
 // Load reads and parses an item's CONTEXT.md.
 func (s *Store) Load(key string) (*Item, error) {
-	b, err := os.ReadFile(s.contextPath(key))
+	p, err := s.contextPath(key)
+	if err != nil {
+		return nil, err
+	}
+	b, err := os.ReadFile(p)
 	if err != nil {
 		return nil, err
 	}
@@ -108,12 +114,10 @@ func (it *Item) Render() ([]byte, error) {
 
 // Checkpoint creates the item if missing, then applies in to its CONTEXT.md,
 // optional per-repo note, frontmatter, and the git history. An invalid
-// status fails before anything is written.
+// status, key or repo fails before anything is written.
 func (s *Store) Checkpoint(key string, in CheckpointInput) (*Item, error) {
-	if in.Status != "" {
-		if err := ValidateStatus(in.Status); err != nil {
-			return nil, err
-		}
+	if err := in.validate(key); err != nil {
+		return nil, err
 	}
 	if err := s.ensureGit(); err != nil {
 		return nil, err
@@ -125,7 +129,7 @@ func (s *Store) Checkpoint(key string, in CheckpointInput) (*Item, error) {
 	}
 	in.apply(it, now)
 
-	if err := s.writeItem(it); err != nil {
+	if err := s.writeItem(key, it); err != nil {
 		return nil, err
 	}
 	if in.Repo != "" && in.Note != "" {
@@ -138,6 +142,24 @@ func (s *Store) Checkpoint(key string, in CheckpointInput) (*Item, error) {
 	}
 	// The item is returned even when only the push fails (docs/adr/0049).
 	return it, s.maybePush()
+}
+
+// validate checks every name and value the checkpoint carries, so a refused
+// one leaves the store untouched. The repo is checked even without a note,
+// since apply records it in the frontmatter that later reads build paths from.
+func (in CheckpointInput) validate(key string) error {
+	if in.Status != "" {
+		if err := ValidateStatus(in.Status); err != nil {
+			return err
+		}
+	}
+	if err := ValidateKey(key); err != nil {
+		return err
+	}
+	if in.Repo != "" {
+		return ValidateRepo(in.Repo)
+	}
+	return nil
 }
 
 // loadOrNew loads the item at key, or starts a new active one with the
@@ -177,19 +199,29 @@ func (in CheckpointInput) apply(it *Item, now time.Time) {
 	}
 }
 
-func (s *Store) writeItem(it *Item) error {
-	if err := os.MkdirAll(s.itemDir(it.FM.Key), 0o755); err != nil {
+// writeItem writes it as the CONTEXT.md of key, the key it was loaded or
+// created at, never the key its frontmatter names: file content does not pick
+// where a write lands.
+func (s *Store) writeItem(key string, it *Item) error {
+	p, err := s.contextPath(key)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
 	b, err := it.Render()
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.contextPath(it.FM.Key), b, 0o644)
+	return os.WriteFile(p, b, 0o644)
 }
 
 func (s *Store) appendRepoNote(key, repo string, t time.Time, note string) error {
-	p := s.repoPath(key, repo)
+	p, err := s.repoPath(key, repo)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
@@ -215,7 +247,7 @@ func (s *Store) SetStatus(key, status string) (*Item, error) {
 	}
 	it.FM.Status = status
 	it.FM.Updated = s.now()
-	if err := s.writeItem(it); err != nil {
+	if err := s.writeItem(key, it); err != nil {
 		return nil, err
 	}
 	if err := s.commit(fmt.Sprintf("worklog: %s -> %s", key, status)); err != nil {
@@ -227,7 +259,11 @@ func (s *Store) SetStatus(key, status string) (*Item, error) {
 
 // RepoNote returns the markdown of an item's per-repo note file.
 func (s *Store) RepoNote(key, repo string) (string, error) {
-	b, err := os.ReadFile(s.repoPath(key, repo))
+	p, err := s.repoPath(key, repo)
+	if err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(p)
 	return string(b), err
 }
 

@@ -345,6 +345,9 @@ func (a *app) showCmd() *cobra.Command {
 			key := store.Sanitize(args[0])
 			if repo != "" {
 				note, err := s.RepoNote(key, repo)
+				if errors.Is(err, store.ErrInvalidName) {
+					return err
+				}
 				if err != nil {
 					return fmt.Errorf("no notes for repo %q on %q", repo, key)
 				}
@@ -352,6 +355,9 @@ func (a *app) showCmd() *cobra.Command {
 				return nil
 			}
 			it, err := s.Load(key)
+			if errors.Is(err, store.ErrInvalidName) {
+				return err
+			}
 			if err != nil {
 				return fmt.Errorf("no item %q", key)
 			}
@@ -432,7 +438,11 @@ func (a *app) pathCmd() *cobra.Command {
 				fmt.Println(s.Root)
 				return nil
 			}
-			fmt.Println(s.ItemDir(store.Sanitize(args[0])))
+			dir, err := s.ItemDir(store.Sanitize(args[0]))
+			if err != nil {
+				return err
+			}
+			fmt.Println(dir)
 			return nil
 		},
 	}
