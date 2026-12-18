@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/mad01/thismoon/kit/repofind"
 )
 
 // stagedEntry is a file a commit of the git index would add, copy, modify,
@@ -27,9 +29,7 @@ type stagedEntry struct {
 // blob ids, from one `git diff --cached --raw`. T adds a path whose type
 // changed, such as a symlink replaced by a file.
 func stagedEntries(repoPath string) ([]stagedEntry, error) {
-	cmd := exec.Command(
-		"git",
-		"-C",
+	cmd := repofind.GitCommand(
 		repoPath,
 		"diff",
 		"--cached",
@@ -116,7 +116,7 @@ func (s *Scanner) skipGitlinks(
 // and so does an object that is not a blob: a file mode that names a commit
 // or a tree holds no file content to read. Gitlinks never get here.
 func blobSizes(repoPath string, entries []stagedEntry) error {
-	cmd := exec.Command("git", "-C", repoPath, "cat-file", "--batch-check")
+	cmd := repofind.GitCommand(repoPath, "cat-file", "--batch-check")
 	cmd.Stdin = strings.NewReader(oidLines(entries))
 	out, err := cmd.Output()
 	if err != nil {
@@ -174,7 +174,7 @@ func openBlobStream(repoPath string, entries []stagedEntry) (*blobStream, error)
 	if len(entries) == 0 {
 		return b, nil
 	}
-	b.cmd = exec.Command("git", "-C", repoPath, "cat-file", "--batch")
+	b.cmd = repofind.GitCommand(repoPath, "cat-file", "--batch")
 	b.cmd.Stdin = strings.NewReader(oidLines(entries))
 	b.cmd.Stderr = &b.stderr
 	stdout, err := b.cmd.StdoutPipe()

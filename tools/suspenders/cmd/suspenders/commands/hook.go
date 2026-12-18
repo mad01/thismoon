@@ -312,7 +312,13 @@ func runPreCommit(root string, cfg *config.Config) error {
 		}
 	}
 
-	if cfg != nil && cfg.Guard.Enabled && !guardExempt(root, cfg) {
+	guardRuns := cfg != nil && cfg.Guard.Enabled && !guardExempt(root, cfg)
+	scanRuns := cfg == nil || cfg.Scan.ScanEnabled()
+	if guardRuns || scanRuns {
+		noteIgnoredRepoConfig(os.Stderr, root, cfg)
+	}
+
+	if guardRuns {
 		findings, err := stagedGuardCheck(root, cfg, skips)
 		if err != nil {
 			// A guard that cannot run blocks the commit, like an unreadable
@@ -333,7 +339,7 @@ func runPreCommit(root string, cfg *config.Config) error {
 		}
 	}
 
-	if cfg == nil || cfg.Scan.ScanEnabled() {
+	if scanRuns {
 		return runBuiltinScan(root, cfg, skips)
 	}
 
@@ -427,9 +433,7 @@ func mergedFiles(root string) ([]string, error) {
 		{"diff", "-z", "--name-only", "--no-renames", "ORIG_HEAD", "HEAD", "--"},
 		{"diff", "-z", "--name-only", "--no-renames", "--cached", "--"},
 	} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = root
-		out, err := cmd.Output()
+		out, err := repofind.GitCommand(root, args...).Output()
 		if err != nil {
 			return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 		}
@@ -513,9 +517,7 @@ func repoNameFromPath(repoPath string) string {
 }
 
 func readGitRemote(repoPath string) (string, error) {
-	cmd := exec.Command("git", "config", "--get", "remote.origin.url")
-	cmd.Dir = repoPath
-	out, err := cmd.Output()
+	out, err := repofind.GitCommand(repoPath, "config", "--get", "remote.origin.url").Output()
 	if err != nil {
 		return "", err
 	}

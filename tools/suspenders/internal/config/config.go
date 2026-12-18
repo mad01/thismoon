@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/gobwas/glob"
 	"gopkg.in/yaml.v3"
@@ -29,14 +30,15 @@ const EnvConfig = "SUSPENDERS_CONFIG"
 
 // Config holds the global suspenders configuration.
 type Config struct {
-	Dirs      []string      `yaml:"dirs"`      // directories to scan for git repos
-	Exclude   []string      `yaml:"exclude"`   // repo name patterns to exclude (glob)
-	Watch     []WatchRule   `yaml:"watch"`     // custom patterns to watch for
-	Allowlist []AllowEntry  `yaml:"allowlist"` // exact-match values that are known-safe
-	Scan      ScanConfig    `yaml:"scan"`      // built-in secret scanner settings
-	Guard     GuardConfig   `yaml:"guard"`     // built-in internal-reference guard
-	Hooks     HooksConfig   `yaml:"hooks"`     // external hook scripts grouped by event
-	History   HistoryConfig `yaml:"history"`   // history clean settings
+	Dirs         []string      `yaml:"dirs"`          // directories to scan for git repos
+	Exclude      []string      `yaml:"exclude"`       // repo name patterns to exclude (glob)
+	TrustedRepos []string      `yaml:"trusted_repos"` // host/owner/repo globs; see TrustsRepo
+	Watch        []WatchRule   `yaml:"watch"`         // custom patterns to watch for
+	Allowlist    []AllowEntry  `yaml:"allowlist"`     // exact-match values that are known-safe
+	Scan         ScanConfig    `yaml:"scan"`          // built-in secret scanner settings
+	Guard        GuardConfig   `yaml:"guard"`         // built-in internal-reference guard
+	Hooks        HooksConfig   `yaml:"hooks"`         // external hook scripts grouped by event
+	History      HistoryConfig `yaml:"history"`       // history clean settings
 }
 
 // ScanConfig controls the built-in secret scanner.
@@ -189,8 +191,9 @@ func Load() (*Config, error) {
 // commit checked against nothing (docs/adr/0010). The names files under
 // guard.include are read here too, and one that is missing or broken is the
 // same kind of error: the guard would otherwise run against a silently
-// shorter list (docs/adr/0016). So is a repo name glob, a hook file pattern,
-// or a guard file pattern that does not compile.
+// shorter list (docs/adr/0016). So is a repo name glob (exclude,
+// trusted_repos, a hook's repos), a hook file pattern, or a guard file
+// pattern that does not compile.
 func LoadFrom(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -224,6 +227,9 @@ func (c *Config) checkPatterns() error {
 	if err := checkGlobs(c.Exclude); err != nil {
 		return fmt.Errorf("exclude: %w", err)
 	}
+	if err := checkGlobs(c.TrustedRepos); err != nil {
+		return fmt.Errorf("trusted_repos: %w", err)
+	}
 	if err := checkPathspecs(c.Guard.FilePatterns); err != nil {
 		return fmt.Errorf("guard file_patterns: %w", err)
 	}
@@ -236,6 +242,30 @@ func (c *Config) checkPatterns() error {
 		}
 	}
 	return nil
+}
+
+// TrustsRepo reports whether repo, a host/owner/repo identity from an origin
+// remote, matches a trusted_repos glob, so the suppressions in that repo's
+// .suspenders.yaml count (tools/suspenders/docs/adr/0003). The match ignores
+// case, as hosts and the usual forges do, and an empty identity matches
+// nothing.
+func (c *Config) TrustsRepo(repo string) bool {
+	if repo == "" {
+		return false
+	}
+	repo = strings.ToLower(repo)
+	for _, p := range c.TrustedRepos {
+		g, err := glob.Compile(strings.ToLower(p), '/')
+		if err != nil {
+			// LoadFrom rejects a glob that does not compile, so only a
+			// Config built in code gets here, and it trusts nothing more.
+			continue
+		}
+		if g.Match(repo) {
+			return true
+		}
+	}
+	return false
 }
 
 // checkGlobs compiles each pattern the way the repo matchers do, with '/'

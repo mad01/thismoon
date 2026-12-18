@@ -22,6 +22,12 @@ hook.
   pattern, allowlist glob, or `paths` glob in that file that does not
   compile fails every scan method with the file and the entry named, like a
   file that does not parse.
+- `Scanner.IgnoreChecksOnly` applies only the entries of that file that add
+  checks (its watch rules) and drops its suppressions, for a file whose
+  author the caller does not trust. `IgnoreConfig.ChecksOnly` and
+  `Suppresses` sort the fields the same way for other callers.
+- git runs through `repofind.GitCommand`, with the scanned tree's own
+  fsmonitor command and hooks turned off.
 
 Adding or tuning a rule: `tools/suspenders/docs/working-on-it.md`. Run the
 rule tests with `go test ./kit/secretscan/`.

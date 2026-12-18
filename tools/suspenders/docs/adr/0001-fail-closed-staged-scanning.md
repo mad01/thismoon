@@ -1,6 +1,6 @@
 # Fail-closed staged scanning
 
-**Status:** Accepted, amended 2026-12-06 and 2026-12-09
+**Status:** Accepted, amended 2026-12-06, 2026-12-09 and 2026-12-18
 
 A staged file that cannot be read from the git index (`git show :<path>` fails) blocks the commit with an error — it is never skipped with a warning. The file the scanner fails to read is exactly the file that could carry a secret unchecked, so completeness wins over availability. The explicit, auditable override is `git commit --no-verify`; silent skipping would weaken the guarantee every installed hook relies on without anyone noticing.
 
@@ -59,3 +59,7 @@ The walk stops `git log` when a callback fails. It used to wait for git to exit,
 `history clean` takes a blob as binary by the same rule, a NUL byte in its first 8000 bytes, and does not replace strings in it (`isBinary` in `internal/history/blobs.go`, shared with the walk). It used to look at the first 512 bytes only. So it rewrote a blob whose first NUL lies between the two, a blob git and the scan treat as binary.
 
 `git log -p` reads attributes from the work tree, not from each commit. A bare clone, or a checkout without the `.gitattributes`, shows a file marked `-diff` or `binary` as text. The walk reads such a file by content either way, so it finds the same lines with the same numbers. One gap closed: a new file read by content kept the CR of each CRLF line, which the patch reader drops. It now drops it too (`numberLines` in `internal/history/blobs.go`).
+
+## Amendment (2026-12-18)
+
+In a repo the user's `trusted_repos` does not list, the scan and the guard ignore the suppressions in its `.suspenders.yaml` (tools/suspenders/docs/adr/0003). They still compile them. An `allowlist` glob or a `paths` glob that does not compile fails the run there too, as in a trusted repo, so a broken file reads the same whatever its trust (`applyIgnoreConfig` in `kit/secretscan/scanner.go`).

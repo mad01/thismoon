@@ -337,6 +337,11 @@ func TestLoadFromRejectsBadRepoGlob(t *testing.T) {
 			want: `exclude: glob "org/[bad"`,
 		},
 		{
+			name: "trusted repos",
+			yaml: "trusted_repos:\n  - \"github.com/org/[bad\"\n",
+			want: `trusted_repos: glob "github.com/org/[bad"`,
+		},
+		{
 			name: "pre-commit repos",
 			yaml: "hooks:\n  pre_commit:\n    - name: lint\n      command: make lint\n" +
 				"      repos: [\"org/[x\"]\n",
@@ -440,5 +445,33 @@ func TestLoadFromRejectsBadGuardPathspec(t *testing.T) {
 	}
 	if cfg != nil {
 		t.Errorf("config = %+v, want nil on a load error", cfg)
+	}
+}
+
+// TestTrustsRepo: a trusted_repos glob matches the host/owner/repo identity
+// without regard to case, a whole owner by its /* form, and an empty
+// identity (a repo with no origin remote) matches nothing.
+func TestTrustsRepo(t *testing.T) {
+	cfg := &Config{TrustedRepos: []string{"github.com/acme/*", "gitlab.example.com/team/tool"}}
+	tests := []struct {
+		repo string
+		want bool
+	}{
+		{"github.com/acme/widget", true},
+		{"github.com/Acme/Widget", true},
+		{"gitlab.example.com/team/tool", true},
+		{"github.com/acme/widget/extra", false},
+		{"github.com/other/widget", false},
+		{"gitlab.example.com/team/other", false},
+		{"acme/widget", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		if got := cfg.TrustsRepo(tt.repo); got != tt.want {
+			t.Errorf("TrustsRepo(%q) = %v, want %v", tt.repo, got, tt.want)
+		}
+	}
+	if (&Config{}).TrustsRepo("github.com/acme/widget") {
+		t.Error("a config with no trusted_repos trusts a repo")
 	}
 }

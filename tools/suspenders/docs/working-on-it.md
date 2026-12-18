@@ -15,7 +15,7 @@ make test               # unit tests (fast; no Docker)
 make install            # install to ~/code/bin — the binary your hooks run
 ```
 
-The fixture-path ignores live in the monorepo root `.suspenders.yaml`; `scan` resolves that file from the scan root or, when scanning a subdirectory, from the enclosing git top-level. Scanning from inside `tools/suspenders` therefore still honors the root ignores.
+The fixture-path ignores live in the monorepo root `.suspenders.yaml`; `scan` resolves that file from the scan root or, when scanning a subdirectory, from the enclosing git top-level. Scanning from inside `tools/suspenders` therefore still honors the root ignores. They count only when your config lists this repo under `trusted_repos` (`github.com/mad01/thismoon`, or `github.com/mad01/*`); without it the scan and the pre-commit hook report the fixtures and print a line saying the file was ignored.
 
 Keep two binaries straight, because mixing them up is the usual reason a change "doesn't take":
 
@@ -42,7 +42,7 @@ Keep two binaries straight, because mixing them up is the usual reason a change 
 ### Config you will touch
 
 - Global: `~/.config/suspenders/config.yaml`. In the dotfiles setup this path is a symlink from `recipes/suspenders/config.yaml` — edit the file in the dotfiles repo, not the symlink target.
-- Per-repo: `<repo>/.suspenders.yaml` (or `.suspenders.yml`). Holds rule/path/pattern ignores, a repo-scoped allowlist, watch rules, and a `guard` section (allowlist/blocked_words appended to the global guard config).
+- Per-repo: `<repo>/.suspenders.yaml` (or `.suspenders.yml`). Holds rule/path/pattern ignores, a repo-scoped allowlist, watch rules, and a `guard` section (allowlist/blocked_words appended to the global guard config). Only a repo in the global `trusted_repos` gets its ignores and allowlists; any other repo gets its watch rules and blocked words alone (tools/suspenders/docs/adr/0003).
 
 The vocabulary for ignore vs. exclude vs. allowlist vs. safe reference is defined in [`CONTEXT.md`](../CONTEXT.md). Use those terms when you write code, tests, or commit messages.
 
@@ -55,7 +55,7 @@ The vocabulary for ignore vs. exclude vs. allowlist vs. safe reference is define
 3. `MinEntropy` — when set above 0, the secret must score at least that many bits per character. Random base64 tokens land around 5–6; English words and `xxxxxxxx`-style placeholders land near 3 or below.
 4. `Filter` — when set, `Filter(secret)` must return true. `notKnownHashOrPublicKey` is the example: it vetoes subresource-integrity hashes and SSH public-key blobs that would otherwise trip `high-entropy-string`.
 5. Allowlist — the raw match is not a globally or per-repo allowlisted exact value.
-6. Per-repo ignore — `.suspenders.yaml` does not drop the finding by rule ID, path, or pattern.
+6. Per-repo ignore — `.suspenders.yaml` does not drop the finding by rule ID, path, or pattern. In a repo `trusted_repos` does not list, the scanner runs with `IgnoreChecksOnly` and this gate drops nothing.
 
 One detail decides how you write a pattern: **capture group 1 is the secret.** If your `Pattern` has a `(...)` group, the entropy gate, the filter, and redaction all operate on that group, not the whole match. Wrap the high-entropy token in a group and leave the keyword or prefix outside it — that way `MinEntropy` scores the token, not the literal `password=` text dragging the average down.
 

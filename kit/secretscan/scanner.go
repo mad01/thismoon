@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -65,10 +64,16 @@ type SkippedFile struct {
 
 // Scanner holds the detection rules and optional per-repo ignore configuration.
 type Scanner struct {
-	Rules      []Rule
-	FileRules  []FileRule
-	Allowlist  []Allowance
+	Rules     []Rule
+	FileRules []FileRule
+	Allowlist []Allowance
+
+	// IgnoreFile is the per-repo .suspenders.yaml to apply, "" for none.
 	IgnoreFile string
+	// IgnoreChecksOnly applies only the entries of IgnoreFile that add
+	// checks (IgnoreConfig.ChecksOnly). The whole file must still parse and
+	// compile. A caller sets it when it does not trust the file's author.
+	IgnoreChecksOnly bool
 
 	// OnSkip, when set, is called for each file ScanDir/ScanStaged skips
 	// instead of content-scanning it. Set it once before scanning; if the
@@ -117,16 +122,25 @@ func NewWatchRule(id, description, pattern, severity string) (Rule, error) {
 
 // AddAllowance adds a known-safe value to the allowlist.
 func (s *Scanner) AddAllowance(match, description string, paths []string) error {
+	a, err := newAllowance(match, description, paths)
+	if err != nil {
+		return err
+	}
+	s.Allowlist = append(s.Allowlist, a)
+	return nil
+}
+
+// newAllowance compiles an allowlist entry's path globs.
+func newAllowance(match, description string, paths []string) (Allowance, error) {
 	a := Allowance{Match: match, Description: description}
 	for _, p := range paths {
 		g, err := glob.Compile(p, '/')
 		if err != nil {
-			return fmt.Errorf("invalid allowlist path glob %q: %w", p, err)
+			return Allowance{}, fmt.Errorf("invalid allowlist path glob %q: %w", p, err)
 		}
 		a.Paths = append(a.Paths, g)
 	}
-	s.Allowlist = append(s.Allowlist, a)
-	return nil
+	return a, nil
 }
 
 func (s *Scanner) isAllowed(rawMatch, filePath string) bool {
@@ -147,7 +161,8 @@ func (s *Scanner) isAllowed(rawMatch, filePath string) bool {
 }
 
 // loadIgnoreOnce loads the per-repo ignore config exactly once and applies
-// its watch rules and allowlist entries to the scanner.
+// its watch rules and allowlist entries to the scanner, or only its watch
+// rules under IgnoreChecksOnly.
 func (s *Scanner) loadIgnoreOnce() (*IgnoreConfig, error) {
 	s.ignoreOnce.Do(func() {
 		if s.IgnoreFile == "" {
@@ -161,7 +176,8 @@ func (s *Scanner) loadIgnoreOnce() (*IgnoreConfig, error) {
 			s.ignoreErr = err
 			return
 		}
-		if err := s.applyIgnoreConfig(ic); err != nil {
+		ic, err = s.applyIgnoreConfig(ic)
+		if err != nil {
 			s.ignoreErr = fmt.Errorf("%s: %w", s.IgnoreFile, err)
 			return
 		}
@@ -170,30 +186,41 @@ func (s *Scanner) loadIgnoreOnce() (*IgnoreConfig, error) {
 	return s.ignoreCfg, s.ignoreErr
 }
 
-// applyIgnoreConfig adds the per-repo allowlist entries and watch rules to
-// the scanner and checks that every ignore path glob compiles. An entry that
-// does not compile is an error, never skipped: a skipped watch rule weakens
-// the scan, and a skipped allowance or ignore glob silently does nothing
-// (tools/suspenders/docs/adr/0001).
-func (s *Scanner) applyIgnoreConfig(ic *IgnoreConfig) error {
+// applyIgnoreConfig checks that every entry of ic compiles, then adds the
+// per-repo allowlist entries and watch rules to the scanner and returns the
+// config the scan applies. Under IgnoreChecksOnly that is ic.ChecksOnly(),
+// and only the watch rules are added (tools/suspenders/docs/adr/0003). An
+// entry that does not compile is an error, never skipped, a dropped one
+// included: a skipped watch rule weakens the scan, and a skipped allowance
+// or ignore glob silently does nothing (tools/suspenders/docs/adr/0001).
+func (s *Scanner) applyIgnoreConfig(ic *IgnoreConfig) (*IgnoreConfig, error) {
+	var allowances []Allowance
 	for i, a := range ic.Allowlist {
-		if err := s.AddAllowance(a.Match, a.Description, a.Paths); err != nil {
-			return fmt.Errorf("allowlist entry %d: %w", i+1, err)
+		allowance, err := newAllowance(a.Match, a.Description, a.Paths)
+		if err != nil {
+			return nil, fmt.Errorf("allowlist entry %d: %w", i+1, err)
 		}
+		allowances = append(allowances, allowance)
 	}
+	var rules []Rule
 	for _, w := range ic.Watch {
 		r, err := NewWatchRule(w.ID, w.Description, w.Pattern, w.Severity)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		s.Rules = append(s.Rules, r)
+		rules = append(rules, r)
 	}
 	for _, p := range ic.Paths {
 		if _, err := glob.Compile(p, '/'); err != nil {
-			return fmt.Errorf("invalid ignore path glob %q: %w", p, err)
+			return nil, fmt.Errorf("invalid ignore path glob %q: %w", p, err)
 		}
 	}
-	return nil
+	s.Rules = append(s.Rules, rules...)
+	if s.IgnoreChecksOnly {
+		return ic.ChecksOnly(), nil
+	}
+	s.Allowlist = append(s.Allowlist, allowances...)
+	return ic, nil
 }
 
 // ScanFile scans a single file for secrets. It skips binary files detected by
@@ -488,7 +515,7 @@ func scanPaths(root string) ([]trackedFile, error) {
 	if !repofind.InsideWorkTree(root) {
 		return walkPaths(root)
 	}
-	out, err := exec.Command("git", "-C", root, "ls-files", "-z", "--stage").Output()
+	out, err := repofind.GitCommand(root, "ls-files", "-z", "--stage").Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files in %s: %w", root, err)
 	}

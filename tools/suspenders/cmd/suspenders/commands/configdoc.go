@@ -22,6 +22,10 @@ exclude:                 # repo name globs (org/repo). An excluded repo is
   - you/dotfiles         # exempt from the guard RUNNING in it, but its name
                          # still contributes blocked names for other repos —
                          # that is deliberate.
+trusted_repos:           # host/owner/repo globs (origin remote, any case).
+  - github.com/you/*     # Only these repos' .suspenders.yaml may suppress
+                         # findings or names. Trust is by name: a copied tree
+                         # can claim any remote in its own .git/config.
 
 scan:
   enabled: true          # built-in secret scanner (default on)
@@ -60,7 +64,9 @@ hooks:
 #   rules: []            secret-scanner rule opt-ins/ignores for this repo
 #   guard:
 #     allowlist: []      appended to the global safe references
-#     blocked_words: []  appended to the global blocked words`
+#     blocked_words: []  appended to the global blocked words
+# rules, paths, patterns, allowlist and guard.allowlist count only in a
+# repo trusted_repos lists; watch and guard.blocked_words count everywhere.`
 
 var configDocCmd = &cobra.Command{
 	Use:   "config",
@@ -74,8 +80,9 @@ is respected; --config and $SUSPENDERS_CONFIG relocate it). It is optional:
 with no file, the defaults below are what suspenders runs with, in memory —
 loading never creates one. Run "suspenders config init" to write a starting
 file. A repo can append to the guard lists and suppress scanner rules for
-itself with a .suspenders.yaml at its root; those per-repo overrides are not
-merged into the values below.
+itself with a .suspenders.yaml at its root, and its suppressions count only
+when trusted_repos lists it; those per-repo overrides are not merged into the
+values below.
 
 Every setting:
 

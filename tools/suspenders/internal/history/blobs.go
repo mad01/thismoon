@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/mad01/thismoon/kit/repofind"
 )
 
 // sniffBytes and maxFileBytes are the staged guard's rule for a file git
@@ -171,7 +173,7 @@ func (r *blobReader) skipRest(rest int64) error {
 }
 
 func (r *blobReader) start() error {
-	cmd := exec.Command("git", "-C", r.repoPath, "cat-file", "--batch")
+	cmd := repofind.GitCommand(r.repoPath, "cat-file", "--batch")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -245,10 +247,10 @@ func numberLines(content []byte, emit lineFunc) error {
 // calling them binary again.
 func blobDiffLines(repoPath, oldID, newID string, emit lineFunc) error {
 	args := []string{
-		"-C", repoPath, "diff", "--text", "-U0",
+		"diff", "--text", "-U0",
 		"--no-ext-diff", "--no-textconv", "--no-color", oldID, newID, "--",
 	}
-	return streamGit("git diff --text", args, func(r *bufio.Reader) error {
+	return streamGit("git diff --text", repoPath, args, func(r *bufio.Reader) error {
 		return hunkLines(r, emit)
 	})
 }

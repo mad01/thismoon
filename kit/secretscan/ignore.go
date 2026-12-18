@@ -13,6 +13,9 @@ import (
 // IgnoreConfig holds per-repo configuration loaded from .suspenders.yaml.
 // Fields overlay the global config: per-repo watch rules and allowlist entries
 // are appended to global ones; ignore rules/paths/patterns are repo-only.
+// Some fields add checks (Watch, Guard.BlockedWords) and the rest drop
+// findings; ChecksOnly keeps the first kind, for a file whose author the
+// caller does not trust.
 type IgnoreConfig struct {
 	Rules     []string          `yaml:"rules"`     // rule IDs to suppress
 	Paths     []string          `yaml:"paths"`     // file path globs to suppress
@@ -55,6 +58,24 @@ func LoadIgnoreConfig(path string) (*IgnoreConfig, error) {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	return &cfg, nil
+}
+
+// Suppresses reports whether ic holds an entry that drops a finding or a
+// blocked name: a rule ID, path glob, pattern or allowlist entry, or a guard
+// allowlist name.
+func (ic *IgnoreConfig) Suppresses() bool {
+	return len(ic.Rules) > 0 || len(ic.Paths) > 0 || len(ic.Patterns) > 0 ||
+		len(ic.Allowlist) > 0 || len(ic.Guard.Allowlist) > 0
+}
+
+// ChecksOnly returns a copy of ic that keeps only the entries that add
+// checks, its watch rules and guard blocked words, and none that Suppresses
+// counts.
+func (ic *IgnoreConfig) ChecksOnly() *IgnoreConfig {
+	return &IgnoreConfig{
+		Watch: ic.Watch,
+		Guard: GuardOverride{BlockedWords: ic.Guard.BlockedWords},
+	}
 }
 
 // ShouldIgnore returns true when the finding matches any ignore rule.

@@ -109,6 +109,7 @@ func TestConfigHelpCarriesTheReference(t *testing.T) {
 		"allow_phrases",
 		"include",
 		"replace_table",
+		"trusted_repos",
 		"Pair it with doctor",
 	} {
 		if !strings.Contains(configDocCmd.Long, want) {

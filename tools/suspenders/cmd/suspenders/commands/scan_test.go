@@ -83,6 +83,7 @@ func TestRepoConfigPath(t *testing.T) {
 
 func TestGuardConfigFor(t *testing.T) {
 	cfg := &config.Config{
+		TrustedRepos: []string{widgetRepo},
 		Guard: config.GuardConfig{
 			Enabled:      true,
 			BlockedWords: []string{"acmecorp"},
@@ -90,12 +91,9 @@ func TestGuardConfigFor(t *testing.T) {
 		},
 	}
 
-	t.Run("appends per-repo guard overrides", func(t *testing.T) {
-		root := t.TempDir()
+	t.Run("appends a trusted repo's guard overrides", func(t *testing.T) {
 		repoCfg := "guard:\n  allowlist:\n    - monitoring\n  blocked_words:\n    - repo-secret-name\n"
-		if err := os.WriteFile(filepath.Join(root, ".suspenders.yaml"), []byte(repoCfg), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		root := initWidgetRepo(t, repoCfg)
 
 		got, err := guardConfigFor(root, cfg)
 		if err != nil {
