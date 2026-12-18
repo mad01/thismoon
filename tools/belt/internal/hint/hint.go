@@ -8,7 +8,10 @@ package hint
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 )
@@ -160,9 +163,17 @@ func Run(in Input, cfg config.Config) []Advice {
 	return out
 }
 
+// hintLinePrefix starts the line Render writes for each hint, belt[<id>]:.
+const hintLinePrefix = "belt["
+
+// quotedLinePrefix goes in front of a line of a hint's text that would
+// otherwise read as a hint line of its own.
+const quotedLinePrefix = "> "
+
 // Render joins advice into the single block that goes into
 // hookSpecificOutput.additionalContext. Returns "" when there is nothing to
-// say, which the caller treats as "emit no JSON at all".
+// say, which the caller treats as "emit no JSON at all". Each hint's text
+// goes through quoteHintLines, so only Render starts a hint line.
 func Render(advice []Advice) string {
 	if len(advice) == 0 {
 		return ""
@@ -172,10 +183,87 @@ func Render(advice []Advice) string {
 		if i > 0 {
 			b.WriteString("\n\n")
 		}
-		b.WriteString("belt[")
+		b.WriteString(hintLinePrefix)
 		b.WriteString(a.Hint)
 		b.WriteString("]: ")
-		b.WriteString(a.Text)
+		b.WriteString(quoteHintLines(a.Text))
 	}
 	return b.String()
+}
+
+// quoteHintLines puts quotedLinePrefix in front of each line of a hint's
+// text, after its first, that reads as a hint line: one that starts with
+// belt[, in any case, once white space, control and format characters are
+// skipped. Agents read such a line as a directive from the user's own
+// tooling, and a hint's text can carry what a repo or checkout controls (a
+// file name, a repo's message, a custom hint's output), so that text must
+// not start one (docs/adr/0012). The quoted line keeps every byte, so the
+// reader still sees what the text said. Text with no such line, which is
+// every hint's own wording, comes back as it was.
+func quoteHintLines(text string) string {
+	var b strings.Builder
+	done := 0 // text[:done] is in b
+	for i, r := range text {
+		if !isLineBreak(r) {
+			continue
+		}
+		start := i + utf8.RuneLen(r)
+		if !readsAsHintLine(text[start:]) {
+			continue
+		}
+		b.WriteString(text[done:start])
+		b.WriteString(quotedLinePrefix)
+		done = start
+	}
+	if done == 0 {
+		return text
+	}
+	b.WriteString(text[done:])
+	return b.String()
+}
+
+// readsAsHintLine reports whether the line at the start of rest reads as a
+// hint line. It skips every leading rune that is not a visible ASCII
+// character, not only white space and control and format characters: many
+// other runes show as nothing (Hangul fillers, combining marks, the braille
+// blank), and quoting a line too often costs nothing.
+// The leading runes it skips never include a line break, so an empty line
+// is judged on its own and not by the line after it.
+func readsAsHintLine(rest string) bool {
+	rest = strings.TrimLeftFunc(rest, func(r rune) bool {
+		return !isLineBreak(r) && (r <= ' ' || r > '~')
+	})
+	return len(rest) >= len(hintLinePrefix) &&
+		strings.EqualFold(rest[:len(hintLinePrefix)], hintLinePrefix)
+}
+
+// isLineBreak reports whether r ends a line for a reader of the block: \n,
+// and every other rune Python's str.splitlines splits at (\r, \v, \f, the
+// file, group and record separators, U+0085, U+2028 and U+2029), since a
+// terminal or a model can show any of them as a new line.
+func isLineBreak(r rune) bool {
+	switch r {
+	case '\n', '\r', '\v', '\f', '\x1c', '\x1d', '\x1e', '\u0085', '\u2028', '\u2029':
+		return true
+	}
+	return false
+}
+
+// printablePath prints a path as it is, or quoted as Go quotes a string
+// when it holds a character that is not printable: a line break, a control
+// or format character, a space other than U+0020. A file or directory name
+// can hold any of them, and a hint names a path on a line of its own.
+// Quoting keeps the exact name, so the reader can still tell which file is
+// meant, where folding would turn "a\nb" into the name of another file,
+// "a b".
+func printablePath(p string) string {
+	if !printable(p) {
+		return strconv.Quote(p)
+	}
+	return p
+}
+
+// printable reports whether every rune in s is printable (unicode.IsPrint).
+func printable(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
 }

@@ -94,7 +94,8 @@ func (h *CommitPolicy) Check(in Input) *Advice {
 			// A broken repo file draws one line on every commit there
 			// until it is fixed (docs/adr/0012).
 			return &Advice{Hint: CommitPolicyID, Text: fmt.Sprintf(
-				"could not evaluate this repo's commit policy: %v — fix or remove the file.", err)}
+				"could not evaluate this repo's commit policy: %s — fix or remove the file.",
+				oneLine(err.Error()))}
 		}
 		local := overlay.Hints[CommitPolicyID]
 		branch := h.resolveBranch(dir)
@@ -131,8 +132,11 @@ func (h *CommitPolicy) Check(in Input) *Advice {
 // commitAdvice names the violation and hands back the exact recovery, so the
 // model can act without guessing: the branch switch carries the commit along
 // and the branch -f drops the local default branch back onto the remote. A
-// repo-authored overlay message is appended when present.
+// repo-authored overlay message is appended when present. The repo name comes
+// from the checkout's origin URL, which its .git/config sets, so it is folded
+// onto one line like the message.
 func commitAdvice(repo, branch, message string) string {
+	repo = oneLine(repo)
 	s := fmt.Sprintf(
 		"this commit landed on %s of %s, and %s is not opted out of the commit policy — "+
 			"changes there go feature branch + PR. Move it before pushing: "+

@@ -712,10 +712,12 @@ the repo's origin remote.
     (replacing the default `main`/`master` set; exact names or trailing-`*`
     prefixes). Note a replacement set that matches nothing also silences
     the hint, so `exclude: false` is an opt-in only for the branches the
-    set names. `message` is one line appended to the advice. The overlay is
-    hints-only and can never deny — a broken file degrades to one line of
-    advisory text, unknown ids and keys are ignored (docs/adr/0012). It is
-    not part of this machine config file.
+    set names. `message` is one line appended to the advice: belt folds
+    line breaks and control characters into spaces, drops format
+    characters and cuts it at 500 bytes. The overlay is hints-only and
+    can never deny — a broken file degrades to one line of advisory text,
+    unknown ids and keys are ignored (docs/adr/0012). It is not part of
+    this machine config file.
 - **lint-policy**
   - `hints.lint-policy.enabled` (bool, default `true`): PostToolUse (bash),
     relays the commit repo's declared lint/format policy after a `git

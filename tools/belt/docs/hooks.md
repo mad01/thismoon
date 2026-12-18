@@ -59,6 +59,11 @@ shape has consequences worth knowing before reading about any single hook:
   When a guard seems silent, the timeline is where to look. An approval is
   prefixed `belt[<id>]:` too, but posts no event: it would be the most
   frequent one and push denials out of the source's capped history.
+  Only belt starts a hint line: a line of a hint's text after its first
+  that starts with `belt[` (in any case, after any leading runes that are
+  not visible ASCII, and after any line break, `\r`, U+2028 and the like
+  included) gets `> ` in front, so text a repo or checkout controls cannot
+  pass for another hint (docs/adr/0012).
 
 ## Wiring belt into Claude Code
 
@@ -3182,7 +3187,15 @@ commit has taken yet.
   session's own. moondb only links a commit a session saw land, so the hint
   then runs one `git status` over the named paths and keeps the ones git
   reports dirty. It lists up to ten of those, each with the sessions behind
-  it and the age of its last edit. Each git call gets 1 s.
+  it and the age of its last edit. A path that holds a character that is
+  not printable (a line break, a control or format character) is quoted
+  as Go quotes a string, so it stays on its own line and still names the
+  exact file. Each git call gets 1 s, and runs with
+  `core.fsmonitor=false`, the hooks off and `GIT_NO_LAZY_FETCH=1`, so a
+  checkout whose `.git` someone else wrote (an unpacked archive, say)
+  starts no monitor or hook program and fetches nothing. A clean filter
+  the checkout's attributes name still runs for a file git status
+  re-reads.
 - **Why**: a session that commits with `git add -A`, stashes or resets can
   sweep up or throw away another session's work in the same checkout.
   Nothing told it that work existed.
@@ -3392,7 +3405,12 @@ origin/main` drops the local default branch back onto the remote.
   names or trailing-`*` prefixes like `release/*`). A replacement set that
   matches nothing also silences the hint, so `exclude: false` opts back in
   only for the branches the set names. `message` appends a repo-authored
-  line to the advice.
+  line to the advice. belt folds line breaks and control characters in it
+  into spaces, drops format characters such as bidi overrides and
+  zero-width spaces, and cuts it at 500 bytes, so it cannot start a line
+  that reads as another hint or hide text in its own. The repo name the
+  advice prints comes from the origin url the checkout's own `.git/config`
+  sets, so it is folded the same way.
   Hints-only by construction (the loader lives in `internal/hint`, which
   guards cannot import), and never denying. A broken file draws one line
   of advisory text per commit until fixed, a foreign or empty file is a
@@ -3424,7 +3442,9 @@ unpushed.
   cap cannot hold, and advice on every commit is worse than none.
 - **Repo-local overlay**: the same `.belt.yaml` mechanics as commit-policy
   (docs/adr/0012). `message` declares the policy and is required for the
-  hint to speak at all; `exclude` opts the repo out or back in over the
+  hint to speak at all, folded onto one line and capped as for
+  commit-policy, and the repo name it prints is folded the same way;
+  `exclude` opts the repo out or back in over the
   machine's `exclude_repos`. A broken file draws one line of advisory text
   per commit until fixed.
 - **Why**: "run the formatter and linter before committing" as CLAUDE.md
