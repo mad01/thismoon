@@ -440,6 +440,30 @@ func TestPlanRuntime(t *testing.T) {
 			t.Fatalf("bun argv %v, want %v + %s + srt's arguments", c.Argv, wantArgv, cli)
 		}
 	})
+	// bun runs srt's JavaScript before srt confines anything, so its runtime
+	// transpiler cache stays off whatever the caller set: an entry a sandbox
+	// wrote there would run outside every sandbox.
+	t.Run("bun runs without the transpiler cache", func(t *testing.T) {
+		for _, caller := range []string{"", "BUN_RUNTIME_TRANSPILER_CACHE_PATH=/private/tmp/cache"} {
+			home, _ := miseHome(t)
+			fakeBun(t, filepath.Join(home, installs))
+			vars := []string{"SRT_RUN_RUNTIME="}
+			if caller != "" {
+				vars = append(vars, caller)
+			}
+			c, err := Plan(input(home, vars...))
+			if err != nil || c.Runtime != "bun" {
+				t.Fatalf("Plan() = %+v, %v; want bun", c, err)
+			}
+			if !hasEnv(c, "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0") {
+				t.Errorf(
+					"caller %q: bun env %v, want BUN_RUNTIME_TRANSPILER_CACHE_PATH=0",
+					caller,
+					c.Env,
+				)
+			}
+		}
+	})
 	t.Run("PATH bun when none installed", func(t *testing.T) {
 		home, _ := miseHome(t)
 		want := fakeBun(t, filepath.Join(home, "pathbin/bun"))
