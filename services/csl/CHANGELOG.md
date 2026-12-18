@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.1](https://github.com/mad01/thismoon/compare/csl/v0.49.0...csl/v0.49.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **csl:** share one line-range read between read, csl_read and engine ([#719](https://github.com/mad01/thismoon/issues/719)) ([da8ebfc](https://github.com/mad01/thismoon/commit/da8ebfca1fe74eec7875330fa1d733db8f8f9b9e))
+
 ## [0.49.0](https://github.com/mad01/thismoon/compare/csl/v0.48.1...csl/v0.49.0) (2026-12-18)
 
 
