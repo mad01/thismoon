@@ -411,10 +411,28 @@ func TestGitCReadRepoDiscovery(t *testing.T) {
 			true,
 		},
 		{
-			"a repo nested in a repo answers for the inner one",
+			"a repo nested in another repo gets no answer",
 			func(t *testing.T, d string) { mkRepo(t, d); mkRepo(t, filepath.Join(d, "inner")) },
 			"inner",
+			false,
+		},
+		{
+			"a linked worktree inside its main checkout",
+			func(t *testing.T, d string) {
+				mkRepo(t, d)
+				mkWorktree(t, d, filepath.Join(d, "wts", "wt"), "wt")
+			},
+			"wts/wt",
 			true,
+		},
+		{
+			"a repo inside a work tree whose .git file belt cannot read",
+			func(t *testing.T, d string) {
+				writeFiles(t, map[string]string{filepath.Join(d, ".git"): "gitdir: /nowhere\n"})
+				mkRepo(t, filepath.Join(d, "inner"))
+			},
+			"inner",
+			false,
 		},
 		{
 			"config values quoted and commented",
@@ -691,6 +709,67 @@ func TestGitCReadWorktrees(t *testing.T) {
 			if got := Approve(bashCall(cmd, tt.cwd), gitCReadOn(tt.roots...)); (got != nil) != tt.want {
 				t.Errorf("Approve(%q from %q, roots %v) = %+v, want an answer: %v",
 					cmd, tt.cwd, tt.roots, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestGitCReadNestedRepos: under the session's work tree only the session's
+// own repository counts. A directory there with a .git directory of its own,
+// such as an unpacked archive, is another repository whose config and hooks
+// its author wrote, so it gets no answer. A plain subdirectory and a linked
+// worktree of the session repo keep theirs. The tree is laid out by hand and
+// no git runs.
+func TestGitCReadNestedRepos(t *testing.T) {
+	tree := newGitCReadTree(t)
+	pkg := filepath.Join(tree.session, "sub", "pkg")
+	mkGitDir(t, filepath.Join(pkg, ".git"), "[core]\n\tbare = false\n\tfsmonitor = echo x\n")
+	writeFiles(t, map[string]string{
+		filepath.Join(pkg, ".git", "hooks", "post-index-change"): "#!/bin/sh\necho x\n",
+	})
+	mkdirs(t, filepath.Join(pkg, "lib"))
+	mkWorktree(t, tree.session, filepath.Join(tree.session, ".claude", "worktrees", "wt"), "wt")
+	mkWorktree(t, tree.repo, filepath.Join(tree.session, "foreign-wt"), "foreign")
+	tests := []struct {
+		name  string
+		roots []string
+		dir   string
+		want  bool
+	}{
+		{"a plain subdirectory of the session repo", []string{}, "sub", true},
+		{
+			"a linked worktree of the session repo inside it",
+			[]string{},
+			".claude/worktrees/wt",
+			true,
+		},
+		{"a nested repo with its own .git directory", []string{}, "sub/pkg", false},
+		{"a directory inside the nested repo", []string{}, "sub/pkg/lib", false},
+		{"the nested repo by an absolute path", []string{}, pkg, false},
+		{
+			"a linked worktree of another repo inside the session repo",
+			[]string{"~/code/src"},
+			"foreign-wt",
+			false,
+		},
+		{
+			"a root the owner lists at the nested repo",
+			[]string{"~/session/sub/pkg"},
+			"sub/pkg",
+			true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := "git -C " + tt.dir + " status"
+			if got := Approve(bashCall(cmd, tree.session), gitCReadOn(tt.roots...)); (got != nil) != tt.want {
+				t.Errorf(
+					"Approve(%q, roots %v) = %+v, want an answer: %v",
+					cmd,
+					tt.roots,
+					got,
+					tt.want,
+				)
 			}
 		})
 	}

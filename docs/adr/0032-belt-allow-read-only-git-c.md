@@ -124,3 +124,37 @@ service's per-source history.
 - Adding an allow means implementing the `Allow` interface in
   `internal/guard`, registering it in `guard.Allows`, and documenting its
   `allows.<id>` key. It stays off by default.
+
+## Amendment (2026-12-18)
+
+The roots trusted every repository under them, a nested one included. The
+work tree of the session's cwd is always a root. So a directory there with
+a `.git` directory of its own got an answer: an unpacked archive, say, or a
+copied vendor tree. git then ran the `core.fsmonitor`, filters and
+hooks its author wrote, and the owner had no way to keep that tree out.
+
+The repo git finds must now also not sit inside another repository's work
+tree, below the nearest root that holds its top:
+
+- Every directory above the top, up to and including that root, has no
+  `.git` entry, or one of the same repository. That is its own `.git`
+  directory, or the `.git` file of one of its linked worktrees in the shape
+  the check already accepts. The same repository means the same common git
+  directory, the one that holds the objects and refs.
+- A `.git` entry belt cannot read counts as another repository's.
+
+So under the session's work tree only the session's repository and its
+linked worktrees get an answer. Under a configured root, a repository
+nested in another one gets none. A root the owner lists at or inside a
+nested tree vouches for the repositories under it, as any root does.
+
+Consequences:
+
+- A nested clone gets no answer either, since belt cannot tell it from an
+  archive. The call goes to Claude Code's permission check, as before.
+- A tree with its own `.git` directory that sits straight under a
+  configured root still gets an answer. Keeping such a tree out of the
+  configured roots stays the owner's part.
+- When the session's cwd is inside a nested tree, that tree is the
+  session's repository. `Bash(git status:*)` already accepts it, as the
+  first consequence above says.
