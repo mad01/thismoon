@@ -58,6 +58,29 @@ verify: |
 
 The release step runs `ralph notes fill <component> <version>`, which writes the version into every note that reads `<component> unreleased`. It fills only the notes the release commit held, so a note merged after it waits for the next release. Then `ralph notes generate` rebuilds this page, also when no note was filled, so a `main only` note reaches it too. From a checkout, `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` and `make notes-generate` do the same with the pinned ralph.
 
+## 2026-12-18 csl: a pull refuses a repo whose own git config names a program
+
+Change: thismoon #718. `csl sync`, the `csl web` refresh and `csl_repo_pull` no longer pull a repo whose own git config (`.git/config` and the files it includes) names a program for the pull to run: `core.sshCommand`, `core.gitProxy`, `core.askPass`, a credential helper, `remote.<name>.uploadpack`, a filter driver such as the one `git lfs install --local` writes, `gpg.program`, and a few more. The repo is listed under "Needs attention" with the key, and the sync goes on with the rest. The same keys in your global or system git config pull as before. The pulls also no longer fetch submodules.
+
+Run: Anyone with a repo whose own git config sets one of those keys. After `ralph up`, run `csl sync`. Each refused repo is listed as `pull refused: this repo's own git config sets <key>; move it to the global git config`. For each one:
+
+1. Read the value: `git -C <repo> config --local --get-all <key>`.
+2. To keep it to that repo, add these two lines to `~/.gitconfig`, with the repo's path:
+
+       [includeIf "gitdir:~/path/to/repo/"]
+           path = ~/.gitconfig-<name>
+
+   Then write the setting into that file: `git config --file ~/.gitconfig-<name> <key> '<value>'`. To set it for every repo instead: `git config --global <key> '<value>'`. A key with several values, such as several `credential.helper` lines, takes `--add` before the key, once per value, in either form: `git config --global --add <key> '<value>'`.
+3. Remove it from the repo: `git -C <repo> config --local --unset-all <key>`.
+
+For Git LFS installed per repo: `git lfs install` once, then `git -C <repo> config --local --remove-section filter.lfs`. The LFS hooks in the repo stay, and your own git still runs them.
+
+A machine that skips this keeps those repos at their last pull; csl still searches them as they are.
+
+Verify: `csl sync 2>&1 | grep -c 'pull refused'` prints `0`.
+
+Since: csl 1.0.0.
+
 ## 2026-12-12 flows: serve leaves the sandbox, and each step runs in its workflow's own
 
 Change: thismoon #697. `flows serve` no longer runs under `srt-run`, and it refuses to start when it does. It starts each step through `srt-run` with settings built from that step's workflow: by default a step reads `~/code/bin` and the config dir, writes the temp dirs and reaches loopback only. A `[workflow.<name>.grant]` table widens one workflow, and `sandbox = "off"` runs one workflow's steps with the user's full access. The recipe drops `~/.config/srt/flows.json` and registers serve without `srt-run`. The marker `~/.config/flows/unsandboxed` and the layer `~/.config/srt/flows.local.json` do nothing now. Run files stay.
