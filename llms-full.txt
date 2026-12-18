@@ -2233,9 +2233,35 @@ Each released component gets, on its GitHub Release:
   macOS arm64 runner with `-trimpath` (`CGO_ENABLED=0` for everything
   except csl, which needs cgo for its tree-sitter grammars), build metadata
   embedded via ldflags
-- `checksums.txt`: sha256 sums for every tarball
+- `<name>_vX.Y.Z_darwin_arm64.mcpb`: only for a component with a
+  `server.json`. An MCP Bundle (MCPB), a zip of the same binary and a
+  `manifest.json`, which is the file the MCP registry entry points at
+- `checksums.txt`: sha256 sums for every tarball and bundle
 - `checksums.txt.bundle`: a cosign keyless signature over `checksums.txt`,
   signed with the workflow's GitHub OIDC identity
+
+### MCP registry
+
+A component with a `server.json` beside its `Makefile` is listed in the
+[MCP registry](https://registry.modelcontextprotocol.io) as
+`io.github.mad01/<name>`. The committed file holds the name, the
+description and the arguments that start the MCP server. Its version, bundle
+URL and bundle hash are zeros: the release fills them in a copy and never
+writes them back.
+
+On a release of that component, the artifacts job:
+
+1. Packs the bundle with `.github/scripts/mcpb-pack.sh`, which derives the
+   bundle's `manifest.json` from `server.json`.
+2. Uploads the bundle with the other assets.
+3. Publishes the filled copy with `mcp-publisher`, logged in through the
+   job's GitHub OIDC token. The registry accepts that token for the
+   `io.github.mad01` name space with no secret stored in the repo.
+
+The registry refuses a second publish of a version with other content, so a
+wrong description is fixed by the next release. `clipboard` is the one
+component listed so far. To list another, add its `server.json`;
+`bash .github/scripts/mcpb-pack-test.sh` checks the file and CI runs it.
 
 Artifacts target darwin/arm64 only; the platform is macOS-focused and the
 linux targets carried no users (`docs/adr/0007`).
