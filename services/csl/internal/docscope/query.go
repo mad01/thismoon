@@ -1,12 +1,11 @@
 package docscope
 
 import (
-	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/mad01/thismoon/services/csl/internal/grammar"
+	"github.com/mad01/thismoon/services/csl/internal/zoektquery"
 )
 
 // Query returns the zoekt query that keeps a lexical search to the sources'
@@ -37,13 +36,13 @@ func Query(sources []Source) string {
 // docs/adr-old. The group's own case:yes keeps the paths case-sensitive,
 // where zoekt's smart case would fold an all-lowercase path.
 func sourceGroup(src Source) string {
-	repo := "repo:^" + literal(src.Repo.Name) + "$"
+	repo := "repo:^" + zoektquery.Literal(src.Repo.Name) + "$"
 	if slices.Contains(src.Paths, ".") {
 		return "( " + repo + " )"
 	}
 	paths := make([]string, len(src.Paths))
 	for i, p := range src.Paths {
-		paths[i] = literal(p)
+		paths[i] = zoektquery.Literal(p)
 	}
 	return "( " + repo + " file:^(?:" + strings.Join(paths, "|") + ")(?:/|$) case:yes )"
 }
@@ -54,23 +53,7 @@ func markdownAtom() string {
 	exts := grammar.Extensions(markdownLang)
 	quoted := make([]string, len(exts))
 	for i, ext := range exts {
-		quoted[i] = literal(strings.TrimPrefix(ext, "."))
+		quoted[i] = zoektquery.Literal(strings.TrimPrefix(ext, "."))
 	}
 	return `file:(?i)\.(?:` + strings.Join(quoted, "|") + `)$`
-}
-
-// literal quotes s for a regexp inside a zoekt atom: regexp.QuoteMeta for
-// the regexp, then \xHH for the bytes zoekt's query parser would end the
-// atom on or read as the start of a phrase (space and the other control
-// bytes, and the double quote).
-func literal(s string) string {
-	var b strings.Builder
-	for _, r := range regexp.QuoteMeta(s) {
-		if r <= ' ' || r == '"' || r == 0x7f {
-			fmt.Fprintf(&b, `\x%02x`, r)
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }

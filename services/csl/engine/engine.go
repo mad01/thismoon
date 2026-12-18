@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
+	"github.com/mad01/thismoon/services/csl/internal/zoektquery"
 )
 
 // ErrNotIndexed is the error Search and Count return while the index
@@ -84,25 +84,9 @@ func Open(opts Options) (*Engine, error) {
 func repoScope(repos []Repo) string {
 	names := make([]string, len(repos))
 	for i, r := range repos {
-		names[i] = literal(r.Name)
+		names[i] = zoektquery.Literal(r.Name)
 	}
 	return "repo:^(?:" + strings.Join(names, "|") + ")$"
-}
-
-// literal quotes s for a regexp inside a zoekt atom: regexp.QuoteMeta for
-// the regexp, then \xHH for the bytes zoekt's query parser would end the
-// atom on or read as the start of a phrase (space and the other control
-// bytes, and the double quote). It is the quoting csl's docs scope uses.
-func literal(s string) string {
-	var b strings.Builder
-	for _, r := range regexp.QuoteMeta(s) {
-		if r <= ' ' || r == '"' || r == 0x7f {
-			fmt.Fprintf(&b, `\x%02x`, r)
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }
 
 // add checks one repo and records it.

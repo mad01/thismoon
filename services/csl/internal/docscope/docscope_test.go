@@ -130,21 +130,3 @@ func TestQuery(t *testing.T) {
 		t.Errorf("Query(nil) = %q, want empty", got)
 	}
 }
-
-// TestLiteral pins the quoting a path needs to stay one zoekt atom: regexp
-// metacharacters escaped, and the bytes zoekt's parser splits or quotes on
-// written as \x escapes.
-func TestLiteral(t *testing.T) {
-	tests := []struct{ in, want string }{
-		{"docs/adr", "docs/adr"},
-		{"a.b(c)", `a\.b\(c\)`},
-		{"team notes", `team\x20notes`},
-		{`say "hi"`, `say\x20\x22hi\x22`},
-		{"tab\there", `tab\x09here`},
-	}
-	for _, tt := range tests {
-		if got := literal(tt.in); got != tt.want {
-			t.Errorf("literal(%q) = %q, want %q", tt.in, got, tt.want)
-		}
-	}
-}
