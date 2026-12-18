@@ -25,10 +25,21 @@ import (
 //   - protocol.ext.allow=never: a pull from an ext:: remote runs the
 //     command in its URL. git refuses ext unless config allows it, and a
 //     checkout's own config can.
+//   - hook.<event>.enabled=false for post-index-change, post-merge,
+//     reference-transaction and pre-auto-gc: git 2.54 added hooks defined
+//     in config (hook.<name>.command), which core.hooksPath does not
+//     reach, and git 2.55 added this switch that shuts every hook of one
+//     event. These are all the events the commands csl runs fire: a status
+//     that writes the index, and a pull's ref updates, merge and auto gc.
+//     A git before 2.55 ignores the switch, and git 2.54 runs those hooks.
 var overrides = []string{
 	"-c", "core.fsmonitor=false",
 	"-c", "core.hooksPath=/dev/null",
 	"-c", "protocol.ext.allow=never",
+	"-c", "hook.post-index-change.enabled=false",
+	"-c", "hook.post-merge.enabled=false",
+	"-c", "hook.reference-transaction.enabled=false",
+	"-c", "hook.pre-auto-gc.enabled=false",
 }
 
 // Command returns the git command that runs args in dir with the

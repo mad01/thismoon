@@ -187,6 +187,16 @@ csl sync
 It pulls fast-forward only, skips dirty trees, non-default branches, and
 detached HEADs, then reindexes the changed repos.
 
+It does not pull a repo whose own git config (`.git/config` and the files
+it includes) names a program for the pull to run, such as
+`core.sshCommand`, a credential helper, or a filter driver like the one
+`git lfs install --local` writes. That repo is listed under "Needs
+attention" with the key, and the sync goes on with the rest. Move the
+setting to your global git config and the next sync pulls the repo; to
+keep it to that one repo, put it in a file the global config includes
+with `[includeIf "gitdir:/path/to/repo/"]`. `csl_repo_pull` refuses the
+same repos, with the same message. Neither pull fetches submodules.
+
 Two shell functions make this a habit. `repo <query>` jumps to a checkout by
 name and bare `repo` opens a fuzzy picker; `repo-sync` runs the sync. The
 binary prints them:
