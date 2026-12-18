@@ -1,7 +1,7 @@
 id: suspenders-trusted-repos
 date: 2026-12-18
 components: [suspenders]
-since: [suspenders unreleased]
+since: [suspenders 1.0.0]
 title: a repo's .suspenders.yaml suppresses only in repos listed in trusted_repos
 change: |
   thismoon #732. suspenders applies the suppressions in a repo's `.suspenders.yaml` (`rules`, `paths`, `patterns`, `allowlist` and `guard.allowlist`) only when the repo's origin remote matches the new `trusted_repos` list in your own suspenders config. In any other repo it ignores them and prints one line on stderr, `suspenders: ignoring the suppressions in <file>: <reason>`. The file's `watch` and `guard.blocked_words` still apply everywhere. Until you list a repo, its file's suppressions stop counting, this repo's own `.suspenders.yaml` included, so a commit they let through before now blocks. suspenders also runs its own git with the scanned tree's fsmonitor command and hooks turned off.

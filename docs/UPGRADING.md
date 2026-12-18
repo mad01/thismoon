@@ -81,6 +81,24 @@ Verify: `csl sync 2>&1 | grep -c 'pull refused'` prints `0`.
 
 Since: csl 1.0.0.
 
+## 2026-12-18 suspenders: a repo's .suspenders.yaml suppresses only in repos listed in trusted_repos
+
+Change: thismoon #732. suspenders applies the suppressions in a repo's `.suspenders.yaml` (`rules`, `paths`, `patterns`, `allowlist` and `guard.allowlist`) only when the repo's origin remote matches the new `trusted_repos` list in your own suspenders config. In any other repo it ignores them and prints one line on stderr, `suspenders: ignoring the suppressions in <file>: <reason>`. The file's `watch` and `guard.blocked_words` still apply everywhere. Until you list a repo, its file's suppressions stop counting, this repo's own `.suspenders.yaml` included, so a commit they let through before now blocks. suspenders also runs its own git with the scanned tree's fsmonitor command and hooks turned off.
+
+Run: Every machine where a repo's `.suspenders.yaml` should keep counting. Do it before the update or right after it: an older suspenders ignores the new key.
+
+Edit the suspenders config: `~/.config/suspenders/config.yaml`, or the file `--config` or `$SUSPENDERS_CONFIG` names. Before the edit it has no `trusted_repos` key. After it, the file has this top-level key, with one entry per repo or owner whose `.suspenders.yaml` you write or review:
+
+    trusted_repos:
+      - github.com/mad01/thismoon   # this repo, for its fixture paths
+      - github.com/<owner>/*        # every repo of one owner
+
+An entry is a glob over `host/owner/repo` from the origin remote, matched without regard to case; `*` stops at `/`. Trust is by name: a copied tree can claim any remote in its own `.git/config`. When the consuming repo renders this config, add the key there and run `ralph up`.
+
+Verify: In a checkout of each listed repo that has a `.suspenders.yaml`, `suspenders doctor | grep 'trusted repo'` prints `trusted repo: yes (<host/owner/repo> matches trusted_repos)`.
+
+Since: suspenders 1.0.0.
+
 ## 2026-12-12 flows: serve leaves the sandbox, and each step runs in its workflow's own
 
 Change: thismoon #697. `flows serve` no longer runs under `srt-run`, and it refuses to start when it does. It starts each step through `srt-run` with settings built from that step's workflow: by default a step reads `~/code/bin` and the config dir, writes the temp dirs and reaches loopback only. A `[workflow.<name>.grant]` table widens one workflow, and `sandbox = "off"` runs one workflow's steps with the user's full access. The recipe drops `~/.config/srt/flows.json` and registers serve without `srt-run`. The marker `~/.config/flows/unsandboxed` and the layer `~/.config/srt/flows.local.json` do nothing now. Run files stay.
