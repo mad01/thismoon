@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 )
 
@@ -74,6 +76,67 @@ func TestWriteReplacesSymlink(t *testing.T) {
 		t.Errorf("symlink target = %q, want it untouched", data)
 	}
 	assertEntries(t, dir, "file.json", "target")
+}
+
+// swapRounds is how many writes TestWriteNeverFollowsASwappedTempFile races.
+// The swap lands while the temp file syncs, which takes milliseconds, so a
+// writer that names the temp file again loses within the first few rounds.
+const swapRounds = 100
+
+// TestWriteNeverFollowsASwappedTempFile replaces each temp file Write makes
+// with a symlink to a private file while Write runs, as a user who owns the
+// directory can do to the root daemon. Write reaches the temp file only
+// through its descriptor and the directory handle, so the private file keeps
+// its mode and content wherever the swap lands.
+func TestWriteNeverFollowsASwappedTempFile(t *testing.T) {
+	dir := t.TempDir()
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "file.json")
+
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() { swapTempFiles(dir, ".file.json.", secret, done) })
+	for range swapRounds {
+		// A swap can fail a write; only what happens to the private file counts.
+		_ = Write(path, []byte("new"), 0o644)
+	}
+	close(done)
+	wg.Wait()
+
+	info, err := os.Stat(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("private file mode = %v, want 0600: Write followed a swapped temp file", got)
+	}
+	if data, _ := os.ReadFile(secret); string(data) != "secret" {
+		t.Errorf("private file content = %q, want it untouched", data)
+	}
+}
+
+// swapTempFiles replaces every entry in dir whose name starts with prefix by a
+// symlink to target, until done closes.
+func swapTempFiles(dir, prefix, target string, done <-chan struct{}) {
+	for {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if !strings.HasPrefix(e.Name(), prefix) || e.Type()&fs.ModeSymlink != 0 {
+				continue
+			}
+			name := filepath.Join(dir, e.Name())
+			_ = os.Remove(name)
+			_ = os.Symlink(target, name)
+		}
+	}
 }
 
 // A directory at path makes the rename fail, even as root.

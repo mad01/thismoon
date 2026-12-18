@@ -51,7 +51,9 @@ d-man/
                            Store (open, read, patch, save); handler.go is GET/PATCH,
                            the same-origin check, content type and body cap;
                            drift_test.go pins the table to the webkit source
-    atomicfile/           temp file + rename writer shared by profile and settings
+    atomicfile/           temp file + rename writer shared by profile, settings and
+                           tlsca; every step after opening the directory goes
+                           through its handle or the temp file's descriptor
     tlsca/                local CA: persist + mint leaf certs for the configured
                            hosts only, set on every routes load (+ tlsca_test.go)
     blockpage/            embedded retro arcade served on blocked hosts, random
@@ -223,7 +225,16 @@ d-man docs                                # print the embedded operating doc: fa
   user's config directory (`~/.config/d-man/ca/`, or under `XDG_CONFIG_HOME`),
   a non-root process cannot read the key. That is the point: the key mints
   system-trusted certs, so only root should hold it. A non-root `serve` for
-  testing must therefore use its own `--ca-dir`.
+  testing must therefore use its own `--ca-dir`. `EnsureCA` refuses a `ca`
+  symlink that leads out of its parent and a CA file that is not a regular
+  file.
+- **The root daemon writes into the user's directory, so it never writes by
+  path.** The settings file and the CA files go through `atomicfile`. It
+  creates the temp file with `O_EXCL`, sets its mode on the descriptor, and
+  renames it through a handle on the directory (`os.Root`). A path call there
+  (`os.Chmod`, `os.WriteFile`, `os.MkdirAll` by name) is unsafe: the user can
+  swap the name for a symlink between two steps and aim a root write at any
+  file. Keep new root-side writes on the handle.
 - **`profile` keeps its record beside the routes file**, not under
   `XDG_STATE_HOME`. The record picks the inputs the command builds the routes
   file from, so it sits with them, and `--config <scratch>/routes.toml profile work`

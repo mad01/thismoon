@@ -24,7 +24,8 @@ internal/proxy/      one httputil.ReverseProxy: Host routing, blocklist,
                      sites.json + its cross-origin allowlist (cors.go),
                      the settings.json branch
 internal/settings/   the UI settings document: value table, Store, GET/PATCH handler
-internal/atomicfile/ temp file + rename writer shared by profile and settings
+internal/atomicfile/ temp file + rename writer shared by profile, settings and tlsca,
+                     working through a handle on the directory
 internal/tlsca/      local CA: persist the root, mint leaf certs for configured hosts only
 internal/blockpage/  embedded retro arcade served on blocked hosts (go:embed)
 ```
@@ -68,6 +69,11 @@ an `unrecognized_name` alert.
 `serve` also watches its own executable (`os.Executable()`) and exits cleanly
 when it changes; launchd's KeepAlive relaunches the new build, so upgrades
 need no sudo.
+
+serve runs as root but writes into the user's config directory (the UI
+settings and the CA). Those writes go through `internal/atomicfile`, which
+works on a handle on the directory and the temp file's descriptor, so a name
+the user swaps for a symlink never redirects a root write.
 
 ## Storage
 

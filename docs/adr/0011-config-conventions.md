@@ -238,3 +238,17 @@ from another origin that changes state. The check is `LocalOnly` in
 `kit/httpserve`. A route that reads a body requires a JSON content type:
 every flows body, and events' `POST /api/events`. csl web's one write,
 `POST /api/refresh`, has no body, and events' `DELETE` has none either.
+
+**The root daemon writes into the user's directory through a handle.** The
+routes file's directory, where serve keeps the settings file and the CA, is
+the user's, so the user can swap any name in it between two of root's
+steps. A swap between closing a temp file and setting its mode by name
+pointed a root `chmod` at any file the user chose. So serve writes there
+only through a handle on the directory: a new file is created with
+`O_EXCL`, gets its mode on the open descriptor and is renamed within the
+directory, never through `os.Chmod`, `os.WriteFile` or `os.MkdirAll` by
+name. The CA directory may not be a symlink out of its parent, and a CA
+file that is not a regular file is an error. The files stay where the root
+daemon's files rule puts them.
+
+The alternatives were not recorded.
