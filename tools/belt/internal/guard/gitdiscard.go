@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -19,9 +18,9 @@ import (
 // GitDiscardID identifies the guard against discarding uncommitted work.
 const GitDiscardID = "git-discard"
 
-// gitGoAhead opens the tail of every deny: the hook never sees the user's
-// message, so a go-ahead cannot pass it.
-const gitGoAhead = "belt cannot see the user's message, so a go-ahead does not pass this check"
+// gitGoAhead opens the tail of every deny: the command did not run, and the
+// hook never sees the user's message, so a go-ahead cannot pass it.
+const gitGoAhead = "Nothing ran. belt cannot see the user's message, so a go-ahead does not pass this check"
 
 // gitDiscardAsk is the tail of a discard's deny, with the two ways forward.
 const gitDiscardAsk = gitGoAhead +
@@ -57,7 +56,10 @@ func gitDiscardReason(why error) string {
 // push, `reset --hard` or `--merge`, a checkout or restore over the
 // worktree, a clean that deletes (forced, or with clean.requireForce off), a
 // forced worktree remove, rm or mv, an apply, a `read-tree -u`, a forced
-// checkout-index, a forced submodule deinit or update, which pass when
+// checkout-index, the --abort or --skip of a stopped merge, cherry-pick,
+// revert, rebase or am (sequencerDrops), whose plain form passes with no
+// such operation stopped or no tracked change (judgeEnd), a forced submodule deinit or
+// update, which pass when
 // every submodule they touch is clean (judgeSubmodules). A session audit
 // found agents running these over the user's own edits without being
 // asked, and the edits are not in any reflog. A clean working tree has
@@ -83,8 +85,12 @@ type GitDiscard struct {
 	// or "" when it cannot be determined. Injectable for tests.
 	resolveRepo func(dir string) string
 	// status returns `git status --porcelain` output for the repo at dir
-	// (extra args appended) and whether git succeeded. Injectable for tests.
-	status func(dir string, extra ...string) (string, bool)
+	// (extra args appended) and whether git succeeded before ctx ran out.
+	// Injectable for tests.
+	status func(ctx context.Context, dir string, extra ...string) (string, bool)
+	// statusBudget bounds every status call of one Check together, with
+	// the reads of the commit an --abort returns to (endKeeps).
+	statusBudget time.Duration
 	// isTree reports whether rev names a tree-ish in the repo at dir, which
 	// sorts a checkout's operands (sortCheckoutOperands); err is set when
 	// ctx ran out first. Injectable for tests.
@@ -120,6 +126,10 @@ type GitDiscard struct {
 	// deinit or update run in dir touches is clean, else the first loss
 	// (submoduleDirt). Injectable for tests.
 	submoduleCheck func(ctx context.Context, dir string, touch submoduleTouch) error
+	// stopped reports whether a merge, cherry-pick, revert, rebase or am
+	// (sub) is stopped in the work tree at dir (stoppedOperation).
+	// Injectable for tests.
+	stopped func(ctx context.Context, dir, sub string) (bool, error)
 	// emit sends the soft-mode warning to the events service. Injectable
 	// for tests.
 	emit emitFunc
@@ -131,6 +141,7 @@ func NewGitDiscard(cfg config.Config) *GitDiscard {
 		cfg:            cfg,
 		resolveRepo:    CanonicalRepoAt,
 		status:         gitStatusPorcelain,
+		statusBudget:   treeStatusBudget,
 		isTree:         gitIsTree,
 		lookupBudget:   treeLookupBudget,
 		worktrees:      gitWorktrees,
@@ -142,6 +153,7 @@ func NewGitDiscard(cfg config.Config) *GitDiscard {
 		expiry:         gitExpiry,
 		prove:          newProver().prove,
 		submoduleCheck: submoduleDirt,
+		stopped:        stoppedOperation,
 		emit:           notify.EmitSync,
 	}
 }
@@ -175,13 +187,17 @@ func (g *GitDiscard) Check(in Input) *Denial {
 	beside := runsBeside(in.Command)
 	lookups, cancel := context.WithTimeout(context.Background(), g.lookupBudget)
 	defer cancel()
+	statuses, cancelStatuses := context.WithTimeout(context.Background(), g.statusBudget)
+	defer cancelStatuses()
 	for i, s := range steps {
 		dir := s.dir
 		if s.unread {
 			dir = ""
 		}
+		shifted := fileShifter(steps, i, beside)
 		if c, drops, hidden := hiddenGit(s, dir); hidden {
-			if d := g.checkHidden(withWorkTree(c, steps, i, beside), drops); d != nil {
+			shifted = cmp.Or(shifted, ownShifter(s, c))
+			if d := g.checkHidden(statuses, withWorkTree(c, steps, i, beside), drops, shifted); d != nil {
 				return bash32Hinted(d, s.bash32)
 			}
 			continue
@@ -210,8 +226,8 @@ func (g *GitDiscard) Check(in Input) *Denial {
 		if !discards(c, fed) && !g.unforcedCleanDeletes(lookups, c, steps, i, beside) {
 			continue
 		}
-		unsure := cmp.Or(proofBlocker(steps, i, beside), unsorted)
-		if d := g.checkDiscard(c, fed, unsure); d != nil {
+		unsure := cmp.Or(shifted, ownShifter(s, c), proofBlocker(steps, i, beside), unsorted)
+		if d := g.checkDiscard(statuses, c, fed, unsure); d != nil {
 			return bash32Hinted(d, s.bash32)
 		}
 	}
@@ -222,14 +238,19 @@ func (g *GitDiscard) Check(in Input) *Denial {
 // or a proof that nothing is lost allows, soft mode warns, anything else
 // denies with the first loss. fed says a command in front of git may hand
 // it words (fedOperands). unsure, when set, says why the command around the
-// discard voids the proof.
-func (g *GitDiscard) checkDiscard(c gitInvocation, fed bool, unsure error) *Denial {
+// discard voids the proof. statuses bounds the check's status calls.
+func (g *GitDiscard) checkDiscard(
+	statuses context.Context,
+	c gitInvocation,
+	fed bool,
+	unsure error,
+) *Denial {
 	why := errors.New("belt cannot tell which repository it runs in")
 	if c.dir != "" {
 		if g.cfg.RepoAllowed(GitDiscardID, g.resolveRepo(c.dir)) {
 			return nil
 		}
-		if why = g.judge(c, fed, unsure); why == nil {
+		if why = g.judge(statuses, c, fed, unsure); why == nil {
 			return nil
 		}
 	}
@@ -246,13 +267,26 @@ func (g *GitDiscard) checkDiscard(c gitInvocation, fed bool, unsure error) *Deni
 // and a forced remove must lose no file (judgeTree). The commit counts of
 // one remove share one proofBudget. A prune is judged on its own
 // (judgePrune), and so is a forced submodule deinit or update
-// (judgeSubmodules).
-func (g *GitDiscard) judge(c gitInvocation, fed bool, unsure error) error {
+// (judgeSubmodules) and the plain end of a stopped operation (judgeEnd).
+// The end of an operation git reads as not stopped passes in any form
+// (nothingStopped).
+func (g *GitDiscard) judge(
+	statuses context.Context,
+	c gitInvocation,
+	fed bool,
+	unsure error,
+) error {
 	if touch, ok := readSubmoduleCall(c, fed); ok {
 		return g.judgeSubmodules(c, touch)
 	}
+	if g.nothingStopped(c, fed, unsure) {
+		return nil
+	}
+	if plainSequencerEnd(c, fed) {
+		return g.judgeEnd(statuses, c, unsure)
+	}
 	if c.sub != "worktree" {
-		return g.judgeTree(c, unsure)
+		return g.judgeTree(statuses, c, fed, unsure)
 	}
 	if len(c.args) > 0 && c.args[0] == "prune" {
 		return g.judgePrune(c, fed)
@@ -268,7 +302,7 @@ func (g *GitDiscard) judge(c gitInvocation, fed bool, unsure error) error {
 		in.dir = wt.path
 		err := g.keepsWorktreeCommits(ctx, c.dir, wt)
 		if err == nil && rm.forced {
-			err = g.judgeTree(in, unsure)
+			err = g.judgeTree(statuses, in, fed, unsure)
 		}
 		if err != nil {
 			return fmt.Errorf("in the worktree at %s, %w", wt.path, err)
@@ -279,12 +313,39 @@ func (g *GitDiscard) judge(c gitInvocation, fed bool, unsure error) error {
 
 // judgeTree passes a discard when the tree at c.dir is clean, unless the
 // command may also write past it (writesOutside), or when the proof passes.
-func (g *GitDiscard) judgeTree(c gitInvocation, unsure error) error {
-	if out, ok := g.status(c.dir, statusExtra(c)...); ok && out == "" && !writesOutside(c) {
+// A step that may change the files the status reads (filesShifted) voids
+// both, and so does a status that did not answer within the check's budget
+// (statuses). fed says a command in front of git may hand it words
+// (fedOperands), which statusExtra reads as any option.
+func (g *GitDiscard) judgeTree(
+	statuses context.Context,
+	c gitInvocation,
+	fed bool,
+	unsure error,
+) error {
+	if filesShifted(unsure) {
+		return unsure
+	}
+	out, ok := g.status(statuses, c.dir, statusExtra(c, fed)...)
+	if statuses.Err() != nil {
+		return errStatusSlow
+	}
+	if ok && out == "" && !writesOutside(c) {
 		return nil
 	}
 	return g.proveUnless(c, unsure)
 }
+
+// treeStatusBudget bounds the status calls of one git-discard check, with
+// the reads endKeeps makes, well inside the hook's timeout: a status with
+// --ignored walks every ignored folder.
+const treeStatusBudget = 5 * time.Second
+
+// errStatusSlow is the loss of a discard whose tree git status did not list
+// in time: belt cannot tell what it drops.
+var errStatusSlow = errors.New(
+	"git status did not list the tree in time, so belt cannot tell what it drops",
+)
 
 // outsideWriters are the options that make a discard write past the tree
 // git status sees, per subcommand: a --prefix export, a patch path outside
@@ -387,10 +448,22 @@ func (g *GitDiscard) exempt(c gitInvocation) bool {
 
 // checkHidden decides a git call whose subcommand belt cannot see
 // (hiddenGit). It may discard, so only a clean tree passes, with no proof
-// to read; and when it may delete stash entries too (drops), only an exempt
-// repo passes (checkStashDrop).
-func (g *GitDiscard) checkHidden(c gitInvocation, drops bool) *Denial {
-	if d := g.checkDiscard(c, false, errNoProof); d != nil || !drops {
+// to read, and none after a step that may change the files the status
+// reads (shifted, fileShifter). When it may delete stash entries too (drops),
+// only an exempt repo passes (checkStashDrop), so such a step changes no
+// verdict and the clean tree's reason stays the stash rule's. The clean
+// tree is read as for the worst subcommand it may be (gitInvocation.hidden).
+func (g *GitDiscard) checkHidden(
+	statuses context.Context,
+	c gitInvocation,
+	drops bool,
+	shifted error,
+) *Denial {
+	if drops {
+		shifted = nil
+	}
+	c.hidden = true
+	if d := g.checkDiscard(statuses, c, false, cmp.Or(shifted, errNoProof)); d != nil || !drops {
 		return d
 	}
 	return g.checkStashDrop(c)
@@ -441,14 +514,20 @@ func proofBlocker(steps []walkStep, i int, beside bool) error {
 	}
 	for j, o := range steps {
 		if j != i && (j < i || beside) && mayChangeTree(o) {
-			return fmt.Errorf(
-				"`%s` runs in the same command and may change what it drops; "+
-					"run the discard in a command of its own",
-				stepText(o.tokens),
-			)
+			return sameCommandStep(o)
 		}
 	}
 	return nil
+}
+
+// sameCommandStep is the reason a step o in the discard's own command voids
+// a pass.
+func sameCommandStep(o walkStep) error {
+	return fmt.Errorf(
+		"`%s` runs in the same command and may change what it drops; "+
+			"run the discard in a command of its own",
+		stepText(o.tokens),
+	)
 }
 
 // readOnlyGit are the git subcommands that change no file, index content or
@@ -519,17 +598,25 @@ func runsBeside(command string) bool {
 // statusExtra widens the clean-tree check for `git clean -x`/`-X`, which
 // also deletes ignored files that plain `git status --porcelain` never
 // lists, and for `-e`, whose `!` pattern brings an ignored file in. A clean
-// whose words belt cannot read (readGitWords) may hold any of them. A
-// forced mv may overwrite an ignored file at its destination.
-func statusExtra(c gitInvocation) []string {
-	if c.sub == "mv" {
+// whose words belt cannot read (readGitWords), or one a command in front of
+// git may hand more words (fed, as `echo -fdx | xargs git clean`), may hold
+// any of them. A
+// forced mv may overwrite an ignored file at its destination, and so may
+// the end of a stopped cherry-pick, revert, rebase or am (endKeeps). A call
+// whose subcommand belt cannot see (hidden) may be any of them.
+func statusExtra(c gitInvocation, fed bool) []string {
+	if c.hidden {
+		return []string{"--ignored"}
+	}
+	switch c.sub {
+	case "mv", "cherry-pick", "revert", "rebase", "am":
 		return []string{"--ignored"}
 	}
 	if c.sub != "clean" {
 		return nil
 	}
 	w, err := readGitWords(c.args, cleanOptions)
-	if err != nil || w.sets("x") || w.sets("X") || w.sets("exclude") {
+	if fed || err != nil || w.sets("x") || w.sets("X") || w.sets("exclude") {
 		return []string{"--ignored"}
 	}
 	return nil
@@ -567,6 +654,8 @@ func discards(c gitInvocation, fed bool) bool {
 	case "submodule", "submodule--helper":
 		_, drops := readSubmoduleCall(c, fed)
 		return drops
+	case "merge", "cherry-pick", "revert", "rebase", "am":
+		return fed || sequencerDiscards(sequencerDrops[c.sub], c.args)
 	}
 	return false
 }
@@ -577,6 +666,49 @@ func discards(c gitInvocation, fed bool) bool {
 func resetDiscards(args []string) bool {
 	w, err := readGitWords(args, resetOptions)
 	return err != nil || w.sets("hard") || w.sets("merge")
+}
+
+// sequencerDrops are the options that end a stopped merge, cherry-pick,
+// revert, rebase or am by resetting the index and work tree. git's docs
+// name `merge --abort` the same as `reset --merge`; an --abort of the others
+// returns to the state before the operation, and a --skip drops the stopped
+// step. --quit and --continue keep both. None has a short form.
+var sequencerDrops = map[string][]string{
+	"merge":       {"abort"},
+	"cherry-pick": {"abort", "skip"},
+	"revert":      {"abort", "skip"},
+	"rebase":      {"abort", "skip"},
+	"am":          {"abort", "skip"},
+}
+
+// sequencerDiscards reports whether a word before `--` may be one of the
+// drops options: `--` and any prefix of its name, which git reads as it or
+// refuses as ambiguous, with the shell's quotes and backslashes taken out.
+// A word the shell may still turn into an option counts too: one
+// mayBecomeOption names, or a long one holding a glob.
+func sequencerDiscards(drops, args []string) bool {
+	for _, a := range args {
+		if a == "--" || a == "--end-of-options" {
+			return false
+		}
+		if mayBecomeOption(a) {
+			return true
+		}
+		name, long := strings.CutPrefix(a, "--")
+		if !long {
+			continue
+		}
+		if strings.ContainsAny(name, "*?[") {
+			return true
+		}
+		name = strings.NewReplacer(`'`, "", `"`, "", `\`, "").Replace(name)
+		if name != "" && slices.ContainsFunc(drops, func(d string) bool {
+			return strings.HasPrefix(d, name)
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // stashKeeps are the stash subcommands that leave the working tree alone
@@ -1013,8 +1145,8 @@ func mvOverwrites(args []string) bool {
 // reset rewrites a dirty submodule that plain status would hide. So is
 // status.showUntrackedFiles, which can hide every untracked file: normal
 // lists an untracked directory once, as the default does, which is enough
-// to tell a clean tree from a dirty one.
-func gitStatusPorcelain(dir string, extra ...string) (string, bool) {
+// to tell a clean tree from a dirty one. The run stops at ctx (execGit).
+func gitStatusPorcelain(ctx context.Context, dir string, extra ...string) (string, bool) {
 	if dir == "" {
 		return "", false
 	}
@@ -1022,9 +1154,7 @@ func gitStatusPorcelain(dir string, extra ...string) (string, bool) {
 		[]string{"status", "--porcelain", "--ignore-submodules=none", "--untracked-files=normal"},
 		extra...,
 	)
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	out, err := cmd.Output()
+	out, _, err := execGit(ctx, gitExec{dir: dir}, args...)
 	if err != nil {
 		return "", false
 	}

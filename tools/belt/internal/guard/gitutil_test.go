@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -728,7 +729,7 @@ func TestShellDirGapsReachEveryWalker(t *testing.T) {
 			discard := NewGitDiscard(config.Config{})
 			discard.resolveRepo = func(string) string { return "github.com/mad01/thismoon" }
 			discard.emit = func(notify.Event) {}
-			discard.status = func(dir string, _ ...string) (string, bool) {
+			discard.status = func(_ context.Context, dir string, _ ...string) (string, bool) {
 				if dir == tt.decoy {
 					return "", true
 				}

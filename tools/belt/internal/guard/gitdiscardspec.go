@@ -77,7 +77,8 @@ type discardSpec struct {
 var errNotRead = errors.New("a form belt does not read")
 
 // errNoProof marks a discarding subcommand the proof never reads (stash,
-// switch): only a clean tree passes it.
+// switch, a cherry-pick, revert, rebase or am drop): only a clean tree
+// passes it.
 var errNoProof = errors.New("only a clean tree passes it")
 
 // readDiscardSpec reads a discarding invocation into the spec the proof
@@ -94,6 +95,8 @@ func readDiscardSpec(c gitInvocation) (discardSpec, error) {
 		return readClean(c.args)
 	case "reset":
 		return readReset(c.args)
+	case "merge":
+		return readMergeAbort(c.args)
 	case "read-tree":
 		return readReadTree(c.args)
 	case "checkout-index":
@@ -237,6 +240,18 @@ func readReset(args []string) (discardSpec, error) {
 	return spec, checkOperands(spec)
 }
 
+// readMergeAbort reads `merge --abort`, which git's docs name the same as
+// `reset --merge` while a merge is in progress, and git refuses with any
+// other word beside it. Another spelling is not read. The cherry-pick,
+// revert, rebase and am drops reset to a commit git reads from its own
+// state files, so the proof reads none of them (errNoProof).
+func readMergeAbort(args []string) (discardSpec, error) {
+	if !slices.Equal(args, []string{"--abort"}) {
+		return discardSpec{}, errNotRead
+	}
+	return discardSpec{kind: mergeReset, source: "HEAD"}, nil
+}
+
 // readReadTree reads `read-tree -u (--reset | -m) [-q] [-v] <tree>`, its
 // options as git reads them (readGitWords). Both forms are read as --reset,
 // which overwrites every change git status lists; -m drops only the staged
@@ -331,7 +346,9 @@ func readMv(args []string) (discardSpec, error) {
 // names or how its hunks parse, which the proof passes on when it lists
 // them; patchValueOptions are those that take a value.
 var (
-	patchNameOptions  = wordSet("p directory include exclude reverse recount inaccurate-eof allow-empty")
+	patchNameOptions = wordSet(
+		"p directory include exclude reverse recount inaccurate-eof allow-empty",
+	)
 	patchValueOptions = wordSet("p directory include exclude")
 )
 

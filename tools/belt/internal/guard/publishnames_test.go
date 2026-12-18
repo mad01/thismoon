@@ -1,11 +1,26 @@
 package guard
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"image"
+	"image/png"
+	"io"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
+	"unicode/utf16"
 
 	"github.com/mad01/thismoon/kit/notify"
 	"github.com/mad01/thismoon/tools/belt/internal/config"
@@ -41,15 +56,20 @@ func newPublishGuard(event string, f publishFixture) *PublishInternalNames {
 	}
 	g := NewPublishInternalNames(cfg, event)
 	g.git = fakeGit(f.git)
-	g.readFile = func(path string) (string, error) {
+	g.openFile = func(path string) (referencedReader, error) {
 		if s, ok := f.files[path]; ok {
-			return s, nil
+			return textFile{strings.NewReader(s)}, nil
 		}
-		return "", os.ErrNotExist
+		return nil, errNotOpened
 	}
 	g.emit = func(notify.Event) {}
 	return g
 }
+
+// textFile is a fixture file held in memory.
+type textFile struct{ *strings.Reader }
+
+func (textFile) Close() error { return nil }
 
 func TestPublishInternalNamesBash(t *testing.T) {
 	publicRepo := map[string]string{"*|remote get-url origin": publicOrigin}
@@ -101,6 +121,79 @@ func TestPublishInternalNamesBash(t *testing.T) {
 		{
 			name: "gh release create tag", command: `gh release create v1-internalco --notes "x"`,
 			git: publicRepo, wantDeny: true, wantReason: "gh release create",
+		},
+		// gh's own `new` alias of create, and release assets.
+		{
+			name: "gh pr new title", command: "gh pr new --title internalco --body x",
+			git: publicRepo, wantDeny: true, wantReason: "gh pr create",
+		},
+		{
+			name: "gh pr new to a public repo", command: "gh pr new -R acme/other --title internalco",
+			git: internalRepo, wantDeny: true, wantReason: "github.com/acme/other",
+		},
+		// gh reads -R before the group too.
+		{
+			name: "gh -R before pr new reads the body file", command: "gh -R acme/other pr new --body-file body.md",
+			cwd: "/repo", git: internalRepo, files: map[string]string{"/repo/body.md": "internalco"},
+			wantDeny: true, wantReason: "file body.md",
+		},
+		{
+			name: "gh -R before pr create", command: "gh -R acme/other pr create --title internalco",
+			git: internalRepo, wantDeny: true, wantReason: "github.com/acme/other",
+		},
+		{
+			name: "gh --repo before pr create", command: "gh --repo acme/other pr create --title internalco",
+			git: internalRepo, wantDeny: true, wantReason: "github.com/acme/other",
+		},
+		{
+			name: "gh -R before pr view reads", command: "gh -R acme/other pr view internalco",
+			git: internalRepo,
+		},
+		{
+			name: "gh issue new title", command: "gh issue new --title internalco --body x",
+			git: publicRepo, wantDeny: true, wantReason: "gh issue create",
+		},
+		{
+			name: "gh gist new outside a repo", command: "gh gist new f.txt",
+			cwd: "/tmp", files: map[string]string{"/tmp/f.txt": "internalco notes"},
+			wantDeny: true, wantReason: "file f.txt",
+		},
+		{
+			name: "gh repo new public", command: "gh repo new internalco --public",
+			wantDeny: true, wantReason: "gh repo create",
+		},
+		{
+			name: "gh release new tag", command: "gh release new v1-internalco --notes x",
+			git: publicRepo, wantDeny: true, wantReason: "gh release create",
+		},
+		{name: "gh label new is no alias", command: "gh label new internalco", git: publicRepo},
+		{
+			name: "gh release upload asset", command: "gh release upload v1 f.txt",
+			cwd: "/repo", git: publicRepo, files: map[string]string{"/repo/f.txt": "internalco"},
+			wantDeny: true, wantReason: "file f.txt",
+		},
+		{
+			name: "gh release upload asset with a label", command: "gh release upload v1 f.txt#Notes",
+			cwd: "/repo", git: publicRepo, files: map[string]string{"/repo/f.txt": "internalco"},
+			wantDeny: true, wantReason: "file f.txt",
+		},
+		{
+			name: "gh release upload clean asset", command: "gh release upload v1 f.txt --clobber",
+			cwd: "/repo", git: publicRepo, files: map[string]string{"/repo/f.txt": "release notes"},
+		},
+		{
+			name: "gh release upload in internal repo", command: "gh release upload v1 f.txt",
+			cwd: "/repo", git: internalRepo, files: map[string]string{"/repo/f.txt": "internalco"},
+		},
+		{
+			name: "gh release create asset", command: "gh release create v1 --title t dist/f.txt",
+			cwd: "/repo", git: publicRepo, files: map[string]string{"/repo/dist/f.txt": "internalco"},
+			wantDeny: true, wantReason: "file dist/f.txt",
+		},
+		{
+			name: "gh release new asset", command: "gh release new v1 f.txt#label",
+			cwd: "/repo", git: publicRepo, files: map[string]string{"/repo/f.txt": "internalco"},
+			wantDeny: true, wantReason: "file f.txt",
 		},
 		{
 			name: "gh heredoc body",
@@ -607,9 +700,22 @@ func TestParseGh(t *testing.T) {
 	}{
 		{[]string{"pr", "create", "--body", "x"}, "pr", "create", true, false},
 		{[]string{"pr", "view", "12"}, "pr", "view", false, false},
-		{[]string{"-R", "o/r", "issue", "comment", "1"}, "o/r", "issue", false, false},
+		{[]string{"-R", "o/r", "issue", "comment", "1"}, "issue", "comment", true, false},
+		{[]string{"-R", "o/r", "pr", "new", "--body-file", "b.md"}, "pr", "create", true, false},
+		{[]string{"--repo", "o/r", "pr", "create"}, "pr", "create", true, false},
+		{[]string{"--repo=o/r", "pr", "new"}, "pr", "create", true, false},
+		{[]string{"-Ro/r", "pr", "create"}, "pr", "create", true, false},
+		{[]string{"pr", "-R", "o/r", "new"}, "pr", "create", true, false},
+		{[]string{"-R", "o/r", "pr", "view", "1"}, "pr", "view", false, false},
 		{[]string{"api", "repos/o/r/pulls"}, "api", "repos/o/r/pulls", true, false},
 		{[]string{"repo", "clone", "o/r"}, "repo", "clone", false, false},
+		{[]string{"pr", "new", "--title", "x"}, "pr", "create", true, false},
+		{[]string{"issue", "new"}, "issue", "create", true, false},
+		{[]string{"gist", "new", "a.md"}, "gist", "create", true, false},
+		{[]string{"repo", "new", "x"}, "repo", "create", true, false},
+		{[]string{"release", "new", "v1"}, "release", "create", true, false},
+		{[]string{"label", "new", "x"}, "label", "new", false, false},
+		{[]string{"release", "upload", "v1", "a.zip"}, "release", "upload", true, false},
 		{[]string{"--help"}, "", "", false, true},
 	}
 	for _, tt := range tests {
@@ -646,16 +752,336 @@ func TestGhRepoArg(t *testing.T) {
 
 func TestGhFiles(t *testing.T) {
 	c, _ := parseGh(strings.Fields(
-		"pr create --body-file body.md -F extra.md --notes-file=notes.md " +
-			"--input in.json --field body=@raw.md",
+		"pr create --body-file body.md -F extra.md --notes-file=notes.md --field body=@raw.md",
 	))
-	want := []string{"body.md", "extra.md", "notes.md", "in.json", "raw.md"}
+	want := []string{"body.md", "extra.md", "notes.md", "raw.md"}
 	if got := c.files(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("files = %v, want %v", got, want)
 	}
 	gist, _ := parseGh(strings.Fields("gist create --public a.md b.md"))
 	if got := gist.files(); strings.Join(got, ",") != "a.md,b.md" {
 		t.Errorf("gist files = %v", got)
+	}
+	for in, want := range map[string]string{
+		"gist new a.md":                       "a.md",
+		"release upload v1 a.zip b.txt#Notes": "a.zip,b.txt",
+		"release create v1 --title t a.zip":   "a.zip",
+		"release new v1 a.zip":                "a.zip",
+		"release create v1":                   "",
+		"release upload v1 a#b#c":             "a",
+		"release edit v1 --notes-file n.md":   "n.md",
+		// gh's own reading of the release flags: a value is no asset, and
+		// --clobber and the other switches take none.
+		"release upload -R o/r v1 a.zip":               "a.zip",
+		"-R o/r release upload v1 a.zip":               "a.zip",
+		"release upload v1 --repo o/r a.zip --clobber": "a.zip",
+		"release upload v1 --repo=o/r -Ro/r a.zip":     "a.zip",
+		"release upload v1 --clobber a.zip":            "a.zip",
+		"release upload v1 -- -x.zip":                  "-x.zip",
+		"release create v1 -F n.md a.zip":              "n.md,a.zip",
+		"release create v1 -dt title a.zip":            "a.zip",
+		"release create v1 -dttitle -p a.zip":          "a.zip",
+		"release create v1 --latest=false --title=t a": "a",
+		"release create v1 -n notes --target main --discussion-category General " +
+			"--notes-start-tag v0 --draft --generate-notes a.zip": "a.zip",
+		// A short flag's value in every form pflag reads: after the flag
+		// in a bundle, stuck on, and after =. Neither path drops it.
+		"release create v1 -dF n.md a.zip":            "n.md,a.zip",
+		"release create v1 -Fn.md a.zip":              "n.md,a.zip",
+		"release create v1 -F=n.md a.zip":             "n.md,a.zip",
+		"release create v1 -dF=n.md":                  "n.md",
+		"release create v1 -d=false -F n.md":          "n.md",
+		"pr create -dF body.md":                       "body.md",
+		"issue create -tF -F b.md":                    "b.md",
+		"pr create --title -F --body-file b.md":       "b.md",
+		"pr comment 1 --body-file=b.md":               "b.md",
+		"api repos/o/r/issues --input in.json -H a:b": "in.json",
+		"gist create -d desc a.md":                    "a.md",
+	} {
+		c, _ := parseGh(strings.Fields(in))
+		if got := strings.Join(c.files(), ","); got != want {
+			t.Errorf("files(gh %s) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestPublishInternalNamesReadsBoundedFiles pins how the bash half reads
+// the files a call names from disk: a regular file only, without waiting on
+// a FIFO or reading a device, and at most maxReferencedBytes for all of
+// them, in the order the call names them. A file past what is left denies,
+// a NUL-led one too: a file is passed unread only in a binary format belt
+// knows (TestPublishInternalNamesBinaryFormats).
+func TestPublishInternalNamesReadsBoundedFiles(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("named.txt", "uses internalco\n")
+	write("notes.txt", "release notes\n")
+	write("fill.txt", strings.Repeat("x", maxReferencedBytes))
+	write("late.txt", strings.Repeat("x\n", maxReferencedBytes/2)+"internalco\n")
+	write("app.bin", "\x00ELF"+strings.Repeat("x", maxReferencedBytes)+"internalco\n")
+	write("small.bin", "\x00internalco\n")
+	if err := syscall.Mkfifo(filepath.Join(dir, "fifo"), 0o644); err != nil {
+		t.Skipf("mkfifo: %v", err)
+	}
+	big, err := os.Create(filepath.Join(dir, "big.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(big.Truncate(1<<30), big.Close()); err != nil {
+		t.Fatal(err)
+	}
+	g := newPublishGuard(EventBash, publishFixture{
+		git: map[string]string{"*|remote get-url origin": publicOrigin},
+	})
+	g.openFile = openReferenced
+	for _, tt := range []struct {
+		command string
+		deny    bool
+	}{
+		{"gh release upload v1 notes.txt named.txt", true},
+		{"gh release upload v1 fifo named.txt", true},
+		{"gh pr create --body-file fifo", false},
+		{"gh release upload v1 big.bin", true},
+		{"gh release upload v1 /dev/zero named.txt", true},
+		{"gh release upload v1 fill.txt named.txt", true},
+		{"gh release create v1 --notes-file named.txt fill.txt", true},
+		{"gh release upload v1 fill.txt", false},
+		{"gh release upload v1 fill.txt fill.txt", false},
+		{"gh release upload v1 named.txt fill.txt named.txt", true},
+		{"gh release upload v1 late.txt", true},
+		{"gh release upload v1 app.bin named.txt", true},
+		{"gh release upload v1 app.bin notes.txt", true},
+		{"gh release upload v1 small.bin", true},
+		{"gh release create v1 -dF named.txt", true},
+		{"gh release create v1 -Fnamed.txt", true},
+	} {
+		done := make(chan *Denial, 1)
+		go func() { done <- g.Check(Input{Event: EventBash, Command: tt.command, Cwd: dir}) }()
+		select {
+		case d := <-done:
+			if got := d != nil; got != tt.deny {
+				t.Errorf("Check(%q) deny = %v, want %v (denial: %+v)", tt.command, got, tt.deny, d)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("Check(%q) still runs after 5s", tt.command)
+		}
+	}
+}
+
+// binaryFixtures writes into dir a file of each class knownBinary sorts,
+// each holding internalco, and returns which of them the publish guard
+// reads as text: an uncompressed tar, and a NUL, a magic or a byte order
+// mark in front of text.
+func binaryFixtures(t *testing.T, dir string) map[string]bool {
+	t.Helper()
+	named := []byte("docs: internalco\n")
+	put := func(name string, b []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gz := func(level int, b []byte) []byte {
+		var buf bytes.Buffer
+		zw, err := gzip.NewWriterLevel(&buf, level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := zw.Write(b); err != nil || zw.Close() != nil {
+			t.Fatalf("gzip: %v", err)
+		}
+		return buf.Bytes()
+	}
+	zipped := func() []byte {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		w, err := zw.Create("docs.md")
+		if err == nil {
+			_, err = w.Write(named)
+		}
+		if err != nil || zw.Close() != nil {
+			t.Fatalf("zip: %v", err)
+		}
+		return buf.Bytes()
+	}
+	var tarred bytes.Buffer
+	tw := tar.NewWriter(&tarred)
+	if err := tw.WriteHeader(&tar.Header{Name: "docs.md", Mode: 0o644, Size: int64(len(named))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(named); err != nil || tw.Close() != nil {
+		t.Fatalf("tar: %v", err)
+	}
+	var png bytes.Buffer
+	if err := pngEncode(&png); err != nil {
+		t.Fatal(err)
+	}
+	utf16Of := func(order binary.AppendByteOrder, bom []byte) []byte {
+		out := slices.Clone(bom)
+		for _, u := range utf16.Encode([]rune(string(named))) {
+			out = order.AppendUint16(out, u)
+		}
+		return out
+	}
+	hexBytes := func(s string) []byte {
+		b, err := hex.DecodeString(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	// bzip2 of "internalco\n", and xz and zstd of it 200 times, made with
+	// the bzip2, xz and zstd tools.
+	const (
+		bz2 = "425a683931415926535929eca698000002418000102a259400200031003020069ea248bc0e3bc5dc914e14240a7b29a600"
+		xz  = "fd377a585a000004e6d6b44604c026981121011600000000000000009b4e8927e00897001e5d00349b8aeee65043c80f840ee95d512dc38555ef0662cb7a09dfdfda9c6100000000ffc4d7ca43ef1cee000142981100000091231688b1c467fb020000000004595a"
+		zst = "28b52ffd045895000058696e7465726e616c636f0a01008ab05fbc0c7f77a4"
+	)
+	// Text gzip packs to more than one check reads, so read as text it
+	// would deny.
+	letters := rand.New(rand.NewPCG(1, 2))
+	random := make([]byte, 2*maxReferencedBytes)
+	for i := range random {
+		random[i] = "abcdefghijklmnopqrstuvwxyz0123456789"[letters.IntN(36)]
+	}
+	classes := map[string]struct {
+		body []byte
+		text bool
+	}{
+		"notes.gz":      {gz(gzip.BestCompression, named), false},
+		"large.gz":      {gz(gzip.BestCompression, append(random, named...)), false},
+		"notes.bz2":     {hexBytes(bz2), false},
+		"notes.xz":      {hexBytes(xz), false},
+		"notes.zst":     {hexBytes(zst), false},
+		"docs.zip":      {zipped(), false},
+		"logo.png":      {append(png.Bytes(), named...), false},
+		"docs.tar":      {tarred.Bytes(), true},
+		"nul.bin":       {append([]byte{0}, named...), true},
+		"fake.gz":       {append([]byte("\x1f\x8b"), named...), true},
+		"fake.elf":      {append([]byte("\x7fELF\x02\x01\x01"), named...), true},
+		"fake.zip":      {append([]byte("PK\x03\x04"), named...), true},
+		"fake.png":      {append([]byte("\x89PNG\r\n\x1a\n"), named...), true},
+		"utf16le.txt":   {utf16Of(binary.LittleEndian, []byte{0xff, 0xfe}), true},
+		"utf16be.txt":   {utf16Of(binary.BigEndian, []byte{0xfe, 0xff}), true},
+		"bom-ascii.txt": {append([]byte{0xff, 0xfe}, named...), true},
+	}
+	asText := map[string]bool{}
+	for name, c := range classes {
+		put(name, c.body)
+		asText[name] = c.text
+	}
+	return asText
+}
+
+// pngEncode writes a one-pixel PNG to w.
+func pngEncode(w io.Writer) error {
+	return png.Encode(w, image.NewGray(image.Rect(0, 0, 1, 1)))
+}
+
+// TestPublishInternalNamesBinaryFormats pins which files the bash half
+// publishes unread: one in a binary format belt knows whose header parses
+// (knownBinary), however large, and a real executable. An uncompressed
+// tar, a file that only starts like a known format, a NUL-led one and
+// UTF-16 text are read and scanned byte for byte, UTF-16 decoded too, so
+// their internalco denies. A regular file belt cannot read denies as well.
+func TestPublishInternalNamesBinaryFormats(t *testing.T) {
+	dir := t.TempDir()
+	asText := binaryFixtures(t, dir)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	asText[exe] = false
+	g := newPublishGuard(EventBash, publishFixture{
+		git: map[string]string{"*|remote get-url origin": publicOrigin},
+	})
+	g.openFile = openReferenced
+	for name, text := range asText {
+		command := "gh release upload v1 " + name
+		if d := g.Check(Input{Event: EventBash, Command: command, Cwd: dir}); (d != nil) != text {
+			t.Errorf("Check(%q) = %v, want deny %v", command, d, text)
+		}
+	}
+	locked := filepath.Join(dir, "locked.bin")
+	if err := os.WriteFile(locked, []byte("release notes\n"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(locked); err == nil {
+		t.Skip("a file with no read permission still reads (root?)")
+	}
+	d := g.Check(Input{Event: EventBash, Command: "gh release upload v1 locked.bin", Cwd: dir})
+	if d == nil || !strings.Contains(d.Reason, "which belt cannot read") {
+		t.Errorf("Check of a file belt cannot read = %v, want the unreadable deny", d)
+	}
+}
+
+// countedFile counts what a reader of a referenced file reads.
+type countedFile struct {
+	referencedReader
+	read *int64
+}
+
+func (c countedFile) ReadAt(p []byte, off int64) (int, error) {
+	n, err := c.referencedReader.ReadAt(p, off)
+	*c.read += int64(n)
+	return n, err
+}
+
+// TestPublishInternalNamesSniffsBinaryFiles pins what a binary file costs
+// to read: what its header check reads, which stops well short of the file,
+// and nothing for a name of it again, so a call that names files many
+// times cannot run the hook past its timeout.
+func TestPublishInternalNamesSniffsBinaryFiles(t *testing.T) {
+	dir := t.TempDir()
+	binaryFixtures(t, dir)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := newPublishGuard(EventBash, publishFixture{
+		git: map[string]string{"*|remote get-url origin": publicOrigin},
+	})
+	var read int64
+	g.openFile = func(path string) (referencedReader, error) {
+		f, err := openReferenced(path)
+		if err != nil {
+			return nil, err
+		}
+		return countedFile{f, &read}, nil
+	}
+	reads := func(times int) int64 {
+		t.Helper()
+		read = 0
+		command := "gh release upload v1" + strings.Repeat(" "+exe+" large.gz", times)
+		if d := g.Check(Input{Event: EventBash, Command: command, Cwd: dir}); d != nil {
+			t.Fatalf("Check denied a call that names only binary files: %s", d.Reason)
+		}
+		return read
+	}
+	once, many := reads(1), reads(500)
+	if many != once {
+		t.Errorf(
+			"read %d bytes for two binary files named 500 times each, %d named once",
+			many,
+			once,
+		)
+	}
+	if limit := fi.Size() / 2; once > limit {
+		t.Errorf(
+			"read %d bytes of a %d byte executable and a gzip, want at most %d",
+			once,
+			fi.Size(),
+			limit,
+		)
 	}
 }
 
@@ -832,6 +1258,9 @@ func TestGhPublicByNature(t *testing.T) {
 		"repo create new":                           true,
 		"repo create new --public":                  true,
 		"repo create new --private":                 false,
+		"repo new new":                              true,
+		"repo new new --private":                    false,
+		"gist new a.md":                             true,
 		"repo create acme/new --internal":           false,
 		"repo edit acme/new --visibility public":    false,
 		"pr create --body x":                        false,

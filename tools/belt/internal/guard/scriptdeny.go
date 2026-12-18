@@ -1,9 +1,9 @@
 package guard
 
 import (
+	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -204,7 +204,9 @@ func (g *ScriptDenyList) Check(in Input) *Denial {
 // keep reading in.Command, the raw text a written file's content lives in.
 // names are the variables, functions and aliases cmd defines (shellNames).
 // input reads what a nested command or a script file's command takes on
-// standard input, for a head an entry with a phrase names (tools).
+// standard input, for a head an entry with a phrase names (tools). files
+// are the script files the check has read, and depth how many files deep
+// the scan reads (scanNested).
 type scan struct {
 	in       Input
 	cmd      string
@@ -214,6 +216,8 @@ type scan struct {
 	names    shellNames
 	input    *inputReader
 	tools    map[string]bool
+	files    *scriptFiles
+	depth    int
 }
 
 // check runs every scan over the command with its data masked (maskData).
@@ -223,6 +227,8 @@ type scan struct {
 // (bash32Hint). So does one in the text after a message bash 3.2 may end
 // in another place (scanBash32Tail). A git commit heredoc a core.fsmonitor
 // command may read is no message (hooksMessage), so it is scanned as code.
+// Both scans share the check's script files and their limits
+// (scriptFiles).
 func (g *ScriptDenyList) check(in Input) *Denial {
 	patterns := g.compiled()
 	if len(patterns) == 0 || in.Command == "" {
@@ -230,7 +236,8 @@ func (g *ScriptDenyList) check(in Input) *Denial {
 	}
 	hooked := sync.OnceValue(func() bool { return hooksMessage(in.Command, in.Cwd) })
 	cmd := maskData(in.Command, hooked)
-	d := g.scanMasked(in, cmd, patterns)
+	files := newScriptFiles()
+	d := g.scanMasked(in, cmd, patterns, files)
 	if d == nil {
 		if d = scanBash32Tail(in.Command, patterns); d != nil {
 			return bash32Denial(d)
@@ -238,15 +245,20 @@ func (g *ScriptDenyList) check(in Input) *Denial {
 		return nil
 	}
 	if bash5 := maskDataBash5(in.Command, hooked); bash5 != cmd &&
-		g.scanMasked(in, bash5, patterns) == nil {
+		g.scanMasked(in, bash5, patterns, files) == nil {
 		return bash32Denial(d)
 	}
 	return d
 }
 
 // scanMasked runs every scan over in.Command, read from cmd, the command
-// with its data blanked.
-func (g *ScriptDenyList) scanMasked(in Input, cmd string, patterns []deny) *Denial {
+// with its data blanked, reading script files through the check's files.
+func (g *ScriptDenyList) scanMasked(
+	in Input,
+	cmd string,
+	patterns []deny,
+	files *scriptFiles,
+) *Denial {
 	segs := splitSegments(cmd)
 	s := scan{
 		in:       in,
@@ -257,6 +269,7 @@ func (g *ScriptDenyList) scanMasked(in Input, cmd string, patterns []deny) *Deni
 		names:    readShellNames(cmd),
 		input:    newInputReader(g.stdinRoot),
 		tools:    phraseTools(patterns),
+		files:    files,
 	}
 	// A Python heredoc proven inert ends the command: its own segment, its
 	// body lines and its terminator need no check. A text heredoc's body
@@ -597,26 +610,59 @@ func modeAddsExec(mode string) bool {
 	return false
 }
 
-// scanFile reads the script (capped at maxScriptSize) and scans it, then
-// what its commands read on standard input (scriptInput). Unreadable files
-// are allowed: the shell will fail on them anyway, and belt must not block
-// on its own limitations; the write-then-run pass in scanTarget covers the
-// file that does not exist yet.
+// scanFile reads the script and scans it, then what its commands read on
+// standard input (scriptInput), then the script files it runs
+// (scanNested). A missing file is allowed, and so is a file that is not a
+// regular one (openRegularFile): the shell will fail on them anyway; the
+// write-then-run pass in scanTarget covers the file that does not exist
+// yet. A regular file belt fails to open or read denies
+// (unreadableScript): belt cannot tell what it runs, and the shell may read
+// it where belt cannot. A file the check has read already
+// (scriptFiles.opens) is not read again: it gives the denial it gave then,
+// if any. A file longer than what
+// is left of maxScriptSize and the check's maxCheckBytes denies
+// (overLimit): belt cannot tell what the rest runs.
 func (g *ScriptDenyList) scanFile(s scan, resolved string) *Denial {
-	f, err := os.Open(resolved)
-	if err != nil {
+	if !s.files.opens(resolved) {
+		return s.files.denied[resolved]
+	}
+	d := g.readScript(s, resolved)
+	if d != nil {
+		s.files.denied[resolved] = d
+	}
+	return d
+}
+
+// readScript reads and scans the script at resolved for scanFile.
+func (g *ScriptDenyList) readScript(s scan, resolved string) *Denial {
+	f, err := openRegularFile(resolved)
+	switch {
+	case errors.Is(err, errNotRegular):
 		return nil
+	case err != nil:
+		return unreadableScript(resolved, err)
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxScriptSize))
+	left := s.files.left()
+	data, err := io.ReadAll(io.LimitReader(f, left+1))
 	if err != nil {
-		return nil
+		return unreadableScript(resolved, err)
 	}
+	if int64(len(data)) > left {
+		return overLimit(
+			resolved,
+			fmt.Sprint("the ", maxCheckBytes>>10, " KiB of script one check reads"),
+		)
+	}
+	s.files.bytes += len(data)
 	where := fmt.Sprintf("script %s", resolved)
 	if d := scanText(string(data), where, s.patterns); d != nil {
 		return d
 	}
-	return s.scriptInput(string(data), where)
+	if d := s.scriptInput(string(data), where); d != nil {
+		return d
+	}
+	return g.scanNested(s, resolved, string(data))
 }
 
 // scriptInput denies a command of a script file's text whose standard
@@ -694,19 +740,20 @@ func redirectTargets(segs []segment, cwd string) map[string]bool {
 }
 
 // scannableScript reports whether a directly-executed path is script-like: a
-// known script extension, or an existing file that starts with a shebang, so
-// ./deploy with #!/bin/bash gets scanned without an allowlisted extension.
+// known script extension, or an existing regular file that starts with a
+// shebang (openRegular), so ./deploy with #!/bin/bash gets scanned without
+// an allowlisted extension.
 func scannableScript(resolved string) bool {
 	if scriptExts[filepath.Ext(resolved)] {
 		return true
 	}
-	f, err := os.Open(resolved)
-	if err != nil {
+	file, ok := openRegular(resolved)
+	if !ok {
 		return false
 	}
-	defer f.Close()
+	defer file.Close()
 	var magic [2]byte
-	if _, err := io.ReadFull(f, magic[:]); err != nil {
+	if _, err := io.ReadFull(file, magic[:]); err != nil {
 		return false
 	}
 	return magic[0] == '#' && magic[1] == '!'

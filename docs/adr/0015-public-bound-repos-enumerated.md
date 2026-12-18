@@ -1,7 +1,7 @@
 # ADR-0015: the internal-name guards enumerate public-bound repos
 
 **Date:** 2026-09-08
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-18
 
 **Scope:** `tools/belt`, the write-internal-names and publish-internal-names
 guards.
@@ -70,3 +70,48 @@ is not a usable signal either, since a private repo can be headed public
   stays allowed with a list, because the whole command text is scanned and
   guarding `gh api orgs/<org>/...` would re-deny the work-org calls the
   list exists to allow.
+
+## Amendment (2026-12-18)
+
+**A gh call is read as gh runs it.** gh's own `new` alias of `create` for
+`pr`, `issue`, `release`, `repo` and `gist` reads as create, so `gh gist
+new` and `gh repo new` meet the floor above too. A `-R` or `--repo` before
+the group names the repo, not the group, so `gh -R <owner>/<repo> pr
+create` is read as a pr create in that repo. `gh release upload` publishes
+like `gh release create`, and the asset files of both are read as files:
+the tag is the first operand, an option's value (`--title t`, `-R
+<owner>/<repo>`) is no asset, and a `#label` suffix is dropped. The flag
+values and the assets come from one reading of the words, as gh's flag
+library reads them, so `-dF notes.md`, `-Fnotes.md` and `-F=notes.md` name
+a notes file the guard reads, never a word it reads as neither.
+
+**The files a call names are read within a bound, and past it the call
+denies.** A release asset can be a large binary, and a FIFO or a device
+never ends a read, so the guard opens a regular file only and reads 256 KiB
+of text at most from all the files of one call together. The hook's
+timeout is the harder limit: each blocked name is matched over all the
+text, so an unbounded read would let one large asset run the hook past its
+timeout. A file named twice is read once. A file past what is left denies,
+and the reason asks to split the command or have the user run it: a name
+the guard did not read would reach the remote, and a missed name costs
+more than a call run by hand. A regular file the guard fails to open or
+read denies for the same reason.
+
+**Only a known binary format passes unread.** A release asset is published
+byte for byte, so a NUL near the start says nothing about what the rest
+holds: a NUL followed by text, UTF-16 text and an uncompressed tar of docs
+all carry readable names. A file is passed unread, without spending the
+bound, only when it is a binary format a release ships and its header
+parses with the standard library. The guard reads no further than the
+parser needs, 16 MiB at most: gzip and bzip2 by their reader and one read,
+zip, ELF, Mach-O and PE by their parser, and PNG, JPEG and GIF by their
+header. xz and zstd have no standard library reader, so the guard checks
+their magic and stream header itself. A real release binary or compressed
+archive of any size passes in well under a millisecond. Every other file
+is scanned as its bytes, within the bound. A UTF-16 file with a byte order
+mark is decoded and scanned as well.
+
+An archive passes however it stores its files. So a zip that stores a text
+file passes unread like any archive, and so does a zstd or xz stream of a
+short text, which both tools store as it is. Any file whose header parses
+passes whole, whatever follows the header, text included.

@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -171,6 +172,48 @@ func (r discardRepos) removeAll(dir string) {
 // link is the path next to the clone of a symlink a test may make.
 func (r discardRepos) link() string {
 	return filepath.Join(filepath.Dir(r.clone), "L")
+}
+
+// stop leaves op stopped in the clone with no tracked change, as git 2.56
+// stops each: a merge with --no-commit of a commit that changes nothing, a
+// rebase at an exec that fails, a cherry-pick of HEAD, which comes out
+// empty, a range of reverts whose second comes out empty, and an am of a
+// patch HEAD already holds.
+func (r discardRepos) stop(op string) {
+	r.t.Helper()
+	switch op {
+	case "merge":
+		r.git(r.clone, "checkout", "-q", "-b", "empty")
+		r.git(r.clone, "commit", "-q", "--allow-empty", "-m", "empty")
+		r.git(r.clone, "checkout", "-q", "main")
+		r.git(r.clone, "merge", "-q", "--no-commit", "--no-ff", "empty")
+	case "rebase":
+		r.commitIn(r.clone, "c.txt")
+		r.fails(r.clone, "rebase", "-q", "--exec", "false", "HEAD~1")
+	case "cherry-pick":
+		r.fails(r.clone, "cherry-pick", "HEAD")
+	case "revert":
+		r.commitIn(r.clone, "c.txt")
+		r.local(map[string]string{"a.txt": "a2\n"})
+		r.git(r.clone, "commit", "-q", "-am", "a2")
+		r.local(map[string]string{"a.txt": "a\n"})
+		r.git(r.clone, "commit", "-q", "-am", "a back")
+		r.fails(r.clone, "revert", "--no-edit", "HEAD~2", "HEAD~1")
+	case "am":
+		out := filepath.Join(filepath.Dir(r.clone), "am")
+		r.git(r.clone, "format-patch", "-q", "-1", "HEAD", "-o", out)
+		r.fails(r.clone, "am", filepath.Join(out, "0001-init.patch"))
+	default:
+		r.t.Fatalf("no way to stop %s", op)
+	}
+}
+
+// fails runs git in dir and fails the test unless git fails.
+func (r discardRepos) fails(dir string, args ...string) {
+	r.t.Helper()
+	if out, err := gitCmd(dir, args...).CombinedOutput(); err == nil {
+		r.t.Fatalf("git %v did not stop:\n%s", args, out)
+	}
 }
 
 // patches writes the test patches next to the clone: rev.diff turns a.txt
@@ -989,6 +1032,23 @@ func TestGitDiscardNothingLost(t *testing.T) {
 			wantDeny: "the staged copy of `a.txt` is in no commit",
 		},
 		{
+			name: "a merge abort in a spelling the proof does not read",
+			setup: func(r discardRepos) {
+				r.stop("merge")
+				r.local(map[string]string{"a.txt": "mine\n"})
+			},
+			commands: []string{"git merge -q --abort", "git merge --abort --no-abort"},
+			wantDeny: "a form belt does not read",
+		},
+		{
+			name:  "a rebase, cherry-pick, revert or am drop on a clean tree",
+			setup: func(discardRepos) {},
+			commands: []string{
+				"git rebase --abort", "git cherry-pick --skip", "git revert --abort",
+				"git am --skip",
+			},
+		},
+		{
 			name: "a staged new file a merge reset deletes",
 			setup: func(r discardRepos) {
 				r.local(map[string]string{"n.txt": "mine\n"})
@@ -1052,7 +1112,7 @@ func TestGitDiscardNothingLost(t *testing.T) {
 					r.t.Fatal("the merge did not conflict")
 				}
 			},
-			commands: []string{"git reset --merge"},
+			commands: []string{"git reset --merge", "git merge --abort"},
 			wantDeny: "a.txt is conflicted",
 		},
 	}
@@ -1082,6 +1142,555 @@ func TestGitDiscardNothingLost(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestGitDiscardStoppedOperation runs the plain end of a stopped merge,
+// cherry-pick, revert, rebase or am with its real git backends. With no such
+// operation stopped, git refuses the call and changes nothing, so it passes
+// on any tree. Stopped, it passes when only untracked files changed, which
+// git keeps, and a tracked change is judged as before.
+func TestGitDiscardStoppedOperation(t *testing.T) {
+	const noProof = "passes only on a clean tree"
+	tests := []struct {
+		op, command string
+		trackedDeny string // the reason with a staged change while op is stopped
+	}{
+		{"merge", "git merge --abort", "the staged copy of `a.txt` is in no commit"},
+		{"merge", "git merge --abo", "a form belt does not read"},
+		{"rebase", "git rebase --abort", noProof},
+		{"rebase", "git rebase --sk", noProof},
+		{"cherry-pick", "git cherry-pick --abort", noProof},
+		{"cherry-pick", "git cherry-pick --skip", noProof},
+		{"revert", "git revert --abort", noProof},
+		{"revert", "git revert --skip", noProof},
+		{"am", "git am --abort", noProof},
+		{"am", "git am --skip", noProof},
+	}
+	staged := func(r discardRepos) {
+		r.local(map[string]string{"a.txt": "mine\n"})
+		r.git(r.clone, "add", "a.txt")
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			g := NewGitDiscard(config.Config{})
+			g.emit = func(notify.Event) {}
+			check := func(r discardRepos, want string) {
+				t.Helper()
+				d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: r.clone})
+				switch {
+				case want == "" && d != nil:
+					t.Errorf("Check(%q) = %q, want it to pass", tt.command, d.Reason)
+				case want != "" && d == nil:
+					t.Errorf("Check(%q) passed, want a deny naming %q", tt.command, want)
+				case d != nil && !strings.Contains(d.Reason, want):
+					t.Errorf(
+						"Check(%q) reason = %q, want it to contain %q",
+						tt.command,
+						d.Reason,
+						want,
+					)
+				}
+			}
+
+			idle := newDiscardRepos(t)
+			staged(idle)
+			idle.local(map[string]string{"u.txt": "u\n"})
+			check(idle, "")
+
+			r := newDiscardRepos(t)
+			r.stop(tt.op)
+			r.local(map[string]string{"u.txt": "u\n"})
+			check(r, "")
+			staged(r)
+			check(r, tt.trackedDeny)
+		})
+	}
+}
+
+// TestGitDiscardStoppedConflict pins that a pick stopped on a conflict
+// denies its plain end, in a clone and in a linked worktree alone, whose
+// state git keeps in the worktree's own git directory.
+func TestGitDiscardStoppedConflict(t *testing.T) {
+	conflict := func(r discardRepos, dir string) {
+		r.git(dir, "checkout", "-q", "-b", "side")
+		r.write(dir, "a.txt", "side\n")
+		r.git(dir, "commit", "-q", "-am", "side")
+		r.git(dir, "checkout", "-q", "-")
+		r.write(dir, "a.txt", "here\n")
+		r.git(dir, "commit", "-q", "-am", "here")
+		r.fails(dir, "cherry-pick", "side")
+	}
+	inClone := newDiscardRepos(t)
+	conflict(inClone, inClone.clone)
+	inWorktree := newDiscardRepos(t)
+	wt := inWorktree.worktree()
+	conflict(inWorktree, wt)
+
+	g := NewGitDiscard(config.Config{})
+	g.emit = func(notify.Event) {}
+	for _, dir := range []string{inClone.clone, wt} {
+		for _, command := range []string{"git cherry-pick --abort", "git cherry-pick --skip"} {
+			d := g.Check(Input{Event: EventBash, Command: command, Cwd: dir})
+			if d == nil || !strings.Contains(d.Reason, "passes only on a clean tree") {
+				t.Errorf("Check(%q) in %s = %v, want the clean-tree deny", command, dir, d)
+			}
+		}
+	}
+}
+
+// TestGitDiscardStashPopBeforeEnd pins, with real git, that a step that
+// brings work into a clean tree voids both clean-tree passes: with a rebase
+// stopped on a clean tree and a stash entry of tracked changes, `git stash
+// pop` brings the changes back and drops the entry, and the end or a reset
+// after it throws them away. A fetch brings nothing in.
+func TestGitDiscardStashPopBeforeEnd(t *testing.T) {
+	r := newDiscardRepos(t)
+	r.local(map[string]string{"a.txt": "mine\n"})
+	r.git(r.clone, "stash", "push", "-q")
+	r.stop("rebase")
+	g := NewGitDiscard(config.Config{})
+	g.emit = func(notify.Event) {}
+	for _, tt := range []struct {
+		command string
+		deny    bool
+	}{
+		{"git rebase --abort", false},
+		{"git fetch -q && git rebase --abort", false},
+		{"git stash pop && git rebase --abort", true},
+		{"git stash pop && git rebase -q --abort", true},
+		{"git stash pop; git reset --hard", true},
+	} {
+		d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: r.clone})
+		switch {
+		case tt.deny && (d == nil || !strings.Contains(d.Reason, "`git stash pop` runs in the same command")):
+			t.Errorf("Check(%q) = %v, want a deny naming the stash pop", tt.command, d)
+		case !tt.deny && d != nil:
+			t.Errorf("Check(%q) = %q, want it to pass", tt.command, d.Reason)
+		}
+	}
+}
+
+// runShell runs command with bash in dir, as the Bash tool would, and
+// reports nothing: the tests that use it read the tree it leaves.
+func runShell(t *testing.T, dir, command string) {
+	t.Helper()
+	cmd := exec.Command("bash", "-c", command)
+	cmd.Dir = dir
+	_ = cmd.Run()
+}
+
+// readsAs reports whether the file at path holds want.
+func readsAs(path, want string) bool {
+	b, err := os.ReadFile(path)
+	return err == nil && string(b) == want
+}
+
+// TestGitDiscardShiftBeforeEnd pins, with real git 2.56, that a step that
+// may change which files are ignored voids the plain end's pass. A rebase
+// stops with an untracked p.txt where the commit its --abort returns to
+// tracks one, so git refuses the abort and keeps the file
+// (TestGitDiscardStoppedEndRefuses). A checkout of a .gitignore that
+// ignores p.txt, or a core.excludesFile set to a file that does, makes
+// p.txt ignored first, and the abort then overwrites it. A fetch, a
+// branch, a tag and a user setting change none of that and keep the pass.
+func TestGitDiscardShiftBeforeEnd(t *testing.T) {
+	g := NewGitDiscard(config.Config{})
+	g.emit = func(notify.Event) {}
+	for _, tt := range []struct {
+		command string
+		deny    bool
+	}{
+		{"git fetch -q && git branch b && git tag t && git config user.name t && git rebase --abort", false},
+		{"git checkout ignores -- .gitignore && git rebase --abort", true},
+		{"git config core.excludesFile \"$X\" && git rebase --abort", true},
+	} {
+		t.Run(tt.command, func(t *testing.T) {
+			r := newDiscardRepos(t)
+			r.git(r.clone, "checkout", "-q", "-b", "ignores")
+			r.write(r.clone, ".gitignore", "p.txt\n")
+			r.git(r.clone, "add", ".gitignore")
+			r.git(r.clone, "commit", "-q", "-m", "ignore p.txt")
+			r.git(r.clone, "checkout", "-q", "main")
+			r.stopInTheWay("rebase")
+			p := filepath.Join(r.clone, "p.txt")
+			r.write(r.clone, "p.txt", "mine\n")
+			excludes := filepath.Join(filepath.Dir(r.clone), "excludes")
+			r.write(filepath.Dir(excludes), "excludes", "p.txt\n")
+			t.Setenv("X", excludes)
+
+			d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: r.clone})
+			switch {
+			case !tt.deny && d != nil:
+				t.Fatalf("Check(%q) = %q, want it to pass", tt.command, d.Reason)
+			case tt.deny && (d == nil || !strings.Contains(d.Reason, "runs in the same command")):
+				t.Fatalf("Check(%q) = %v, want the same-command deny", tt.command, d)
+			}
+			runShell(t, r.clone, tt.command)
+			if kept := readsAs(p, "mine\n"); kept == tt.deny {
+				t.Errorf("run as written, p.txt kept = %v, want %v", kept, !tt.deny)
+			}
+		})
+	}
+}
+
+// TestGitDiscardShiftBeforeClean pins, with real git, that a step that may
+// change which files are ignored voids a clean's clean-tree pass: u.txt is
+// ignored, so the tree is clean and `git clean -fd` keeps it, but a
+// checkout of an older .gitignore without the rule first makes the clean
+// delete it.
+func TestGitDiscardShiftBeforeClean(t *testing.T) {
+	r := newDiscardRepos(t)
+	r.write(r.clone, ".gitignore", "*.log\n")
+	r.git(r.clone, "add", ".gitignore")
+	r.git(r.clone, "commit", "-q", "-m", "ignore logs")
+	r.write(r.clone, ".gitignore", "*.log\nu.txt\n")
+	r.git(r.clone, "commit", "-q", "-am", "ignore u.txt")
+	r.write(r.clone, "u.txt", "mine\n")
+	g := NewGitDiscard(config.Config{})
+	g.emit = func(notify.Event) {}
+	if d := g.Check(Input{Event: EventBash, Command: "git clean -fd", Cwd: r.clone}); d != nil {
+		t.Fatalf("Check(git clean -fd) = %q, want it to pass", d.Reason)
+	}
+	command := "git checkout HEAD~1 -- .gitignore; git clean -fd"
+	d := g.Check(Input{Event: EventBash, Command: command, Cwd: r.clone})
+	if d == nil ||
+		!strings.Contains(
+			d.Reason,
+			"`git checkout HEAD~1 -- .gitignore` runs in the same command",
+		) {
+		t.Fatalf("Check(%q) = %v, want a deny naming the checkout", command, d)
+	}
+	runShell(t, r.clone, command)
+	if readsAs(filepath.Join(r.clone, "u.txt"), "mine\n") {
+		t.Errorf("run as written, %q kept u.txt; it no longer shows the loss", command)
+	}
+}
+
+// TestGitDiscardOwnSettingsVoidPass pins, with real git, that the
+// discard's own -c option or a word in front of git voids the clean-tree
+// pass and the plain end's pass: belt's status runs without them, so it may
+// sort untracked and ignored files the other way. .env is ignored only by
+// the global excludes file, so the tree is clean and `git clean -fd` keeps
+// it, but the same clean with that file switched off deletes it, and so
+// does an -x that xargs hands the clean. p.txt is
+// untracked where a stopped rebase's --abort writes, so git refuses the
+// abort and keeps it, but an abort that reads an excludes file ignoring
+// p.txt overwrites it.
+func TestGitDiscardOwnSettingsVoidPass(t *testing.T) {
+	g := NewGitDiscard(config.Config{})
+	g.emit = func(notify.Event) {}
+	for _, tt := range []struct {
+		command string
+		file    string
+		deny    bool
+	}{
+		{"git clean -fd", ".env", false},
+		{"git -c color.ui=never clean -fd", ".env", false},
+		{"echo -fdx | xargs git clean", ".env", true},
+		{"git -c core.excludesFile=/dev/null clean -fd", ".env", true},
+		{"GIT_CONFIG_GLOBAL=/dev/null git clean -fd", ".env", true},
+		{"env GIT_CONFIG_GLOBAL=/dev/null git clean -fd", ".env", true},
+		{"git -c core.excludesFile=\"$X\" rebase --abort", "p.txt", true},
+	} {
+		t.Run(tt.command, func(t *testing.T) {
+			r := newDiscardRepos(t)
+			root := filepath.Dir(r.clone)
+			r.write(root, "global-excludes", ".env\n")
+			r.write(
+				root,
+				"global",
+				"[core]\n\texcludesFile = "+filepath.Join(root, "global-excludes")+"\n",
+			)
+			t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(root, "global"))
+			r.write(root, "excludes", "p.txt\n")
+			t.Setenv("X", filepath.Join(root, "excludes"))
+			if tt.file == "p.txt" {
+				r.stopInTheWay("rebase")
+			}
+			r.write(r.clone, tt.file, "mine\n")
+
+			d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: r.clone})
+			switch {
+			case !tt.deny && d != nil:
+				t.Fatalf("Check(%q) = %q, want it to pass", tt.command, d.Reason)
+			case tt.deny && (d == nil || !strings.Contains(d.Reason, "belt could not list what it drops")):
+				t.Fatalf("Check(%q) = %v, want a deny", tt.command, d)
+			}
+			runShell(t, r.clone, tt.command)
+			if kept := readsAs(filepath.Join(r.clone, tt.file), "mine\n"); kept == tt.deny {
+				t.Errorf("run as written, %s kept = %v, want %v", tt.file, kept, !tt.deny)
+			}
+		})
+	}
+}
+
+// sideBranch commits p.txt on main, then on a branch side a commit that
+// deletes it, one that changes a.txt and one that adds q.txt, and on main a
+// change to a.txt that conflicts with side's.
+func (r discardRepos) sideBranch() {
+	r.t.Helper()
+	r.commitIn(r.clone, "p.txt")
+	r.git(r.clone, "checkout", "-q", "-b", "side")
+	r.git(r.clone, "rm", "-q", "p.txt")
+	r.git(r.clone, "commit", "-q", "-m", "drop p")
+	r.write(r.clone, "a.txt", "side\n")
+	r.git(r.clone, "commit", "-q", "-am", "side a")
+	r.commitIn(r.clone, "q.txt")
+	r.git(r.clone, "checkout", "-q", "main")
+	r.write(r.clone, "a.txt", "main\n")
+	r.git(r.clone, "commit", "-q", "-am", "main a")
+}
+
+// stopInTheWay leaves op stopped with no tracked change, where the --abort
+// returns to a commit that tracks p.txt and the --skip goes on to a commit
+// that adds the file it returns (p.txt for a rebase, q.txt for the rest),
+// neither of them in the tree.
+func (r discardRepos) stopInTheWay(op string) string {
+	r.t.Helper()
+	ours := func() {
+		r.git(r.clone, "checkout", "-q", "--ours", "a.txt")
+		r.git(r.clone, "add", "a.txt")
+	}
+	switch op {
+	case "rebase":
+		r.write(r.clone, "a.txt", "f1\n")
+		r.git(r.clone, "commit", "-q", "-am", "f1")
+		r.commitIn(r.clone, "p.txt")
+		r.fails(r.clone, "rebase", "-q", "--exec", "false", "HEAD~2")
+		return "p.txt"
+	case "cherry-pick":
+		r.sideBranch()
+		r.fails(r.clone, "cherry-pick", "side~2", "side~1", "side")
+		ours()
+	case "revert":
+		r.commitIn(r.clone, "q.txt")
+		r.commitIn(r.clone, "p.txt")
+		r.write(r.clone, "a.txt", "1\n")
+		r.git(r.clone, "commit", "-q", "-am", "a1")
+		r.write(r.clone, "a.txt", "2\n")
+		r.git(r.clone, "commit", "-q", "-am", "a2")
+		r.git(r.clone, "rm", "-q", "q.txt")
+		r.git(r.clone, "commit", "-q", "-m", "drop q")
+		r.fails(r.clone, "revert", "--no-edit", "HEAD~3", "HEAD~2", "HEAD")
+		ours()
+	case "am":
+		r.sideBranch()
+		out := filepath.Join(filepath.Dir(r.clone), "patches")
+		r.git(r.clone, "format-patch", "-q", "-o", out, "main..side")
+		patches, err := filepath.Glob(filepath.Join(out, "*.patch"))
+		if err != nil || len(patches) != 3 {
+			r.t.Fatalf("format-patch wrote %v (%v)", patches, err)
+		}
+		r.fails(r.clone, append([]string{"am", "-q"}, patches...)...)
+	default:
+		r.t.Fatalf("no way to stop %s", op)
+	}
+	return "q.txt"
+}
+
+// TestGitDiscardStoppedEndRefuses pins what endKeeps rests on, with real
+// git 2.56: an untracked file at a path the commit an --abort or --skip
+// checks out tracks makes git refuse the call and keep the file, so belt
+// passes it. An ignored file there is overwritten, so belt denies.
+func TestGitDiscardStoppedEndRefuses(t *testing.T) {
+	g := NewGitDiscard(config.Config{})
+	g.emit = func(notify.Event) {}
+	for _, op := range []string{"rebase", "cherry-pick", "revert", "am"} {
+		for _, end := range []string{"abort", "skip"} {
+			for _, ignored := range []bool{false, true} {
+				command := "git " + op + " --" + end
+				t.Run(fmt.Sprintf("%s, ignored %v", command, ignored), func(t *testing.T) {
+					r := newDiscardRepos(t)
+					path := r.stopInTheWay(op)
+					if end == "abort" {
+						path = "p.txt"
+					}
+					if ignored {
+						r.write(r.clone, ".git/info/exclude", path+"\n")
+					}
+					r.write(r.clone, path, "mine\n")
+					d := g.Check(Input{Event: EventBash, Command: command, Cwd: r.clone})
+					if ignored {
+						if d == nil {
+							t.Fatalf(
+								"Check(%q) passed with an ignored %s in the way",
+								command,
+								path,
+							)
+						}
+						return
+					}
+					if d != nil {
+						t.Fatalf("Check(%q) = %q, want it to pass", command, d.Reason)
+					}
+					r.fails(r.clone, op, "--"+end)
+					if b, err := os.ReadFile(filepath.Join(r.clone, path)); err != nil ||
+						string(b) != "mine\n" {
+						t.Errorf("%s after the refused call = %q (%v), want it kept", path, b, err)
+					}
+				})
+			}
+		}
+	}
+}
+
+// TestGitDiscardAbortReturn pins abortReturn against real git 2.56: the
+// commit it names for each stopped operation is the one the --abort leaves
+// HEAD on, for a stop that returns to an older commit and for one that
+// stays put.
+func TestGitDiscardAbortReturn(t *testing.T) {
+	for _, op := range []string{"rebase", "cherry-pick", "revert", "am"} {
+		for _, far := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, far %v", op, far), func(t *testing.T) {
+				r := newDiscardRepos(t)
+				if far {
+					r.stopInTheWay(op)
+				} else {
+					r.stop(op)
+				}
+				revParse := func(rev string) string {
+					t.Helper()
+					out, err := gitCmd(r.clone, "rev-parse", rev).Output()
+					if err != nil {
+						t.Fatalf("git rev-parse %s: %v", rev, err)
+					}
+					return strings.TrimSpace(string(out))
+				}
+				ret, err := abortReturn(context.Background(), r.clone, op)
+				if err != nil {
+					t.Fatalf("abortReturn: %v", err)
+				}
+				want := revParse(ret)
+				r.git(r.clone, op, "--abort")
+				if got := revParse("HEAD"); got != want {
+					t.Errorf("after --abort HEAD = %s, abortReturn named %s (%s)", got, want, ret)
+				}
+			})
+		}
+	}
+}
+
+// TestGitDiscardStoppedEndIgnored pins, with real git, that the plain
+// --abort of a stopped cherry-pick, revert, rebase or am passes beside an
+// ignored file it does not write over, and that its --skip and an end that
+// is not plain do not. With nothing stopped, an end in any form passes.
+func TestGitDiscardStoppedEndIgnored(t *testing.T) {
+	g := NewGitDiscard(config.Config{})
+	g.emit = func(notify.Event) {}
+	ignore := func(r discardRepos) {
+		r.write(r.clone, ".git/info/exclude", "node_modules/\n.env\n")
+		r.write(r.clone, "node_modules/x/index.js", "x\n")
+		r.write(r.clone, ".env", "TOKEN=x\n")
+	}
+	for _, op := range []string{"rebase", "cherry-pick", "revert", "am"} {
+		t.Run(op, func(t *testing.T) {
+			r := newDiscardRepos(t)
+			r.stopInTheWay(op)
+			ignore(r)
+			idle := newDiscardRepos(t)
+			ignore(idle)
+			for _, tt := range []struct {
+				dir, command string
+				deny         bool
+			}{
+				{r.clone, "git " + op + " --abort", false},
+				{r.clone, "git " + op + " --ab", false},
+				{r.clone, "git " + op + " --skip", true},
+				{r.clone, "git " + op + " -q --abort", true},
+				{idle.clone, "git " + op + " -q --abort", false},
+				{idle.clone, "git " + op + " --skip", false},
+			} {
+				d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: tt.dir})
+				if got := d != nil; got != tt.deny {
+					t.Errorf("Check(%q) in %s: deny = %v, want %v (%v)",
+						tt.command, tt.dir, got, tt.deny, d)
+				}
+			}
+		})
+	}
+}
+
+// TestOverwritesIgnored pins which ignored paths an --abort that writes the
+// paths back writes over: the path itself, a folder git status lists in
+// its place or on the way to it, a file in the way of its folder, in any
+// case and in git's quotes.
+func TestOverwritesIgnored(t *testing.T) {
+	back := []string{"p.txt", "lib/deep/q.go"}
+	for _, tt := range []struct {
+		ignored string
+		hit     bool
+	}{
+		{"p.txt", true},
+		{"P.TXT", true},
+		{`"p.txt"`, true},
+		{"lib/", true},
+		{"lib/deep/", true},
+		{"lib/deep/q.go", true},
+		{"lib/deep/q.go/", true},
+		{"lib/deep/q.go/x", true},
+		{`"lib/\144eep/q.go"`, true},
+		{`"bad\q"`, true},
+		{"node_modules/", false},
+		{"lib/other.log", false},
+		{"lib/deeper/", false},
+		{`"sp ace.log"`, false},
+		{".env", false},
+	} {
+		if got := overwritesIgnored([]string{tt.ignored}, back); got != tt.hit {
+			t.Errorf("overwritesIgnored(%q) = %v, want %v", tt.ignored, got, tt.hit)
+		}
+	}
+}
+
+// TestGitDiscardStatusBudget pins that the check's budget bounds its status
+// calls: a status that answers within it passes, and one that does not
+// denies, however clean the tree it would list. A discard after another in
+// the same command reads no status: the first voids its clean-tree pass
+// (fileShifter), so one command of many discards cannot run the hook past
+// its timeout.
+func TestGitDiscardStatusBudget(t *testing.T) {
+	g := NewGitDiscard(config.Config{})
+	g.emit = func(notify.Event) {}
+	g.resolveRepo = func(string) string { return "github.com/o/r" }
+	g.stopped = func(context.Context, string, string) (bool, error) { return true, nil }
+	g.statusBudget = 200 * time.Millisecond
+	// Each status lists a clean tree after delay, or fails at the budget.
+	var delay time.Duration
+	var calls int
+	g.status = func(ctx context.Context, _ string, _ ...string) (string, bool) {
+		calls++
+		select {
+		case <-time.After(delay):
+			return "", true
+		case <-ctx.Done():
+			return "", false
+		}
+	}
+	for _, tt := range []struct {
+		command   string
+		delay     time.Duration
+		wantDeny  string
+		wantCalls int
+	}{
+		{"git reset --hard", 120 * time.Millisecond, "", 1},
+		{"git rebase --abort", 120 * time.Millisecond, "", 1},
+		{"git reset --hard", 300 * time.Millisecond, "did not list the tree in time", 1},
+		{"git rebase --abort", 300 * time.Millisecond, "did not list the tree in time", 1},
+		{"git reset --hard; git clean -fd", 120 * time.Millisecond, "`git reset --hard` runs in the same command", 1},
+		{"git clean -fd; git rebase --abort", 120 * time.Millisecond, "`git clean -fd` runs in the same command", 1},
+	} {
+		delay, calls = tt.delay, 0
+		d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: "/repo"})
+		switch {
+		case tt.wantDeny == "" && d != nil:
+			t.Errorf("Check(%q) = %q, want it to pass", tt.command, d.Reason)
+		case tt.wantDeny != "" && (d == nil || !strings.Contains(d.Reason, tt.wantDeny)):
+			t.Errorf("Check(%q) = %v, want a deny naming %q", tt.command, d, tt.wantDeny)
+		}
+		if calls != tt.wantCalls {
+			t.Errorf("Check(%q) read the status %d times, want %d", tt.command, calls, tt.wantCalls)
+		}
 	}
 }
 
@@ -1640,6 +2249,11 @@ func TestReadDiscardSpec(t *testing.T) {
 		{sub: "clean", args: "-f --ex keep", wantErr: true},
 		{sub: "clean", args: "-f --no-force", wantErr: true},
 		{sub: "clean", args: "-fi", wantErr: true},
+		{sub: "merge", args: "--abort", want: discardSpec{kind: mergeReset, source: "HEAD"}},
+		{sub: "merge", args: "--abo", wantErr: true},
+		{sub: "merge", args: "--abort x", wantErr: true},
+		{sub: "rebase", args: "--abort", wantErr: true},
+		{sub: "am", args: "--skip", wantErr: true},
 	}
 	tests = append(tests, treeWriterSpecs...)
 	for _, tt := range tests {
