@@ -29,10 +29,11 @@ func TestDueRunStartsWhileAnotherRunBlocks(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			release := filepath.Join(t.TempDir(), "release")
+			started := filepath.Join(t.TempDir(), "started")
 			step := sh("s", `case "$FLOWS_RUN" in
-*.slow) while [ ! -e "$1" ]; do sleep 0.002; done ;;
+*.slow) : > "$2"; while [ ! -e "$1" ]; do sleep 0.002; done ;;
 *) `+tc.late+` ;;
-esac`, release)
+esac`, release, started)
 			step.Tries, step.Backoff = 2, []time.Duration{time.Minute}
 			step.Timeout = time.Hour // slow ends when the test says, not on a timeout
 			demo := flowDef("demo", 2, step)
@@ -42,7 +43,7 @@ esac`, release)
 			run(t, a)
 
 			slow := start(t, a, "demo", "slow")
-			runWhen(t, a, slow, hasStatus(workflow.StatusRunning))
+			stepStarted(t, started)
 			late := start(t, a, "demo", "late")
 			in := runWhen(t, a, late, hasStatus(workflow.StatusWaiting))
 			if !in.WakeAt.Equal(t0.Add(tc.wait)) {
@@ -70,9 +71,10 @@ esac`, release)
 // later window; it starts when its window opens, while slow still blocks.
 func TestLimitWindowFullAgainHoldsTheRunLeftOutWhileAnotherBlocks(t *testing.T) {
 	release := filepath.Join(t.TempDir(), "release")
+	started := filepath.Join(t.TempDir(), "started")
 	step := sh("s", `case "$FLOWS_RUN" in
-*.slow) while [ ! -e "$1" ]; do sleep 0.002; done ;;
-esac`, release)
+*.slow) : > "$2"; while [ ! -e "$1" ]; do sleep 0.002; done ;;
+esac`, release, started)
 	step.Timeout = time.Hour // slow ends when the test says, not on a timeout
 	demo := flowDef("demo", 2, step)
 	demo.Limit = config.Limit{Tries: 1, Per: time.Hour}
@@ -81,7 +83,7 @@ esac`, release)
 	run(t, a)
 
 	slow := start(t, a, "demo", "slow")
-	runWhen(t, a, slow, hasStatus(workflow.StatusRunning))
+	stepStarted(t, started)
 	late := []string{start(t, a, "demo", "late-a"), start(t, a, "demo", "late-b")}
 	for _, id := range late {
 		runWhen(t, a, id, func(in workflow.Info) bool {
@@ -101,6 +103,24 @@ esac`, release)
 		t.Fatal(err)
 	}
 	runWhen(t, a, slow, hasStatus(workflow.StatusCompleted))
+}
+
+// stepStarted waits until a step has made the file started, its first act.
+// A run is running from the start of its advance, before the limit is asked
+// about the step's try, so its status does not say the try is taken: a run
+// started then can take it first. The step's own file does.
+func stepStarted(t *testing.T, started string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(started); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the step never made %s", started)
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // wantRunning fails the test unless the run id is running.
