@@ -151,7 +151,8 @@ the `go` on the service's PATH. speak needs a text-to-speech engine at the
 has the details.
 
 A service started this way runs without the sandbox that the fleet recipes
-put around it ([SANDBOXING.md](SANDBOXING.md)).
+put around it. To add the sandbox by hand, see
+[A service from a mise install](SANDBOXING.md#a-service-from-a-mise-install).
 
 ### Step 3: apply config
 

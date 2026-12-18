@@ -530,6 +530,62 @@ serve. The ADR amendments in
 [docs/adr/0006](adr/0006-recipe-layering-and-platform-deps.md) record why.
 Their components say so with `sandbox: none` and the reason.
 
+### A service from a mise install
+
+The same launch works for a binary that mise installed, with no recipe and
+no checkout. `srtspec run` is the launcher that `srt-run` execs, the
+rendered settings come from this repo, and one layer file names where the
+binary lives. events is the example; the other sandboxed services follow it
+with their own label.
+
+Install the service, srtspec, srt and bun with mise. srtspec takes an alias
+like every other component
+([Getting started](GETTING-STARTED.md#one-tool-with-mise)), and
+[The pattern](#the-pattern) covers srt and the runtime:
+
+```sh
+mise tool-alias set srtspec github:mad01/thismoon
+mise use -g "srtspec[version_prefix=srtspec/]"
+```
+
+Fetch the rendered settings for the service. Take the file from the tag of
+the version you installed, so the settings match the binary:
+
+```sh
+mkdir -p ~/.config/srt
+curl -fsSLo ~/.config/srt/events.json \
+  https://raw.githubusercontent.com/mad01/thismoon/events/v1.1.0/recipes/events/events.srt.json
+```
+
+The settings deny reads under your home directory and allow `~/code/bin`,
+where a fleet install puts the binary. A mise install lives elsewhere, so
+add its directory in the
+[machine-local layer](#the-machine-local-expansion-layer),
+`~/.config/srt/events.local.json`:
+
+```json
+{
+  "_comment": "events is a mise install on this machine",
+  "filesystem": { "allowRead": ["~/.local/share/mise/installs/events"] }
+}
+```
+
+Register the service with `srtspec run` as the program and mise's `latest`
+link as the binary:
+
+```sh
+t-man add --name events -- "$HOME/.local/share/mise/shims/srtspec" run \
+  "$HOME/.config/srt/events.json" \
+  "$HOME/.local/share/mise/installs/events/latest/events" \
+  serve --port 7430 --workdir "$HOME/.local/share/events"
+```
+
+The layer lists the whole install directory because a symlink resolves
+before the read check: `latest` and the version it points at both sit under
+that directory. A mise shim doesn't work as the binary inside the
+sandbox, so name the real path. After `mise upgrade`, `latest` points at
+the new version, and `t-man restart events` picks it up.
+
 ### flows: each step in its own sandbox
 
 flows runs the commands its owner declares in workflow files. A sandboxed
