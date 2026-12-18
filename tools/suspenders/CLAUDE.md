@@ -11,6 +11,8 @@ cmd/suspenders/
     root.go                  Cobra root command
     scan.go                  suspenders scan: standalone secret scanning + blocked-name
                              check (guard.CheckDir, or guard.Check for --staged)
+    repotrust.go             whether a repo's .suspenders.yaml may suppress
+                             (trusted_repos), and the stderr notice when not
     hook.go                  suspenders hook: install/update/status/uninstall/run
     history.go               suspenders history: scan/clean across full git history
                              clean flags: --replace, --replace-file, --replace-map,
@@ -80,7 +82,8 @@ from the repo root; `make test` here does not reach them.
 
 Repository discovery and remote parsing live in the shared
 `github.com/mad01/thismoon/kit/repofind` package (Find with 32 concurrent
-workers, IsRepo, InsideWorkTree, ParseRemote). It is shared with belt so the
+workers, IsRepo, InsideWorkTree, ParseRemote, and GitCommand, the hardened
+git runner the scanner and guard use). It is shared with belt so the
 pre-commit guard and the write-time firewall derive the same names. Both
 read their hand-written name lists from the same names files through
 `github.com/mad01/thismoon/kit/internalnames` (docs/adr/0016). Blocked-
@@ -114,6 +117,8 @@ Any non-zero exit from a step blocks the git operation (for pre-commit) or logs 
 - Hook scripts call `suspenders hook run <event>`, not `suspenders scan` directly
 - Hook scripts chain to `<event>.backup` (foreign hook preserved at install) before running suspenders
 - Per-repo overrides via `.suspenders.yaml` or `.suspenders.yml` (ignore rules, paths, patterns, allowlist, and a `guard` section whose allowlist/blocked_words append to the global guard config). Resolved from the scan root or the enclosing git top-level (`repoConfigPath` in commands/scan.go)
+- A repo file's suppressions (`rules`, `paths`, `patterns`, `allowlist`, `guard.allowlist`) count only when the repo's origin remote, as `host/owner/repo`, matches a global `trusted_repos` glob (`trustFor` in commands/repotrust.go, tools/suspenders/docs/adr/0003). Any other repo gets the file's `watch` and `guard.blocked_words` only (`secretscan.Scanner.IgnoreChecksOnly`, `IgnoreConfig.ChecksOnly`) and one stderr line naming the file
+- The scanner's, the guard's, the history walk's, the trust lookup's and post-merge's file-list git calls go through `repofind.GitCommand` (fsmonitor and hooks off, no lazy fetch): a scanned tree's `.git/config` is its author's. The `history clean` rewrite (`internal/history/clean.go`) and hook install (`internal/hook/hook.go`, which needs the real `core.hooksPath`) still run plain git
 - Guard allowlist filtering and name dedup are case-insensitive, matching the case-insensitive matcher
 - Guard name sources: `guard.include` lists shared names files whose `blocked_words`, `allowlist`, and `allow_phrases` append to the config's own lists at load time (`loadIncludes` in config.go). A listed file that is missing, has an unknown key, or does not parse fails the load like a broken config, so the hook fails closed. Per-repo overrides layer on top of the merged lists.
 - `guard.allow_phrases` are blanked out of the checked content (single space) before name matching, in `Matcher.Find`, so the staged-diff check, `scan`, and both history commands honor them the same way
@@ -126,6 +131,7 @@ Any non-zero exit from a step blocks the git operation (for pre-commit) or logs 
 ```yaml
 dirs: []string                 # repo discovery directories
 exclude: []string              # glob patterns to exclude repos (skipped by --all discovery, exempt from the guard)
+trusted_repos: []string        # host/owner/repo globs whose .suspenders.yaml may suppress
 
 scan:
   enabled: *bool               # nil/true = enabled (default)
@@ -164,7 +170,7 @@ hooks:
 ### Key files
 
 - `~/.config/suspenders/config.yaml`: user configuration
-- `.suspenders.yaml` (or `.suspenders.yml`): per-repo ignore/allowlist/guard overrides, found at the repo root even when scanning a subdirectory
+- `.suspenders.yaml` (or `.suspenders.yml`): per-repo ignore/allowlist/guard overrides, found at the repo root even when scanning a subdirectory; suppresses only in a trusted repo
 - `.git/hooks/pre-commit`: generated hook script (calls `suspenders hook run pre-commit`)
 - `.git/hooks/post-merge`: generated hook script (calls `suspenders hook run post-merge`)
 - `.git/hooks/<event>.backup`: backup of pre-existing foreign hooks
@@ -204,7 +210,7 @@ Build metadata is embedded via `-ldflags` into the shared `github.com/mad01/this
   modes, the overrides that exist, and version-skew checks. Keep those facts
   there, not here.
 - **Version probe convention.** `suspenders version -o json` returns the shared four-key build metadata object (`version`, `commit`, `tag`, `build_time`, every key present and `""` when unknown) from `github.com/mad01/thismoon/buildinfo`. Plain `suspenders version` stays a bare token — status parses it as one; it used to print `suspenders <sha>` (two tokens), which broke that convention, so anything still parsing the old two-token line needs updating.
-- **Keep the fixture-bearing paths in this component real.** The monorepo root `.suspenders.yaml` suppresses scan findings under `tools/suspenders/` (`*_test.go`, `rules.go`, `tests/integration/**`, `README.md`) and `kit/secretscan/` (`*_test.go`, `rules.go`). These are secret-shaped fixtures by design; don't replace them with dummy values, or the tests stop exercising real detection.
+- **Keep the fixture-bearing paths in this component real.** The monorepo root `.suspenders.yaml` suppresses scan findings under `tools/suspenders/` (`*_test.go`, `rules.go`, `tests/integration/**`, `README.md`) and `kit/secretscan/` (`*_test.go`, `rules.go`). These are secret-shaped fixtures by design; don't replace them with dummy values, or the tests stop exercising real detection. That file counts only on a machine whose config lists `github.com/mad01/thismoon` (or `github.com/mad01/*`) under `trusted_repos`.
 
 ## See also
 

@@ -13,6 +13,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/mad01/thismoon/kit/repofind"
 )
 
 // maxLineBytes is the longest diff or message line the walker will process.
@@ -74,16 +76,16 @@ func ResolveRef(repoPath, branch string) (string, error) {
 }
 
 func refExists(repoPath, ref string) bool {
-	err := exec.Command("git", "-C", repoPath, "rev-parse", "--verify", "--quiet", ref+"^{commit}").
-		Run()
-	return err == nil
+	return repofind.GitCommand(repoPath, "rev-parse", "--verify", "--quiet", ref+"^{commit}").
+		Run() == nil
 }
 
 // gitOutput runs git in repoPath and returns its stdout. A failure carries
 // git's reason, such as a pathspec it rejects, which the exit status alone
-// does not name.
+// does not name. git runs through repofind.GitCommand: the walked repo may be
+// a clone or a copied tree whose .git/config its author wrote.
 func gitOutput(repoPath string, args ...string) (string, error) {
-	out, err := exec.Command("git", append([]string{"-C", repoPath}, args...)...).Output()
+	out, err := repofind.GitCommand(repoPath, args...).Output()
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
@@ -222,7 +224,7 @@ func parseIdent(s string) (name, email string) {
 func walkDiffs(repoPath, ref string, commits map[string]Commit, v Visitor) error {
 	blobs := &blobReader{repoPath: repoPath}
 	p := &diffParser{commits: commits, v: v, blobs: blobs}
-	if err := streamGit("git log -p", logPatchArgs(repoPath, ref), p.parse); err != nil {
+	if err := streamGit("git log -p", repoPath, logPatchArgs(ref), p.parse); err != nil {
 		blobs.kill()
 		return err
 	}
@@ -237,8 +239,8 @@ func walkDiffs(repoPath, ref string, commits map[string]Commit, v Visitor) error
 var walkedChanges = []string{"--diff-filter=ACMRT", "--diff-merges=first-parent"}
 
 // logPatchArgs are the arguments of the walk's `git log -p`.
-func logPatchArgs(repoPath, ref string) []string {
-	args := []string{"-C", repoPath, "log", ref, "--reverse", "-p", "-U0", "--no-color"}
+func logPatchArgs(ref string) []string {
+	args := []string{"log", ref, "--reverse", "-p", "-U0", "--no-color"}
 	args = append(args, walkedChanges...)
 	return append(args,
 		// git's own patch, whatever the user's or repo's config says: git log
@@ -273,11 +275,12 @@ func PathsMatching(repoPath, ref string, pathspecs []string) (map[string]bool, e
 	return paths, nil
 }
 
-// streamGit runs git with args and hands its output to read as it comes.
-// When read fails, git is stopped first: it may be blocked writing to a
-// pipe nobody reads any more, and Wait would never return.
-func streamGit(name string, args []string, read func(*bufio.Reader) error) error {
-	cmd := exec.Command("git", args...)
+// streamGit runs git with args in repoPath, through repofind.GitCommand like
+// gitOutput, and hands its output to read as it comes. When read fails, git
+// is stopped first: it may be blocked writing to a pipe nobody reads any
+// more, and Wait would never return.
+func streamGit(name, repoPath string, args []string, read func(*bufio.Reader) error) error {
+	cmd := repofind.GitCommand(repoPath, args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("%s pipe: %w", name, err)

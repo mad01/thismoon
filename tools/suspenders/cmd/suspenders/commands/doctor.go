@@ -144,12 +144,7 @@ func printRepoStatus(out io.Writer, root string, cfg *config.Config) {
 	fmt.Fprintf(out, "\nrepo: %s\n", root)
 
 	if p := repoConfigPath(root); p != "" {
-		if ic, err := secretscan.LoadIgnoreConfig(p); err != nil {
-			fmt.Fprintf(out, "  per-repo config: %s (BROKEN: %v)\n", p, err)
-		} else {
-			fmt.Fprintf(out, "  per-repo config: %s (+%d safe references, +%d blocked words)\n",
-				p, len(ic.Guard.Allowlist), len(ic.Guard.BlockedWords))
-		}
+		printRepoConfig(out, p, cfg)
 	} else {
 		fmt.Fprintln(out, "  per-repo config: none")
 	}
@@ -162,6 +157,29 @@ func printRepoStatus(out io.Writer, root string, cfg *config.Config) {
 	default:
 		fmt.Fprintln(out, "  guard exempt: no")
 	}
+}
+
+// printRepoConfig reports the per-repo file at p: the guard entries that
+// apply, and whether its suppressions count. The counts are those the guard
+// runs with, so an untrusted repo shows no safe references of its own.
+func printRepoConfig(out io.Writer, p string, cfg *config.Config) {
+	ic, err := secretscan.LoadIgnoreConfig(p)
+	if err != nil {
+		fmt.Fprintf(out, "  per-repo config: %s (BROKEN: %v)\n", p, err)
+		return
+	}
+	trust := trustFor(p, cfg)
+	if !trust.trusted {
+		ic = ic.ChecksOnly()
+	}
+	fmt.Fprintf(out, "  per-repo config: %s (+%d safe references, +%d blocked words)\n",
+		p, len(ic.Guard.Allowlist), len(ic.Guard.BlockedWords))
+	if trust.trusted {
+		fmt.Fprintf(out, "  trusted repo: yes (%s matches trusted_repos)\n", termSafe(trust.repo))
+		return
+	}
+	fmt.Fprintf(out, "  trusted repo: no (%s; the file's suppressions are ignored)\n",
+		trust.reason())
 }
 
 func onOff(enabled bool) string {

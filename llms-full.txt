@@ -9693,7 +9693,10 @@ and `{{.Bin}} config init` writes one when you want a file to edit.
 `{{.Bin}} config` prints the path and the settings in effect. Per-repo
 overrides live in `.suspenders.yaml` at the repo root: ignore rules, paths,
 patterns, allowlist entries, and a `guard` section whose entries append to
-the global guard config.
+the global guard config. Its suppressions (`rules`, `paths`, `patterns`,
+`allowlist`, `guard.allowlist`) count only in a repo whose origin remote,
+as `host/owner/repo`, matches a `trusted_repos` glob in the global config;
+`watch` and `guard.blocked_words` count everywhere.
 
 ## failure modes
 
@@ -9711,9 +9714,18 @@ value — the exact string in `allowlist` (scan finding) or `guard.allowlist`
 (guard hit), global or per-repo. One repo — `.suspenders.yaml` at the repo
 root suppresses a rule id, path glob, or match substring; per-repo
 `allowlist` and `guard` entries append to the global config rather than
-replacing it. One check — `scan.enabled: false` or `guard.enabled: false`
+replacing it. The per-repo suppressions (`rules`, `paths`, `patterns`,
+`allowlist`, `guard.allowlist`) count only in a repo listed under
+`trusted_repos`. One check — `scan.enabled: false` or `guard.enabled: false`
 turns it off entirely. There is no environment-variable override, and the
 guard has no path-based exclusion.
+
+Repo overrides ignored: stderr says `ignoring the suppressions in <file>`
+with the reason. The repo is not in `trusted_repos`, it has no origin
+remote, or its origin remote names no `host/owner/repo` (an alias such as
+`gh:owner/repo`). Add `host/owner/repo` (or `host/owner/*`) there when you
+vouch for the file; `{{.Bin}} doctor` prints `trusted repo: yes` once it
+matches.
 
 Hook not firing: hooks are per-clone, so run `{{.Bin}} hook install` after
 every clone. `{{.Bin}} hook status` reports installed, outdated,

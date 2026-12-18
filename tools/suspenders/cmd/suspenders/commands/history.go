@@ -176,6 +176,7 @@ func (h *historyFindings) addBlocked(c history.Commit, matches []string) {
 // scanHistory walks ref and runs the built-in checks over every commit's
 // added lines, new file paths, and commit message.
 func scanHistory(root string, cfg *config.Config, ref string) (*historyFindings, error) {
+	noteIgnoredRepoConfig(os.Stderr, root, cfg)
 	s, err := buildScanner(root, cfg)
 	if err != nil {
 		return nil, err

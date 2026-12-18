@@ -2,7 +2,8 @@
 // parses their remotes. It is the shared git/file-tree layer under the
 // suspenders pre-commit guard and the belt write-time firewall, so the two
 // tools discover the same repos and derive the same org/repo names from
-// them (docs/adr/0010).
+// them (docs/adr/0010). GitCommand runs git in a tree with that tree's own
+// command hooks turned off, for the suspenders scanner and guard.
 package repofind
 
 import (
@@ -11,7 +12,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -120,7 +120,7 @@ func IsRepo(path string) bool {
 // including subdirectories of a repository (unlike IsRepo, which only checks
 // for a .git at the path itself).
 func InsideWorkTree(dir string) bool {
-	out, err := exec.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree").Output()
+	out, err := GitCommand(dir, "rev-parse", "--is-inside-work-tree").Output()
 	return err == nil && strings.TrimSpace(string(out)) == "true"
 }
 

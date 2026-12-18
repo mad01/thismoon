@@ -6,18 +6,19 @@
 - The config file is optional and **suspenders never creates it**. With no file, the defaults documented under Keys are what suspenders runs with, held in memory. Run `suspenders config init` to write a file with those defaults when you want one to edit; it refuses to overwrite an existing file. Loading used to write this file on first run. Under a git pre-commit hook that meant creating one wherever git had left the process, and persisting one machine's directory layout onto every other machine that ran the tool.
 - A config file that exists but cannot be read or parsed is an error, never a silent fallback to the defaults. `hook run`, `scan`, `doctor`, and the `hook install/update/status` commands all fail on it, so a broken file blocks the commit instead of checking it against nothing. A names file listed under `guard.include` that is missing or does not parse is the same error. `suspenders config` is the exception: it reports the parse error in its header and prints the defaults anyway, so the reference stays readable while the file is broken.
 - An unresolvable home directory (no `$HOME`, no `$XDG_CONFIG_HOME`) is also an error. The old behavior resolved `./.config/suspenders/config.yaml` relative to the working directory, which inside a pre-commit hook is the repository being committed to.
-- Per-repo overrides: `.suspenders.yaml` (or `.suspenders.yml`) at a repository's root. Resolved from the scan root or the enclosing git top-level. `scan`, the pre-commit hook, `history scan`, and `history clean` read it.
+- Per-repo overrides: `.suspenders.yaml` (or `.suspenders.yml`) at a repository's root. Resolved from the scan root or the enclosing git top-level. `scan`, the pre-commit hook, `history scan`, and `history clean` read it. Its suppressions count only in a repo `trusted_repos` lists; see Keys.
 - A per-repo file that exists but cannot be read or parsed is an error, never a fallback to the global lists, which would drop the names that repo guards. `hook run`, `scan`, `history scan`, and `history clean` stop on it, so the commit is blocked; `doctor` marks it BROKEN, derives no name list, and exits non-zero. A repo with no per-repo file is fine.
-- An entry that does not compile is the same kind of error, in the global file and in `.suspenders.yaml` alike: a `watch` pattern that is not a valid regular expression, an `allowlist` path glob, or a per-repo `paths` glob. `hook run`, `scan`, `history scan`, and `history clean` when it finds its replacements by scanning, stop with an error naming the file and the entry, never skip it. A `history clean` given explicit replacements builds no scanner and does not read these entries. A skipped watch rule would weaken the scan; a skipped allowance or ignore glob would do nothing without saying so. `doctor` does not check these entries; `suspenders scan --staged` shows the error.
-- A top-level `exclude` glob, a hook's `repos` glob, or a hook's `file_patterns` entry that does not compile fails the config load, so every command stops with an error naming the file and the entry. A skipped exclude glob would guard a repo the config opts out; a skipped `repos` glob or file pattern would stop that hook from running.
+- An entry that does not compile is the same kind of error, in the global file and in `.suspenders.yaml` alike: a `watch` pattern that is not a valid regular expression, an `allowlist` path glob, or a per-repo `paths` glob. An untrusted repo's file is checked the same way, the entries it ignores included. `hook run`, `scan`, `history scan`, and `history clean` when it finds its replacements by scanning, stop with an error naming the file and the entry, never skip it. A `history clean` given explicit replacements builds no scanner and does not read these entries. A skipped watch rule would weaken the scan; a skipped allowance or ignore glob would do nothing without saying so. `doctor` does not check these entries; `suspenders scan --staged` shows the error.
+- A top-level `exclude` or `trusted_repos` glob, a hook's `repos` glob, or a hook's `file_patterns` entry that does not compile fails the config load, so every command stops with an error naming the file and the entry. A skipped exclude glob would guard a repo the config opts out; a skipped `repos` glob or file pattern would stop that hook from running.
 - A `guard.file_patterns` entry git cannot use as a glob fails the config load the same way: an unclosed `[`, an unknown `[:class:]`, or a trailing `\`. git takes such an entry without an error and matches no file with it, so the entry would do nothing, with no word to the user.
-- Precedence: per-repo `allowlist`, `watch`, `guard.allowlist`, and `guard.blocked_words` entries are appended to the corresponding global lists. Per-repo `rules`, `paths`, and `patterns` are repo-only ignore mechanisms with no global equivalent. Nothing in the per-repo file replaces a global value outright.
+- Precedence: per-repo `allowlist`, `watch`, `guard.allowlist`, and `guard.blocked_words` entries are appended to the corresponding global lists. Per-repo `rules`, `paths`, and `patterns` are repo-only ignore mechanisms with no global equivalent. Nothing in the per-repo file replaces a global value outright. In a repo `trusted_repos` does not list, only `watch` and `guard.blocked_words` apply.
 - `suspenders config` prints the config file path and the settings suspenders resolves to after defaults are applied, not just what the file spells out.
 
 ## Keys
 
 - `dirs` (string list, default `["~/code/src", "~/workspace"]`): directories `hook install --all` and other `--all` commands walk to discover git repositories. A leading `~` expands to the home directory. The default applies when the key is absent; an explicit `dirs: []` means "discover nothing", and the `--all` commands then fail with `config sets no dirs` rather than walking the defaults or reporting success over zero repos.
 - `exclude` (string list, default empty): repo name globs (`org/repo`) skipped by `--all` discovery and exempt from the guard when committing inside them. A matching repo's name still contributes to the blocked name list for other repos, deliberately.
+- `trusted_repos` (string list, default empty): globs over `host/owner/repo` for the repos whose own `.suspenders.yaml` may drop findings, such as `github.com/<owner>/*` for every repo of one owner. The identity comes from the repo's origin remote, read by git from the config every linked worktree shares, and is matched without regard to case; `*` stops at `/`. In a repo no entry matches, or one with no origin remote, the file's `rules`, `paths`, `patterns`, `allowlist`, and `guard.allowlist` are ignored, with one line on stderr naming the file and the reason; its `watch` and `guard.blocked_words` still apply. Trust is by name: a copied tree can claim any remote in its own `.git/config`, so list only names whose file you write or review (tools/suspenders/docs/adr/0003).
 - `watch` (list of rule objects, default empty): custom secret-detection rules layered on top of the built-in rules.
   - `id` (string): rule identifier.
   - `description` (string): shown in finding output.
@@ -75,7 +76,7 @@ Each hook entry:
 
 ### Per-repo overrides (`.suspenders.yaml`)
 
-Layered over the global config at a repository's root. Ignore rules, paths, and patterns are repo-only; allowlist, watch, and guard entries are appended to the corresponding global lists.
+Layered over the global config at a repository's root. Ignore rules, paths, and patterns are repo-only; allowlist, watch, and guard entries are appended to the corresponding global lists. The keys that drop a finding or a name (`rules`, `paths`, `patterns`, `allowlist`, `guard.allowlist`) count only in a repo `trusted_repos` lists. `watch` and `guard.blocked_words` add checks and count everywhere.
 
 - `rules` (string list, default empty): rule IDs to ignore in this repo; the rule still runs everywhere else.
 - `paths` (string list, default empty): file path globs whose findings are ignored in this repo.
@@ -100,6 +101,9 @@ dirs:
 
 exclude:
   - "*/vendor/*"
+
+trusted_repos:
+  - github.com/<owner>/*
 
 scan:
   enabled: true

@@ -522,13 +522,12 @@ func StagedFiles(repoPath string) ([]string, error) {
 // maxGitReasonBytes bounds the part of git's stderr an error carries.
 const maxGitReasonBytes = 200
 
-// gitOutput runs git in dir and returns its stdout. A failure carries git's
-// reason, such as a rejected pathspec, which the exit status alone does not
-// name.
+// gitOutput runs git in dir through repofind.GitCommand, so the tree's own
+// fsmonitor and hooks never run, and returns its stdout. A failure carries
+// git's reason, such as a rejected pathspec, which the exit status alone
+// does not name.
 func gitOutput(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	out, err := cmd.Output()
+	out, err := repofind.GitCommand(dir, args...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git %s: %w%s", args[0], err, gitReason(err))
 	}

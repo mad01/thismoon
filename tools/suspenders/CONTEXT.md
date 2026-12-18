@@ -47,3 +47,7 @@ _Avoid_: hook execution, pipeline (as the term)
 **Ignore file**:
 The per-repo `.suspenders.yaml` (or `.suspenders.yml`) holding rule/path/pattern ignores, a repo-scoped allowlist, repo-scoped watch rules, and repo-scoped guard overrides. Resolved from the scan root or the enclosing git top-level.
 _Avoid_: override file, repo config
+
+**Trusted repo**:
+A repo whose origin remote, as `host/owner/repo`, matches a `trusted_repos` glob in the user's config. Only a trusted repo's ignore file can suppress; any other repo's ignore file adds checks only (its watch rules and guard blocked words). Trust is by the remote's name, which a copied tree can claim.
+_Avoid_: allowed repo, safe repo

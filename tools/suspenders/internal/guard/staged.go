@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/mad01/thismoon/kit/repofind"
 )
 
 // stagedFilter lists the staged changes the guard checks: added, copied,
@@ -251,8 +253,7 @@ type blobStream struct {
 // openBlobStream starts the cat-file process for the blobs ids name.
 func openBlobStream(repoPath string, ids []string) (*blobStream, error) {
 	s := &blobStream{remaining: len(ids)}
-	s.cmd = exec.Command("git", "cat-file", "--batch")
-	s.cmd.Dir = repoPath
+	s.cmd = repofind.GitCommand(repoPath, "cat-file", "--batch")
 	s.cmd.Stdin = strings.NewReader(strings.Join(ids, "\n") + "\n")
 	s.cmd.Stderr = &s.stderr
 	stdout, err := s.cmd.StdoutPipe()

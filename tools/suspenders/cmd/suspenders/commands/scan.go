@@ -3,7 +3,6 @@ package commands
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -91,6 +90,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	noteIgnoredRepoConfig(os.Stderr, root, cfg)
 	s, err := buildScanner(root, cfg)
 	if err != nil {
 		return err
@@ -187,8 +187,10 @@ func printBlockedNames(findings []guard.Finding) {
 
 // buildScanner constructs a Scanner from the default rules plus any watch
 // rules, exclude-rules filter, and allowlist in cfg, and wires the per-repo
-// .suspenders.yaml ignore file under root when present. Both `scan` and the
-// pre-commit hook build through here so the two paths detect identically.
+// .suspenders.yaml ignore file under root when present: in full for a
+// trusted repo, its watch rules only for any other (trustFor). Both `scan`
+// and the pre-commit hook build through here so the two paths detect
+// identically.
 // A watch rule or allowlist entry that does not compile is an error naming
 // the config file, never a skip (tools/suspenders/docs/adr/0001).
 func buildScanner(root string, cfg *config.Config) (*secretscan.Scanner, error) {
@@ -214,7 +216,10 @@ func buildScanner(root string, cfg *config.Config) (*secretscan.Scanner, error) 
 		}
 	}
 
-	s.IgnoreFile = repoConfigPath(root)
+	if p := repoConfigPath(root); p != "" {
+		s.IgnoreFile = p
+		s.IgnoreChecksOnly = !trustFor(p, cfg).trusted
+	}
 	return s, nil
 }
 
@@ -233,7 +238,7 @@ func globalConfigError(err error) error {
 // a subdirectory still honors the repo's config. Returns "" when none exists.
 func repoConfigPath(root string) string {
 	dirs := []string{root}
-	if out, err := exec.Command("git", "-C", root, "rev-parse", "--show-toplevel").Output(); err == nil {
+	if out, err := repofind.GitCommand(root, "rev-parse", "--show-toplevel").Output(); err == nil {
 		if top := strings.TrimSpace(string(out)); top != "" && top != root {
 			dirs = append(dirs, top)
 		}
@@ -250,10 +255,12 @@ func repoConfigPath(root string) string {
 }
 
 // guardConfigFor layers the per-repo guard overrides from .suspenders.yaml
-// over the global guard config: repo-local allowlist and blocked_words
-// entries are appended to the global ones. A per-repo file that exists but
-// cannot be read or parsed is an error, not a fallback to the global lists,
-// which would drop the names that repo guards (tools/suspenders/docs/adr/0001).
+// over the global guard config: repo-local blocked_words entries are
+// appended to the global ones, and so are allowlist entries when the repo
+// is trusted (trustFor). An untrusted repo's allowlist would unblock names
+// the user's own config blocks. A per-repo file that exists but cannot be
+// read or parsed is an error, not a fallback to the global lists, which
+// would drop the names that repo guards (tools/suspenders/docs/adr/0001).
 func guardConfigFor(root string, cfg *config.Config) (config.GuardConfig, error) {
 	gcfg := cfg.Guard
 	p := repoConfigPath(root)
@@ -263,6 +270,9 @@ func guardConfigFor(root string, cfg *config.Config) (config.GuardConfig, error)
 	ic, err := secretscan.LoadIgnoreConfig(p)
 	if err != nil {
 		return config.GuardConfig{}, fmt.Errorf("per-repo config: %w", err)
+	}
+	if !trustFor(p, cfg).trusted {
+		ic = ic.ChecksOnly()
 	}
 	gcfg.Allowlist = appendCopy(gcfg.Allowlist, ic.Guard.Allowlist)
 	gcfg.BlockedWords = appendCopy(gcfg.BlockedWords, ic.Guard.BlockedWords)

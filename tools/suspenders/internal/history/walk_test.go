@@ -476,6 +476,87 @@ func TestWalkIgnoresSubmoduleDiffSetting(t *testing.T) {
 	}
 }
 
+// TestWalkFetchesNoMissingBlob: in a blobless clone the blobs no checkout
+// needed are missing, and plain git fetches one on demand from the remote
+// the clone's own .git/config names, through the transport command that
+// config names. Each git call of the walk that reads a blob fails on the
+// missing one instead, and runs no such command.
+func TestWalkFetchesNoMissingBlob(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	clone, missing, present, fetched := bloblessClone(t)
+
+	reads := []struct {
+		name string
+		read func() error
+	}{
+		{"git log -p", func() error {
+			return Walk(clone, "main", Visitor{
+				OnAddedLine: func(Commit, string, int, string) error { return nil },
+			})
+		}},
+		{"git cat-file --batch", func() error {
+			r := &blobReader{repoPath: clone}
+			defer r.kill()
+			_, err := r.read(missing, false)
+			return err
+		}},
+		{"git diff --text", func() error {
+			return blobDiffLines(clone, missing, present, func(int, string) error { return nil })
+		}},
+	}
+	for _, rd := range reads {
+		t.Run(rd.name, func(t *testing.T) {
+			err := rd.read()
+			if fetched() {
+				t.Error("git ran the clone's ssh command to fetch a missing blob")
+			}
+			if err == nil {
+				t.Error("read = nil, want the missing blob to fail it")
+			}
+		})
+	}
+}
+
+// bloblessClone returns a blobless clone whose main branch is c1, which
+// adds notes.txt, and c2, which changes it. The checkout fetched the blob
+// HEAD needs (present); c1's blob is missing. The clone's origin is an ssh
+// remote whose command only leaves a marker, and fetched reports, and
+// clears, whether that command ran. Plain git cat-file runs it, which shows
+// the fixture is live.
+func bloblessClone(t *testing.T) (clone, missing, present string, fetched func() bool) {
+	t.Helper()
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	git(t, tmp, "init", "-q", "-b", "main", src)
+	git(t, src, "config", "uploadpack.allowFilter", "true")
+	writeFile(t, src, "keep.txt", "kept\n")
+	writeFile(t, src, "notes.txt", "first\n")
+	git(t, src, "add", ".")
+	git(t, src, "commit", "-q", "-m", "c1")
+	writeFile(t, src, "notes.txt", "second\n")
+	git(t, src, "commit", "-q", "-am", "c2")
+	missing = git(t, src, "rev-parse", "HEAD~1:notes.txt")
+	present = git(t, src, "rev-parse", "HEAD:notes.txt")
+
+	clone = filepath.Join(tmp, "clone")
+	git(t, tmp, "clone", "-q", "--filter=blob:none", "file://"+src, clone)
+	marker := filepath.Join(tmp, "fetched")
+	git(t, clone, "config", "remote.origin.url", "ssh://example.invalid/x.git")
+	git(t, clone, "config", "core.sshCommand", "touch '"+marker+"'; false")
+	fetched = func() bool {
+		_, err := os.Stat(marker)
+		_ = os.Remove(marker)
+		return err == nil
+	}
+
+	_ = exec.Command("git", "-C", clone, "cat-file", "-p", missing).Run()
+	if !fetched() {
+		t.Fatal("plain git cat-file fetched nothing; the fixture is not live")
+	}
+	return clone, missing, present, fetched
+}
+
 // TestPathsMatching: PathsMatching lists the paths the walk reads that git
 // matches with the pathspecs: a renamed file by its new path, and a file a
 // merged branch added and removed again, though the merge leaves no matching

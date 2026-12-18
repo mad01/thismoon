@@ -28,6 +28,15 @@ compatibility surface, not an implementation detail.
   and https (`https://host/org/repo.git`), and strips the `.git` suffix.
 - `IsRepo`, `InsideWorkTree`, and `ExpandHome` are the small helpers the
   consumers share.
+- `GitCommand(dir, args...)` builds a git command for a tree whose
+  `.git/config` someone else may have written: `-c core.fsmonitor=false
+  -c core.hooksPath=/dev/null -c hook.post-index-change.enabled=false` go
+  in front of the arguments and `GIT_NO_LAZY_FETCH=1` joins the
+  environment. The event switch stops hooks defined in config, which
+  git 2.54 and later run past `core.hooksPath`. `git ls-files` and
+  `git diff --cached` start the tree's fsmonitor command without the
+  first. `InsideWorkTree`, the suspenders scanner, its guard and its
+  history walk run git through it.
 
 ## The name-derivation contract
 

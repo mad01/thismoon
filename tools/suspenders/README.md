@@ -58,7 +58,9 @@ whether the repo is exempt, and the derived blocked-name list.
    reference goes in `guard.allowlist`.
 4. One repo: `.suspenders.yaml` at the repo root suppresses rules,
    paths, or patterns for that repo only; per-repo `allowlist` and `guard`
-   entries append to the global config rather than replacing it.
+   entries append to the global config rather than replacing it. Its
+   suppressions count only when your own config lists the repo under
+   `trusted_repos` (see [Per-repo ignore file](#per-repo-ignore-file)).
 5. One rule or check: `scan.enabled: false` or `guard.enabled: false`
    turns a whole check off; `suspenders hook uninstall [--all]` removes the
    hooks and restores whatever they backed up.
@@ -79,6 +81,10 @@ answer different questions:
 - Public vs internal is derived, never declared: there is no per-repo
   "this one is public" flag to get wrong. A repo is guarded exactly when it
   is neither inside `workspace_dirs` nor matched by `exclude`.
+- `trusted_repos` decides whose `.suspenders.yaml` may drop findings. Its
+  entries are globs matched against `host/owner/repo` from the origin
+  remote, host included, unlike `exclude`. A repo it does not list is still
+  scanned and guarded; only its own file's suppressions stop counting.
 
 The session-side twin has the same shape: belt's repo scoping (allowlists by
 canonical `host/owner/repo`, path excludes) is documented in
@@ -504,6 +510,11 @@ dirs:
 exclude:
   - "*/vendor/*"
 
+# Repos whose own .suspenders.yaml may drop findings (host/owner/repo globs
+# over the origin remote). Any other repo's file adds checks only.
+trusted_repos:
+  - github.com/<owner>/*
+
 # Built-in scanner toggle (enabled by default)
 scan:
   enabled: true
@@ -667,7 +678,7 @@ If a repo already has csl's post-merge hook installed, migrate it to suspenders 
 
 ### Per-repo ignore file
 
-Place a `.suspenders.yaml` (or `.suspenders.yml`) at the root of any repository to layer local settings over the global config. `scan`, the pre-commit hook, `history scan`, and `history clean` honor it, and `scan <path>` on a subdirectory resolves it from the enclosing repo's root:
+Place a `.suspenders.yaml` (or `.suspenders.yml`) at the root of a repository to layer local settings over the global config. `scan`, the pre-commit hook, `history scan`, and `history clean` honor it, and `scan <path>` on a subdirectory resolves it from the enclosing repo's root:
 
 ```yaml
 rules:
@@ -691,9 +702,22 @@ guard:
 
 Guard allowlist entries match case-insensitively, like the guard itself: `monitoring` also covers `Monitoring`.
 
+The file's suppressions count only in a repo your own config trusts. `rules`, `paths`, `patterns`, `allowlist`, and `guard.allowlist` drop findings or names, and whoever writes the file decides what they drop: `patterns: [""]` matches every finding. `hook install --all` puts the hook in clones of other people's repos too. So list the repos whose file you write or review:
+
+```yaml
+# ~/.config/suspenders/config.yaml
+trusted_repos:
+  - github.com/<owner>/*        # every repo of one owner
+  - github.com/<owner>/<repo>   # one repo
+```
+
+An entry is a glob over `host/owner/repo`, read from the repo's origin remote and matched without regard to case; `*` stops at `/`. git reads the remote from the config every linked worktree shares, so a worktree of a trusted repo is trusted too. In any other repo, and in one with no origin remote, suspenders ignores those five keys and prints one line on stderr naming the file and the reason. `watch` and `guard.blocked_words` only add checks, so they apply in every repo. `suspenders doctor` shows whether the repo is trusted.
+
+Trust is by name. A copied or extracted tree can claim any remote in its own `.git/config`, so `trusted_repos` says which names you vouch for, not where a tree came from (tools/suspenders/docs/adr/0003).
+
 A `.suspenders.yaml` that does not parse is an error, not a fallback to the global config: the pre-commit hook blocks the commit, `scan` and the history commands stop, and `suspenders doctor` marks the file BROKEN. Each error names the file and the parse error. Fix the YAML and run again; `git commit --no-verify` skips the hook for one commit.
 
-A `watch` pattern, `allowlist` path glob, or `paths` glob in the file that does not compile blocks the hook, `scan`, `history scan`, and a `history clean` that finds its replacements by scanning the same way, with an error naming the file and the entry. `suspenders doctor` does not check these entries; `suspenders scan --staged` shows the error outside git.
+A `watch` pattern, `allowlist` path glob, or `paths` glob in the file that does not compile blocks the hook, `scan`, `history scan`, and a `history clean` that finds its replacements by scanning the same way, with an error naming the file and the entry. This holds in an untrusted repo too, for the entries it ignores. `suspenders doctor` does not check these entries; `suspenders scan --staged` shows the error outside git.
 
 ### Inline ignore
 
@@ -708,7 +732,7 @@ All findings on that line are suppressed.
 ## Where things live
 
 - Config: `~/.config/suspenders/config.yaml` (or `$XDG_CONFIG_HOME/suspenders/config.yaml`, or wherever `--config`/`$SUSPENDERS_CONFIG` points), optional and never created implicitly; `suspenders config init` writes one
-- Per-repo overrides: `.suspenders.yaml` (or `.yml`) at a repo's root, holding ignore rules, paths, patterns, allowlist, and guard overrides
+- Per-repo overrides: `.suspenders.yaml` (or `.yml`) at a repo's root, holding ignore rules, paths, patterns, allowlist, and guard overrides; the suppressions count only in a repo `trusted_repos` lists
 - Binary: `~/code/bin/suspenders` (via `make install`)
 - Generated hooks: `.git/hooks/pre-commit`, `.git/hooks/post-merge`, both calling `suspenders hook run <event>`
 - Foreign hook backups: `.git/hooks/<event>.backup`, restored on `hook uninstall`
