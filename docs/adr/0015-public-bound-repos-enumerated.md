@@ -88,7 +88,15 @@ a notes file the guard reads, never a word it reads as neither.
 **The files a call names are read within a bound, and past it the call
 denies.** A release asset can be a large binary, and a FIFO or a device
 never ends a read, so the guard opens a regular file only and reads 256 KiB
-of text at most from all the files of one call together. The hook's
+of text at most from all the files of one call together. A FIFO, a socket
+or a device the call names denies without being opened, since whatever
+writes into it publishes text the guard never saw. So does a path to one
+of the shell's descriptors (`/dev/stdin`, `/dev/fd/N`, a process
+substitution) and any other path under `/dev` or `/proc`, by its name and
+before the guard looks at it: the guard runs in a process of its own and
+would find its own descriptor there. A missing file and a
+folder pass, since gh and git fail to read them, and so does `/dev/null`,
+known by its identity and not its name, which publishes nothing. The hook's
 timeout is the harder limit: each blocked name is matched over all the
 text, so an unbounded read would let one large asset run the hook past its
 timeout. A file named twice is read once. A file past what is left denies,
@@ -109,7 +117,10 @@ header. xz and zstd have no standard library reader, so the guard checks
 their magic and stream header itself. A real release binary or compressed
 archive of any size passes in well under a millisecond. Every other file
 is scanned as its bytes, within the bound. A UTF-16 file with a byte order
-mark is decoded and scanned as well.
+mark is decoded and scanned as well, and so are the keys and strings of a
+JSON document with their escapes decoded, since gh decodes the input file
+it recovers a failed create from and the API decodes a request body, where
+a gist's file names are keys.
 
 An archive passes however it stores its files. So a zip that stores a text
 file passes unread like any archive, and so does a zstd or xz stream of a

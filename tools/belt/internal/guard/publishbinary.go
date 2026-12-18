@@ -9,6 +9,7 @@ import (
 	"debug/macho"
 	"debug/pe"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"hash/crc32"
 	"image"
@@ -16,6 +17,7 @@ import (
 	_ "image/jpeg" // and JPEG ones
 	_ "image/png"  // and PNG ones
 	"io"
+	"strings"
 	"unicode/utf16"
 )
 
@@ -199,10 +201,50 @@ func zstdStream(_ io.ReaderAt, _ int64, head []byte) bool {
 }
 
 // referencedText returns what belt scans of a file's bytes: the bytes as
-// they are, and after them, for a file that starts with a UTF-16 byte
-// order mark, the text decoded. The bytes stay in, so a mark in front of
-// plain text hides nothing.
+// they are, and after them the text a reader decodes from them. That is
+// the text of a file that starts with a UTF-16 byte order mark, and the
+// keys and strings of a JSON document with their escapes decoded
+// (jsonText), as gh decodes a --recover file and the API a --input body.
+// The bytes stay in, so a mark in front of plain text hides nothing.
 func referencedText(b []byte) string {
+	parts := []string{string(b)}
+	if text, ok := utf16Text(b); ok {
+		parts = append(parts, text)
+	}
+	if text := jsonText(b); text != "" {
+		parts = append(parts, text)
+	}
+	return strings.Join(parts, "\n")
+}
+
+// jsonText joins the strings of the JSON values b holds, one per line, with
+// their escapes decoded: each object key before its value, since a gist's
+// files keys are the names of the files it publishes, and every value of a
+// key named twice. A UTF-8 byte order mark in front, which the decoder
+// refuses, is left out first. A number is read as written, so one too
+// large for a float64 ends nothing. Text that is not JSON gives what came
+// before its first bad token, often nothing.
+func jsonText(b []byte) string {
+	dec := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(b, utf8BOM)))
+	dec.UseNumber()
+	var parts []string
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return strings.Join(parts, "\n")
+		}
+		if s, ok := tok.(string); ok && s != "" {
+			parts = append(parts, s)
+		}
+	}
+}
+
+// utf8BOM is the UTF-8 byte order mark.
+var utf8BOM = []byte{0xef, 0xbb, 0xbf}
+
+// utf16Text decodes a file that starts with a UTF-16 byte order mark. ok is
+// false for one that does not.
+func utf16Text(b []byte) (string, bool) {
 	var order binary.ByteOrder
 	switch {
 	case bytes.HasPrefix(b, []byte{0xff, 0xfe}):
@@ -210,11 +252,11 @@ func referencedText(b []byte) string {
 	case bytes.HasPrefix(b, []byte{0xfe, 0xff}):
 		order = binary.BigEndian
 	default:
-		return string(b)
+		return "", false
 	}
 	units := make([]uint16, (len(b)-2)/2)
 	for i := range units {
 		units[i] = order.Uint16(b[2+2*i:])
 	}
-	return string(b) + "\n" + string(utf16.Decode(units))
+	return string(utf16.Decode(units)), true
 }

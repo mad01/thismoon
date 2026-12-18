@@ -195,6 +195,102 @@ func TestPublishInternalNamesBash(t *testing.T) {
 			cwd: "/repo", git: publicRepo, files: map[string]string{"/repo/f.txt": "internalco"},
 			wantDeny: true, wantReason: "file f.txt",
 		},
+		// The input gh saved from a failed create, JSON escapes decoded.
+		{
+			name: "gh pr create --recover", command: "gh pr create --recover /tmp/gh1.json",
+			git: publicRepo, files: map[string]string{"/tmp/gh1.json": `{"Body":"internalco"}`},
+			wantDeny: true, wantReason: "file /tmp/gh1.json",
+		},
+		{
+			name: "gh issue create --recover escaped", command: "gh issue create --recover=/tmp/gh1.json",
+			git: publicRepo, files: map[string]string{"/tmp/gh1.json": `{"Title":"\u0069nternalco"}`},
+			wantDeny: true, wantReason: "file /tmp/gh1.json",
+		},
+		{
+			name:    "gh issue create --recover escaped behind a UTF-8 byte order mark",
+			command: "gh issue create --recover /tmp/gh1.json",
+			git:     publicRepo, files: map[string]string{"/tmp/gh1.json": "\ufeff" + `{"Title":"\u0069nternalco"}`},
+			wantDeny: true, wantReason: "file /tmp/gh1.json",
+		},
+		{
+			name: "gh pr create --recover clean", command: "gh pr create --recover /tmp/gh1.json",
+			git: publicRepo, files: map[string]string{"/tmp/gh1.json": `{"Body":"fix typo"}`},
+		},
+		// A JSON body's keys are text too: a gist's files keys are its file
+		// names.
+		{
+			name: "gh api gists --input escaped file name", command: "gh api gists --input b.json",
+			cwd: "/tmp", files: map[string]string{
+				"/tmp/b.json": `{"public":true,"files":{"\u0069nternalco.md":{"content":"hi"}}}`,
+			},
+			wantDeny: true, wantReason: "file b.json",
+		},
+		{
+			name: "gh api gists --input escaped content", command: "gh api gists --input b.json",
+			cwd: "/tmp", files: map[string]string{
+				"/tmp/b.json": `{"public":true,"files":{"a.md":{"content":"\u0069nternalco"}}}`,
+			},
+			wantDeny: true, wantReason: "file b.json",
+		},
+		{
+			name: "gh api gists --input duplicate key", command: "gh api gists --input b.json",
+			cwd: "/tmp", files: map[string]string{
+				"/tmp/b.json": `{"files":{"a.md":{"content":"\u0069nternalco","content":"hi"}}}`,
+			},
+			wantDeny: true, wantReason: "file b.json",
+		},
+		{
+			name: "gh api gists --input past a huge number", command: "gh api gists --input b.json",
+			cwd: "/tmp", files: map[string]string{
+				"/tmp/b.json": `{"n":1e999,"files":{"\u0069nternalco.md":{"content":"hi"}}}`,
+			},
+			wantDeny: true, wantReason: "file b.json",
+		},
+		{
+			name: "gh api gists --input clean", command: "gh api gists --input b.json",
+			cwd: "/tmp", files: map[string]string{
+				"/tmp/b.json": `{"public":true,"files":{"a.md":{"content":"hi"}}}`,
+			},
+		},
+		// -T names one of the repo's own templates, not a file to read.
+		{
+			name: "gh pr create -T is a template name", command: "gh pr create -T tmpl.md --title t",
+			cwd: "/repo", git: publicRepo, files: map[string]string{"/repo/tmpl.md": "internalco"},
+		},
+		// gist edit adds a file, or replaces one from the operand after the gist.
+		{
+			name: "gh gist edit source file", command: "gh gist edit abc123 -f a.md notes.md",
+			cwd: "/tmp", files: map[string]string{"/tmp/notes.md": "internalco notes"},
+			wantDeny: true, wantReason: "file notes.md",
+		},
+		{
+			name: "gh gist edit --add", command: "gh gist edit abc123 --add new.md",
+			cwd: "/tmp", files: map[string]string{"/tmp/new.md": "internalco notes"},
+			wantDeny: true, wantReason: "file new.md",
+		},
+		{
+			name: "gh gist edit -a clean", command: "gh gist edit abc123 -anew.md",
+			cwd: "/tmp", files: map[string]string{"/tmp/new.md": "release notes"},
+		},
+		{
+			name: "gh gist edit --filename names a gist file", command: "gh gist edit abc123 -f a.md",
+			cwd: "/tmp", files: map[string]string{"/tmp/a.md": "internalco notes"},
+		},
+		// --attach uploads the bytes, the alt text after # left off.
+		{
+			name: "gh pr create --attach", command: "gh pr create --title t --body b --attach shot.svg",
+			cwd: "/repo", git: publicRepo, files: map[string]string{"/repo/shot.svg": "<svg>internalco</svg>"},
+			wantDeny: true, wantReason: "file shot.svg",
+		},
+		{
+			name: "gh issue comment --attach with alt text", command: "gh issue comment 1 --attach=shot.png#a#b",
+			cwd: "/repo", git: publicRepo, files: map[string]string{"/repo/shot.png": "internalco"},
+			wantDeny: true, wantReason: "file shot.png",
+		},
+		{
+			name: "gh pr comment --attach clean", command: "gh pr comment 1 --attach shot.svg#Login",
+			cwd: "/repo", git: publicRepo, files: map[string]string{"/repo/shot.svg": "<svg>login</svg>"},
+		},
 		{
 			name: "gh heredoc body",
 			command: "gh pr create --title t --body \"$(cat <<'EOF'\n" +
@@ -229,6 +325,74 @@ func TestPublishInternalNamesBash(t *testing.T) {
 			name: "commit -F", command: "git commit -F /tmp/msg", git: publicRepo,
 			files: map[string]string{"/tmp/msg": "internalco"}, wantDeny: true,
 			wantReason: "message file /tmp/msg",
+		},
+		// git's own reading of the message options: in a bundle, stuck on,
+		// after = and behind an abbreviated long name.
+		{
+			name: "commit -am", command: `git commit -am "add internalco support"`,
+			git: publicRepo, wantDeny: true, wantReason: "command text",
+		},
+		{
+			name: "commit -aF", command: "git commit -aF /tmp/msg", git: publicRepo,
+			files: map[string]string{"/tmp/msg": "internalco"}, wantDeny: true,
+			wantReason: "message file /tmp/msg",
+		},
+		{
+			name: "commit -aF clean", command: "git commit -aF /tmp/msg", git: publicRepo,
+			files: map[string]string{"/tmp/msg": "fix typo"},
+		},
+		{
+			name: "commit -F stuck", command: "git commit -F/tmp/msg", git: publicRepo,
+			files: map[string]string{"/tmp/msg": "internalco"}, wantDeny: true,
+			wantReason: "message file /tmp/msg",
+		},
+		{
+			name: "commit -F stuck clean", command: "git commit -F/tmp/msg", git: publicRepo,
+			files: map[string]string{"/tmp/msg": "fix typo"},
+		},
+		{
+			name: "commit --file=", command: "git commit --file=/tmp/msg", git: publicRepo,
+			files: map[string]string{"/tmp/msg": "internalco"}, wantDeny: true,
+			wantReason: "message file /tmp/msg",
+		},
+		{
+			name: "commit abbreviated --fil", command: "git commit --fil /tmp/msg", git: publicRepo,
+			files: map[string]string{"/tmp/msg": "internalco"}, wantDeny: true,
+			wantReason: "message file /tmp/msg",
+		},
+		{
+			name: "commit -t template", command: "git commit -t /tmp/tmpl --allow-empty-message",
+			git: publicRepo, files: map[string]string{"/tmp/tmpl": "internalco"}, wantDeny: true,
+			wantReason: "template file /tmp/tmpl",
+		},
+		{
+			name: "commit --template clean", command: "git commit --template=/tmp/tmpl",
+			git: publicRepo, files: map[string]string{"/tmp/tmpl": "fix typo"},
+		},
+		{
+			// -u takes the rest of its bundle as its mode, so F is no flag
+			// and /tmp/msg a pathspec, as git reads it.
+			name: "commit -uF is a mode", command: "git commit -uF /tmp/msg", git: publicRepo,
+			files: map[string]string{"/tmp/msg": "internalco"},
+		},
+		{
+			name: "commit -F after -- is a path", command: "git commit -- -F /tmp/msg",
+			git: publicRepo, files: map[string]string{"/tmp/msg": "internalco"},
+		},
+		{name: "commit -C reuses a commit", command: "git commit -C HEAD~1", git: publicRepo},
+		// A trailer is message text the commit adds, an amend that keeps
+		// the message included.
+		{
+			name: "commit --trailer", command: `git commit --amend --no-edit --trailer "Ref: internalco"`,
+			git: publicRepo, wantDeny: true, wantReason: "command text",
+		},
+		{
+			name: "commit abbreviated --trai=", command: "git commit --amend --trai=Ref:internalco",
+			git: publicRepo, wantDeny: true, wantReason: "command text",
+		},
+		{
+			name: "commit --trailer clean", command: `git commit --amend --no-edit --trailer "Ref: 12"`,
+			git: publicRepo,
 		},
 		{name: "commit in internal repo", command: `git commit -m "internalco"`, git: internalRepo},
 		{
@@ -797,6 +961,21 @@ func TestGhFiles(t *testing.T) {
 		"pr comment 1 --body-file=b.md":               "b.md",
 		"api repos/o/r/issues --input in.json -H a:b": "in.json",
 		"gist create -d desc a.md":                    "a.md",
+		// --recover reads the input a failed create saved; -T names a
+		// template of the repo, no file.
+		"pr create --recover r.json":           "r.json",
+		"issue create -T bug --recover=r.json": "r.json",
+		"pr create -T tmpl.md":                 "",
+		// gist edit: the file --add adds, and the operand after the gist,
+		// which replaces the file -f selects. -f and -r name gist files.
+		"gist edit abc a.md":                 "a.md",
+		"gist edit abc --filename a.md b.md": "b.md",
+		"gist edit abc -a new.md":            "new.md",
+		"gist edit abc -anew.md -d desc":     "new.md",
+		"gist edit abc --add new.md src.md":  "new.md,src.md",
+		"gist edit abc -f a.md -r b.md":      "",
+		"gist edit abc":                      "",
+		"pr create --attach a.png":           "",
 	} {
 		c, _ := parseGh(strings.Fields(in))
 		if got := strings.Join(c.files(), ","); got != want {
@@ -805,9 +984,124 @@ func TestGhFiles(t *testing.T) {
 	}
 }
 
+// TestGhAttachments pins the files --attach names: the whole value, then
+// each part before a #, longest first, as gh tries them.
+func TestGhAttachments(t *testing.T) {
+	for in, want := range map[string]string{
+		"pr create --attach a.png":                     "a.png",
+		"pr create --attach a.png#Alt --attach b.mp4":  "a.png#Alt,a.png,b.mp4",
+		"issue comment 1 --attach=a#b.png#Alt":         "a#b.png#Alt,a#b.png,a",
+		"pr edit 1 --attach #x.png":                    "#x.png",
+		"issue create --title --attach --attach a.png": "a.png",
+		"pr create --body-file b.md":                   "",
+	} {
+		c, _ := parseGh(strings.Fields(in))
+		if got := strings.Join(c.attachments(), ","); got != want {
+			t.Errorf("attachments(gh %s) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestReadCommitOptions pins git's reading of the git commit options that
+// take a value: bundles, stuck values, = values, abbreviated long names,
+// the letters whose value is optional and the end of options.
+func TestReadCommitOptions(t *testing.T) {
+	takes := map[string]bool{}
+	for _, o := range commitOptions {
+		takes[o.name()] = o.arg != argNone
+	}
+	for in, want := range map[string]string{
+		"-m msg":                  "message=msg",
+		"-am msg":                 "message=msg",
+		"-amsg":                   "message=sg",
+		"-aF f.md":                "file=f.md",
+		"-Ff.md":                  "file=f.md",
+		"-F=f.md":                 "file==f.md",
+		"--file f.md":             "file=f.md",
+		"--file=f.md":             "file=f.md",
+		"--fil f.md":              "file=f.md",
+		"--mess msg --templ t.md": "message=msg,template=t.md",
+		"-t t.md -F -":            "template=t.md,file=-",
+		"--fi f.md":               "",
+		"--no-file f.md":          "",
+		"-uF f.md":                "untracked-files=F",
+		"-SF f.md":                "gpg-sign=F",
+		"-S -F f.md":              "gpg-sign=,file=f.md",
+		"--author -F f.md":        "author=-F",
+		"-C HEAD":                 "reuse-message=HEAD",
+		"-- -F f.md":              "",
+		"--end-of-options -m msg": "",
+		"a.go -m msg":             "message=msg",
+		"-x -F f.md":              "file=f.md",
+		"-F":                      "",
+	} {
+		var got []string
+		for _, o := range readCommitOptions(strings.Fields(in)) {
+			if takes[o.name] {
+				got = append(got, o.name+"="+o.value)
+			}
+		}
+		if strings.Join(got, ",") != want {
+			t.Errorf("readCommitOptions(%s) = %q, want %q", in, strings.Join(got, ","), want)
+		}
+	}
+}
+
+// TestPublishInternalNamesDeniesShellDescriptors pins that a file word
+// that names one of the shell's descriptors, a process substitution or
+// another path under /dev or /proc denies unopened. The fixture serves each
+// such path as a clean regular file, and belt's own descriptors are no
+// part of it, so only the classification of the path can deny.
+func TestPublishInternalNamesDeniesShellDescriptors(t *testing.T) {
+	files := map[string]string{"/repo/secret.md": "internalco\n"}
+	for _, p := range []string{
+		"/dev/stdin", "/dev/stdout", "/dev/fd/9", "/dev/fd/63", "//dev/fd/63", "/proc/self/fd/9",
+	} {
+		files[p] = "fix typo\n"
+	}
+	g := newPublishGuard(EventBash, publishFixture{
+		git:   map[string]string{"*|remote get-url origin": publicOrigin},
+		files: files,
+	})
+	for _, tt := range []struct {
+		command string
+		deny    bool
+	}{
+		{"gh gist create --public /dev/fd/9 9<secret.md", true},
+		{"gh release upload v1 /dev/fd/9 9<secret.md", true},
+		{"git commit -F /dev/fd/9 9<secret.md", true},
+		{"git commit -t /proc/self/fd/9 9<secret.md", true},
+		{"gh pr create --body-file /dev/stdin < secret.md", true},
+		{"gh issue comment 1 --body-file /dev/stdout", true},
+		{"gh release upload v1 /dev//fd/../fd/9 9<secret.md", true},
+		{"cd /dev && gh gist create fd/9 9<secret.md", true},
+		// bash hands gh /dev/fd/63 for each of these, //dev/fd/63 for the
+		// last, and zsh a temporary file for =( ).
+		{"gh pr create --body-file <(cat secret.md)", true},
+		{"gh pr create --body-file=<(cat secret.md)", true},
+		{"git commit -F<(cat secret.md)", true},
+		{"gh gist create /<(cat secret.md)", true},
+		{"gh pr create --body-file =(cat secret.md)", true},
+		{"gh pr create --body-file /dev/null", false},
+		{"gh pr create --body-file - <<'EOF'\nfix typo\nEOF", false},
+	} {
+		d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: "/repo"})
+		if got := d != nil; got != tt.deny {
+			t.Errorf("Check(%q) deny = %v, want %v (denial: %+v)", tt.command, got, tt.deny, d)
+		}
+	}
+	d := g.Check(
+		Input{Event: EventBash, Command: "gh gist create /dev/fd/9 9<secret.md", Cwd: "/repo"},
+	)
+	if d == nil || !strings.Contains(d.Reason, "file /dev/fd/9") ||
+		!strings.Contains(d.Reason, "shell's descriptors") {
+		t.Errorf("a descriptor's denial names neither the file nor the rule: %+v", d)
+	}
+}
+
 // TestPublishInternalNamesReadsBoundedFiles pins how the bash half reads
-// the files a call names from disk: a regular file only, without waiting on
-// a FIFO or reading a device, and at most maxReferencedBytes for all of
+// the files a call names from disk: a regular file only, a FIFO or a device
+// denying without a wait, and at most maxReferencedBytes for all of
 // them, in the order the call names them. A file past what is left denies,
 // a NUL-led one too: a file is passed unread only in a binary format belt
 // knows (TestPublishInternalNamesBinaryFormats).
@@ -828,6 +1122,12 @@ func TestPublishInternalNamesReadsBoundedFiles(t *testing.T) {
 	if err := syscall.Mkfifo(filepath.Join(dir, "fifo"), 0o644); err != nil {
 		t.Skipf("mkfifo: %v", err)
 	}
+	if err := errors.Join(
+		os.Symlink("/dev/null", filepath.Join(dir, "null")),
+		os.Mkdir(filepath.Join(dir, "sub"), 0o755),
+	); err != nil {
+		t.Fatal(err)
+	}
 	big, err := os.Create(filepath.Join(dir, "big.bin"))
 	if err != nil {
 		t.Fatal(err)
@@ -845,7 +1145,18 @@ func TestPublishInternalNamesReadsBoundedFiles(t *testing.T) {
 	}{
 		{"gh release upload v1 notes.txt named.txt", true},
 		{"gh release upload v1 fifo named.txt", true},
-		{"gh pr create --body-file fifo", false},
+		// A FIFO or a device is never opened and denies, since whatever
+		// writes into it may publish anything. /dev/null, known by its
+		// identity and not its name, publishes nothing and passes, as do a
+		// missing file and a folder, which gh and git fail to read.
+		{"gh pr create --body-file fifo", true},
+		{"gh release upload v1 fifo", true},
+		{"gh pr create --body-file /dev/zero", true},
+		{"gh pr create --body-file /dev/null", false},
+		{"gh pr create --body-file /dev/../dev/null", false},
+		{"gh pr create --body-file null", false},
+		{"gh pr create --body-file missing.txt", false},
+		{"gh pr create --body-file sub", false},
 		{"gh release upload v1 big.bin", true},
 		{"gh release upload v1 /dev/zero named.txt", true},
 		{"gh release upload v1 fill.txt named.txt", true},
@@ -859,6 +1170,29 @@ func TestPublishInternalNamesReadsBoundedFiles(t *testing.T) {
 		{"gh release upload v1 small.bin", true},
 		{"gh release create v1 -dF named.txt", true},
 		{"gh release create v1 -Fnamed.txt", true},
+		// Each form this guard reads: a blocked name denies, a clean file
+		// passes, a file past the budget denies, and a FIFO denies without
+		// a wait, as for --body-file.
+		{"git commit -aF named.txt", true},
+		{"git commit -aF notes.txt", false},
+		{"git commit -Fbig.bin", true},
+		{"git commit --fil fifo", true},
+		{"git commit -F /dev/null --allow-empty-message", false},
+		{"git commit -t named.txt", true},
+		{"git commit -t big.bin", true},
+		{"git commit -tfifo", true},
+		{"gh pr create --recover named.txt", true},
+		{"gh issue create --recover notes.txt", false},
+		{"gh issue create --recover big.bin", true},
+		{"gh pr create --recover fifo", true},
+		{"gh gist edit abc named.txt", true},
+		{"gh gist edit abc --add notes.txt", false},
+		{"gh gist edit abc --add big.bin", true},
+		{"gh gist edit abc -a fifo", true},
+		{"gh pr comment 1 --attach named.txt#Alt", true},
+		{"gh pr comment 1 --attach notes.txt", false},
+		{"gh issue create --attach big.bin", true},
+		{"gh pr create --attach fifo", true},
 	} {
 		done := make(chan *Denial, 1)
 		go func() { done <- g.Check(Input{Event: EventBash, Command: tt.command, Cwd: dir}) }()
@@ -870,6 +1204,11 @@ func TestPublishInternalNamesReadsBoundedFiles(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatalf("Check(%q) still runs after 5s", tt.command)
 		}
+	}
+	d := g.Check(Input{Event: EventBash, Command: "gh pr create --body-file fifo", Cwd: dir})
+	if d == nil || !strings.Contains(d.Reason, "file fifo") ||
+		!strings.Contains(d.Reason, "regular files only") {
+		t.Errorf("a FIFO's denial names neither the file nor the rule: %+v", d)
 	}
 }
 
@@ -969,6 +1308,7 @@ func binaryFixtures(t *testing.T, dir string) map[string]bool {
 		"utf16le.txt":   {utf16Of(binary.LittleEndian, []byte{0xff, 0xfe}), true},
 		"utf16be.txt":   {utf16Of(binary.BigEndian, []byte{0xfe, 0xff}), true},
 		"bom-ascii.txt": {append([]byte{0xff, 0xfe}, named...), true},
+		"escaped.json":  {[]byte(`{"body": ["docs: \u0069nternalco"]}`), true},
 	}
 	asText := map[string]bool{}
 	for name, c := range classes {
