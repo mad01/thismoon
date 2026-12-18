@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.0](https://github.com/mad01/thismoon/compare/csl/v0.48.1...csl/v0.49.0) (2026-12-18)
+
+
+### Features
+
+* **csl:** add a public engine package for importing search ([#716](https://github.com/mad01/thismoon/issues/716)) ([3f351c3](https://github.com/mad01/thismoon/commit/3f351c36f47eb315c82a7e87853466b156f9c04c))
+
 ## [0.48.1](https://github.com/mad01/thismoon/compare/csl/v0.48.0...csl/v0.48.1) (2026-12-18)
 
 
