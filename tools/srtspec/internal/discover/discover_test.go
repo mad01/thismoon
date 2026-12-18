@@ -116,6 +116,14 @@ func TestFindErrors(t *testing.T) {
 			},
 			want: "recipes/x/access.yaml: access: sandbox none needs a reason",
 		},
+		{
+			name: "component name with a path as its label",
+			files: map[string]string{
+				"tools/widget/service-info.yaml": comp("../../escaped", "{sandbox: srt}"),
+				"recipes/widget/":                "",
+			},
+			want: `tools/widget/service-info.yaml: access: label "../../escaped" must match`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

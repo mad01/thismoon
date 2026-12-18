@@ -107,6 +107,40 @@ func TestGenerate(t *testing.T) {
 	}
 }
 
+// TestGenerateRefusesPathLabel: a component whose name, taken as its label,
+// holds a path is refused, and generate writes no settings file anywhere,
+// in its recipe or where the path would lead (here escaped.srt.json at the
+// root).
+func TestGenerateRefusesPathLabel(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "tools/widget/service-info.yaml"), `kind: Component
+metadata:
+  name: ../../escaped
+spec:
+  owner: acme
+  access:
+    sandbox: srt
+`)
+	write(t, filepath.Join(root, "recipes/widget/recipe.toml"), "")
+
+	got, err := run(t, "generate", root)
+	if err == nil || !strings.Contains(err.Error(), `label "../../escaped"`) {
+		t.Fatalf("generate = %v, want the label refused\n%s", err, got)
+	}
+	err = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if strings.HasSuffix(path, ".srt.json") {
+			t.Errorf("generate wrote %s", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestExplain(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

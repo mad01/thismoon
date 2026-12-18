@@ -384,8 +384,9 @@ type serviceInfoDoc struct {
 
 // ParseServiceInfo finds the spec.access block in a service-info.yaml, which
 // may hold several entities separated by ---. Exactly one Component may
-// declare it; the label defaults to that Component's name. It returns
-// ErrNoManifest when no document declares one.
+// declare it; the label defaults to that Component's name, and must pass
+// ValidLabel either way. It returns ErrNoManifest when no document declares
+// one.
 func ParseServiceInfo(data []byte) (Manifest, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var found []serviceInfoDoc
@@ -424,12 +425,16 @@ func ParseServiceInfo(data []byte) (Manifest, error) {
 	if m.Label == "" {
 		m.Label = found[0].Metadata.Name
 	}
+	if err := checkLabel(m.Label); err != nil {
+		return Manifest{}, err
+	}
 	return m, nil
 }
 
 // Load reads the manifest at path: the spec.access block of a
 // service-info.yaml, or any other file as a standalone manifest whose label
-// defaults to its directory's name. The returned manifest always has a label.
+// defaults to its directory's name. The returned manifest always has a
+// label, and it passes ValidLabel.
 func Load(path string) (Manifest, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -453,12 +458,8 @@ func Load(path string) (Manifest, error) {
 		}
 		m.Label = filepath.Base(filepath.Dir(abs))
 	}
-	if !ValidLabel(m.Label) {
-		return Manifest{}, fmt.Errorf(
-			"%s: access: label %q must match [A-Za-z0-9._-]+; set label",
-			path,
-			m.Label,
-		)
+	if err := checkLabel(m.Label); err != nil {
+		return Manifest{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return m, nil
 }
@@ -467,3 +468,14 @@ func Load(path string) (Manifest, error) {
 // srt's command tag: [A-Za-z0-9._-]+. sandbox-watch reads it back out of
 // the decoded command, and srt quotes anything with shell-special characters.
 func ValidLabel(label string) bool { return labelRe.MatchString(label) }
+
+// checkLabel refuses a label ValidLabel rejects. Validate checks only a
+// label as written, so this runs again once a default from a component or
+// directory name is filled in: a label names output files, and one with a
+// path separator in it would place them outside the recipe.
+func checkLabel(label string) error {
+	if !ValidLabel(label) {
+		return fmt.Errorf("access: label %q must match [A-Za-z0-9._-]+; set label", label)
+	}
+	return nil
+}

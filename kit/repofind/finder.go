@@ -7,6 +7,7 @@ package repofind
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -35,8 +36,16 @@ type Repo struct {
 	Host   string // git host extracted from remote, e.g. "github.com"; "" when there is none
 }
 
+// found is one inspected repo and the error reading its config, if any.
+type found struct {
+	repo Repo
+	err  error
+}
+
 // Find walks all dirs concurrently, returning sorted git repos that do not
-// match any exclude pattern.
+// match any exclude pattern. A repo whose git config cannot be read is still
+// returned, named parentdir/repodir, and its read error joins the returned
+// error: the repo list is then complete but a name may be missing its org.
 func Find(dirs []string, excludes []string) ([]Repo, error) {
 	patterns, err := compileGlobs(excludes)
 	if err != nil {
@@ -44,20 +53,17 @@ func Find(dirs []string, excludes []string) ([]Repo, error) {
 	}
 
 	workCh := make(chan string, 256)
-	resultCh := make(chan Repo, 256)
+	resultCh := make(chan found, 256)
 
 	var wg sync.WaitGroup
 	for range workerCount {
 		wg.Go(func() {
 			for path := range workCh {
-				r, ok := inspect(path)
-				if !ok {
-					continue
-				}
+				r, err := inspect(path)
 				if matchesAny(r.Name, patterns) {
 					continue
 				}
-				resultCh <- r
+				resultCh <- found{repo: r, err: err}
 			}
 		})
 	}
@@ -82,22 +88,26 @@ func Find(dirs []string, excludes []string) ([]Repo, error) {
 	// twice; keep the first.
 	seen := make(map[string]bool)
 	var repos []Repo
-	for r := range resultCh {
-		if seen[r.Path] {
+	var readErrs []error
+	for f := range resultCh {
+		if seen[f.repo.Path] {
 			continue
 		}
-		seen[r.Path] = true
-		repos = append(repos, r)
-	}
-
-	if walkErr != nil {
-		return repos, walkErr
+		seen[f.repo.Path] = true
+		repos = append(repos, f.repo)
+		if f.err != nil {
+			readErrs = append(readErrs, f.err)
+		}
 	}
 
 	sort.Slice(repos, func(i, j int) bool {
 		return repos[i].Name < repos[j].Name
 	})
-	return repos, nil
+	// Workers finish in any order; sort so the error reads the same each run.
+	sort.Slice(readErrs, func(i, j int) bool {
+		return readErrs[i].Error() < readErrs[j].Error()
+	})
+	return repos, errors.Join(append([]error{walkErr}, readErrs...)...)
 }
 
 // IsRepo reports whether path contains a .git directory or file.
@@ -169,8 +179,16 @@ func ExpandHome(p string) string {
 
 // walkDir sends all candidate repo root paths into workCh.
 // It skips hidden directories (names starting with .) but not the root dir.
+// A root that is itself a symlink is walked through, since WalkDir lstats
+// its root and would not descend; the paths sent stay spelled under root.
 func walkDir(root string, workCh chan<- string) error {
-	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	walkRoot := root
+	if info, err := os.Lstat(root); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		if resolved, err := filepath.EvalSymlinks(root); err == nil {
+			walkRoot = resolved
+		}
+	}
+	return filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			// Swallow any error on an individual entry, such as a
 			// permission error.
@@ -179,11 +197,11 @@ func walkDir(root string, workCh chan<- string) error {
 		if !d.IsDir() {
 			return nil
 		}
-		if path != root && strings.HasPrefix(d.Name(), ".") {
+		if path != walkRoot && strings.HasPrefix(d.Name(), ".") {
 			return filepath.SkipDir
 		}
 		if IsRepo(path) {
-			workCh <- path
+			workCh <- underRoot(root, walkRoot, path)
 			// Don't recurse into nested repos.
 			return filepath.SkipDir
 		}
@@ -191,11 +209,25 @@ func walkDir(root string, workCh chan<- string) error {
 	})
 }
 
-// inspect reads the remote origin URL from .git/config and builds a Repo.
-func inspect(path string) (Repo, bool) {
+// underRoot spells path, found by walking walkRoot, under root instead.
+func underRoot(root, walkRoot, path string) string {
+	if walkRoot == root {
+		return path
+	}
+	rel, err := filepath.Rel(walkRoot, path)
+	if err != nil {
+		return path
+	}
+	return filepath.Join(root, rel)
+}
+
+// inspect builds the Repo at path from the origin remote in its git config.
+// A repo with no parsable remote is named parentdir/repodir. So is a repo
+// whose config cannot be read, and the read error comes back with it.
+func inspect(path string) (Repo, error) {
 	remote, err := readRemote(path)
 	if err != nil {
-		remote = ""
+		err = fmt.Errorf("read origin remote of %s: %w", path, err)
 	}
 	name := ParseRemote(remote)
 	if name == "" {
@@ -207,12 +239,100 @@ func inspect(path string) (Repo, bool) {
 		Name:   name,
 		Remote: remote,
 		Host:   ParseHost(remote),
-	}, true
+	}, err
 }
 
-// readRemote parses .git/config and returns the [remote "origin"] url value.
+// configPath returns the config file git reads for the checkout at
+// repoPath. A .git directory holds it. A .git file, as in a linked worktree
+// or a --separate-git-dir clone, names the git directory in a "gitdir:"
+// line instead. A git directory with a commondir file, as a linked
+// worktree's has, keeps its config in the directory that file names.
+func configPath(repoPath string) (string, error) {
+	gitDir, err := resolveGitDir(repoPath)
+	if err != nil {
+		return "", err
+	}
+	commonDir, err := resolveCommonDir(gitDir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(commonDir, "config"), nil
+}
+
+// resolveGitDir returns the git directory of the checkout at repoPath: its
+// .git directory, or the directory its .git file points at.
+func resolveGitDir(repoPath string) (string, error) {
+	dotGit := filepath.Join(repoPath, ".git")
+	info, err := os.Stat(dotGit)
+	if err != nil {
+		return "", err
+	}
+	if info.IsDir() {
+		return dotGit, nil
+	}
+	data, err := os.ReadFile(dotGit)
+	if err != nil {
+		return "", err
+	}
+	gitDir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	gitDir = strings.TrimSpace(gitDir)
+	if !ok || gitDir == "" {
+		return "", fmt.Errorf(`%s holds no "gitdir: <path>" line`, dotGit)
+	}
+	// git reads a relative pointer against the directory holding .git.
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(repoPath, gitDir)
+	}
+	return gitDir, requireDir(gitDir, dotGit)
+}
+
+// resolveCommonDir returns the directory holding the config gitDir shares:
+// the one its commondir file names, else gitDir itself.
+func resolveCommonDir(gitDir string) (string, error) {
+	commonFile := filepath.Join(gitDir, "commondir")
+	data, err := os.ReadFile(commonFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return gitDir, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	commonDir := strings.TrimSpace(string(data))
+	if commonDir == "" {
+		return "", fmt.Errorf("%s is empty", commonFile)
+	}
+	// git reads a relative commondir against the git directory.
+	if !filepath.IsAbs(commonDir) {
+		commonDir = filepath.Join(gitDir, commonDir)
+	}
+	return commonDir, requireDir(commonDir, commonFile)
+}
+
+// requireDir reports an error unless dir, named by the file from, is a
+// directory.
+func requireDir(dir, from string) error {
+	info, err := os.Stat(dir)
+	if err != nil {
+		return fmt.Errorf("%s points at a git directory that cannot be read: %w", from, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s points at %s, which is not a directory", from, dir)
+	}
+	return nil
+}
+
+// readRemote returns the [remote "origin"] url from the config git reads
+// for the checkout at repoPath. A repo with no config file or no origin has
+// no remote, which is not an error: git itself needs neither.
 func readRemote(repoPath string) (string, error) {
-	f, err := os.Open(filepath.Join(repoPath, ".git", "config"))
+	path, err := configPath(repoPath)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
 	if err != nil {
 		return "", err
 	}
@@ -239,9 +359,9 @@ func readRemote(repoPath string) (string, error) {
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return "", err
+		return "", fmt.Errorf("read %s: %w", path, err)
 	}
-	return "", fmt.Errorf("no remote origin in %s/.git/config", repoPath)
+	return "", nil
 }
 
 func compileGlobs(patterns []string) ([]*glob.Pattern, error) {
