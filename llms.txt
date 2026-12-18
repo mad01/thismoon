@@ -4,6 +4,8 @@
 
 Everything is one Go module, `github.com/mad01/thismoon`, under the BSD-3-Clause license. Builds target darwin/arm64 only. Each component installs on its own through mise or `go install`, and [ralph](https://github.com/mad01/ralph) installs the whole set. Every CLI prints its agent-facing docs with `<bin> docs`.
 
+The docs below are also in one file, [llms-full.txt](https://raw.githubusercontent.com/mad01/thismoon/main/llms-full.txt), for a reader that wants them all in one fetch.
+
 ## Docs
 
 - [README](https://raw.githubusercontent.com/mad01/thismoon/main/README.md): what each component does, how settled it is, and the short install
@@ -40,6 +42,31 @@ Everything is one Go module, `github.com/mad01/thismoon`, under the BSD-3-Clause
 - [srtspec](https://raw.githubusercontent.com/mad01/thismoon/main/tools/srtspec/README.md): renders each component's access manifest to the sandbox settings file (CLI)
 - [cards](https://raw.githubusercontent.com/mad01/thismoon/main/tools/cards/README.md): terminal UI that shows JSON Lines from stdin as cards, a list to pick from or a feed to follow (CLI)
 
+## Operating docs
+
+The text each CLI prints with `<bin> docs`, written for an agent that has to run or repair the tool. In the raw file `{{.Bin}}` stands for the binary name, and `{{.BaseURL}}`, `{{.StorePath}}` and `{{.LogPath}}` for values the binary fills in.
+
+- [csl](https://raw.githubusercontent.com/mad01/thismoon/main/services/csl/operating.md): how `csl` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [d-man](https://raw.githubusercontent.com/mad01/thismoon/main/services/d-man/operating.md): how `d-man` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [deps](https://raw.githubusercontent.com/mad01/thismoon/main/services/deps/operating.md): how `deps` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [events](https://raw.githubusercontent.com/mad01/thismoon/main/services/events/operating.md): how `events` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [flows](https://raw.githubusercontent.com/mad01/thismoon/main/services/flows/operating.md): how `flows` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [present](https://raw.githubusercontent.com/mad01/thismoon/main/services/present/operating.md): how `present` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [speak](https://raw.githubusercontent.com/mad01/thismoon/main/services/speak/operating.md): how `speak` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [status](https://raw.githubusercontent.com/mad01/thismoon/main/services/status/operating.md): how `status` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [moondb](https://raw.githubusercontent.com/mad01/thismoon/main/services/moondb/operating.md): how `moondb` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [belt](https://raw.githubusercontent.com/mad01/thismoon/main/tools/belt/operating.md): how `belt` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [suspenders](https://raw.githubusercontent.com/mad01/thismoon/main/tools/suspenders/operating.md): how `suspenders` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [worklog](https://raw.githubusercontent.com/mad01/thismoon/main/tools/worklog/operating.md): how `worklog` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [humanizer](https://raw.githubusercontent.com/mad01/thismoon/main/tools/humanizer/operating.md): how `humanizer` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [t-man](https://raw.githubusercontent.com/mad01/thismoon/main/tools/t-man/operating.md): how `t-man` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [toss-bin](https://raw.githubusercontent.com/mad01/thismoon/main/tools/toss-bin/operating.md): how `toss-bin` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [clipboard](https://raw.githubusercontent.com/mad01/thismoon/main/tools/clipboard/operating.md): how `clipboard` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [opener](https://raw.githubusercontent.com/mad01/thismoon/main/tools/opener/operating.md): how `opener` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [agent-sync](https://raw.githubusercontent.com/mad01/thismoon/main/tools/agent-sync/operating.md): how `agent-sync` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [srtspec](https://raw.githubusercontent.com/mad01/thismoon/main/tools/srtspec/operating.md): how `srtspec` runs, where its config and state live, its failure modes and the first moves when it breaks
+- [cards](https://raw.githubusercontent.com/mad01/thismoon/main/tools/cards/operating.md): how `cards` runs, where its config and state live, its failure modes and the first moves when it breaks
+
 ## Skills
 
 - [decision-records](https://raw.githubusercontent.com/mad01/thismoon/main/skills/decision-records/SKILL.md): one record per design decision in docs/adr/, pointed at from code
@@ -52,11 +79,21 @@ Everything is one Go module, `github.com/mad01/thismoon`, under the BSD-3-Clause
 - [upgrade-note](https://raw.githubusercontent.com/mad01/thismoon/main/skills/upgrade-note/SKILL.md): writes and checks an upgrade note file in docs/upgrade-notes
 - [worklog](https://raw.githubusercontent.com/mad01/thismoon/main/skills/worklog/SKILL.md): saves and resumes work state across sessions
 
+## Mods
+
+- [Mods](https://raw.githubusercontent.com/mad01/thismoon/main/mods/CLAUDE.md): optional Claude Code mods, installed from the `thismoon` plugin marketplace
+- [session-band](https://raw.githubusercontent.com/mad01/thismoon/main/mods/session-band/README.md): a status line under the prompt that counts belt denials this session
+- [humanizer-gate](https://raw.githubusercontent.com/mad01/thismoon/main/mods/humanizer-gate/README.md): runs humanizer detection on prose as it leaves the session, with a hold dialog on pull request bodies and commit messages
+- [panel-policy](https://raw.githubusercontent.com/mad01/thismoon/main/mods/panel-policy/README.md): runs review and verifier subagents on the review model and counts the agents a turn spawns
+- [loom-pane](https://raw.githubusercontent.com/mad01/thismoon/main/mods/loom-pane/README.md): a status line naming the session's loom role, plus guards that keep an owner inside its own worktree
+- [status-table](https://raw.githubusercontent.com/mad01/thismoon/main/mods/status-table/README.md): draws a reply's status block as a table with a mark and a color per row
+- [ask-box](https://raw.githubusercontent.com/mad01/thismoon/main/mods/ask-box/README.md): draws a reply's ask block as a box, so a go-ahead word or an open question stands out
+
 ## Optional
 
 - [Example config repo](https://raw.githubusercontent.com/mad01/thismoon/main/examples/dotfiles/README.md): a worked private config repo with overlay recipes and an example global CLAUDE.md
-- [Mods](https://raw.githubusercontent.com/mad01/thismoon/main/mods/CLAUDE.md): optional Claude Code mods, installed from the `thismoon` plugin marketplace
 - [Glossary](https://raw.githubusercontent.com/mad01/thismoon/main/CONTEXT.md): the repo-wide terms and the words to avoid
 - [Architecture decision records](https://github.com/mad01/thismoon/tree/main/docs/adr): why the structural decisions went the way they did
 - [Container builds](https://raw.githubusercontent.com/mad01/thismoon/main/docs/CONTAINER-BUILDS.md): package-manager build steps in a throwaway Apple container VM
 - [Security updates](https://raw.githubusercontent.com/mad01/thismoon/main/docs/SECURITY-UPDATES.md): how a dependency advisory reaches a fix
+- [webkit](https://raw.githubusercontent.com/mad01/thismoon/main/webkit/README.md): the shared web component kit the service pages are built from, with one palette and one header

@@ -42,16 +42,28 @@ jobs:
       # llms.txt is the docs index agents and LLM crawlers read. A component,
       # skill or guide with no line there is invisible to them, and a link to
       # a moved file is dead: fail the PR on either.
-      - name: llms.txt covers all components, skills and guides
+      - name: llms.txt covers all components, operating docs, skills, mods and guides
         run: |
           fail=0
-          for f in services/*/README.md tools/*/README.md skills/*/SKILL.md docs/*.md; do
+          for f in services/*/README.md tools/*/README.md services/*/operating.md tools/*/operating.md \
+            skills/*/SKILL.md mods/*/README.md webkit/README.md docs/*.md; do
             grep -qF "/main/${f})" llms.txt || { echo "::error file=llms.txt::${f} has no line in llms.txt"; fail=1; }
           done
           for p in $(grep -o '/main/[^)]*' llms.txt | sed 's|^/main/||'); do
             [ -e "$p" ] || { echo "::error file=llms.txt::llms.txt links to ${p}, which does not exist"; fail=1; }
           done
           exit "$fail"
+
+      # llms-full.txt holds the docs llms.txt links, whole, for an agent that
+      # reads them in one fetch. It is written from those docs, so a doc
+      # change without a rebuild leaves it wrong: fail the PR on a difference.
+      - name: llms-full.txt is up to date
+        run: |
+          make llms-full
+          if [ -n "$(git status --porcelain -- llms-full.txt)" ]; then
+            echo "::error file=llms-full.txt::llms-full.txt is stale: run make llms-full and commit it"
+            exit 1
+          fi
 
       # Serve-bearing components must ship a doctor subcommand
       # (docs/adr/0009). The list is explicit,

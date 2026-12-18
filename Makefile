@@ -17,7 +17,7 @@ NOTES_DIR := docs/upgrade-notes
 RETIRED_COMPONENTS := harvest
 
 .PHONY: build test test-recipes sandbox-settings sandbox-verify fmt-changed install-all components \
-	notes-check notes-generate notes-fill
+	notes-check notes-generate notes-fill llms-full
 
 build:
 	@for c in $(COMPONENTS); do $(MAKE) -C "$$c" build || exit 1; done
@@ -72,6 +72,11 @@ fmt-changed:
 	[ -n "$$dirty" ] || { echo "fmt-changed: changed Go files already formatted"; exit 0; }; \
 	printf '%s\n' "$$dirty" | tr '\n' '\0' | xargs -0 $(GOLINES) -w || exit 1; \
 	printf '%s\n' "$$dirty" | sed 's/^/fmt-changed: formatted /'
+
+# Write llms-full.txt from the docs llms.txt links. CI runs this target and
+# fails the pull request when the committed file differs.
+llms-full:
+	@bash .github/scripts/llms-full.sh
 
 # Check the form of every upgrade note; CI runs this target. A since item may
 # name a component release-please-config.json releases or one in
