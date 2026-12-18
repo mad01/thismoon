@@ -11,8 +11,19 @@ compatibility surface, not an implementation detail.
 
 - `Find(dirs, excludes)` walks every directory concurrently (32 workers),
   records each git repo it hits, and returns them sorted as
-  `Repo{Path, Name, Remote}`. `Name` is the `org/repo` extracted from the
-  origin remote; `excludes` are globs matched against that name.
+  `Repo{Path, Name, Remote, Host}`. `Name` is the `org/repo` extracted from
+  the origin remote; `excludes` are globs matched against that name.
+- The remote comes from the config git itself reads, without running git.
+  A checkout whose `.git` is a file (a linked worktree or a
+  `--separate-git-dir` clone) is followed through its `gitdir:` line and
+  the git directory's `commondir` file, so it gets the same name as a
+  normal clone of the same remote. A directory in `dirs` that is a symlink
+  is walked through, and the paths found stay spelled under it.
+- A repo with no origin remote is named `parentdir/repodir`, with no error.
+  A repo whose git directory or config cannot be read gets the same
+  fallback name, and its read error joins the error `Find` returns next to
+  the full repo list. A caller that must not miss an org (a name guard)
+  can then refuse instead of matching against a short list.
 - `ParseRemote` handles both remote shapes, ssh (`git@host:org/repo.git`)
   and https (`https://host/org/repo.git`), and strips the `.git` suffix.
 - `IsRepo`, `InsideWorkTree`, and `ExpandHome` are the small helpers the
@@ -42,8 +53,9 @@ csl deliberately does **not** use this walker. Indexing scans every checkout
 on the machine often, so csl carries its own subprocess-free BFS
 (`services/csl/internal/repo/finder`) that reads `.git/config` directly and
 also captures the host; it imports only `ExpandHome` from here. The two
-walkers agree on the shape of the result (stop at the first `.git`, name
-from the origin remote, directory-name fallback) without sharing code — see
+walkers agree on the shape of the result (stop at the first `.git`, follow
+a `.git` pointer file to its git directory, name from the origin remote,
+directory-name fallback) without sharing code — see
 `services/csl/docs/architecture.md`, "Repo discovery".
 
 Everything above is walk-time discovery, run while a tool builds a name set

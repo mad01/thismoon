@@ -255,6 +255,16 @@ spec:
 			yaml:    "kind: Component\nmetadata: {name: x}\nspec:\n  access: {sandbox: srt, read: [~/code]}\n",
 			wantMsg: `unknown field "read"`,
 		},
+		{
+			name:    "name with a path as the default label",
+			yaml:    "kind: Component\nmetadata: {name: ../../escaped}\nspec:\n  access: {sandbox: srt}\n",
+			wantMsg: `label "../../escaped" must match`,
+		},
+		{
+			name:    "no name and no label",
+			yaml:    "kind: Component\nspec:\n  access: {sandbox: srt}\n",
+			wantMsg: `label "" must match`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -295,6 +305,52 @@ func TestLoadStandaloneDefaultsLabelToDir(t *testing.T) {
 	}
 	if m.Label != "github-mcp" {
 		t.Fatalf("label = %q, want github-mcp", m.Label)
+	}
+}
+
+// TestLoadRefusesInvalidDefaultLabel: a label Load fills in from a
+// component's name or a directory's name goes through ValidLabel, for both
+// manifest kinds, so no label with a path in it leaves the package.
+func TestLoadRefusesInvalidDefaultLabel(t *testing.T) {
+	tests := []struct {
+		name    string
+		dir     string
+		file    string
+		content string
+		label   string
+	}{
+		{
+			name:    "service-info name",
+			dir:     "widget",
+			file:    ServiceInfoFile,
+			content: "kind: Component\nmetadata: {name: acme/widget}\nspec:\n  access: {sandbox: srt}\n",
+			label:   "acme/widget",
+		},
+		{
+			name:    "standalone directory name",
+			dir:     "my widget",
+			file:    StandaloneFile,
+			content: "sandbox: srt\n",
+			label:   "my widget",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), tt.dir)
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, tt.file)
+			if err := os.WriteFile(path, []byte(tt.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			m, err := Load(path)
+			want := `label "` + tt.label + `" must match`
+			if err == nil || !strings.Contains(err.Error(), want) ||
+				!strings.Contains(err.Error(), path) {
+				t.Fatalf("Load() = %+v, %v; want an error naming %s and %s", m, err, path, want)
+			}
+		})
 	}
 }
 
