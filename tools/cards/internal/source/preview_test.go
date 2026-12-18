@@ -169,6 +169,39 @@ func TestPreviewZeroRequestStopsRun(t *testing.T) {
 	checkTexts(t, p.closeAndTexts(t), "")
 }
 
+// checkFailed checks that got is the one TextMsg of a Fail with want: the
+// error and no text.
+func checkFailed(t *testing.T, got []input.TextMsg, want error) {
+	t.Helper()
+	if len(got) != 1 || got[0].Text != "" || !errors.Is(got[0].Err, want) {
+		t.Errorf("texts = %+v, want one with error %v and no text", got, want)
+	}
+}
+
+func TestPreviewFailSendsItsErrorAtOnceWithoutARun(t *testing.T) {
+	dir := t.TempDir()
+	refused := errors.New("refused")
+	// With a settle this long only a text sent at once can arrive.
+	p := startPreview(t, time.Hour, waitLimit)
+	p.Show(Request{Argv: shArgv(`: >ran`), Dir: dir})
+	p.Fail(refused)
+	p.waitForText(t)
+	checkFailed(t, p.closeAndTexts(t), refused)
+	checkNoFile(t, filepath.Join(dir, "ran"))
+}
+
+func TestPreviewFailStopsRun(t *testing.T) {
+	dir := t.TempDir()
+	refused := errors.New("refused")
+	p := startPreview(t, testSettle, waitLimit)
+	p.Show(Request{Argv: shArgv(`echo $$ >pid; sleep 60 | cat`), Dir: dir})
+	pgid := waitForPID(t, filepath.Join(dir, "pid"))
+	p.Fail(refused)
+	p.waitForText(t)
+	waitGroupGone(t, pgid)
+	checkFailed(t, p.closeAndTexts(t), refused)
+}
+
 func TestPreviewFailedRunSendsTextAndError(t *testing.T) {
 	p := startPreview(t, testSettle, waitLimit)
 	p.Show(Request{Argv: shArgv(`printf partial; echo early >&2; echo broke >&2; exit 3`)})

@@ -113,7 +113,9 @@ and one for each lowercase letter `a` to `z` it offers. An action runs an argv
 short `label` that the footer shows while cards are marked. Any other key
 name in `actions` makes the card invalid. cards replaces control
 characters in all text it draws, so untrusted text such as commit
-messages cannot send escape sequences to your terminal.
+messages cannot send escape sequences to your terminal. A board event
+never passes a card `id` that starts with `-` where the program would
+read it as an option.
 
 `cards docs` prints the full reference: every field and rule, both modes
 and the failure modes. The same text is in [operating.md](operating.md).

@@ -122,6 +122,10 @@ argv, writing an `emit` line).
   as a string gets the id as `$1` and in `CARDS_ID`; only an argv list
   has `{id}` replaced. Card text is untrusted, so a rewrite of the shell
   line would let a card run commands.
+- **A card id never starts an option.** `eventArgv` refuses an id that
+  starts with `-` when an argument of the list starts with `{id}`, and
+  the refusal shows in the panel. Do not add `--` instead: programs treat
+  it differently.
 - **Run actions have no shell.** The argv starts in its own session with
   its output discarded, and cards does not wait for it.
 - **Version probe convention.** `cards version -o json` returns the shared
