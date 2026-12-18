@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -29,8 +28,10 @@ var readfileCmd = &cobra.Command{
 	Short: "Read a file from a repository",
 	Long: `Read a file from a repository with line numbers.
 
-The --repo flag names the repository the file belongs to. The file path is
-relative to the repository root.
+The --repo flag names the repository the file belongs to: a regex on the
+org/repo name, matched without case, that must select one repository. When
+several match, the one whose name equals the flag wins; otherwise the error
+lists the candidates. The file path is relative to the repository root.
 
 --worktree reads from a linked git worktree instead (--worktree . for the
 one you are in), and replaces --repo. Inside a worktree, a --repo that
@@ -38,9 +39,9 @@ selects only its repo reads from the worktree too, and a stderr line says
 so; --no-worktree reads the main checkout.
 
 Examples:
-  csl read internal/cli/root.go --repo thismoon
-  csl read main.go --repo thismoon --start-line 10 --end-line 30
-  csl read README.md --repo thismoon --json
+  csl read internal/cli/root.go --repo mad01/thismoon
+  csl read main.go --repo mad01/thismoon --start-line 10 --end-line 30
+  csl read README.md --repo mad01/thismoon --json
   csl read README.md --worktree ~/.worktrees/thismoon/my-branch
   csl read README.md --worktree .`,
 	Args: cobra.ExactArgs(1),
@@ -49,7 +50,7 @@ Examples:
 
 func init() {
 	readfileCmd.Flags().
-		StringVarP(&readfileRepoFlag, "repo", "r", "", "repository name to read from (required unless --worktree is set)")
+		StringVarP(&readfileRepoFlag, "repo", "r", "", "repository to read from, a regex on the org/repo name that selects one (required unless --worktree is set)")
 	readfileCmd.Flags().
 		IntVar(&readfileStartLineFlag, "start-line", 0, "first line to show (1-based, 0 = start of file)")
 	readfileCmd.Flags().
@@ -60,8 +61,8 @@ func init() {
 }
 
 // readTarget returns the checkout csl read reads from: the worktree the
-// worktree flags choose, announced on w, else the first discovered repo
-// whose name holds --repo.
+// worktree flags choose, announced on w, else the one discovered repo --repo
+// selects, by the rule every single-repo surface shares (finder.MatchOne).
 func readTarget(cfg *config.Config, w io.Writer) (*finder.Repo, error) {
 	choice, err := readfileWorktree.choose(cfg, readfileRepoFlag)
 	if err != nil {
@@ -80,12 +81,14 @@ func readTarget(cfg *config.Config, w io.Writer) (*finder.Repo, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range repos {
-		if strings.Contains(r.Name, readfileRepoFlag) {
-			return &r, nil
-		}
+	if len(repos) == 0 {
+		return nil, errors.New(cfg.EmptyResultHint())
 	}
-	return nil, fmt.Errorf("no repo matching %q found", readfileRepoFlag)
+	repo, err := finder.MatchOne(repos, readfileRepoFlag)
+	if err != nil {
+		return nil, err
+	}
+	return &repo, nil
 }
 
 type readfileLineJSON struct {
