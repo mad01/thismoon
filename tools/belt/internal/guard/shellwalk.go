@@ -42,6 +42,10 @@ type walkStep struct {
 	// in a process of its own that sets nothing in this shell.
 	prose     bool
 	fsmonitor bool
+	// interp marks a command of a heredoc body an interpreter that is no
+	// shell reads (shellWalk.interpText): Python text read as code, which
+	// the git guards still judge.
+	interp bool
 	// defines marks a command that defines a shell function
 	// (definesFunction), which may stand in for git or any later command.
 	defines bool
@@ -862,7 +866,13 @@ func bodyOf(text string, c shellCmd, tokens []string) (shellCmd, []string) {
 
 // stepFor builds the step fn sees for one command that is no cd, run from
 // git's directory dir.
-func (w *shellWalk) stepFor(c shellCmd, tokens []string, in pipeIn, dir string, defines bool) walkStep {
+func (w *shellWalk) stepFor(
+	c shellCmd,
+	tokens []string,
+	in pipeIn,
+	dir string,
+	defines bool,
+) walkStep {
 	targets := make([]string, 0, len(c.targets))
 	for _, t := range c.targets {
 		targets = append(targets, t.token())
@@ -871,7 +881,7 @@ func (w *shellWalk) stepFor(c shellCmd, tokens []string, in pipeIn, dir string, 
 		tokens: tokens, dir: dir, configEnv: w.configEnv, targets: targets, defines: defines,
 		redirs: c.redirs, targetWords: c.targets,
 		pipedConfig: in.namesConfig, words: c.words, cwd: w.dir, cwdSure: w.dirSure(),
-		stdinRedirected: c.stdinRedirected(), scriptOf: w.script,
+		stdinRedirected: c.stdinRedirected(), scriptOf: w.script, interp: w.interpText,
 	}
 	*w.steps++
 	step.id = *w.steps
@@ -1101,7 +1111,7 @@ func (w *shellWalk) walkTokens(command string, unread bool, fn func(walkStep)) {
 			w.mem.noteAliasConfig(tokens)
 			fn(walkStep{
 				tokens: tokens, dir: w.gitDir(tokens), configEnv: w.configEnv, unread: unread,
-				opaque: opacity{what: w.tokenAlias(tokens)},
+				opaque: opacity{what: w.tokenAlias(tokens)}, interp: w.interpText,
 			})
 		}
 		w.heredoc = w.heredoc || opensHeredoc(seg.text)

@@ -1688,7 +1688,11 @@ Blocks git commands that throw away uncommitted work.
   target, else the session cwd, with `$PWD` and `$(git rev-parse
   --show-toplevel)` read as git-push-main reads them. Heredoc bodies are
   read as git-push-main reads them, so a commit or tag message may name
-  `reset --hard` in plain words, and a PR body may in a code span. So are
+  `reset --hard` in plain words, and a PR body may in a code span. A
+  heredoc an interpreter reads is read for the git commands it may hand a
+  shell, so a git word in a Python string counts. A command that is one
+  Python heredoc script-deny-list proves inert (`python3 -I - <<'EOF'`)
+  runs no git and passes, and a denial for any other says so. So are
   a wrapped command, an `eval` or a `sh -c` in a group, a loop, an `if` or
   a function's body, and an `xargs` that runs its items as code.
 - **Reads reset, clean, checkout and switch options as git does.** Each
@@ -1917,6 +1921,24 @@ Blocks git commands that throw away uncommitted work.
   the proof: `checkout-index --prefix`, `apply --unsafe-paths` or
   `--build-fake-ancestor`, and `read-tree --index-output`. `allow_repos`
   exempts repos by canonical identity.
+- **Checks the ignored files a clean tree hides.** git status lists no
+  ignored file, yet a `reset --hard` or `--merge`, a `read-tree -u`, a
+  checkout or restore from a tree, and a forced checkout or switch
+  overwrite an ignored file where the tree they write from tracks its path
+  (git 2.56). On a clean tree belt lists the paths that tree has and the
+  index lacks (`git diff-index --cached`). It denies when an ignored file
+  stands at one, or a file stands where one needs a directory. Ignored
+  build output the tree does not track passes, so `git fetch && git reset
+  --hard origin/main` still passes. The tree is read before the command
+  runs, so a fetch in the same command that moves the ref is not seen. A
+  ref that same fetch creates cannot be read yet, so `git fetch origin
+  x:refs/remotes/origin/newb && git reset --hard origin/newb` denies when
+  any ignored file stands in the tree. A source belt cannot read (a
+  variable, a `read-tree` of two trees) passes only when no ignored file
+  stands in the tree. `checkout -f -` and `switch -f -` are read as a move
+  to `@{-1}`. A plain checkout or switch, a `git merge other` and a `git
+  reset --keep other` overwrite an ignored file too, but they are no
+  discard here and pass.
 - **Denies a stash drop or clear on any tree.** The loss is the stash
   entry, not the tree. Every worktree of a repo shares one stash list, so
   an entry may be another session's set-aside work. A dropped entry comes
@@ -2090,6 +2112,19 @@ Blocks git commands that throw away uncommitted work.
   word does. For an alias it is so when the body may run `stash`, `reflog`
   or `update-ref`. A plain alias body led by another builtin (`log $Y`)
   keeps the entries, since git splits it without a shell.
+- **Passes a lookup of git whose output runs nowhere.** `which git`,
+  `type -a git` and zsh's `whence` and `where` name git and run nothing.
+  One passes when nothing in the command can run what it prints. Every
+  command is then a simple one, with no pipe, redirection, heredoc,
+  subshell or group, and each is a lookup, a read-only command, `command
+  -v`, git, `cd` or `pwd`. A lookup alone may send its output to the
+  literal `/dev/null` or copy one stream onto the other (`2>&1`, `1>&2`),
+  so `which git >/dev/null 2>&1` passes. A substitution stands only in an
+  argument of a lookup or read-only command (`ls -la $(which git)`).
+  Anywhere else the printed path may become a command, so `$(which git)
+  stash clear`, `G=$(which git); $G stash clear`, `which git | xargs ...`
+  and `which git > x.sh; sh x.sh` keep the deny, as does a redirection to a
+  variable, a process substitution or a `>&` to a word.
 - **Passes a dirty tree when nothing is lost.** A checkout or restore of
   paths, a `clean -f`, a `reset --hard [<commit>]`, a `reset --merge
   [<commit>]`, a `merge --abort` and the six tree writers
