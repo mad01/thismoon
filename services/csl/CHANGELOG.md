@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.48.1](https://github.com/mad01/thismoon/compare/csl/v0.48.0...csl/v0.48.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **csl:** run git without repo-set fsmonitor and hooks, keep the daemon socket private ([#711](https://github.com/mad01/thismoon/issues/711)) ([83eea89](https://github.com/mad01/thismoon/commit/83eea89823fb94b3f65a31a2999a589a51b31f00))
+* **httpserve:** guard csl web and events against foreign hosts and cross-site requests ([#708](https://github.com/mad01/thismoon/issues/708)) ([828c25c](https://github.com/mad01/thismoon/commit/828c25c373d7cda56c414132a548a984f0717b90))
+
 ## [0.48.0](https://github.com/mad01/thismoon/compare/csl/v0.47.0...csl/v0.48.0) (2026-12-12)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/mad01/thismoon/compare/d-man/v0.10.0...d-man/v0.10.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **d-man:** write root-side state through a directory handle ([#709](https://github.com/mad01/thismoon/issues/709)) ([903ff01](https://github.com/mad01/thismoon/commit/903ff01e302f53f4422ee118d16f4b48fa48fee0))
+
 ## [0.10.0](https://github.com/mad01/thismoon/compare/d-man/v0.9.5...d-man/v0.10.0) (2026-12-12)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/mad01/thismoon/compare/worklog/v0.14.0...worklog/v0.14.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **worklog:** keep key and repo names inside the store ([#710](https://github.com/mad01/thismoon/issues/710)) ([e3fe6e7](https://github.com/mad01/thismoon/commit/e3fe6e70293cf47be89275c5e962c065563eb3a1))
+
 ## [0.14.0](https://github.com/mad01/thismoon/compare/worklog/v0.13.0...worklog/v0.14.0) (2026-12-06)
 
 

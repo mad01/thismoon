@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/mad01/thismoon/compare/cards/v0.7.1...cards/v0.7.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **cards:** refuse a card id that would start an option ([#712](https://github.com/mad01/thismoon/issues/712)) ([36db303](https://github.com/mad01/thismoon/commit/36db3039ea9252905c198c786011afe2df67d793))
+
 ## [0.7.1](https://github.com/mad01/thismoon/compare/cards/v0.7.0...cards/v0.7.1) (2026-12-11)
 
 
