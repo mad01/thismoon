@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/mad01/thismoon/compare/speak/v0.17.0...speak/v0.18.0) (2026-12-18)
+
+
+### Features
+
+* list the other MCP servers in the MCP registry ([#739](https://github.com/mad01/thismoon/issues/739)) ([e5f37b3](https://github.com/mad01/thismoon/commit/e5f37b3f2fd0e62c2d3f18e74a02bcc09faf5eff))
+
 ## [0.17.0](https://github.com/mad01/thismoon/compare/speak/v0.16.1...speak/v0.17.0) (2026-12-12)
 
 
