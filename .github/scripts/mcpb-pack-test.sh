@@ -81,4 +81,13 @@ for server_json in "$root"/services/*/server.json "$root"/tools/*/server.json; d
   count=$((count + 1))
 done
 [ "$count" -gt 0 ] || fail "no server.json found under services/ or tools/"
+
+# A component whose CLI has an mcp subcommand ships an MCP server, so it has
+# a server.json: without one its release publishes nothing to the registry.
+for component in "$root"/services/*/ "$root"/tools/*/; do
+  if grep -rEq --include='*.go' --exclude='*_test.go' 'Use:[[:space:]]+"mcp"' "$component"; then
+    [ -f "${component}server.json" ] \
+      || fail "${component#"$root"/} has an mcp subcommand and no server.json"
+  fi
+done
 printf 'PASS: %d server.json\n' "$count"
