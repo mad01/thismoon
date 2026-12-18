@@ -192,7 +192,7 @@ jobs:
     runs-on: macos-15
     permissions:
       contents: write # upload assets to the GitHub Release
-      id-token: write # cosign keyless signing via GitHub OIDC
+      id-token: write # cosign keyless signing and the MCP registry login, both via GitHub OIDC
     strategy:
       fail-fast: false
       matrix:
@@ -251,9 +251,19 @@ jobs:
                 -o "dist/${name}" "./${COMPONENT_PATH}/cmd/${name}"
             fi
             tar -C dist -czf "dist/${name}_${version}_${goos}_${goarch}.tar.gz" "$name"
+            # A component with a server.json lists its MCP server in the MCP
+            # registry: pack the same binary as an MCPB bundle and fill the
+            # manifest to publish, kept out of dist/ so no glob uploads it.
+            if [ -f "${COMPONENT_PATH}/server.json" ]; then
+              .github/scripts/mcpb-pack.sh "${COMPONENT_PATH}/server.json" "dist/${name}" "$TAG" mcpb
+              mv mcpb/*.mcpb dist/
+            fi
             rm "dist/${name}"
           done
-          cd dist && shasum -a 256 ./*.tar.gz > checksums.txt
+          # nullglob: most components have no bundle, and the pattern must
+          # then expand to nothing instead of a literal name.
+          shopt -s nullglob
+          cd dist && shasum -a 256 ./*.tar.gz ./*.mcpb > checksums.txt
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
@@ -269,7 +279,35 @@ jobs:
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" dist/*.tar.gz dist/checksums.txt dist/checksums.txt.bundle --clobber
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" dist/*.tar.gz dist/*.mcpb dist/checksums.txt dist/checksums.txt.bundle --clobber
+
+      # The registry entry points at the bundle uploaded above, so this runs
+      # last. mcp-publisher is pinned and its Sigstore bundle checked before
+      # it runs. The login uses this job's GitHub OIDC token, which proves
+      # the io.github.mad01 name space, and comes right before the publish
+      # because the registry token is short-lived. --skip-existing keeps a
+      # re-run of the same tag green.
+      - name: Publish to the MCP registry
+        if: ${{ hashFiles(format('{0}/server.json', matrix.path)) != '' }}
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.37
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_darwin_arm64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          ./mcp-publisher validate mcpb/server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing mcpb/server.json
 
   # Writes each released version into the upgrade notes ("belt unreleased"
   # becomes "belt 2.21.0"), rebuilds docs/UPGRADING.md on every release, and
