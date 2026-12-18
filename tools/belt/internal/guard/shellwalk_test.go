@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -142,7 +143,7 @@ func TestGitDiscardWrapped(t *testing.T) {
 			g := NewGitDiscard(config.Config{})
 			g.resolveRepo = func(string) string { return "github.com/mad01/thismoon" }
 			g.emit = func(notify.Event) {}
-			g.status = func(string, ...string) (string, bool) { return " M file.go", true }
+			g.status = func(context.Context, string, ...string) (string, bool) { return " M file.go", true }
 			command := strings.NewReplacer("push origin ma\\\nin", "reset --hard",
 				"push origin \\\nmain", "reset --hard", "push origin 'main'", "reset --hard",
 				`push origin "main"`, "reset --hard", "push origin main", "reset --hard").
@@ -971,7 +972,7 @@ func dirtyDiscardGuard() *GitDiscard {
 	g := NewGitDiscard(config.Config{})
 	g.resolveRepo = func(string) string { return "github.com/mad01/thismoon" }
 	g.emit = func(notify.Event) {}
-	g.status = func(string, ...string) (string, bool) { return " M file.go", true }
+	g.status = func(context.Context, string, ...string) (string, bool) { return " M file.go", true }
 	return g
 }
 

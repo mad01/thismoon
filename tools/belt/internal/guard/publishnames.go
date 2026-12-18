@@ -1,7 +1,9 @@
 package guard
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -37,9 +39,11 @@ type PublishInternalNames struct {
 	// on any failure. Every repo, branch, and commit lookup goes through it.
 	// Injectable for tests.
 	git func(dir string, args ...string) string
-	// readFile reads a file a command references (--body-file, commit -F).
-	// Injectable for tests.
-	readFile func(path string) (string, error)
+	// openFile opens a file a command references (--body-file, commit -F,
+	// a release asset) for reading: errNotOpened for one that is missing or
+	// not a regular file, any other error for a regular file belt cannot
+	// open. Injectable for tests.
+	openFile func(path string) (referencedReader, error)
 	// emit sends the soft-mode warning to the events service. Injectable
 	// for tests.
 	emit emitFunc
@@ -52,7 +56,7 @@ func NewPublishInternalNames(cfg config.Config, event string) *PublishInternalNa
 		cfg:      cfg,
 		event:    event,
 		git:      gitOutput,
-		readFile: readFileString,
+		openFile: openReferenced,
 		emit:     notify.EmitSync,
 	}
 }
@@ -67,6 +71,10 @@ type publication struct {
 	repo   string // canonical target repo; "" when the action has none (a gist, a new repo)
 	where  string // the part carrying the text: "branch name x", "commit 1a2b3c4 message", "field body"
 	text   string
+	// unread marks a file the check's budget stopped belt from reading in
+	// full (readReferenced), and failed one belt could not read at all: its
+	// text is unknown, so the check denies.
+	unread, failed bool
 }
 
 // Check collects the text the tool call would publish, then matches the
@@ -87,9 +95,12 @@ func (g *PublishInternalNames) Check(in Input) *Denial {
 	if m.empty() {
 		return nil
 	}
-	var first *publication
+	var first, unread *publication
 	var found []string
 	for i := range pubs {
+		if pubs[i].unread && unread == nil {
+			unread = &pubs[i]
+		}
 		hits := m.hits(pubs[i].text)
 		if len(hits) == 0 {
 			continue
@@ -99,24 +110,45 @@ func (g *PublishInternalNames) Check(in Input) *Denial {
 		}
 		found = append(found, pubs[i].where+": "+summarizeHits(hits))
 	}
-	if first == nil {
-		return nil
+	switch {
+	case first != nil:
+		target := "a public repo"
+		if first.repo != "" {
+			target = "public repo " + first.repo
+		}
+		return g.deny(first, fmt.Sprintf("%s would publish internal names to %s (%s). "+
+			"Internal org/repo/host names must never reach a public repo — "+
+			"rename, reword, or drop them before retrying.",
+			first.action, target, strings.Join(found, "; ")))
+	case unread != nil && unread.failed:
+		return g.deny(unread, fmt.Sprintf("%s would publish the %s, which belt cannot read, "+
+			"so it cannot tell what the file holds. "+
+			"Let the user run it with ! <command> in the prompt.",
+			unread.action, unread.where))
+	case unread != nil:
+		return g.deny(
+			unread,
+			fmt.Sprintf("%s would publish more text than belt can check in time: "+
+				"it stops at the %s, past the %d KiB of files one check reads. "+
+				"A file passes unread only in a binary format belt knows (%s). "+
+				"Split the command so each part names fewer files, "+
+				"or let the user run it with ! <command> in the prompt.",
+				unread.action, unread.where, maxReferencedBytes>>10, binaryFormatNames),
+		)
 	}
-	target := "a public repo"
-	if first.repo != "" {
-		target = "public repo " + first.repo
-	}
-	reason := fmt.Sprintf("%s would publish internal names to %s (%s). "+
-		"Internal org/repo/host names must never reach a public repo — "+
-		"rename, reword, or drop them before retrying.",
-		first.action, target, strings.Join(found, "; "))
+	return nil
+}
+
+// deny is the verdict on the publication at with reason: a denial, or in
+// soft mode a warning and a pass.
+func (g *PublishInternalNames) deny(at *publication, reason string) *Denial {
 	if g.cfg.Guards[PublishInternalNamesID].Soft() {
 		g.emit(warning(
 			"publish-internal-names (soft)",
 			fmt.Sprintf("belt[%s]: %s Allowed (soft mode).", PublishInternalNamesID, reason),
 			map[string]string{
 				"guard": PublishInternalNamesID,
-				"repo":  first.repo,
+				"repo":  at.repo,
 				"event": g.event,
 			},
 		))
@@ -244,16 +276,17 @@ func (g *PublishInternalNames) bashPublications(in Input) []publication {
 		return nil
 	}
 	var pubs []publication
+	files := newFileBudget()
 	walkSegments(in.Command, in.Cwd, func(tokens []string, cwd string) {
 		for i, tok := range tokens {
 			switch {
 			case isGitWord(tok):
 				if c, ok := parseGitCmd(tokens[i+1:], cwd); ok {
-					pubs = append(pubs, g.gitPublications(in.Command, c)...)
+					pubs = append(pubs, g.gitPublications(in.Command, c, files)...)
 				}
 			case tok == "gh":
 				if c, ok := parseGh(tokens[i+1:]); ok {
-					pubs = append(pubs, g.ghPublications(in.Command, c, cwd)...)
+					pubs = append(pubs, g.ghPublications(in.Command, c, cwd, files)...)
 				}
 			default:
 				continue
@@ -268,13 +301,17 @@ func (g *PublishInternalNames) bashPublications(in Input) []publication {
 // directory the parser placed it. An unknown directory scans nothing: g.git
 // answers "" for an empty dir rather than running in belt's own process cwd
 // (docs/adr/0058).
-func (g *PublishInternalNames) gitPublications(command string, c gitInvocation) []publication {
+func (g *PublishInternalNames) gitPublications(
+	command string,
+	c gitInvocation,
+	files *fileBudget,
+) []publication {
 	dir := c.dir
 	switch c.sub {
 	case "push":
 		return g.pushPublications(c, dir)
 	case "commit":
-		return g.commitPublications(command, c, dir)
+		return g.commitPublications(command, c, dir, files)
 	case "tag":
 		return g.tagPublications(command, c, dir)
 	case "checkout", "switch", "branch", "worktree":
@@ -322,6 +359,7 @@ func (g *PublishInternalNames) commitPublications(
 	command string,
 	c gitInvocation,
 	dir string,
+	files *fileBudget,
 ) []publication {
 	hasMessage := hasFlag(c.args, "-m", "--message")
 	file, _ := flagValue(c.args, "-F", "--file")
@@ -333,12 +371,10 @@ func (g *PublishInternalNames) commitPublications(
 		return nil
 	}
 	pubs := []publication{{action: "git commit", repo: repo, where: "command text", text: command}}
-	if body, ok := g.readReferenced(dir, file); ok {
-		pubs = append(pubs, publication{
-			action: "git commit", repo: repo, where: "message file " + file, text: body,
-		})
-	}
-	return pubs
+	body, read := g.readReferenced(files, dir, file)
+	return append(
+		pubs,
+		referencedPublication("git commit", repo, "message file "+file, body, read)...)
 }
 
 // tagPublications covers tag creation: the name and any -m message. Listing,
@@ -603,17 +639,23 @@ type ghInvocation struct {
 var ghPublishing = map[string][]string{
 	"pr":      {"create", "edit", "comment", "review", "merge", "close", "reopen"},
 	"issue":   {"create", "edit", "comment", "close", "reopen", "develop"},
-	"release": {"create", "edit"},
+	"release": {"create", "edit", "upload"},
 	"repo":    {"create", "edit", "rename"},
 	"gist":    {"create", "edit", "rename"},
 	"label":   {"create", "edit"},
 	"api":     nil,
 }
 
+// ghNewAlias are the groups whose create gh also runs as `new`, as `gh
+// <group> create --help` lists under ALIASES (gh 2.106).
+var ghNewAlias = wordSet("pr issue release repo gist")
+
 // parseGh reads the tokens after `gh`: the first two non-flag tokens are
-// the group and subcommand. ok is false when no group follows.
+// the group and subcommand, with the value of a -R or --repo before either
+// left out (ghPositionals) and gh's `new` alias read as create. ok is false
+// when no group follows.
 func parseGh(tokens []string) (ghInvocation, bool) {
-	pos := positionals(tokens)
+	pos := ghPositionals(tokens)
 	if len(pos) == 0 {
 		return ghInvocation{}, false
 	}
@@ -621,7 +663,27 @@ func parseGh(tokens []string) (ghInvocation, bool) {
 	if len(pos) > 1 {
 		c.sub = pos[1]
 	}
+	if c.sub == "new" && ghNewAlias[c.group] {
+		c.sub = "create"
+	}
 	return c, true
+}
+
+// ghPositionals is positionals with the value of each `-R <repo>` and
+// `--repo <repo>` left out: gh reads the flag before the group as well as
+// after it, so `gh -R o/r pr create` names group pr. `--repo=o/r` and
+// `-Ro/r` are one flag token already.
+func ghPositionals(tokens []string) []string {
+	var pos []string
+	for i := 0; i < len(tokens); i++ {
+		switch tok := tokens[i]; {
+		case tok == "-R" || tok == "--repo":
+			i++
+		case !strings.HasPrefix(tok, "-"):
+			pos = append(pos, tok)
+		}
+	}
+	return pos
 }
 
 // publishes reports whether the invocation is one of the publishing
@@ -644,11 +706,12 @@ func (c ghInvocation) label() string {
 
 // ghPublications covers the gh CLI: the invocation's own text (title, body,
 // head, tag, heredoc bodies are all in the command) plus the files it
-// reads a body from.
+// reads text from, out of the check's files budget.
 func (g *PublishInternalNames) ghPublications(
 	command string,
 	c ghInvocation,
 	cwd string,
+	files *fileBudget,
 ) []publication {
 	if !c.publishes() {
 		return nil
@@ -659,11 +722,8 @@ func (g *PublishInternalNames) ghPublications(
 	}
 	pubs := []publication{{action: c.label(), repo: repo, where: "command text", text: command}}
 	for _, file := range c.files() {
-		if body, ok := g.readReferenced(cwd, file); ok {
-			pubs = append(pubs, publication{
-				action: c.label(), repo: repo, where: "file " + file, text: body,
-			})
-		}
+		body, read := g.readReferenced(files, cwd, file)
+		pubs = append(pubs, referencedPublication(c.label(), repo, "file "+file, body, read)...)
 	}
 	return pubs
 }
@@ -682,11 +742,11 @@ func (g *PublishInternalNames) ghPublications(
 // than github.com exempts any call the way an internal remote does: it is
 // checked right after -R/--repo, before the named repo and the floor.
 func (g *PublishInternalNames) ghTarget(c ghInvocation, cwd string) (repo string, public bool) {
-	if v, ok := flagValue(c.args, "-R", "--repo"); ok {
+	if v, ok := c.flagValue("-R", "--repo"); ok {
 		repo = ghRepoArg(v)
 		return repo, g.guarded(repo)
 	}
-	if host, ok := flagValue(c.args, "--hostname"); ok && host != "github.com" {
+	if host, ok := c.flagValue("--hostname"); ok && host != "github.com" {
 		return "", false
 	}
 	if repo = c.namedRepo(); repo != "" {
@@ -773,38 +833,157 @@ func ghRepoArg(v string) string {
 	return ""
 }
 
-// files lists the paths a gh call reads text from: body/notes/input file
-// flags, `key=@path` field values, and the file arguments of gist create.
+// files lists the paths a gh call reads text from: the file flags'
+// values (ghFileFlags), `key=@path` field values, the file arguments of
+// gist create, and the asset files of release create and upload, after the
+// tag. The flag values and the operands come from one reading of the
+// call's words (readArgs), so no word is taken for neither.
 func (c ghInvocation) files() []string {
-	files := flagValues(c.args, "--body-file", "-F", "--notes-file", "--input")
+	a := c.readArgs()
+	files := a.valuesOf(ghFileFlags...)
 	for _, tok := range c.args {
 		if _, path, ok := strings.Cut(tok, "=@"); ok && path != "" {
 			files = append(files, path)
 		}
 	}
-	if c.group == "gist" && c.sub == "create" {
-		if pos := positionals(c.args); len(pos) > 2 {
-			files = append(files, pos[2:]...)
+	switch {
+	case c.group == "gist" && c.sub == "create":
+		if len(a.operands) > 2 {
+			files = append(files, a.operands[2:]...)
+		}
+	case c.group == "release" && (c.sub == "create" || c.sub == "upload"):
+		if len(a.operands) > 3 {
+			for _, asset := range a.operands[3:] {
+				files = append(files, assetFile(asset))
+			}
 		}
 	}
 	return files
 }
 
+// flagValue returns the value the first of the flags is given in the call
+// (readArgs).
+func (c ghInvocation) flagValue(flags ...string) (string, bool) {
+	values := c.readArgs().valuesOf(flags...)
+	if len(values) == 0 {
+		return "", false
+	}
+	return values[0], true
+}
+
+// assetFile is the file a release asset argument names: gh reads the text
+// from a `#` past the first character as the asset's display label.
+func assetFile(arg string) string {
+	if i := strings.IndexByte(arg, '#'); i > 0 {
+		return arg[:i]
+	}
+	return arg
+}
+
 // --- shared token helpers -------------------------------------------------
 
-// readReferenced reads a file a command names, resolved against dir. A
-// missing or unreadable file (or "-" for stdin) contributes nothing: the
-// same command may be creating it, and its text is then in the command.
-func (g *PublishInternalNames) readReferenced(dir, path string) (string, bool) {
+// maxReferencedBytes is how much text one check reads from the files a
+// command names, all of them together, in the order the command names
+// them. Each blocked name is matched over all the text on its own, so the
+// cost grows with the name set as well, and this bound keeps a call that
+// names a large file, or many, well inside the hook's timeout. A file it
+// stops belt from reading in full denies (readReferenced).
+const maxReferencedBytes = 256 << 10
+
+// fileBudget is what one check has left of maxReferencedBytes, and what it
+// made of each file it read, by resolved path.
+type fileBudget struct {
+	left int64
+	read map[string]referencedFile
+}
+
+// referencedFile is one file's reading: its text and what it was.
+type referencedFile struct {
+	body string
+	read fileRead
+}
+
+func newFileBudget() *fileBudget {
+	return &fileBudget{left: maxReferencedBytes, read: map[string]referencedFile{}}
+}
+
+// fileRead is what readReferenced made of a file a command names.
+type fileRead int
+
+const (
+	fileSkipped fileRead = iota // nothing to scan: missing, not regular, or a known binary
+	fileText                    // read whole, within the budget
+	fileOver                    // a file past what is left of the budget
+	fileFailed                  // a regular file belt could not read
+)
+
+// readReferenced reads a file a command names, resolved against dir, out
+// of what is left of the check's budget. A missing file (or "-" for stdin)
+// and one that is not a regular file contribute nothing: the same command
+// may be creating it, and its text is then in the command. A file in a
+// binary format belt knows (knownBinary) is neither scanned nor charged,
+// and only as much of it is read as its header check needs. Any other file
+// is scanned byte for byte, as it is published, a NUL, an uncompressed tar
+// or an unknown format included, and a UTF-16 file with a byte order mark
+// is decoded as well (referencedText). One longer than what is left is
+// fileOver, and a regular file belt fails to read is fileFailed: belt
+// cannot tell what it holds, so the check denies. A file named again gets
+// its first reading back, with no read and no charge, so a call that names
+// one file many times costs one read.
+func (g *PublishInternalNames) readReferenced(b *fileBudget, dir, path string) (string, fileRead) {
 	path, ok := ReferencedPath(dir, path)
 	if !ok {
-		return "", false
+		return "", fileSkipped
 	}
-	body, err := g.readFile(path)
-	if err != nil {
-		return "", false
+	if f, ok := b.read[path]; ok {
+		return f.body, f.read
 	}
-	return body, true
+	body, read := g.readNew(b, path)
+	b.read[path] = referencedFile{body: body, read: read}
+	return body, read
+}
+
+// readNew is readReferenced's reading of a file the check has not read.
+func (g *PublishInternalNames) readNew(b *fileBudget, path string) (string, fileRead) {
+	f, err := g.openFile(path)
+	switch {
+	case errors.Is(err, errNotOpened):
+		return "", fileSkipped
+	case err != nil:
+		return "", fileFailed
+	}
+	defer func() { _ = f.Close() }()
+	size := f.Size()
+	switch {
+	case knownBinary(f, size):
+		return "", fileSkipped
+	case size > b.left:
+		return "", fileOver
+	}
+	body, err := io.ReadAll(io.NewSectionReader(f, 0, b.left+1))
+	switch {
+	case err != nil:
+		return "", fileFailed
+	case int64(len(body)) > b.left:
+		return "", fileOver
+	}
+	b.left -= int64(len(body))
+	return referencedText(body), fileText
+}
+
+// referencedPublication is the publication of the file a command names,
+// when it has one to scan: its text, or none when the budget stopped belt
+// from reading it (publication.unread).
+func referencedPublication(action, repo, where, body string, read fileRead) []publication {
+	switch read {
+	case fileText:
+		return []publication{{action: action, repo: repo, where: where, text: body}}
+	case fileOver, fileFailed:
+		return []publication{{
+			action: action, repo: repo, where: where, unread: true, failed: read == fileFailed,
+		}}
+	}
+	return nil
 }
 
 // ReferencedPath resolves a file path a command names against dir: ~
@@ -858,18 +1037,50 @@ func (c GhCall) Files() []string {
 	return ghInvocation{group: c.Group, sub: c.Sub, args: c.Args}.files()
 }
 
-// FlagValues returns every value the call gives any of the flags.
+// FlagValues returns every value the call gives any of the flags, read as
+// gh reads its words (readArgs).
 func (c GhCall) FlagValues(flags ...string) []string {
-	return flagValues(c.Args, flags...)
+	return ghInvocation{group: c.Group, sub: c.Sub, args: c.Args}.readArgs().valuesOf(flags...)
 }
 
-// readFileString is the real readFile backend.
-func readFileString(path string) (string, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
+// errNotOpened is openReferenced's error for a file that is missing or not
+// a regular file.
+var errNotOpened = errors.New("not a regular file")
+
+// referencedReader is a file the publish guard reads: what it holds at an
+// offset, and its size.
+type referencedReader interface {
+	io.ReaderAt
+	io.Closer
+	Size() int64
+}
+
+// sizedFile is an open regular file with the size it had when belt opened
+// it.
+type sizedFile struct {
+	*os.File
+	size int64
+}
+
+func (f sizedFile) Size() int64 { return f.size }
+
+// openReferenced is the real openFile backend: the regular file at path. A
+// FIFO, a socket or a device is never read, since a read of one may never
+// end (openRegularFile).
+func openReferenced(path string) (referencedReader, error) {
+	f, err := openRegularFile(path)
+	if errors.Is(err, errNotRegular) {
+		return nil, errNotOpened
 	}
-	return string(b), nil
+	if err != nil {
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return sizedFile{File: f, size: fi.Size()}, nil
 }
 
 // hasFlag reports whether any of the flags appears among the args, in bare

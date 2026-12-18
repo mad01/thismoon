@@ -1055,6 +1055,40 @@ then run the file" bypass.
   `$ZSH_NAME`, any name that ends in `SHELL`, and a variable the command
   sets to an interpreter (`S=sh`, `B=/bin/bash`). A command word in
   `$'…'` reads as its value, so `$'bash' -c` is bash.
+- **A script a scanned script runs is read too.** When `a.sh` holds `bash
+  b.sh`, `sh b.sh`, `bash < b.sh`, `./b.sh`, `source b.sh` or `. b.sh`
+  (behind a wrapper or a reserved word too), or pipes it into an
+  interpreter through `cat`, `head` or `tail` (`cat b.sh | bash`), `b.sh`
+  is scanned as `a.sh` is, and so is a script `b.sh` runs. A relative path is read from the
+  payload cwd, where the script runs, and from the script's own folder,
+  where a script that changes into it runs. A file run by its path counts
+  when it is a script, as in the call itself. A path only the shell can
+  expand (`"$(dirname "$0")/b.sh"`) names no file belt can open, so it is
+  passed over like a missing file. Each file is read once per call, so a
+  loop of scripts ends, and a run repeated in the text is looked at once.
+  The reading goes 8 files deep, counting the one the call runs, and
+  looks at up to 1,024 nested run targets. Each target costs at most two
+  opens, the shebang peek and the read, so the hook ends well inside its
+  timeout however many runs a script holds.
+- **One call reads at most 1 MiB of script text.** The budget covers every
+  script file of the call, the ones it runs itself and the ones they run:
+  `bash a.sh; bash b.sh` shares it as `bash outer.sh` running both does.
+  The second reading of a call for bash 5 shares it too, and reads no file
+  the first one read. Matching shell lines against a full settings deny
+  list costs seconds per MiB, so this keeps the hook well inside its
+  timeout.
+- **Denies what its limits stop it from reading.** A script file longer
+  than what is left of the 1 MiB, a single one over 1 MiB included, a new
+  nested run target past the 1,024th, and a script file one level past 8
+  files deep each deny. The reason says the command runs more script text
+  than belt can check in time, and to split the command or let the user
+  run it with `!`. A file the call already read, read again, does not
+  count, and a missing file past 8 deep runs nothing.
+- **Only a regular file is opened.** A script a call or a script runs
+  that is a FIFO, a socket or a device is passed over like a missing
+  file. Opening a FIFO waits for a writer, so belt looks at the file
+  first, opens it without waiting, and looks again at what it opened. A
+  regular file belt fails to open or read denies.
 - **A lone `-` names standard input as the script** to `python`, `perl`,
   `ruby`, `node`, `osascript` and `uv run`. The words after it are the
   script's arguments, not files, so `python3 -I - data.txt <<'EOF'` scans
@@ -1467,8 +1501,11 @@ then run the file" bypass.
 - **Why it exists**: the permission system judges the literal command line.
   `bash cleanup.sh` looks harmless even when the script runs `kubectl
   delete`.
-- **Fails open**: unreadable files, files over 1 MiB, `python -m`, and paths
-  under `exclude_paths` are all allowed. Known holes are documented in the
+- **Fails open**: missing files, `python -m`, and paths under
+  `exclude_paths` are all allowed, a nested script among them. So is a
+  file that is not a regular one. A file past the limits above denies
+  instead, and so does a regular script file belt fails to open or read,
+  since belt cannot tell what it runs. Known holes are documented in the
   component CLAUDE.md; the fix is adding `extra_patterns` (or a `re:`
   pattern), not a bigger parser.
 
@@ -1522,9 +1559,13 @@ two events.
   creation (`checkout -b`, `switch -c`, `branch <name>`, `worktree add -b`),
   and the gh subcommands that write: `pr create/edit/comment/review/merge/close/
   reopen`, `issue create/edit/comment/close/reopen/develop`, `release
-  create/edit`, `repo create/edit/rename`, `gist create/edit/rename`,
-  `label create/edit`, and every `gh api`. `pr view`, `pr list`, `pr
-  checkout`, `repo clone` read and pass.
+  create/edit/upload`, `repo create/edit/rename`, `gist create/edit/rename`,
+  `label create/edit`, and every `gh api`. gh's own `new` alias of
+  `create` for `pr`, `issue`, `release`, `repo` and `gist` reads as
+  create, so `gh pr new` and `gh gist new` count. A `-R` or `--repo`
+  before the group names the repo, as gh reads it, so `gh -R o/r pr
+  create` counts too. `pr view`, `pr list`,
+  `pr checkout`, `repo clone` read and pass.
 - **Fires on the `external-text` event** for every MCP tool the matcher
   routes there whose operation is not a read verb (`get`, `list`, `search`,
   `read`, `fetch` at either end of the name). Every string in the call's
@@ -1565,8 +1606,38 @@ two events.
 - **Command text, not one flag**: commits, tags, and gh calls are scanned
   against the whole bash command, so a heredoc body (which spans several
   line segments) is covered. The files a call reads (`--body-file`,
-  `-F`, `--notes-file`, `--input`, `key=@path`, gist file arguments) are
-  read from disk and scanned too. A file that does not exist yet
+  `-F`, `--notes-file`, `--input`, `key=@path`, gist file arguments, and
+  the asset files of `release create` and `release upload` after the tag,
+  less a `#label` suffix) are read from disk and scanned too. The flags
+  and the assets come from one reading of the call's words, as gh's flag
+  library reads them, with the flags each command's gh 2.106 help lists as
+  taking a value: the tag is the first operand, the value of `-R`/`--repo`,
+  `--title`, `--notes`, `--target` and the other options that take one is
+  no asset, and `--clobber`, `--draft` and the other switches take none. A
+  short flag's value counts in every form gh reads, so `-dF n.md`,
+  `-Fn.md` and `-F=n.md` all name `n.md`. An asset named by a glob (`dist/*`) is a word
+  the shell expands, so belt finds no file of that name and reads none.
+  Only a regular file is read: a FIFO, a socket or a device such as
+  `/dev/zero` is passed over, since a read of one may never end. A file
+  in a binary format belt knows is not scanned and does not count, and
+  belt reads only what its header check needs, 16 MiB at most: a gzip or
+  bzip2 stream that gives its first byte, a zip archive whose central
+  directory reads, an ELF, Mach-O or PE executable whose headers parse,
+  a PNG, JPEG or GIF image whose header decodes, and an xz or zstd stream
+  whose stream header checks out. A real release binary or archive of any
+  size passes that way in well under a millisecond. Any other file is
+  scanned byte for byte, as it is published: one with a NUL, an
+  uncompressed tar, a file that only starts like a known format, and an
+  unknown format. A UTF-16 file with a byte order mark is decoded and
+  scanned as well. A file named twice is read once. One call reads at
+  most 256 KiB from its files together, in the order it names them, body
+  and notes files first. A file past what is left denies, with a reason
+  that says the command publishes more text than belt can check in time,
+  and to split it or let the user run it with `!`. A regular file belt
+  fails to open or read denies too. Each blocked name is matched over
+  the whole text, so the bound keeps a call that names a large file, or
+  many, well inside the hook's timeout. A file that does
+  not exist yet
   contributes nothing; the same command is usually writing it, and then its
   text is in the command. `cd` is tracked across `&&` segments and `git -C`
   is honored, as in git-push-main. A cd target only a shell can resolve
@@ -1604,7 +1675,9 @@ Blocks git commands that throw away uncommitted work.
   may be off. Six commands that write the tree count too: `worktree
   remove`, `apply`, `read-tree -u` or `--index-output`, `checkout-index
   -f`, `rm -f` and `mv -f`. So does a forced `submodule deinit` or
-  `update`. `stash list|show|apply|pop|branch` are allowed. It also
+  `update`, `merge --abort`, and `--abort` or `--skip` of a stopped
+  `cherry-pick`, `revert`, `rebase` or `am`.
+  `stash list|show|apply|pop|branch` are allowed. It also
   fires on `stash drop`, `stash clear` and a reflog or ref delete of
   `refs/stash`, which delete stash entries. It fires on a reflog expire,
   gc, prune or repack that deletes sooner than git's default, a reflog
@@ -1649,6 +1722,53 @@ Blocks git commands that throw away uncommitted work.
   refuses the whole reset when a file with an unstaged change also differs
   between the index and the target. The proof checks what `--hard` drops,
   less what `--merge` keeps, and passes a reset git refuses.
+- **Reads the end of a stopped merge, pick, revert, rebase or am.**
+  git's docs name `merge --abort` the same as `reset --merge` while a
+  merge is in progress, so the proof reads it as that reset. git refuses
+  `--abort` with any other word beside it, and another spelling, such as
+  `--abo`, passes only on a clean tree. The `--abort` of a `cherry-pick`,
+  `revert`, `rebase` or `am` returns to where the operation started.
+  Their `--skip` drops the stopped step. git 2.56 resets the staged copies
+  in both, and a rebase also the unstaged ones. git reads that commit from its own
+  state files, so the proof reads none of them and only a clean tree
+  passes. The option counts as any prefix of its name (`rebase --sk`),
+  and so does a word the shell may still turn into one (`$X`, a glob).
+  `--quit` and `--continue` keep the index and work tree and pass.
+- **Passes the end of an operation that is not stopped.** With no such
+  operation stopped, git refuses an `--abort` or `--skip` and changes
+  nothing, so it passes on any tree, in any form no `xargs` may feed:
+  `git rebase -q --abort` too. belt asks git, in the directory the call runs in, for the
+  state git itself reads: `MERGE_HEAD` for a merge; `CHERRY_PICK_HEAD`,
+  `REVERT_HEAD` or a `sequencer` folder for a cherry-pick or revert, since
+  each one's `--abort` also ends the other; `rebase-merge` or
+  `rebase-apply` for a rebase; `rebase-apply` for an am. The refs are read
+  with `git rev-parse --verify`, which works for either ref backend, and
+  the folders with `git rev-parse --git-path`, which finds a linked
+  worktree's own. A step before the call that may change the tree may
+  also start the operation, so then the state does not count.
+- **Judges a stopped operation's plain end on tracked changes and ignored
+  files.** A plain end is the subcommand and one `--abort` or `--skip`
+  word, in any prefix, with nothing the shell may still change. git 2.56
+  refuses each end when a commit it checks out tracks a path where an
+  untracked file sits, and keeps the file. So a tree whose only changes
+  are untracked files passes. An ignored file at such a path is
+  overwritten by the `--abort` of a `cherry-pick`, `revert`, `rebase` or
+  `am` and by the `--skip` of the first three. An `--abort` writes only
+  the files of the commit it returns to that HEAD lacks: for a rebase the
+  commit in the `orig-head` file of its state folder, for an am
+  `ORIG_HEAD`, for a range of picks or reverts the `sequencer/head` file,
+  and for one HEAD itself. So an ignored file passes unless it sits at
+  one of those paths, at a folder on the way to one or under one, in any
+  case; `node_modules` or `.env` elsewhere does not count. A `--skip` goes
+  on to steps belt does not read, so any ignored file keeps the rule
+  above. A merge returns to HEAD, which tracks no path an ignored file can
+  sit at, so its ignored files do not count. A staged or unstaged change,
+  a conflict included, keeps the rule above, and so does a step before
+  the call that may change which files are untracked or ignored, the
+  index or HEAD (see "No clean tree passes after a step that may change
+  what it reads" below). Another form of the end, such as
+  `git rebase -q --abort`, keeps the clean-tree rule with ignored files
+  counted.
 - **Reads a checkout without `--` as git does.** belt asks git whether the
   first operand names a branch, tag or commit (`git rev-parse --verify
   <operand>^{tree}`). All the lookups of one call share a 2 second budget,
@@ -1789,7 +1909,8 @@ Blocks git commands that throw away uncommitted work.
     where the command runs reads the moved tree.
 - **Decides by** the working tree there. A clean tree (`git status
   --porcelain` empty, with `--ignored` added for `clean -x`/`-X`/`-e`, a
-  clean belt cannot read and `mv -f`) allows,
+  clean belt cannot read, `mv -f` and the end of a stopped `cherry-pick`,
+  `revert`, `rebase` or `am`) allows,
   since nothing would be lost. belt passes `--untracked-files=normal`, so a
   repo's `status.showUntrackedFiles=no` cannot hide an untracked file. A
   worktree remove reads the status of the worktree it removes. A command that also writes outside the tree needs
@@ -1860,8 +1981,9 @@ Blocks git commands that throw away uncommitted work.
   count. An option belt cannot read, a word the shell may still rewrite
   and `xargs` in front of git count too. A `-n` dry run, `gc --prune` with
   no date and an expiry at least as old as git's default pass. This is a
-  rule with no proof. The reason says belt cannot see the user's message:
-  keep what is needed on a branch first, or hand the user `! <command>`.
+  rule with no proof. The reason says nothing ran and belt cannot see the
+  user's message: keep what is needed on a branch first, or hand the user
+  `! <command>`.
   `branch -D`, `branch -f`, `branch -M`, `update-ref -d`, `checkout -B` and
   `switch -C` pass, since what they move off stays in a reflog or as an
   unreachable object until then.
@@ -1961,7 +2083,8 @@ Blocks git commands that throw away uncommitted work.
   front of git that may hand it the subcommand (`echo stash clear | xargs
   git`). Another is a subcommand word only a shell can resolve (`git $X
   clear`). The last is an alias body belt cannot read (`git -c
-  alias.x="$B" x`). Only a clean tree passes one. It denies on any tree
+  alias.x="$B" x`). Only a clean tree passes one, and its ignored files
+  count, since it may be `clean -x` or an end that writes over them. It denies on any tree
   when it may drop stash entries. That is always so behind `xargs`. After a
   shell word it is so when a `drop` or `clear` word follows, or no plain
   word does. For an alias it is so when the body may run `stash`, `reflog`
@@ -1969,7 +2092,7 @@ Blocks git commands that throw away uncommitted work.
   keeps the entries, since git splits it without a shell.
 - **Passes a dirty tree when nothing is lost.** A checkout or restore of
   paths, a `clean -f`, a `reset --hard [<commit>]`, a `reset --merge
-  [<commit>]` and the six tree writers
+  [<commit>]`, a `merge --abort` and the six tree writers
   pass when every file version they drop is already committed at the same
   path. The commits that
   count are HEAD, its upstream (`@{u}`) and origin's default branch
@@ -2008,6 +2131,36 @@ Blocks git commands that throw away uncommitted work.
   count. Without a pipe or a lone `&`, a step after the discard, such as
   `&& git pull`, runs only once the discard is done and does not count
   either.
+- **No clean tree passes after a step that may change what it reads.**
+  The clean-tree rule and the plain end read the tree before the command
+  runs, so a step before the discard voids them too when it may bring in
+  work nothing holds once it ran, or change the work tree, the index,
+  HEAD or the ignore rules that sort untracked files from ignored ones.
+  `git stash pop && git rebase --abort` brings a stash entry back, drops
+  the entry, and the end then throws the work away. `git checkout old --
+  .gitignore && git rebase --abort` makes an untracked file ignored, so
+  the end overwrites it where git would have refused, and `git config
+  core.excludesFile x` does the same. `git checkout old -- .gitignore; git
+  clean -fd` turns an ignored file untracked, and the clean deletes it.
+  That is every step the rule above counts but a plain `git fetch` (with
+  no `--upload-pack` or `-u`), `branch`, `tag` or `remote`, which write
+  refs and remote settings only; a `git config` read, or a write of
+  `user.*` settings alone with no `--file`; and an assignment alone of a
+  variable git does not read (not `HOME`, `PATH`, `XDG_CONFIG_HOME` or a
+  `GIT_` one). So `git fetch && git reset --hard origin/main` on a clean tree
+  passes, and a checkout, reset, restore, apply, `rm`, `mv`, `clean`,
+  stash, `add`, `rebase`, `merge`, `pull` or `commit`, an alias and any
+  other command before the discard deny. A discard after another in the
+  same command reads no status. The discard's own settings void them as
+  well, since belt's status runs without them: a `-c` or `--config-env`
+  key other than an `alias`, `color`, `advice`, `pager` or `user` one or
+  `core.pager`, a git config variable exported before it, a variable git
+  reads assigned in front of it, and `sudo`, `doas`, `su` or `env` with an
+  option. So `git -c core.excludesFile=/dev/null clean -fd`, `HOME=/x git
+  clean -fd`, `env -i git clean -fd` and `sudo git reset --hard` deny on a
+  clean tree, and `git -c color.ui=never clean -fd` passes. A clean that
+  `xargs` or `find -exec` may hand more words reads ignored files too,
+  since those words may hold `-x`.
 - **Still denies** a command whose losses it cannot list exactly. That is
   an option it does not read (`--ours`, `checkout -f`, `checkout -m`,
   `--pathspec-from-file`, `clean -i`, `apply --reject`, `rm --sparse`), a
@@ -2025,10 +2178,13 @@ Blocks git commands that throw away uncommitted work.
   `submodule.recurse` is on and the index holds a submodule), a nested
   repository, more than 256 paths, or a proof that runs past its 2-second
   budget. `git stash`, `switch` and a subcommand belt cannot see keep the
-  clean-tree rule alone. The reason names the first file
+  clean-tree rule alone. Every `git status` of one call shares a 5-second
+  budget, and a status that does not answer in it denies, however clean
+  the tree. The reason names the first file
   that would lose content, or why the losses could not be listed. It also
-  says that belt cannot see the user's message, so a go-ahead does not
-  pass the check: save the work first, or hand the user `! <command>`.
+  says that nothing ran, and that belt cannot see the user's message, so a
+  go-ahead does not pass the check: save the work first, or hand the user
+  `! <command>`.
 - **Why it exists**: a session audit found agents stashing, hard-resetting,
   and checking out over the user's uncommitted work without being asked.
   Worktree changes are in no reflog, so this is damage that is hard to undo.
@@ -2515,8 +2671,8 @@ the commands git does not run.
   asks to commit first, add a backup suffix (`sed -i.bak`,
   `perl -pi.bak`), or make the change with the Edit tool. When xargs may cut a
   path into pieces it offers `-print0` into `xargs -0`. The reason
-  ends like git-discard's: belt cannot see the user's message, so save the
-  work first or hand the user `! <command>`. An rm whose targets are all
+  ends like git-discard's: nothing ran, belt cannot see the user's message,
+  so save the work first or hand the user `! <command>`. An rm whose targets are all
   temp gets rm-temp's answer instead, since rm-temp runs first.
 - **Why it exists**: `rm -rf` is the one shell command that loses work
   outright, and git-discard covers only git. A wrong `~`, a glob from the
@@ -3788,6 +3944,10 @@ missing key:
 | custom guard timeout | 5 s | custom guards |
 | custom hint default budget | 400 ms | custom hints (`timeout_ms` overrides it per hint) |
 | script size cap | 1 MiB | script-deny-list |
+| nested script depth, the file the call runs included | 8 files | script-deny-list |
+| script text one call reads, the files it runs itself and their nested ones together | 1 MiB | script-deny-list |
+| text one call reads from the files it names (body files, release assets) | 256 KiB | publish-internal-names |
+| nested run targets one call looks at, a repeat counted once | 1,024 | script-deny-list |
 | temp folders | `/tmp`, `/var/tmp`, `/private/tmp`, `/private/var/tmp`, `~/.tmp`, `~/code/tmp` | rm-temp (the folders `toss-bin --temp-only` accepts), file-discard, script-deny-list text heredocs |
 | memory block budget, prefix and headers included | 9,000 bytes | agent-memory |
 | share held for the work store when both have facts | 2,250 bytes | agent-memory |

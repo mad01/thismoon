@@ -48,6 +48,9 @@ type discardFixture struct {
 	refspecsFail bool
 	// mirrorWorktrees marks a bare mirror with linked worktrees.
 	mirrorWorktrees bool
+	// idle marks directories where no merge, cherry-pick, revert, rebase or
+	// am is stopped; in any other one, each of them is.
+	idle map[string]bool
 }
 
 // fakeAges are the dates fakeExpiry reads, as how long ago each is; a
@@ -140,14 +143,15 @@ func newDiscardGuard(cfg config.Config, f discardFixture, warned *[]string) *Git
 	g.expiry = fakeExpiry
 	g.requireForce = func(_ context.Context, dir string) bool { return !f.unforced[dir] }
 	g.prove = func(gitInvocation) error { return errors.New("`file.go` holds unique work") }
-	g.status = func(dir string, extra ...string) (string, bool) {
+	g.stopped = func(_ context.Context, dir, _ string) (bool, error) { return !f.idle[dir], nil }
+	g.status = func(_ context.Context, dir string, extra ...string) (string, bool) {
 		if f.broken[dir] {
 			return "", false
 		}
 		if f.dirty[dir] {
 			return " M file.go", true
 		}
-		if len(extra) > 0 && f.ignoredDirty[dir] {
+		if slices.Contains(extra, "--ignored") && f.ignoredDirty[dir] {
 			return "!! build/", true
 		}
 		return "", true
@@ -279,6 +283,44 @@ func TestGitDiscardCommands(t *testing.T) {
 		{"git clean -n", false},
 		{"git clean -fn", false},
 		{"git clean -d", false},
+		// The --abort and --skip of a stopped merge, cherry-pick, revert,
+		// rebase or am reset the index and work tree; --quit and --continue
+		// keep both.
+		{"git merge --abort", true},
+		{"git merge --abo", true},
+		{"git merge --quit", false},
+		{"git merge --continue", false},
+		{"git merge --no-abort", false},
+		{"git merge --no-ff -m msg feature", false},
+		{"git merge --skip", false}, // merge has no --skip
+		{"git cherry-pick --abort", true},
+		{"git cherry-pick --skip", true},
+		{"git cherry-pick --quit", false},
+		{"git cherry-pick --continue", false},
+		{"git cherry-pick abc123", false},
+		{"git revert --abort", true},
+		{"git revert --skip", true},
+		{"git revert --quit", false},
+		{"git revert HEAD", false},
+		{"git rebase --abort", true},
+		{"git rebase --skip", true},
+		{"git rebase --sk", true},
+		{"git rebase --quit", false},
+		{"git rebase --continue", false},
+		{"git rebase --edit-todo", false},
+		{"git rebase -i origin/main", false},
+		{"git rebase --strategy=ours main", false},
+		{"git rebase -- --abort", false}, // an upstream named --abort
+		{`git rebase "--abort"`, true},
+		{`git rebase --ab""ort`, true},
+		{"git rebase --ab*", true},
+		{"git rebase $OP", true},
+		{"echo --abort | xargs git rebase", true},
+		{"git am --abort", true},
+		{"git am --skip", true},
+		{"git am --quit", false},
+		{"git am --continue", false},
+		{"git -C /repo merge --abort", true},
 		{"git status", false},
 		{"git commit -m 'git stash'", false},
 		{"echo git reset --hard", true}, // token parser: a bare git anywhere in the segment counts
@@ -1964,6 +2006,217 @@ func TestGitDiscardDecision(t *testing.T) {
 			command: "git reset --hard", cwd: "/repo", wantDeny: true,
 		},
 		{
+			name:    "a rebase abort on a clean tree allows",
+			fixture: discardFixture{repo: repo},
+			command: "git rebase --abort", cwd: "/repo",
+		},
+		{
+			name:    "a merge abort on a clean tree allows",
+			fixture: discardFixture{repo: repo},
+			command: "git merge --abort", cwd: "/repo",
+		},
+		{
+			name:    "an am skip on a dirty tree denies",
+			fixture: discardFixture{repo: repo, dirty: map[string]bool{"/repo": true}},
+			command: "git am --skip", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name: "an am skip on a dirty tree with no am stopped allows",
+			fixture: discardFixture{
+				repo: repo, dirty: map[string]bool{"/repo": true}, idle: map[string]bool{"/repo": true},
+			},
+			command: "git am --skip", cwd: "/repo",
+		},
+		{
+			name: "a rebase abort with no rebase stopped, after a step that may start one, denies",
+			fixture: discardFixture{
+				repo: repo, dirty: map[string]bool{"/repo": true}, idle: map[string]bool{"/repo": true},
+			},
+			command: "git rebase main; git rebase --abort", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name: "an end that is not plain with no rebase stopped allows",
+			fixture: discardFixture{
+				repo: repo, dirty: map[string]bool{"/repo": true}, idle: map[string]bool{"/repo": true},
+			},
+			command: "git rebase -q --abort", cwd: "/repo",
+		},
+		{
+			name: "an end in a word the shell may still change with no rebase stopped allows",
+			fixture: discardFixture{
+				repo: repo, dirty: map[string]bool{"/repo": true}, idle: map[string]bool{"/repo": true},
+			},
+			command: "git rebase $OP", cwd: "/repo",
+		},
+		{
+			name:    "an end that is not plain on a dirty tree with a rebase stopped denies",
+			fixture: discardFixture{repo: repo, dirty: map[string]bool{"/repo": true}},
+			command: "git rebase -q --abort", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name: "an end a command in front of git may feed, with no rebase stopped, denies",
+			fixture: discardFixture{
+				repo: repo, dirty: map[string]bool{"/repo": true}, idle: map[string]bool{"/repo": true},
+			},
+			command: "echo -q | xargs git rebase --abort", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a stash pop before a rebase abort on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git stash pop && git rebase --abort", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a stash pop before an abort that is not plain on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git stash pop && git rebase -q --abort", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a stash pop before a reset on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git stash pop && git reset --hard", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "an add before a reset on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git add -f build/x && git reset --hard", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a move beside a reset on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git reset --hard & mv ~/saved.txt a.txt", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a stash pop in an assignment before a reset on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "S=$(git stash pop); git reset --hard", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a function that pops the stash before a reset on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "f() { git stash pop; }; f && git reset --hard", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a bare assignment before a reset on a clean tree allows",
+			fixture: discardFixture{repo: repo},
+			command: "X=1; git reset --hard", cwd: "/repo",
+		},
+		{
+			name:    "a git variable assigned before a reset on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "HOME=/x; git reset --hard", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a fetch, branch, tag and remote before a reset on a clean tree allow",
+			fixture: discardFixture{repo: repo},
+			command: "git fetch -q origin && git branch b && git tag t && git remote -v && " +
+				"git reset --hard origin/main",
+			cwd: "/repo",
+		},
+		{
+			name:    "a fetch that runs a program of its own before a reset denies",
+			fixture: discardFixture{repo: repo},
+			command: "git fetch --upload-pack=x origin && git reset --hard", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a fetch that may move the checked-out branch before a reset denies",
+			fixture: discardFixture{repo: repo},
+			command: "git fetch -u origin main:main && git reset --hard", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a fetch with --update-head-ok before a clean denies",
+			fixture: discardFixture{repo: repo},
+			command: "git fetch --update-head-ok origin main:main; git clean -fd", cwd: "/repo",
+			wantDeny: true,
+		},
+		{
+			name:    "the clean's own -c option on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git -c core.excludesFile=/dev/null clean -fd", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a HOME prefix on a clean on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "HOME=/x git clean -fd", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "env -i in front of a clean on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "env -i git clean -fd", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "sudo in front of a reset on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "sudo git reset --hard", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a hidden subcommand with its own -c on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git -c core.excludesFile=/dev/null $OP -fd", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a checkout before a reset on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git fetch && git checkout main && git reset --hard origin/main", cwd: "/repo",
+			wantDeny: true,
+		},
+		{
+			name:    "a read-tree before an rm on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git read-tree v1 && git rm -rf .", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a user config write and a config read before a clean on a clean tree allow",
+			fixture: discardFixture{repo: repo},
+			command: "git config user.email a@b && git config --get core.excludesFile; git clean -fd",
+			cwd:     "/repo",
+		},
+		{
+			name:    "a config write of the excludes file before a clean on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git config core.excludesFile /x && git clean -fd", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a user config write into a named file before a clean denies",
+			fixture: discardFixture{repo: repo},
+			command: "git config -f .gitignore user.name x && git clean -fd", cwd: "/repo",
+			wantDeny: true,
+		},
+		{
+			name:    "a step that changes the tree before a hidden subcommand denies",
+			fixture: discardFixture{repo: repo},
+			command: "git checkout -- .gitignore && git $OP --abort", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a rebase abort with an ignored file denies",
+			fixture: discardFixture{repo: repo, ignoredDirty: map[string]bool{"/repo": true}},
+			command: "git rebase --abort", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a pick skip in a form that is not plain with an ignored file denies",
+			fixture: discardFixture{repo: repo, ignoredDirty: map[string]bool{"/repo": true}},
+			command: "git cherry-pick --skip --quiet", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a merge abort with an ignored file allows",
+			fixture: discardFixture{repo: repo, ignoredDirty: map[string]bool{"/repo": true}},
+			command: "git merge --abort", cwd: "/repo",
+		},
+		{
+			name:    "a subcommand belt cannot see with an ignored file denies",
+			fixture: discardFixture{repo: repo, ignoredDirty: map[string]bool{"/repo": true}},
+			command: "git $OP --abort", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a subcommand belt cannot see that may clean ignored files denies",
+			fixture: discardFixture{repo: repo, ignoredDirty: map[string]bool{"/repo": true}},
+			command: "git $C -fdx", cwd: "/repo", wantDeny: true,
+		},
+		{
+			name:    "a subcommand belt cannot see on a clean tree allows",
+			fixture: discardFixture{repo: repo},
+			command: "git $C -fdx", cwd: "/repo",
+		},
+		{
 			name:    "judged in the git -C directory, not the session cwd",
 			fixture: discardFixture{repo: repo, dirty: map[string]bool{"/other": true}},
 			command: "git -C /other stash", cwd: "/repo", wantDeny: true,
@@ -2094,11 +2347,34 @@ func TestGitDiscardDecision(t *testing.T) {
 			command: "git reset --hard", cwd: "/repo",
 		},
 		{
-			name:    "the new tree writers pass on a clean tree",
+			name:    "apply passes on a clean tree",
 			fixture: discardFixture{repo: repo},
-			command: "git apply -R p.diff; git read-tree -u --reset HEAD; " +
-				"git checkout-index -f -a; git rm -rf .; git mv -f a b",
-			cwd: "/repo",
+			command: "git apply -R p.diff", cwd: "/repo",
+		},
+		{
+			name:    "read-tree passes on a clean tree",
+			fixture: discardFixture{repo: repo},
+			command: "git read-tree -u --reset HEAD", cwd: "/repo",
+		},
+		{
+			name:    "checkout-index passes on a clean tree",
+			fixture: discardFixture{repo: repo},
+			command: "git checkout-index -f -a", cwd: "/repo",
+		},
+		{
+			name:    "rm passes on a clean tree",
+			fixture: discardFixture{repo: repo},
+			command: "git rm -rf .", cwd: "/repo",
+		},
+		{
+			name:    "mv passes on a clean tree",
+			fixture: discardFixture{repo: repo},
+			command: "git mv -f a b", cwd: "/repo",
+		},
+		{
+			name:    "a tree writer before another on a clean tree denies",
+			fixture: discardFixture{repo: repo},
+			command: "git apply -R p.diff; git read-tree -u --reset HEAD", cwd: "/repo", wantDeny: true,
 		},
 		{
 			name: "a forced worktree remove is judged in the worktree, not the cwd",
@@ -2631,28 +2907,52 @@ func TestCheckoutLookupPastBudget(t *testing.T) {
 // hides untracked files, and a non-repo as a failure.
 func TestGitStatusPorcelain(t *testing.T) {
 	dir := t.TempDir()
-	if out, ok := gitStatusPorcelain(dir); ok {
+	if out, ok := gitStatusPorcelain(context.Background(), dir); ok {
 		t.Fatalf("non-repo status = %q, ok; want a failure", out)
 	}
 	if err := gitCmd(dir, "init", "-q").Run(); err != nil {
 		t.Skipf("git unavailable: %v", err)
 	}
-	if out, ok := gitStatusPorcelain(dir); !ok || out != "" {
+	if out, ok := gitStatusPorcelain(context.Background(), dir); !ok || out != "" {
 		t.Errorf("fresh repo status = %q, %v; want clean", out, ok)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "x"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, ok := gitStatusPorcelain(dir); !ok || out == "" {
+	if out, ok := gitStatusPorcelain(context.Background(), dir); !ok || out == "" {
 		t.Errorf("status with an untracked file = %q, %v; want dirty", out, ok)
 	}
 	if err := gitCmd(dir, "config", "status.showUntrackedFiles", "no").Run(); err != nil {
 		t.Fatal(err)
 	}
-	if out, ok := gitStatusPorcelain(dir); !ok || out == "" {
+	if out, ok := gitStatusPorcelain(context.Background(), dir); !ok || out == "" {
 		t.Errorf("status with untracked files hidden by config = %q, %v; want dirty", out, ok)
 	}
-	if _, ok := gitStatusPorcelain(""); ok {
+	if _, ok := gitStatusPorcelain(context.Background(), ""); ok {
 		t.Error("empty dir must fail, never run git in belt's own cwd")
+	}
+}
+
+// TestGitDiscardReasonSaysNothingRan pins that every kind of git-discard
+// denial tells the model the command did not run.
+func TestGitDiscardReasonSaysNothingRan(t *testing.T) {
+	dirty := discardFixture{
+		repo:          "github.com/mad01/thismoon",
+		dirty:         map[string]bool{"/repo": true},
+		unpushedFails: true,
+	}
+	for _, command := range []string{
+		"git reset --hard",                     // a loss the proof names
+		"git stash",                            // the clean-tree rule
+		"git stash drop",                       // stash entries
+		"git reflog expire --expire=now --all", // a final loss
+		"git fetch origin +main:feat",          // a forced fetch
+	} {
+		var warned []string
+		d := newDiscardGuard(config.Config{}, dirty, &warned).Check(
+			Input{Event: EventBash, Command: command, Cwd: "/repo"})
+		if d == nil || !strings.Contains(d.Reason, "Nothing ran.") {
+			t.Errorf("Check(%q) = %+v, want a deny that says nothing ran", command, d)
+		}
 	}
 }

@@ -43,6 +43,10 @@ type gitInvocation struct {
 	// opaque names text a command runs that the walk could not read
 	// (walkStep.opaque); such a command counts as a possible push.
 	opaque opacity
+	// hidden marks a call whose subcommand belt cannot see (hiddenGit),
+	// which git-discard judges as the worst subcommand it may be
+	// (statusExtra).
+	hidden bool
 }
 
 // gitCommandsAt extracts bare `git <sub>` invocations from a shell command,
