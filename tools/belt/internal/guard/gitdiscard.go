@@ -46,8 +46,11 @@ func gitDiscardReason(why error) string {
 		return "this discards uncommitted work and passes only on a clean tree. " + gitDiscardAsk
 	}
 	rule := gitDiscardRule
-	if errors.As(why, new(submoduleLoss)) {
+	switch {
+	case errors.As(why, new(submoduleLoss)):
 		rule = submoduleRule
+	case errors.As(why, new(ignoredLoss)):
+		rule = ignoredRule
 	}
 	return "this discards uncommitted work: " + why.Error() + ". " + rule + " " + gitDiscardAsk
 }
@@ -89,8 +92,13 @@ type GitDiscard struct {
 	// Injectable for tests.
 	status func(ctx context.Context, dir string, extra ...string) (string, bool)
 	// statusBudget bounds every status call of one Check together, with
-	// the reads of the commit an --abort returns to (endKeeps).
+	// the reads of the commit an --abort returns to (endKeeps) and of the
+	// ignored files a discard on a clean tree overwrites (ignored).
 	statusBudget time.Duration
+	// ignored returns the first ignored file a discard c, run on a tree git
+	// status reads as clean, overwrites (ignoredOverwrites), nil for none.
+	// Injectable for tests.
+	ignored func(ctx context.Context, c gitInvocation, fed bool) error
 	// isTree reports whether rev names a tree-ish in the repo at dir, which
 	// sorts a checkout's operands (sortCheckoutOperands); err is set when
 	// ctx ran out first. Injectable for tests.
@@ -142,6 +150,7 @@ func NewGitDiscard(cfg config.Config) *GitDiscard {
 		resolveRepo:    CanonicalRepoAt,
 		status:         gitStatusPorcelain,
 		statusBudget:   treeStatusBudget,
+		ignored:        ignoredOverwrites,
 		isTree:         gitIsTree,
 		lookupBudget:   treeLookupBudget,
 		worktrees:      gitWorktrees,
@@ -180,58 +189,90 @@ func (g *GitDiscard) Event() string { return EventBash }
 // command may point at another work tree runs where belt cannot tell
 // (withWorkTree). A denial for a step
 // of a message read as code for bash 3.2 alone says how to pass the message
-// as data (bash32Hinted).
+// as data (bash32Hinted), and one for a step of a heredoc an interpreter
+// reads says which Python heredoc passes (interpHinted). A command that is
+// one Python heredoc script-deny-list proves inert (inertPythonHeredoc) runs
+// no git, and a lookup whose output runs nowhere (printsOnly) runs none.
 func (g *GitDiscard) Check(in Input) *Denial {
+	if _, inert := inertPythonHeredoc(in.Command); inert {
+		return nil
+	}
 	var steps []walkStep
 	walkCommands(in.Command, in.Cwd, func(s walkStep) { steps = append(steps, s) })
 	beside := runsBeside(in.Command)
+	quiet := printsOnly(in.Command, 0)
 	lookups, cancel := context.WithTimeout(context.Background(), g.lookupBudget)
 	defer cancel()
 	statuses, cancelStatuses := context.WithTimeout(context.Background(), g.statusBudget)
 	defer cancelStatuses()
 	for i, s := range steps {
-		dir := s.dir
-		if s.unread {
-			dir = ""
-		}
-		shifted := fileShifter(steps, i, beside)
-		if c, drops, hidden := hiddenGit(s, dir); hidden {
-			shifted = cmp.Or(shifted, ownShifter(s, c))
-			if d := g.checkHidden(statuses, withWorkTree(c, steps, i, beside), drops, shifted); d != nil {
-				return bash32Hinted(d, s.bash32)
-			}
+		if quiet && looksUp(s) {
 			continue
 		}
-		c, ok := segmentGitCommand(s.tokens, dir)
-		if !ok {
-			continue
-		}
-		fed := fedOperands(s.tokens)
-		if !s.prose && stashDrops(c, fed) {
-			if d := g.checkStashDrop(c); d != nil {
-				return bash32Hinted(d, s.bash32)
-			}
-			continue
-		}
-		if !s.prose {
-			settings := callSettings(c, steps, i)
-			if d := g.checkFinalLoss(c, settings, fed); d != nil {
-				return bash32Hinted(d, s.bash32)
-			}
-			if d := g.checkFetch(c, settings, fed); d != nil {
-				return bash32Hinted(d, s.bash32)
-			}
-		}
-		c, unsorted := g.sortCheckoutOperands(lookups, withWorkTree(c, steps, i, beside))
-		if !discards(c, fed) && !g.unforcedCleanDeletes(lookups, c, steps, i, beside) {
-			continue
-		}
-		unsure := cmp.Or(shifted, ownShifter(s, c), proofBlocker(steps, i, beside), unsorted)
-		if d := g.checkDiscard(statuses, c, fed, unsure); d != nil {
-			return bash32Hinted(d, s.bash32)
+		if d := g.checkStep(statuses, lookups, steps, i, beside); d != nil {
+			return interpHinted(bash32Hinted(d, s.bash32), s.interp)
 		}
 	}
 	return nil
+}
+
+// checkStep judges the step steps[i] as Check describes. lookups bounds
+// its ref lookups and statuses its status calls; beside says the command
+// may run two steps at once (runsBeside).
+func (g *GitDiscard) checkStep(
+	statuses, lookups context.Context,
+	steps []walkStep,
+	i int,
+	beside bool,
+) *Denial {
+	s := steps[i]
+	dir := s.dir
+	if s.unread {
+		dir = ""
+	}
+	shifted := fileShifter(steps, i, beside)
+	if c, drops, hidden := hiddenGit(s, dir); hidden {
+		shifted = cmp.Or(shifted, ownShifter(s, c))
+		return g.checkHidden(statuses, withWorkTree(c, steps, i, beside), drops, shifted)
+	}
+	c, ok := segmentGitCommand(s.tokens, dir)
+	if !ok {
+		return nil
+	}
+	fed := fedOperands(s.tokens)
+	if !s.prose && stashDrops(c, fed) {
+		return g.checkStashDrop(c)
+	}
+	if !s.prose {
+		settings := callSettings(c, steps, i)
+		if d := g.checkFinalLoss(c, settings, fed); d != nil {
+			return d
+		}
+		if d := g.checkFetch(c, settings, fed); d != nil {
+			return d
+		}
+	}
+	c, unsorted := g.sortCheckoutOperands(lookups, withWorkTree(c, steps, i, beside))
+	if !discards(c, fed) && !g.unforcedCleanDeletes(lookups, c, steps, i, beside) {
+		return nil
+	}
+	unsure := cmp.Or(shifted, ownShifter(s, c), proofBlocker(steps, i, beside), unsorted)
+	return g.checkDiscard(statuses, c, fed, unsure)
+}
+
+// interpHeredocHint is added to a git-discard denial for a step of a
+// heredoc an interpreter reads: belt reads that text for the git calls it
+// may hand a shell, and one Python form it can prove runs none.
+const interpHeredocHint = "belt reads a heredoc an interpreter runs for the git commands it may " +
+	"hand a shell. " + pyHeredocHint
+
+// interpHinted is d with interpHeredocHint added when interp says it comes
+// from a step of a heredoc an interpreter reads (walkStep.interp).
+func interpHinted(d *Denial, interp bool) *Denial {
+	if d == nil || !interp {
+		return d
+	}
+	return &Denial{Guard: d.Guard, Reason: d.Reason + " " + interpHeredocHint}
 }
 
 // checkDiscard decides one discarding invocation: exempt repo, clean tree
@@ -312,11 +353,13 @@ func (g *GitDiscard) judge(
 }
 
 // judgeTree passes a discard when the tree at c.dir is clean, unless the
-// command may also write past it (writesOutside), or when the proof passes.
-// A step that may change the files the status reads (filesShifted) voids
-// both, and so does a status that did not answer within the check's budget
+// command may also write past it (writesOutside) or over an ignored file
+// git status does not list (ignored), or when the proof passes. A step
+// that may change the files the status reads (filesShifted) voids both, and
+// so does a status that did not answer within the check's budget
 // (statuses). fed says a command in front of git may hand it words
-// (fedOperands), which statusExtra reads as any option.
+// (fedOperands), which statusExtra reads as any option. A status read with
+// --ignored (statusExtra) has listed every ignored file already.
 func (g *GitDiscard) judgeTree(
 	statuses context.Context,
 	c gitInvocation,
@@ -326,14 +369,22 @@ func (g *GitDiscard) judgeTree(
 	if filesShifted(unsure) {
 		return unsure
 	}
-	out, ok := g.status(statuses, c.dir, statusExtra(c, fed)...)
+	extra := statusExtra(c, fed)
+	out, ok := g.status(statuses, c.dir, extra...)
 	if statuses.Err() != nil {
 		return errStatusSlow
 	}
-	if ok && out == "" && !writesOutside(c) {
+	if !ok || out != "" || writesOutside(c) {
+		return g.proveUnless(c, unsure)
+	}
+	if len(extra) > 0 {
 		return nil
 	}
-	return g.proveUnless(c, unsure)
+	err := g.ignored(statuses, c, fed)
+	if statuses.Err() != nil {
+		return errStatusSlow
+	}
+	return err
 }
 
 // treeStatusBudget bounds the status calls of one git-discard check, with

@@ -24,6 +24,9 @@ type discardFixture struct {
 	// ignoredDirty marks directories whose only changes are ignored files,
 	// visible to `git status --porcelain --ignored` alone.
 	ignoredDirty map[string]bool
+	// ignoredInWay marks directories where a discard on a clean tree writes
+	// over an ignored file (GitDiscard.ignored).
+	ignoredInWay map[string]bool
 	// worktrees are the worktree paths git lists in any directory; nil makes
 	// the list fail.
 	worktrees []string
@@ -155,6 +158,12 @@ func newDiscardGuard(cfg config.Config, f discardFixture, warned *[]string) *Git
 			return "!! build/", true
 		}
 		return "", true
+	}
+	g.ignored = func(_ context.Context, c gitInvocation, _ bool) error {
+		if f.ignoredInWay[c.dir] {
+			return ignoredLoss{"git writes HEAD~1 over the ignored file `build/x`"}
+		}
+		return nil
 	}
 	g.emit = func(ev notify.Event) {
 		*warned = append(*warned, ev.Message)
@@ -2954,5 +2963,147 @@ func TestGitDiscardReasonSaysNothingRan(t *testing.T) {
 		if d == nil || !strings.Contains(d.Reason, "Nothing ran.") {
 			t.Errorf("Check(%q) = %+v, want a deny that says nothing ran", command, d)
 		}
+	}
+}
+
+// TestGitDiscardLookups pins that a command that only looks git up (which,
+// type, whence, where), in a command whose printed text runs nowhere
+// (printsOnly), passes on any tree, and that a lookup whose output a
+// command may run keeps the reading fedOperands gives it.
+func TestGitDiscardLookups(t *testing.T) {
+	const repo = "github.com/mad01/thismoon"
+	tests := []struct {
+		command  string
+		wantDeny bool
+	}{
+		{command: "which git"},
+		{command: "git --version; which git"},
+		{command: "git --version; which git; type git; command -v git; ls $(which git)"},
+		{command: "type -a git"},
+		{command: "whence git; where git"},
+		{command: "which git stash clear"},
+		{command: `ls -la "$(which git)"`},
+		{command: "git --version && which -a git && ls `command -v git`"},
+		{command: "which git >/dev/null"},
+		{command: "which git 2>&1"},
+		{command: `which git > "/dev/null" 2>&1 && type git 1>&2`},
+		{command: "type -a git 2>/dev/null; which git >&2; whence git &>/dev/null"},
+		{"which git > x.sh; sh x.sh", true},
+		{"which git >/dev/null; git stash clear", true},
+		{`which git >"$f"`, true},
+		{"which git > >(sh)", true},
+		{"which git >&x.sh", true},
+		{"which git 2>&1 >x.sh", true},
+		{"$(which git) stash clear", true},
+		{"G=$(which git); $G stash clear", true},
+		{"which git | xargs -I{} {} stash clear", true},
+		{"which git > g", true},
+		{"{ which git; } | sh", true},
+		{"sh -c 'which git'", true},
+		{"ls $(which git | sh)", true},
+		{`which() { "$@" stash clear; }; which git`, true},
+		{"alias which='git stash clear'\nwhich git", true},
+	}
+	fixtures := map[string]discardFixture{
+		"clean": {repo: repo},
+		"dirty": {repo: repo, dirty: map[string]bool{"/repo": true}},
+	}
+	for name, fixture := range fixtures {
+		for _, tt := range tests {
+			t.Run(name+"/"+tt.command, func(t *testing.T) {
+				var warned []string
+				g := newDiscardGuard(config.Config{}, fixture, &warned)
+				d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: "/repo"})
+				switch {
+				case tt.wantDeny && d == nil:
+					t.Fatalf("Check(%q) = allow, want deny", tt.command)
+				case !tt.wantDeny && d != nil:
+					t.Fatalf("Check(%q) = %q, want allow", tt.command, d.Reason)
+				}
+			})
+		}
+	}
+}
+
+// TestGitDiscardInterpreterHeredoc pins how a heredoc an interpreter reads
+// is judged: one Python heredoc script-deny-list proves inert
+// (inertPythonHeredoc) passes on any tree, whatever git words its strings
+// hold; any other keeps the walk's reading and says which form passes
+// (interpHeredocHint); a heredoc a shell runs is code.
+func TestGitDiscardInterpreterHeredoc(t *testing.T) {
+	const repo = "github.com/mad01/thismoon"
+	body := "s = \"and `git fetch && git reset --hard origin/main` passes.\"\nprint(s)\nEOF"
+	tests := []struct {
+		name     string
+		command  string
+		wantDeny bool
+		wantHint bool
+	}{
+		{name: "an inert isolated heredoc", command: "cd /repo && python3 -I - <<'EOF'\n" + body},
+		{
+			name:     "a heredoc not run isolated",
+			command:  "cd /repo && python3 - <<'EOF'\n" + body,
+			wantDeny: true, wantHint: true,
+		},
+		{
+			name:     "an isolated heredoc that imports os",
+			command:  "python3 -I - <<'EOF'\nimport os\n" + body,
+			wantDeny: true, wantHint: true,
+		},
+		{
+			name:     "an inert heredoc with a discard after it",
+			command:  "python3 -I - <<'EOF'\n" + body + "\ngit reset --hard",
+			wantDeny: true, wantHint: true,
+		},
+		{
+			name:     "a heredoc bash runs",
+			command:  "bash <<'EOF'\ngit reset --hard\nEOF",
+			wantDeny: true,
+		},
+	}
+	fixtures := map[string]discardFixture{
+		"clean": {repo: repo},
+		"dirty": {repo: repo, dirty: map[string]bool{"/repo": true}},
+	}
+	for name, fixture := range fixtures {
+		for _, tt := range tests {
+			t.Run(name+"/"+tt.name, func(t *testing.T) {
+				var warned []string
+				g := newDiscardGuard(config.Config{}, fixture, &warned)
+				d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: "/repo"})
+				switch {
+				case tt.wantDeny && d == nil:
+					t.Fatalf("Check(%q) = allow, want deny", tt.command)
+				case !tt.wantDeny && d != nil:
+					t.Fatalf("Check(%q) = %q, want allow", tt.command, d.Reason)
+				case d != nil && strings.Contains(d.Reason, interpHeredocHint) != tt.wantHint:
+					t.Fatalf(
+						"Check(%q) = %q, want the heredoc hint %v",
+						tt.command,
+						d.Reason,
+						tt.wantHint,
+					)
+				}
+			})
+		}
+	}
+}
+
+// TestGitDiscardIgnoredInWayWiring pins that a discard on a clean tree
+// denies when it writes over an ignored file (GitDiscard.ignored), with
+// ignoredRule, and that a status read with --ignored skips that read.
+func TestGitDiscardIgnoredInWayWiring(t *testing.T) {
+	fixture := discardFixture{
+		repo:         "github.com/mad01/thismoon",
+		ignoredInWay: map[string]bool{"/repo": true},
+	}
+	var warned []string
+	g := newDiscardGuard(config.Config{}, fixture, &warned)
+	d := g.Check(Input{Event: EventBash, Command: "git reset --hard HEAD~1", Cwd: "/repo"})
+	if d == nil || !strings.Contains(d.Reason, ignoredRule) {
+		t.Fatalf("Check(reset over an ignored file) = %+v, want a deny with %q", d, ignoredRule)
+	}
+	if d := g.Check(Input{Event: EventBash, Command: "git clean -fdx", Cwd: "/repo"}); d != nil {
+		t.Fatalf("Check(clean -fdx on a tree --ignored reads clean) = %q, want allow", d.Reason)
 	}
 }

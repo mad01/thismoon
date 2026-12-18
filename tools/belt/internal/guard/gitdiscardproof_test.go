@@ -2386,3 +2386,126 @@ func TestProofGitNoLazyFetch(t *testing.T) {
 		t.Fatalf("plain git did not fetch the blob either (%v), so the row shows nothing", err)
 	}
 }
+
+// TestGitDiscardIgnoredInTheWay pins, with real git 2.56, that a discard on
+// a tree git status reads as clean overwrites an ignored file x when it
+// writes from a commit that tracks x, and that belt denies it
+// (ignoredOverwrites). The branch other tracks x; main ignores x and
+// build/, and holds both untracked. A discard that writes nothing at x
+// (the common fetch and reset to origin/main, a path checkout of another
+// file, an index restore) still passes with ignored build output in the
+// tree. Each row runs the command after the check and reads x, so a row
+// that denies shows git does overwrite it.
+func TestGitDiscardIgnoredInTheWay(t *testing.T) {
+	tests := []struct {
+		command  string
+		wantDeny bool
+	}{
+		{"git reset --hard other", true},
+		{"git reset --hard origin/other", true},
+		{"git reset --merge other", true},
+		{"git -C d reset --hard other", true},
+		{"git checkout other -- x", true},
+		{"git checkout other -- .", true},
+		{"cd d && git checkout other -- ../x", true},
+		{"git checkout -f other", true},
+		{"git checkout -f -", true},
+		{"git switch -f other", true},
+		{"git switch --discard-changes other", true},
+		{"git restore --source=other x", true},
+		{"git restore --source=other .", true},
+		{"git read-tree -m -u other", true},
+		{"git read-tree --reset -u other", true},
+		{"git read-tree -m -u HEAD other", true},
+		{command: "git fetch && git reset --hard origin/main"},
+		{command: "git reset --hard origin/main"},
+		{command: "git reset --hard"},
+		{command: "git checkout other -- d/f.txt"},
+		{command: "git restore --source=other d/f.txt"},
+		{command: "git checkout -f main"},
+		{command: "git checkout -- d/f.txt"},
+		{command: "git clean -fd"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			r := newIgnoredRepos(t, "other")
+			checkIgnoredRow(t, r, tt.command, tt.wantDeny)
+		})
+	}
+}
+
+// TestGitDiscardIgnoredPreviousBranch pins, with real git 2.56, that belt
+// reads the `-` of a forced checkout or switch as @{-1} (switchSource).
+// With ignored build output in the tree and a previous branch side that
+// tracks none of it, both forms pass and git keeps x; with the previous
+// branch other, which tracks x, both deny and git overwrites x.
+func TestGitDiscardIgnoredPreviousBranch(t *testing.T) {
+	tests := []struct {
+		previous, command string
+		wantDeny          bool
+	}{
+		{previous: "side", command: "git checkout -f -"},
+		{previous: "side", command: "git switch -f -"},
+		{"other", "git checkout -f -", true},
+		{"other", "git switch -f -", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.previous+"/"+tt.command, func(t *testing.T) {
+			r := newIgnoredRepos(t, tt.previous)
+			checkIgnoredRow(t, r, tt.command, tt.wantDeny)
+			out, err := gitCmd(r.clone, "branch", "--show-current").Output()
+			if err != nil || strings.TrimSpace(string(out)) != tt.previous {
+				t.Fatalf("after %q HEAD is on %q (%v), want %s", tt.command, out, err, tt.previous)
+			}
+		})
+	}
+}
+
+// newIgnoredRepos builds the tree the ignored-file rows start from: main
+// ignores x and build/ and holds both untracked, the branch other tracks
+// x, the branch side adds s.txt alone, and previous is the branch checked
+// out before main (@{-1}).
+func newIgnoredRepos(t *testing.T, previous string) discardRepos {
+	t.Helper()
+	r := newDiscardRepos(t)
+	r.local(map[string]string{".gitignore": "x\nbuild/\n"})
+	r.git(r.clone, "add", ".gitignore")
+	r.git(r.clone, "commit", "-q", "-m", "ignore x")
+	r.git(r.clone, "push", "-q", "origin", "main")
+	r.git(r.clone, "checkout", "-q", "-b", "other")
+	r.local(map[string]string{"x": "theirs\n"})
+	r.git(r.clone, "add", "-f", "x")
+	r.git(r.clone, "commit", "-q", "-m", "track x")
+	r.git(r.clone, "push", "-q", "origin", "other")
+	r.git(r.clone, "checkout", "-q", "-b", "side", "main")
+	r.local(map[string]string{"s.txt": "s\n"})
+	r.git(r.clone, "add", "s.txt")
+	r.git(r.clone, "commit", "-q", "-m", "add s")
+	r.git(r.clone, "checkout", "-q", previous)
+	r.git(r.clone, "checkout", "-q", "main")
+	r.local(map[string]string{"x": "mine\n", "build/out.o": "o\n"})
+	if out, ok := gitStatusPorcelain(context.Background(), r.clone); !ok || out != "" {
+		t.Fatalf("git status = %q, %v; want a clean tree", out, ok)
+	}
+	return r
+}
+
+// checkIgnoredRow checks command in the tree newIgnoredRepos built, then
+// runs it and reads x: a row that denies shows git overwrites x, and one
+// that passes that git keeps it.
+func checkIgnoredRow(t *testing.T, r discardRepos, command string, wantDeny bool) {
+	t.Helper()
+	g := NewGitDiscard(config.Config{})
+	g.emit = func(notify.Event) {}
+	d := g.Check(Input{Event: EventBash, Command: command, Cwd: r.clone})
+	switch {
+	case wantDeny && d == nil:
+		t.Fatalf("Check(%q) = allow, want deny", command)
+	case !wantDeny && d != nil:
+		t.Fatalf("Check(%q) = %q, want allow", command, d.Reason)
+	}
+	runShell(t, r.clone, command)
+	if kept := readsAs(filepath.Join(r.clone, "x"), "mine\n"); kept == wantDeny {
+		t.Fatalf("after %q the ignored x kept = %v; the row pins the opposite", command, kept)
+	}
+}
