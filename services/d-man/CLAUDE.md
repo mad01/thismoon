@@ -53,7 +53,9 @@ d-man/
                            drift_test.go pins the table to the webkit source
     atomicfile/           temp file + rename writer shared by profile, settings and
                            tlsca; every step after opening the directory goes
-                           through its handle or the temp file's descriptor
+                           through its handle or the temp file's descriptor;
+                           dir.go is the handle that decides, as root, whether a
+                           folder may get new entries
     tlsca/                local CA: persist + mint leaf certs for the configured
                            hosts only, set on every routes load (+ tlsca_test.go)
     blockpage/            embedded retro arcade served on blocked hosts, random
@@ -227,14 +229,37 @@ d-man docs                                # print the embedded operating doc: fa
   system-trusted certs, so only root should hold it. A non-root `serve` for
   testing must therefore use its own `--ca-dir`. `EnsureCA` refuses a `ca`
   symlink that leads out of its parent and a CA file that is not a regular
-  file.
+  file. `ca install` hands `security` a copy of the cert in a new private
+  directory, never the path in the user's directory, which can be swapped
+  before the tool reads it. As root that directory goes under `/private/tmp`,
+  which is sticky, so no other user can rename it; never under `$TMPDIR`,
+  which `sudo -E` keeps from the user.
 - **The root daemon writes into the user's directory, so it never writes by
   path.** The settings file and the CA files go through `atomicfile`. It
   creates the temp file with `O_EXCL`, sets its mode on the descriptor, and
   renames it through a handle on the directory (`os.Root`). A path call there
   (`os.Chmod`, `os.WriteFile`, `os.MkdirAll` by name) is unsafe: the user can
   swap the name for a symlink between two steps and aim a root write at any
-  file. Keep new root-side writes on the handle.
+  file. Keep new root-side writes on the handle. The settings file is read
+  through the same handle, only when it is a regular file with one link,
+  owned by root or the folder's owner, and a dropped entry is logged by key,
+  never by value.
+- **The user can point the whole config directory elsewhere**, by a link at
+  it or at a parent, before root opens it. Who controls a folder or link on
+  the way is whoever can change the folder that holds it (its owner, plus
+  anyone its write bits let in), never the entry's own owner: a user can
+  hard-link a root-owned link into their own folder. So `atomicfile.Dir`
+  lets root create an entry in a folder only when no folder on the way, nor
+  the folder itself, lets others change what it holds (a sticky folder lets
+  them change only their own folders), and then only when the folder's owner
+  is the one user who controls the way to it, when only root controls the
+  way, or when it is root's own folder in place with no link a user can
+  change. The check walks with folder handles (`openat`, `fstatat`,
+  `readlinkat` from a handle on `/`), never with path lookups: a path walk
+  lets a swap mix what two lookups saw. Its verdict counts only when the walk
+  ends on the folder the `os.Root` is open on. A CA that is all
+  there loads wherever it is; the check stops only new files and folders.
+  Tests take the root branch with `atomicfile.FakeRootForTest`.
 - **`profile` keeps its record beside the routes file**, not under
   `XDG_STATE_HOME`. The record picks the inputs the command builds the routes
   file from, so it sits with them, and `--config <scratch>/routes.toml profile work`

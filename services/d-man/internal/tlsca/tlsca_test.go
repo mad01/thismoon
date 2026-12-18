@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/mad01/thismoon/services/d-man/internal/atomicfile"
 )
 
 func TestEnsureCAPersistsAndReloads(t *testing.T) {
@@ -120,6 +122,113 @@ func TestEnsureCAReplacesALoneCert(t *testing.T) {
 	}
 	if perm := info.Mode().Perm(); perm != 0o600 {
 		t.Errorf("key perm = %o, want 600", perm)
+	}
+}
+
+// looseConfigDir returns a config folder that sits in a folder others may
+// write, so root may not create entries in it.
+func looseConfigDir(t *testing.T) string {
+	t.Helper()
+	open := filepath.Join(t.TempDir(), "open")
+	if err := os.Mkdir(open, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(open, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(open, "cfg")
+	if err := os.Mkdir(cfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+// As root, EnsureCA writes no CA file and makes no ca dir where its folder
+// may not get new entries: with the ca dir there, the parent's MayCreate is
+// what stops it, and with it absent, the parent's Mkdir.
+func TestEnsureCAAsRootRefusesAFolderOthersMayChange(t *testing.T) {
+	for name, caThere := range map[string]bool{"ca dir there": true, "ca dir absent": false} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(looseConfigDir(t), "ca")
+			if caThere {
+				if err := os.Mkdir(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			atomicfile.FakeRootForTest(t)
+			_, err := EnsureCA(dir)
+			if err == nil || !strings.Contains(err.Error(), "will not create") {
+				t.Fatalf("EnsureCA = %v, want a refusal to create", err)
+			}
+			entries, readErr := os.ReadDir(dir)
+			switch {
+			case caThere && len(entries) != 0:
+				t.Errorf("EnsureCA wrote %d entries in the ca dir", len(entries))
+			case !caThere && !errors.Is(readErr, fs.ErrNotExist):
+				t.Errorf("EnsureCA made the ca dir (read: %v)", readErr)
+			}
+		})
+	}
+}
+
+// As root, a CA that is all there loads even where no new entry may be made.
+func TestEnsureCAAsRootLoadsACompleteCA(t *testing.T) {
+	dir := filepath.Join(looseConfigDir(t), "ca")
+	made, err := EnsureCA(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	atomicfile.FakeRootForTest(t)
+	loaded, err := EnsureCA(dir)
+	if err != nil {
+		t.Fatalf("EnsureCA as root over a complete CA: %v", err)
+	}
+	if made.cert.SerialNumber.Cmp(loaded.cert.SerialNumber) != 0 {
+		t.Error("EnsureCA as root made a new CA, want the one there loaded")
+	}
+}
+
+// As root, EnsureCA makes the CA in the user's own config folder: on a first
+// start with no ca dir, before the routes file and its folder exist, and in
+// a config folder that is a link into a checkout of the same user's.
+func TestEnsureCAAsRootInTheUsersFolder(t *testing.T) {
+	tests := map[string]func(t *testing.T, home string) string{
+		"first start": func(t *testing.T, home string) string {
+			cfg := filepath.Join(home, ".config", "d-man")
+			if err := os.MkdirAll(cfg, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return filepath.Join(cfg, "ca")
+		},
+		"no config folder yet": func(t *testing.T, home string) string {
+			return filepath.Join(home, ".config", "d-man", "ca")
+		},
+		"config folder linked into a checkout": func(t *testing.T, home string) string {
+			checkout := filepath.Join(home, "code", "dotfiles", "d-man")
+			if err := os.MkdirAll(checkout, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(filepath.Join(home, ".config"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cfg := filepath.Join(home, ".config", "d-man")
+			if err := os.Symlink(checkout, cfg); err != nil {
+				t.Fatal(err)
+			}
+			return filepath.Join(cfg, "ca")
+		},
+	}
+	for name, setup := range tests {
+		t.Run(name, func(t *testing.T) {
+			dir := setup(t, t.TempDir())
+			atomicfile.FakeRootForTest(t)
+			if _, err := EnsureCA(dir); err != nil {
+				t.Fatalf("EnsureCA as root: %v", err)
+			}
+			if _, err := os.Stat(KeyPath(dir)); err != nil {
+				t.Errorf("key not written: %v", err)
+			}
+		})
 	}
 }
 

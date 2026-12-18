@@ -11,13 +11,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"sync"
+	"syscall"
 
 	"github.com/mad01/thismoon/services/d-man/internal/atomicfile"
 )
@@ -90,24 +93,47 @@ func Valid(key, value string) bool {
 	return ok && check(value)
 }
 
+// The reasons Open does not read a settings file that is there. Each reads
+// after the file's path.
+var (
+	// errNotRegular marks a symlink, a directory or any other entry but a
+	// regular file.
+	errNotRegular = errors.New("is not a regular file")
+	// errNotOwn marks a hard link, or a file of a user other than root and
+	// the folder's owner.
+	errNotOwn = errors.New(
+		"has more than one link, or is owned by neither root nor the folder's owner",
+	)
+)
+
 // Store is the settings document in memory plus the file it is saved to.
 // It is safe for concurrent use; patches are applied and saved one at a time.
+//
+// The root daemon keeps the file in the user's directory, so the store reads
+// and writes it only through one handle on that directory (docs/adr/0011).
 type Store struct {
-	path string
+	path string // the settings file, for messages and for opening dir
+	name string // the file's name inside dir
 
 	mu       sync.Mutex
+	dir      *atomicfile.Dir // the file's directory; nil until it has been opened
 	settings map[string]string
 }
 
 // Open loads the store saved at path. A missing file opens empty. A file
-// that cannot be read or parsed, or that holds another version, is logged
-// to errLog and the store opens empty, so a bad settings file never keeps
-// the front door down. Entries the value table refuses are dropped with a
-// warning.
+// that cannot be read or parsed, that holds another version, or that is not
+// a regular file with one link, owned by root or the folder's owner, is
+// logged to errLog and the store opens empty, so a bad settings file never
+// keeps the front door down. Entries the value table refuses are dropped
+// with a warning that names the key, never the value.
 func Open(path string, errLog *log.Logger) *Store {
-	s := &Store{path: path, settings: map[string]string{}}
-	data, err := os.ReadFile(path)
+	s := &Store{path: path, name: filepath.Base(path), settings: map[string]string{}}
+	data, err := s.read()
 	if errors.Is(err, fs.ErrNotExist) {
+		return s
+	}
+	if errors.Is(err, errNotRegular) || errors.Is(err, errNotOwn) {
+		errLog.Printf("settings: %s %v; starting empty", path, err)
 		return s
 	}
 	if err != nil {
@@ -116,7 +142,7 @@ func Open(path string, errLog *log.Logger) *Store {
 	}
 	var doc Document
 	if err := json.Unmarshal(data, &doc); err != nil {
-		errLog.Printf("settings: %s is not a settings document (%v); starting empty", path, err)
+		errLog.Printf("settings: %s is not a settings document; starting empty", path)
 		return s
 	}
 	if doc.V != Version {
@@ -124,13 +150,100 @@ func Open(path string, errLog *log.Logger) *Store {
 		return s
 	}
 	for key, value := range doc.Settings {
-		if !Valid(key, value) {
-			errLog.Printf("settings: %s: dropping %s=%q", path, key, value)
+		if reason := refusal(key, value); reason != "" {
+			errLog.Printf("settings: %s: dropping %q: %s", path, key, reason)
 			continue
 		}
 		s.settings[key] = value
 	}
 	return s
+}
+
+// refusal says why the store does not keep key=value, or "" when it does.
+// It never repeats the value: the file may hold anything.
+func refusal(key, value string) string {
+	switch {
+	case !Known(key):
+		return "unknown key"
+	case !Valid(key, value):
+		return "value not accepted"
+	}
+	return ""
+}
+
+// read opens the file's directory and reads the file through it.
+func (s *Store) read() ([]byte, error) {
+	dir, err := s.openDir()
+	if err != nil {
+		return nil, err
+	}
+	return readRegular(dir.Root(), s.name)
+}
+
+// openDir returns the handle on the file's directory, opening it on first
+// use. The caller holds s.mu, or is Open before the store is shared.
+func (s *Store) openDir() (*atomicfile.Dir, error) {
+	if s.dir != nil {
+		return s.dir, nil
+	}
+	dir, err := atomicfile.OpenDir(filepath.Dir(s.path))
+	if err != nil {
+		return nil, err
+	}
+	s.dir = dir
+	return dir, nil
+}
+
+// readRegular reads name from dir only when it is a regular file there with
+// one link, owned by root or by dir's owner (mayRead). A symlink, even one to
+// another file in dir, is refused, and so is a hard link, so root never reads
+// a file dir's owner pointed it at: a link to a file only root may read has
+// a second name. The open does not block, so a FIFO swapped in after the
+// first look cannot stall the daemon, and the opened file must be the one
+// the first look saw.
+func readRegular(dir *os.Root, name string) ([]byte, error) {
+	seen, err := dir.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !seen.Mode().IsRegular() {
+		return nil, errNotRegular
+	}
+	f, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	opened, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(seen, opened) {
+		return nil, errNotRegular
+	}
+	folder, err := dir.Stat(".")
+	if err != nil {
+		return nil, err
+	}
+	if err := mayRead(opened, folder); err != nil {
+		return nil, err
+	}
+	return io.ReadAll(f)
+}
+
+// mayRead is nil when root may read the opened file in folder: it has one
+// link and is owned by root, which saves it, or by folder's owner, who may
+// write it by hand. Otherwise it is errNotOwn.
+func mayRead(file, folder fs.FileInfo) error {
+	st, ok := file.Sys().(*syscall.Stat_t)
+	folderSt, folderOK := folder.Sys().(*syscall.Stat_t)
+	if !ok || !folderOK {
+		return errNotOwn
+	}
+	if uint64(st.Nlink) != 1 || (st.Uid != 0 && st.Uid != folderSt.Uid) {
+		return errNotOwn
+	}
+	return nil
 }
 
 // Document returns a copy of the current settings.
@@ -173,7 +286,11 @@ func (s *Store) save(doc Document) error {
 	if err != nil {
 		return fmt.Errorf("encode settings: %w", err)
 	}
-	if err := atomicfile.Write(s.path, append(data, '\n'), fileMode); err != nil {
+	dir, err := s.openDir()
+	if err != nil {
+		return fmt.Errorf("save settings: open directory of %s: %w", s.path, err)
+	}
+	if err := dir.Write(s.name, append(data, '\n'), fileMode); err != nil {
 		return fmt.Errorf("save settings: %w", err)
 	}
 	return nil
