@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/mad01/thismoon/compare/clipboard/v0.2.1...clipboard/v0.3.0) (2026-12-18)
+
+
+### Features
+
+* **clipboard:** list the MCP server in the MCP registry ([#728](https://github.com/mad01/thismoon/issues/728)) ([418f4d8](https://github.com/mad01/thismoon/commit/418f4d887336cd3f140f017132c3350524161e97))
+
 ## [0.2.1](https://github.com/mad01/thismoon/compare/clipboard/v0.2.0...clipboard/v0.2.1) (2026-11-03)
 
 
