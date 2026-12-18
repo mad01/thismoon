@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.1](https://github.com/mad01/thismoon/compare/belt/v3.1.0...belt/v3.1.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **belt:** git-c-read skips nested repos, the main-branch guard reads saved config ([#714](https://github.com/mad01/thismoon/issues/714)) ([515bcf0](https://github.com/mad01/thismoon/commit/515bcf0d408a8154533a4db0a3f2bf44f2781d11))
+
 ## [3.1.0](https://github.com/mad01/thismoon/compare/belt/v3.0.0...belt/v3.1.0) (2026-12-13)
 
 

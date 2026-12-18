@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/mad01/thismoon/compare/srtspec/v0.3.0...srtspec/v0.3.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **kit:** repofind reads worktree checkouts, access checks a defaulted label ([#713](https://github.com/mad01/thismoon/issues/713)) ([2d3c094](https://github.com/mad01/thismoon/commit/2d3c0943967d6267de72e4a8b77c5e50290f01a2))
+
 ## [0.3.0](https://github.com/mad01/thismoon/compare/srtspec/v0.2.0...srtspec/v0.3.0) (2026-10-29)
 
 

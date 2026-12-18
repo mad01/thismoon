@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/mad01/thismoon/compare/events/v1.0.0...events/v1.0.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **httpserve:** guard csl web and events against foreign hosts and cross-site requests ([#708](https://github.com/mad01/thismoon/issues/708)) ([828c25c](https://github.com/mad01/thismoon/commit/828c25c373d7cda56c414132a548a984f0717b90))
+
 ## [1.0.0](https://github.com/mad01/thismoon/compare/events/v0.18.0...events/v1.0.0) (2026-12-13)
 
 
