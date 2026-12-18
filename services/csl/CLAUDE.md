@@ -618,13 +618,45 @@ auto-reload on a CSS/JS change.
   tool. A checkout's own `.git/config` can name programs for git to start.
   `gitcmd` puts `-c core.fsmonitor=false -c core.hooksPath=/dev/null
   -c protocol.ext.allow=never` on each command line, where they beat the
-  checkout's config. `csl_repo_pull` runs the sync's own pull
+  checkout's config, plus `-c hook.<event>.enabled=false` for
+  `post-index-change`, `post-merge`, `reference-transaction` and
+  `pre-auto-gc`. Those shut hooks defined in config
+  (`hook.<name>.command`), which `core.hooksPath` does not reach.
+  Known gap: git 2.54.x has those hooks but not this switch (git 2.55), so
+  there a status or a pull csl runs still starts them. The four
+  are every event a status or a pull fires (`TestConfigHooksStartNothing`);
+  a new git command csl runs gets its events checked the same way.
+  `csl_repo_pull` runs the sync's own pull
   (`syncer.PullOnce`), with the same overrides and `pullTimeout`. A new git
   call goes through `gitcmd` too; only the test fixtures that build repos
   call git directly. The overrides do not cover filter drivers
   (`filter.<driver>.clean` runs on a status of a file whose stat data
   changed), nor what a pull reads from the checkout's config to reach the
-  remote (`core.sshCommand`, credential helpers).
+  remote; a pull refuses a repo whose own config sets them (next bullet).
+- **A pull refuses a repo whose own config names a program for it.**
+  `ownConfigRefusal` (`internal/syncer/pull_refuse.go`) reads the
+  checkout's local and worktree config through `gitcmd`, bounded at 10 s.
+  A sync runs it once per repo, before the status that comes ahead of the
+  pull, a dry run included (`pullRepo`); `syncer.PullOnce`, which
+  `csl_repo_pull` runs, runs it before the pull. It fails the repo with a
+  message naming the key when it sets `core.sshCommand`, `core.gitProxy`,
+  `core.askPass`, `core.alternateRefsCommand`, a non-empty
+  `credential.helper` or `credential.<url>.helper`,
+  `remote.<name>.uploadpack`, `filter.<driver>.smudge`, `.clean` or
+  `.process`, `gpg.program` or `gpg.<format>.program`, a `!`
+  `submodule.<name>.update`, or an alias for `remote-*` or
+  `credential-*` (git runs those names for a remote or credential
+  helper). A hook defined in config does not refuse, since gitcmd shuts
+  it. A read that fails or times out refuses too. A `-c`
+  override would shut the user's global setting as well, so global and
+  system scope never refuse, and the fix is to move the setting there.
+  The pull passes `--no-recurse-submodules`, since a submodule fetch reads
+  the submodule's own config, which the check does not see. A new key
+  goes in `namesPullProgram` only with a test showing a pull runs it.
+  Known gap: the status csl runs to index a repo has no such check, so a
+  clean filter in a checkout's own config still runs there. That status is
+  `search.Fingerprint` and `search.DirtyInfo`, and `csl_repo_pull` reads it
+  before its pull.
 - **`csl hooks install` is deprecated.** suspenders now owns post-merge git
   hooks; don't reintroduce csl-managed hooks in a repo. See Commands.
 - **Runtime debugging lives in `operating.md`** (embedded in the binary,

@@ -123,6 +123,17 @@ func pullRepo(ctx context.Context, repo finder.Repo, dryRun bool) PullResult {
 		return r
 	}
 
+	// The check comes before the status, since a status runs a clean
+	// filter the repo's own config names, and covers a dry run too.
+	if err := ownConfigRefusal(ctx, repo.Path); err != nil {
+		r.Status = "fail"
+		r.Message = err.Error()
+		if errors.Is(err, errPullCancelled) {
+			r.Message = msgPullCancelled
+		}
+		return r
+	}
+
 	status, err := gitOut(repo.Path, "status", "--porcelain", "-uno")
 	if err != nil {
 		r.Status = "fail"
@@ -146,12 +157,13 @@ func pullRepo(ctx context.Context, repo finder.Repo, dryRun bool) PullResult {
 }
 
 // pullWithRetry pulls the repo at dir, retrying transient SSH/network failures
-// with backoff, and returns its pull status and message.
+// with backoff, and returns its pull status and message. The caller has run
+// ownConfigRefusal on dir.
 func pullWithRetry(ctx context.Context, dir string) (status, message string) {
 	var out string
 	var err error
 	for attempt := 1; attempt <= pullMaxAttempts; attempt++ {
-		out, err = PullOnce(ctx, dir)
+		out, err = pullChecked(ctx, dir)
 		// Success, a failure that retrying won't fix (auth, diverged, missing
 		// ref), or a pull that was stopped: give up. Only flaky network/SSH
 		// errors are worth a retry.
@@ -182,13 +194,26 @@ func pullWithRetry(ctx context.Context, dir string) (status, message string) {
 // PullOnce runs one fast-forward pull of the repo at dir, bounded by
 // pullTimeout and killed with its whole process tree at the bound, and
 // returns git's combined output. git runs through gitcmd, so the repo's
-// own config starts no hook or monitor. It reports errPullTimeout when the
-// deadline stopped the pull and errPullCancelled when ctx did, so the
-// caller can tell a hung remote from one that refused. The low-speed
-// settings make an https remote on a dead socket abort by itself; ssh
-// remotes rely on the deadline, since overriding the ssh command would
-// clobber users' agent setups. A sync pull and csl_repo_pull both run it.
+// own config starts no hook or monitor, and the pull does not start when
+// the repo's own config names another program for it to run
+// (ownConfigRefusal, reported as errPullRefused). It fetches no submodule,
+// since that fetch reads the submodule's own config, which the check does
+// not see; csl indexes no submodule content. It reports
+// errPullTimeout when the deadline stopped the pull and errPullCancelled
+// when ctx did, so the caller can tell a hung remote from one that
+// refused. The low-speed settings make an https remote on a dead socket
+// abort by itself; ssh remotes rely on the deadline, since overriding the
+// ssh command would clobber users' agent setups. csl_repo_pull runs it; a
+// sync pull runs the check once before its status, then pullChecked.
 func PullOnce(ctx context.Context, dir string) (string, error) {
+	if err := ownConfigRefusal(ctx, dir); err != nil {
+		return "", err
+	}
+	return pullChecked(ctx, dir)
+}
+
+// pullChecked is PullOnce after the check of the repo's own config.
+func pullChecked(ctx context.Context, dir string) (string, error) {
 	attemptCtx, cancel := context.WithTimeout(ctx, pullTimeout)
 	defer cancel()
 	out, err := gitOutContext(
@@ -196,7 +221,7 @@ func PullOnce(ctx context.Context, dir string) (string, error) {
 		dir,
 		"-c", "http.lowSpeedLimit=1",
 		"-c", "http.lowSpeedTime=30",
-		"pull", "--ff-only", "--no-rebase",
+		"pull", "--ff-only", "--no-rebase", "--no-recurse-submodules",
 	)
 	switch {
 	case err == nil:

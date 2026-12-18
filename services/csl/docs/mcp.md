@@ -274,7 +274,7 @@ Run `git pull --ff-only` in a named repo, with safety checks for dirty trees and
 }
 ```
 
-The pull is always `--ff-only`. If a real merge would be needed, the underlying `git` command fails and the error surfaces to the client.
+The pull is always `--ff-only`. If a real merge would be needed, the underlying `git` command fails and the error surfaces to the client. It is the pull `csl sync` runs, so it refuses the same repos: one whose own git config names a program for the pull to run, such as `core.sshCommand` or a credential helper, fails before any fetch with an error that names the key and says to move it to the global git config.
 
 ### `csl_repo_reindex`
 

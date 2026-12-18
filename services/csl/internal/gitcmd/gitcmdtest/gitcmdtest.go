@@ -1,7 +1,8 @@
 // Package gitcmdtest holds the fixtures the tests of csl's git call sites
 // share: git sealed off from the user's own config, a checkout whose own
 // config names a program for each hook and monitor a read or a pull may
-// start, and a clone one commit behind its origin.
+// start, a clone one commit behind its origin, and a marker program that
+// counts its runs.
 package gitcmdtest
 
 import (
@@ -114,6 +115,27 @@ func Plant(t *testing.T, dir string) (ran func() []string) {
 			t.Fatal(err)
 		}
 		return strings.Fields(string(data))
+	}
+}
+
+// Marker writes a program that logs one line per run and exits 1, for a
+// test to point a config key at. It returns the program's path and a func
+// that counts the runs so far.
+func Marker(t testing.TB) (path string, runs func() int) {
+	t.Helper()
+	bin := t.TempDir()
+	log := filepath.Join(bin, "ran.log")
+	path = filepath.Join(bin, "marker")
+	write(t, path, "#!/bin/sh\necho ran >> '"+log+"'\nexit 1\n", 0o755)
+	return path, func() int {
+		data, err := os.ReadFile(log)
+		if os.IsNotExist(err) {
+			return 0
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Count(string(data), "\n")
 	}
 }
 
