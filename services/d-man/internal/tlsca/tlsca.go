@@ -17,7 +17,9 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
+	"io/fs"
 	"math/big"
 	"net"
 	"os"
@@ -25,6 +27,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mad01/thismoon/services/d-man/internal/atomicfile"
 )
 
 // CommonName is the CA certificate's subject. `d-man ca uninstall` finds the
@@ -66,12 +70,76 @@ func (ca *CA) CertPEM() []byte { return ca.certPEM }
 
 // EnsureCA loads the CA from dir, generating and persisting a fresh one if it
 // is not already present. The private key file is written mode 0600.
+//
+// dir sits in the login user's config directory while root runs this, so
+// every step after dir is opened goes through its handle: dir itself must not
+// be a symlink out of its parent, a CA file that is there but not a regular
+// file (a planted symlink) is an error, and new files are written to a temp
+// name and renamed into place.
 func EnsureCA(dir string) (*CA, error) {
-	certPath, keyPath := CertPath(dir), KeyPath(dir)
-	if fileExists(certPath) && fileExists(keyPath) {
-		return loadCA(certPath, keyPath)
+	caDir, err := openCADir(dir)
+	if err != nil {
+		return nil, err
 	}
-	return generateCA(dir, certPath, keyPath)
+	defer func() { _ = caDir.Close() }()
+	certOK, err := regularFile(caDir, dir, caCertFile)
+	if err != nil {
+		return nil, err
+	}
+	keyOK, err := regularFile(caDir, dir, caKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	if certOK && keyOK {
+		return loadCA(caDir, dir)
+	}
+	return generateCA(caDir, dir)
+}
+
+// openCADir opens dir, creating it mode 0700 when it is absent, through a
+// handle on its parent, so a symlink at dir that leads out of the parent is
+// refused.
+func openCADir(dir string) (*os.Root, error) {
+	dir = filepath.Clean(dir)
+	parentPath, name := filepath.Dir(dir), filepath.Base(dir)
+	if err := os.MkdirAll(parentPath, 0o700); err != nil {
+		return nil, fmt.Errorf("create ca dir parent %s: %w", parentPath, err)
+	}
+	parent, err := os.OpenRoot(parentPath)
+	if err != nil {
+		return nil, fmt.Errorf("open ca dir parent %s: %w", parentPath, err)
+	}
+	defer func() { _ = parent.Close() }()
+	if err := parent.Mkdir(name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, fmt.Errorf("create ca dir %s: %w", dir, err)
+	}
+	caDir, err := parent.OpenRoot(name)
+	if err != nil {
+		return nil, fmt.Errorf("open ca dir %s: %w", dir, err)
+	}
+	return caDir, nil
+}
+
+// regularFile reports whether caDir holds name as a regular file. A missing
+// name is false, and anything else there (a symlink, a directory) is an
+// error: following it would let whoever put it there pick what root reads
+// or writes. dir names caDir in errors.
+func regularFile(caDir *os.Root, dir, name string) (bool, error) {
+	info, err := caDir.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		return false, fmt.Errorf(
+			"%s is a %v, not a regular file; remove it so d-man can write the CA",
+			filepath.Join(dir, name),
+			info.Mode().Type(),
+		)
+	}
+	return true, nil
 }
 
 // SetHosts replaces the names the CA mints leaves for: the hosts d-man answers
@@ -173,10 +241,9 @@ func (ca *CA) mintLeaf(name string) (*tls.Certificate, error) {
 	}, nil
 }
 
-func generateCA(dir, certPath, keyPath string) (*CA, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("create ca dir %s: %w", dir, err)
-	}
+// generateCA makes a new CA and writes it into caDir, replacing either file
+// if one was left alone. dir names caDir in errors.
+func generateCA(caDir *os.Root, dir string) (*CA, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
@@ -211,35 +278,36 @@ func generateCA(dir, certPath, keyPath string) (*CA, error) {
 	}
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
 
-	if err := os.WriteFile(certPath, certPEM, 0o644); err != nil {
-		return nil, fmt.Errorf("write ca cert: %w", err)
+	if err := atomicfile.WriteIn(caDir, caCertFile, certPEM, 0o644); err != nil {
+		return nil, fmt.Errorf("write ca cert in %s: %w", dir, err)
 	}
-	if err := os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
-		return nil, fmt.Errorf("write ca key: %w", err)
+	if err := atomicfile.WriteIn(caDir, caKeyFile, keyPEM, 0o600); err != nil {
+		return nil, fmt.Errorf("write ca key in %s: %w", dir, err)
 	}
 	return newCA(cert, key, certPEM), nil
 }
 
-func loadCA(certPath, keyPath string) (*CA, error) {
-	certPEM, err := os.ReadFile(certPath)
+// loadCA reads the CA from caDir. dir names caDir in errors.
+func loadCA(caDir *os.Root, dir string) (*CA, error) {
+	certPEM, err := caDir.ReadFile(caCertFile)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read ca cert in %s: %w", dir, err)
 	}
 	cb, _ := pem.Decode(certPEM)
 	if cb == nil {
-		return nil, fmt.Errorf("ca cert %s: not PEM", certPath)
+		return nil, fmt.Errorf("ca cert %s: not PEM", CertPath(dir))
 	}
 	cert, err := x509.ParseCertificate(cb.Bytes)
 	if err != nil {
 		return nil, fmt.Errorf("parse ca cert: %w", err)
 	}
-	keyPEM, err := os.ReadFile(keyPath)
+	keyPEM, err := caDir.ReadFile(caKeyFile)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read ca key in %s: %w", dir, err)
 	}
 	kb, _ := pem.Decode(keyPEM)
 	if kb == nil {
-		return nil, fmt.Errorf("ca key %s: not PEM", keyPath)
+		return nil, fmt.Errorf("ca key %s: not PEM", KeyPath(dir))
 	}
 	key, err := x509.ParseECPrivateKey(kb.Bytes)
 	if err != nil {
@@ -260,9 +328,4 @@ func newCA(cert *x509.Certificate, key *ecdsa.PrivateKey, certPEM []byte) *CA {
 
 func randomSerial() (*big.Int, error) {
 	return rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-}
-
-func fileExists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
 }

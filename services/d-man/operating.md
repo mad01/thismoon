@@ -102,7 +102,8 @@ widens this.
 
 A blocked host still loads over https: the block-page CA is not trusted yet.
 `sudo d-man ca install` fixes it once. The CA key is root-owned by design; a
-non-root process cannot read it.
+non-root process cannot read it. serve fails to start when a CA file is a
+symlink, or the ca directory is a symlink out of its parent: remove it.
 
 An https request fails in the handshake with an unrecognized_name alert (TLS
 alert 112; a Go client reports "remote error: tls: unrecognized name"). The

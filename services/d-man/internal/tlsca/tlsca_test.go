@@ -3,8 +3,11 @@ package tlsca
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -42,6 +45,81 @@ func TestEnsureCAPersistsAndReloads(t *testing.T) {
 	}
 	if ca1.cert.Subject.CommonName != CommonName {
 		t.Errorf("CA CN = %q, want %q", ca1.cert.Subject.CommonName, CommonName)
+	}
+}
+
+// A CA file planted as a symlink makes EnsureCA fail, and nothing is written
+// where it points: a dangling key link would otherwise get the new CA key,
+// and a cert link would truncate its target, as root.
+func TestEnsureCARefusesPlantedSymlinks(t *testing.T) {
+	for _, file := range []string{caKeyFile, caCertFile} {
+		t.Run(file, func(t *testing.T) {
+			dir := t.TempDir()
+			outside := t.TempDir()
+			absent := filepath.Join(outside, "absent")
+			if err := os.Symlink(absent, filepath.Join(dir, file)); err != nil {
+				t.Fatal(err)
+			}
+			existing := filepath.Join(outside, "existing")
+			if err := os.WriteFile(existing, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			other := caCertFile
+			if file == caCertFile {
+				other = caKeyFile
+			}
+			if err := os.Symlink(existing, filepath.Join(dir, other)); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := EnsureCA(dir); err == nil {
+				t.Fatal("EnsureCA over planted symlinks succeeded, want an error")
+			}
+			if _, err := os.Lstat(absent); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("EnsureCA created the dangling link's target: %v", err)
+			}
+			if data, _ := os.ReadFile(existing); string(data) != "keep" {
+				t.Errorf("EnsureCA wrote through a link: target holds %q", data)
+			}
+		})
+	}
+}
+
+// A CA dir that is a symlink out of its parent is refused before anything is
+// written.
+func TestEnsureCARefusesDirLeavingItsParent(t *testing.T) {
+	parent, outside := t.TempDir(), t.TempDir()
+	dir := filepath.Join(parent, "ca")
+	if err := os.Symlink(outside, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureCA(dir); err == nil {
+		t.Fatal("EnsureCA through a symlinked ca dir succeeded, want an error")
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Errorf("EnsureCA wrote %d entries through the symlinked dir", len(entries))
+	}
+}
+
+// A cert left without its key, as a crash between the two writes leaves it,
+// is replaced by a fresh pair.
+func TestEnsureCAReplacesALoneCert(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(CertPath(dir), []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureCA(dir); err != nil {
+		t.Fatalf("EnsureCA: %v", err)
+	}
+	if data, _ := os.ReadFile(CertPath(dir)); string(data) == "stale" {
+		t.Error("the stale cert was kept")
+	}
+	info, err := os.Stat(KeyPath(dir))
+	if err != nil {
+		t.Fatalf("key not written: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Errorf("key perm = %o, want 600", perm)
 	}
 }
 
