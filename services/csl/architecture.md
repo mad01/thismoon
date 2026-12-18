@@ -16,6 +16,7 @@ apart from `csl sync` / `csl_repo_pull`, which are fast-forward-only pulls.
 
 ```
 cmd/csl/            entrypoint, delegates to internal/cli
+engine/             the public package other Go modules import
 internal/
   cli/              one Cobra command per file (search, index, sync, web, mcp, ...)
   daemon/           search-server lifecycle: Unix socket, gRPC client/server,
@@ -48,6 +49,15 @@ internal/
 All four surfaces are thin shells over the same internal Go packages.
 `internal/web` mounts the shared chrome with `webkit.Mount(mux)` and keeps
 only csl-specific result rendering in its own embedded assets.
+
+### Import surface
+
+`engine/` is the one package another Go module can import (docs/adr/0064).
+It sits beside the four surfaces as one more caller of `internal/search`,
+and it skips the daemon. Its caller hands it the index directory and the
+repos, and every query it runs is limited to those repos, so it can share a
+csl install's index. The four surfaces do not go through it; they call
+`internal/` directly.
 
 ## Data flow
 
