@@ -2,8 +2,11 @@ package hint
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // dash is U+2014, escaped so the test source carries no literal em dash.
@@ -113,6 +116,54 @@ func TestEmDashBash(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := h.Check(Input{Event: EventBash, Command: tt.command, Cwd: "/repo"})
 			checkEmDashAdvice(t, got, tt.want)
+		})
+	}
+}
+
+// TestEmDashBodyFileReads runs the real reader: a regular body file up to
+// maxBodyFileBytes is read, while a larger one and a FIFO add nothing, and
+// the FIFO returns at once instead of waiting for a writer. A deadline turns
+// a read that hangs into a failure.
+func TestEmDashBodyFileReads(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"body.md":   "a " + dash + " b",
+		"at-cap.md": dash + strings.Repeat("x", maxBodyFileBytes-len(dash)),
+		"huge.md":   dash + strings.Repeat("x", maxBodyFileBytes),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := syscall.Mkfifo(filepath.Join(dir, "body.fifo"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		file string
+		want int
+	}{
+		{"regular file", "body.md", 1},
+		{"file at the cap", "at-cap.md", 1},
+		{"file past the cap", "huge.md", 0},
+		{"FIFO", "body.fifo", 0},
+	}
+	h := NewEmDash(testConfig(), EventBash)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := Input{
+				Event:   EventBash,
+				Command: "gh pr create --title t --body-file " + tt.file,
+				Cwd:     dir,
+			}
+			done := make(chan *Advice, 1)
+			go func() { done <- h.Check(in) }()
+			select {
+			case got := <-done:
+				checkEmDashAdvice(t, got, tt.want)
+			case <-time.After(5 * time.Second):
+				t.Fatalf("Check did not return within 5s: it waits on %s", tt.file)
+			}
 		})
 	}
 }

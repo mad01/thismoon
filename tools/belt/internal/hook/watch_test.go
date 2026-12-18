@@ -58,7 +58,7 @@ func TestRunWatch(t *testing.T) {
 			}
 			want := ""
 			if tt.wantWake {
-				want = "belt[watch]: from orchestrator: rebase done\nfeat/x is ready\n"
+				want = "belt[watch]: from orchestrator: rebase done\n> feat/x is ready\n"
 			}
 			if stderr.String() != want {
 				t.Errorf("stderr = %q, want %q", stderr.String(), want)

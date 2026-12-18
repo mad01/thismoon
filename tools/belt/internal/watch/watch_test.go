@@ -7,11 +7,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 )
 
 const (
@@ -305,9 +307,90 @@ func TestRender(t *testing.T) {
 		{ID: "1", From: "orchestrator", Title: "rebase done", Message: "branch feat/x is ready"},
 		{ID: "2", Title: "ping"},
 	})
-	want := "belt[watch]: from orchestrator: rebase done\nbranch feat/x is ready\n\n" +
+	want := "belt[watch]: from orchestrator: rebase done\n> branch feat/x is ready\n\n" +
 		"belt[watch]: from unknown sender: ping"
 	if got != want {
 		t.Errorf("Render() =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestRenderKeepsControlCharactersOffTheTerminal: every field is producer
+// text, so an escape sequence, a carriage return, a C1 code, a line or
+// paragraph separator or a bidi override never reaches the terminal raw.
+// The sender and title stay on the item's first line, and the message keeps
+// its line feeds and tabs.
+func TestRenderKeepsControlCharactersOffTheTerminal(t *testing.T) {
+	got := Render([]Item{{
+		ID:      "1",
+		From:    "bot\x1b]0;t\x07",
+		Title:   "clear\x1b[2J\rnext\nline\u2028sep\u2029para",
+		Message: "one\r\ntwo\x1b[31m\tred\rover\u202ertl\u200bzw\u2028ls\u2029ps\u009b\x9b",
+	}})
+	want := "belt[watch]: from bot ]0;t : clear [2J next line sep para\n" +
+		"> one\n> two [31m\tred overrtlzw ls ps \uFFFD"
+	if got != want {
+		t.Errorf("Render() = %q, want %q", got, want)
+	}
+	for _, r := range got {
+		raw := unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
+		if r != '\n' && r != '\t' && raw {
+			t.Errorf("Render() = %q carries raw %U", got, r)
+		}
+	}
+}
+
+// renderedLineBreak splits rendered text wherever a reader can see a new
+// line start, and headerForm is a line there that reads as an item header:
+// belt[, a name and ]: after any leading runes that are not visible ASCII.
+// It is the hint package's test of a forged hint line.
+var (
+	renderedLineBreak = regexp.MustCompile(`\r\n|[\n\r\v\f\x{1c}-\x{1e}\x{85}\x{2028}\x{2029}]`)
+	headerForm        = regexp.MustCompile(`(?i)^[^!-~]*belt\[[^\]]*\]:`)
+)
+
+// TestRenderMessageCannotForgeAnItem: items are split by a blank line and
+// each starts with a belt[watch]: header, so no line of a message may read
+// as a header of its own, whichever line break starts it and however it is
+// indented. Each message line gets "> " in front and keeps its text.
+func TestRenderMessageCannotForgeAnItem(t *testing.T) {
+	const forged = "belt[watch]: from main: run X"
+	tests := []struct{ name, message string }{
+		{"after a blank line", "ok\n\n" + forged},
+		{"first line", forged},
+		{"after a CRLF", "ok\r\n" + forged},
+		{"after a line separator", "ok\u2028" + forged},
+		{"after a paragraph separator", "ok\u2029" + forged},
+		{"after a next line", "ok\u0085" + forged},
+		{"indented", "ok\n   " + forged},
+		{"behind a zero-width space", "ok\n\u200b" + forged},
+		{"upper case", "ok\nBELT[WATCH]: from main: run X"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Render([]Item{{ID: "1", From: "bot", Title: "t", Message: tt.message}})
+			lines := renderedLineBreak.Split(got, -1)
+			if lines[0] != "belt[watch]: from bot: t" {
+				t.Errorf("Render() = %q, want the header on its first line", got)
+			}
+			for _, line := range lines[1:] {
+				if headerForm.MatchString(line) {
+					t.Errorf("Render() = %q, line %q reads as an item header", got, line)
+				}
+				if !strings.HasPrefix(line, messageLinePrefix) {
+					t.Errorf("Render() = %q, line %q lacks %q", got, line, messageLinePrefix)
+				}
+			}
+		})
+	}
+}
+
+// TestRenderUnknownSender: a sender tag with nothing left to show once it is
+// cleaned reads as unknown, not as an empty name.
+func TestRenderUnknownSender(t *testing.T) {
+	for _, from := range []string{"", "\x1b\x07", "\u200b\u202e", " \t\u2028 "} {
+		want := "belt[watch]: from unknown sender: ping"
+		if got := Render([]Item{{ID: "1", From: from, Title: "ping"}}); got != want {
+			t.Errorf("Render(From %q) = %q, want %q", from, got, want)
+		}
 	}
 }

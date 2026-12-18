@@ -1,10 +1,13 @@
 package hint
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/mad01/thismoon/tools/belt/internal/config"
 	"github.com/mad01/thismoon/tools/belt/internal/guard"
@@ -33,7 +36,45 @@ type EmDash struct {
 
 // NewEmDash builds the hint for one of its two events.
 func NewEmDash(cfg config.Config, event string) *EmDash {
-	return &EmDash{cfg: cfg, event: event, readFile: os.ReadFile}
+	return &EmDash{cfg: cfg, event: event, readFile: readBodyFile}
+}
+
+// maxBodyFileBytes caps a body file the hint reads. GitHub takes at most
+// 65536 characters in a body, which UTF-8 holds in this many bytes, so any
+// body it accepts fits.
+const maxBodyFileBytes = 256 << 10
+
+// errBodyFileSkipped is readBodyFile's error for a file it leaves unread.
+var errBodyFileSkipped = errors.New("not a regular file within the read cap")
+
+// readBodyFile reads a body file a gh command names. The hint runs after
+// every gh call and is only advice, so it reads a regular file of at most
+// maxBodyFileBytes and nothing else: a FIFO would hold the read until a
+// writer came, and a device may never end one. The open does not wait on a
+// FIFO, and the opened file is checked again, so a path swapped between the
+// two looks is caught too. The read stops at the cap should the file grow.
+// The open mirrors the guard package's openRegularFile, which is unexported.
+func readBodyFile(path string) ([]byte, error) {
+	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() {
+		return nil, errBodyFileSkipped
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxBodyFileBytes {
+		return nil, errBodyFileSkipped
+	}
+	body, err := io.ReadAll(io.LimitReader(f, maxBodyFileBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxBodyFileBytes {
+		return nil, errBodyFileSkipped
+	}
+	return body, nil
 }
 
 func (h *EmDash) ID() string    { return EmDashID }
@@ -90,7 +131,8 @@ var ghFieldFlags = []string{"-f", "-F", "--field", "--raw-field", "--input"}
 
 // bashEmDashes counts em dashes in a command that publishes through gh:
 // the command text once (heredoc bodies span segments, so the whole text is
-// what carries the body), plus each body file the calls name.
+// what carries the body), plus each body file the calls name. A body file
+// readFile leaves unread adds nothing.
 func (h *EmDash) bashEmDashes(in Input) int {
 	if !strings.Contains(in.Command, "gh") {
 		return 0 // cheap exit: most bash calls never touch gh

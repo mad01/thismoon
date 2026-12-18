@@ -1,7 +1,7 @@
 # ADR-0010: guard tools read only their own config
 
 **Date:** 2026-08-28
-**Status:** Accepted, amended 2026-11-01, 2026-11-21 and 2026-12-06
+**Status:** Accepted, amended 2026-11-01, 2026-11-21, 2026-12-06 and 2026-12-18
 
 **Scope:** `tools/belt`, `tools/suspenders`, and any future guard tool.
 Decided after a code audit of every exemption mechanism in both tools.
@@ -166,3 +166,55 @@ differ was not recorded. The alternatives were not recorded. Custom
 guards came in with #12 (2026-08-25) and custom hints with #172
 (2026-10-01). ADR-0026 keeps custom hints, and ADR-0032 counts a custom
 guard that failed open as an unclean pass; neither decides these rules.
+
+## Amendment (2026-12-18)
+
+belt also reads Claude Code's auto memory settings, so the agent-memory
+hint can leave out a store Claude Code loads itself (thismoon #427, #453).
+It reads three keys (`config.ResolveAutoMemory`):
+
+- `autoMemoryDirectory`, a string: the directory Claude Code loads a
+  `MEMORY.md` from. The highest source that sets it wins.
+- `autoMemoryEnabled`, a bool: false in the highest source that sets it
+  means auto memory is off.
+- `permissions.blockReadsOutsideWorkingDirectories`, a bool: true in any
+  source, with the directory from a project or local file, means Claude
+  Code may load none of it.
+
+It also reads the `CLAUDE_CODE_DISABLE_AUTO_MEMORY` environment variable,
+which outranks `autoMemoryEnabled`: `1`, `true`, `yes` or `on` turns auto
+memory off, and `0` overrides `autoMemoryEnabled`. The read block still
+applies under `0`.
+
+The keys come from the files Claude Code reads them from, lowest
+precedence first (`config.ClaudeSources.For`):
+
+1. user: `~/.claude/settings.json`.
+2. project: `.claude/settings.json` in the session's directory.
+3. local: `.claude/settings.local.json` in the session's directory, then
+   the one at the main checkout root, which one `git rev-parse` finds. So
+   `~/.claude/settings.local.json` is a source only for a session started
+   in the home directory.
+4. managed: `managed-settings.json` in
+   `/Library/Application Support/ClaudeCode`, then each visible `*.json`
+   file in its `managed-settings.d`, in name order.
+
+Two readers use them. The agent-memory hint reads them only under
+`belt hint session-start --agent claude-code`. belt doctor reads them for
+its own working directory, and also reads the `hooks.SessionStart` entries
+of `~/.claude/settings.json` and `~/.claude/settings.local.json`, to say
+whether the entry that runs `belt hint session-start` passes the flag. No
+guard decision depends on any of it.
+
+The reads sit behind the same `claude_settings.enabled` switch: with it
+off, belt opens none of these files. `Paths` names the two sources that do
+not depend on the session's directory (`ClaudeUser`, `ClaudeManagedDir`).
+The project and local files follow from that directory. A missing file
+adds nothing. Each of these is an error: a file that exists but cannot be
+read, a file that does not parse, a key of the wrong type, a
+`managed-settings.d` that exists but cannot be listed, and a `git
+rev-parse` that fails with any status but 128 (not a git repository), a
+timeout or a missing git included. The hint then keeps every store, and
+doctor prints one `cannot tell` line with the error. Otherwise doctor
+names, for each store a setting points at, the scope and file it came
+from.
