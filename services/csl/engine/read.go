@@ -1,16 +1,13 @@
 package engine
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"os"
 
+	"github.com/mad01/thismoon/services/csl/internal/linerange"
 	"github.com/mad01/thismoon/services/csl/internal/repo/repopath"
 )
-
-// maxLineBytes is the longest line Read takes; a longer one fails the read.
-const maxLineBytes = 1 << 20
 
 // ReadRequest names a file and a range of its lines.
 type ReadRequest struct {
@@ -85,7 +82,7 @@ func checkRange(req ReadRequest) error {
 
 // readLines returns lines start through end of the file at path, 1-based
 // and inclusive with 0 leaving that side open, plus the file's line count.
-// It scans to the end either way, so the count is the whole file's.
+// A line longer than linerange.MaxLineBytes fails the read.
 func readLines(path string, start, end int) ([]Line, int, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -93,18 +90,13 @@ func readLines(path string, start, end int) ([]Line, int, error) {
 	}
 	defer f.Close()
 
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(nil, maxLineBytes)
-	var lines []Line
-	n := 0
-	for scanner.Scan() {
-		n++
-		if n >= start && (end == 0 || n <= end) {
-			lines = append(lines, Line{Number: n, Text: scanner.Text()})
-		}
-	}
-	if err := scanner.Err(); err != nil {
+	read, total, err := linerange.Read(f, start, end)
+	if err != nil {
 		return nil, 0, err
 	}
-	return lines, n, nil
+	var lines []Line
+	for _, l := range read {
+		lines = append(lines, Line(l))
+	}
+	return lines, total, nil
 }

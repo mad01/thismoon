@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mad01/thismoon/services/csl/internal/linerange"
 	"github.com/mad01/thismoon/services/csl/internal/repo/config"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/repo/repopath"
@@ -123,21 +123,13 @@ func runReadfile(cmd *cobra.Command, args []string) error {
 	}
 	defer f.Close()
 
-	scanner := bufio.NewScanner(f)
-	var lines []readfileLineJSON
-	lineNum := 0
-	for scanner.Scan() {
-		lineNum++
-		if readfileStartLineFlag > 0 && lineNum < readfileStartLineFlag {
-			continue
-		}
-		if readfileEndLineFlag > 0 && lineNum > readfileEndLineFlag {
-			break
-		}
-		lines = append(lines, readfileLineJSON{Number: lineNum, Text: scanner.Text()})
-	}
-	if err := scanner.Err(); err != nil {
+	read, _, err := linerange.Read(f, readfileStartLineFlag, readfileEndLineFlag)
+	if err != nil {
 		return fmt.Errorf("reading %s: %w", absPath, err)
+	}
+	var lines []readfileLineJSON
+	for _, l := range read {
+		lines = append(lines, readfileLineJSON(l))
 	}
 
 	w := cmd.OutOrStdout()
