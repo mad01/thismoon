@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.0.0](https://github.com/mad01/thismoon/compare/csl/v0.49.1...csl/v1.0.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **csl:** refuse a pull when the repo's own git config names a program ([#718](https://github.com/mad01/thismoon/issues/718))
+
+### Features
+
+* **csl:** refuse a pull when the repo's own git config names a program ([#718](https://github.com/mad01/thismoon/issues/718)) ([4dba0b0](https://github.com/mad01/thismoon/commit/4dba0b0eb9b1227039f46b7fe52089b057a3d147))
+
+
+### Bug Fixes
+
+* **csl:** csl read picks its repo by the shared one-repo rule ([#721](https://github.com/mad01/thismoon/issues/721)) ([b37742d](https://github.com/mad01/thismoon/commit/b37742d62f1cf0b2a6220ddb74e19e984fd80a6a))
+
 ## [0.49.1](https://github.com/mad01/thismoon/compare/csl/v0.49.0...csl/v0.49.1) (2026-12-18)
 
 
