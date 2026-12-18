@@ -474,33 +474,75 @@ prefix. Don't skip the alias: `mise use` on the bare `github:mad01/thismoon`
 backend keys every component to the same tool, so a second component
 overwrites the first.
 
-You get the binary on your PATH and nothing else. Everything the tool does
-on its own works. That covers the web UI on its localhost port, the CLI, and
-the MCP stdio server if you register it with your agent (see
-[Wire up your agent](#wire-up-your-agent)). Releases are cosign-signed;
-[RELEASING.md](RELEASING.md) shows how to verify a download by hand.
+mise installs the binary and nothing else. A working tool takes up to three
+steps, and mise is only the first. You run the other two yourself, by hand
+or from whatever manages your machine's config.
+
+| Step | What | Who runs it |
+|------|------|-------------|
+| 1 | Install the binary | mise |
+| 2 | Run the service, for a component that has one | you, with t-man or in a terminal |
+| 3 | Apply config | you, by hand or from your config repo |
 
 What this path doesn't set up: no `.this` hostname (that comes from d-man),
-no t-man agent, no status monitoring, no shared event log, and no
-rebuild-on-merge. Each tool updates through `mise upgrade` when a release is
-tagged, independent of the rest.
+no status monitoring, no shared event log, and no rebuild-on-merge. Each
+tool updates through `mise upgrade` when a release is tagged, independent of
+the rest.
 
-A service runs straight from your shell: `csl web --port 7424` serves the
-csl UI until you stop it. To keep it running as a launchd agent, use
-[t-man](../tools/t-man/README.md), which installs from the table above. Give
-t-man the shim path (`$HOME/.local/share/mise/shims/<tool>`). t-man bakes the
-resolved command into the launchd plist, and a versioned install path stays
-on the old build after `mise upgrade`:
+### Step 1: install the binary
+
+The two commands above put the binary on your PATH. Everything the tool does
+on its own then works: the CLI, the web UI on its localhost port, and the
+MCP stdio server once you register it in step 3. Releases are cosign-signed;
+[RELEASING.md](RELEASING.md) shows how to verify a download by hand.
+
+### Step 2: run the service
+
+Only a component with a web service needs this step. Each one starts
+straight from your shell and serves until you stop it:
+
+| Component | Command | Port |
+|-----------|---------|------|
+| csl | `csl web --port 7424` | 7424 |
+| deps | `deps serve` | 7429 |
+| events | `events serve --port 7430` | 7430 |
+| present | `present serve` | 7423 |
+| speak | `speak serve --port 7425 --tts-url http://127.0.0.1:8765` | 7425 |
+| status | `status serve --port 7426` | 7426 |
+
+To keep a service running as a launchd agent, use
+[t-man](../tools/t-man/README.md), which installs from the alias table. Give
+t-man the shim path (`$HOME/.local/share/mise/shims/<tool>`) and the command
+from the table. t-man bakes the resolved command into the launchd plist, and
+a versioned install path stays on the old build after `mise upgrade`:
 
 ```sh
 t-man add --name csl-web -- "$HOME/.local/share/mise/shims/csl" web --port 7424
 ```
 
-The binary alone indexes nothing. Each component's README says what to
-configure next. For csl that is a `config.yaml` naming the directories that
-hold your checkouts, and the walkthrough from there to the MCP server and a
-t-man-supervised web UI is
-[services/csl/docs/getting-started.md](../services/csl/docs/getting-started.md).
+Three components need more than the command. deps runs its Go scans with
+the `go` on the service's PATH. speak needs a text-to-speech engine at the
+`--tts-url` address, or a provider key in its environment. d-man binds port
+80 and writes `/etc/hosts`, so it runs as root; its
+[README](../services/d-man/README.md) covers that. Each component's README
+has the details.
+
+A service started this way runs without the sandbox that the fleet recipes
+put around it ([SANDBOXING.md](SANDBOXING.md)).
+
+### Step 3: apply config
+
+No binary ships config, and neither mise nor a service writes any. What a
+tool needs is yours to add, by hand or from your own config repo:
+
+- **The tool's config file.** Each component's README says what it reads.
+  csl indexes nothing until a `config.yaml` names the directories that hold
+  your checkouts; the walkthrough is
+  [services/csl/docs/getting-started.md](../services/csl/docs/getting-started.md).
+- **MCP servers, hooks and instruction files.** See
+  [Wire up your agent](#wire-up-your-agent).
+- **Skills.** Symlink a directory under `skills/` from a clone of this repo
+  into `~/.claude/skills`.
 
 Without mise, everything also installs from the module path:
 
