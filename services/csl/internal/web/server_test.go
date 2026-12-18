@@ -9,9 +9,10 @@ import (
 
 // newTestServer builds a Server with no Service. Routes that don't touch search
 // (pages, healthz, and the missing-query branch of /api/search) are exercisable
-// without a filesystem-backed index.
+// without a filesystem-backed index. It returns the routes without the guard,
+// which needs a listener's address; guard_test.go covers the guard.
 func newTestServer() http.Handler {
-	return (&Server{}).Handler()
+	return (&Server{}).routes()
 }
 
 func TestHealthz(t *testing.T) {

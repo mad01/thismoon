@@ -21,15 +21,13 @@ import (
 	"io"
 	"log"
 	"mime"
-	"net"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/thismoon/kit/httpserve"
 	"github.com/mad01/thismoon/kit/workflow"
 	"github.com/mad01/thismoon/services/flows/internal/app"
 	"github.com/mad01/thismoon/webkit"
@@ -82,47 +80,24 @@ func (s *Server) Handler() http.Handler {
 	return logRequests(guard(mux))
 }
 
-// loopbackNames are the names of this machine's loopback interface that a
-// request's Host may carry, before the port.
-var loopbackNames = []string{"localhost", "127.0.0.1", "[::1]"}
-
 // guard refuses, before any route, a request that a web page could have
 // sent: one whose Host is not a loopback name with the port the request
-// came in on (a page on a name rebound to 127.0.0.1 sends its own name),
-// and a cross-origin request that changes state, by
-// http.CrossOriginProtection (Sec-Fetch-Site, else Origin against Host).
-// The CLI, curl and the status page itself pass (docs/adr/0062).
+// came in on, and a cross-origin request that changes state
+// (httpserve.LocalOnly). The CLI, curl and the status page itself pass
+// (docs/adr/0062).
 func guard(next http.Handler) http.Handler {
-	cop := http.NewCrossOriginProtection()
-	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeErr(w, http.StatusForbidden, errors.New("flows: a request from another origin "+
-			"cannot change runs; use the flows CLI or the API from this machine"))
-	}))
-	checked := cop.Handler(next)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !loopbackHost(r) {
-			writeErr(w, http.StatusForbidden, fmt.Errorf("flows: Host %q is not this service: "+
-				"use localhost, 127.0.0.1 or [::1] with the port serve listens on", r.Host))
-			return
-		}
-		checked.ServeHTTP(w, r)
-	})
-}
-
-// loopbackHost reports whether r's Host is a loopback name with the port
-// of the address r came in on.
-func loopbackHost(r *http.Request) bool {
-	local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
-	if !ok {
-		return false
-	}
-	_, port, err := net.SplitHostPort(local.String())
-	if err != nil {
-		return false
-	}
-	return slices.ContainsFunc(loopbackNames, func(name string) bool {
-		return strings.EqualFold(r.Host, name+":"+port)
-	})
+	return httpserve.LocalOnly(
+		next,
+		func(w http.ResponseWriter, r *http.Request, why httpserve.Refusal) {
+			if why == httpserve.ForeignHost {
+				writeErr(w, http.StatusForbidden, fmt.Errorf("flows: Host %q is not this service: "+
+					"use localhost, 127.0.0.1 or [::1] with the port serve listens on", r.Host))
+				return
+			}
+			writeErr(w, http.StatusForbidden, errors.New("flows: a request from another origin "+
+				"cannot change runs; use the flows CLI or the API from this machine"))
+		},
+	)
 }
 
 // handleIndex serves the status page. The page revalidates before reuse, so

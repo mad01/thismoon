@@ -28,7 +28,10 @@ type fakeSearcher struct {
 	semanticOn   bool
 }
 
-func (f *fakeSearcher) Search(_ context.Context, _ search.SearchOptions) ([]search.Match, string, error) {
+func (f *fakeSearcher) Search(
+	_ context.Context,
+	_ search.SearchOptions,
+) ([]search.Match, string, error) {
 	return f.matches, f.note, f.searchErr
 }
 
@@ -54,7 +57,7 @@ func (f *fakeSearcher) GitHealth(_ context.Context) (GitHealthResult, error) {
 func (f *fakeSearcher) SemanticEnabled() bool { return f.semanticOn }
 
 func serverWith(f *fakeSearcher) http.Handler {
-	return (&Server{svc: f}).Handler()
+	return (&Server{svc: f}).routes()
 }
 
 func TestCapabilitiesReflectsSemantic(t *testing.T) {

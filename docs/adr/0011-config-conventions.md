@@ -1,12 +1,12 @@
 # ADR-0011: one configuration surface across components
 
 **Date:** 2026-08-29
-**Status:** Accepted, amended 2026-12-06
+**Status:** Accepted, amended 2026-12-06 and 2026-12-18
 
 **Scope:** every component under `services/` and `tools/`, plus the shared
-`kit/confdir`, `kit/envdefault`, and `kit/notify` packages. Decided after an
-inventory of every flag, environment variable, and config file in the repo,
-reviewed against current CLI and MCP practice.
+`kit/confdir`, `kit/envdefault`, `kit/httpserve`, and `kit/notify`
+packages. Decided after an inventory of every flag, environment variable,
+and config file in the repo, reviewed against current CLI and MCP practice.
 
 ## Context
 
@@ -224,3 +224,17 @@ file holds one. The Go code that reads a key follows this:
   unknown fields, so a key pasted into the file as `api_key` fails loudly.
 
 For every part of this amendment, the alternatives were not recorded.
+
+## Amendment (2026-12-18)
+
+**One guard for the loopback API services.** flows, csl web and events
+serve JSON that a page could read, and routes it could drive. They use
+the `Host` as an allowlist, which is not trusting it. Before any route, a
+`Host` other than `localhost`, `127.0.0.1` or `[::1]` with the port the
+request came in on is a 403. So a page on a rebound name reaches nothing.
+d-man's proxy sends the backend's address as the `Host`, so their `.this`
+names keep working. Then Go's cross-origin protection refuses a request
+from another origin that changes state. The check is `LocalOnly` in
+`kit/httpserve`. A route that reads a body requires a JSON content type:
+every flows body, and events' `POST /api/events`. csl web's one write,
+`POST /api/refresh`, has no body, and events' `DELETE` has none either.

@@ -135,7 +135,7 @@ make test     # go test ./...  (hermetic: t.TempDir + injected clock, never touc
 
 - `GET  /`              : webkit-chromed, client-rendered timeline (newest-first; live-tailing; infinite scroll)
 - `GET  /api/events[?source=&level=&kind=&q=&since=&after_id=&before=&limit=]` : JSON array, newest-first. `kind` is an exact match; events with no kind never match it. `since` is a time window in the grammar moondb uses (`kit/timespan`: a span before now such as `90m`, `24h`, `7d`, or an RFC 3339 time). It keeps events stamped at or after it. `after_id`/`before` are exclusive ID cursors: newer-than for tailing, older-than for paging. A `since` that is an event id is read as `after_id`, so pollers written before `after_id` existed keep working. A value of the wrong shape is a 400 whose message names the parameter that fits.
-- `POST /api/events`    : emit one event (JSON body). It answers 201 `{"id":"…"}` for a new event, and 200 `{"id":"…","duplicate":true}` when the source already holds the key. A refused event is a 400 and a body over 512 KiB a 413. A fault of the store is a 500, and a retry with a key is safe. A failed append takes its line back out of the file. If that fails too, the event stays stored, so the producer sees 500 and a keyed retry gets the duplicate answer.
+- `POST /api/events`    : emit one event (JSON body with `Content-Type: application/json`, else 415). It answers 201 `{"id":"…"}` for a new event, and 200 `{"id":"…","duplicate":true}` when the source already holds the key. A refused event is a 400 and a body over 512 KiB a 413. A fault of the store is a 500, and a retry with a key is safe. A failed append takes its line back out of the file. If that fails too, the event stays stored, so the producer sees 500 and a keyed retry gets the duplicate answer.
 - `GET  /api/feed[?after=&limit=&wait=]` : `{"events":[…],"cursor":"<id>","gap":false}`, the stream readers follow. `events` holds only events with a kind and an id above `after`, oldest first across all sources. `after` is empty (from the oldest event held), an event id, or `head`: no events and the cursor at the newest id, where a new reader starts. `limit` is 1 to 1000, default 200, never above `--global-cap`. `cursor` is the `after` to pass next. On a full page it is the last event's id. Otherwise it is the newest id the store has stamped, so a cursor stays fresh on a quiet stream, or `after` on an empty store. `wait` (a Go duration up to `60s`) holds a read that has nothing to return until an event with a kind is stored; a plain event does not wake it. At the wait limit it returns no events and a fresh cursor, and at shutdown it returns at once. A value of the wrong shape is a 400 naming the parameter.
   - Delivery is at least once: a reader saves the cursor after it handles a page, and handles a repeat.
   - `gap` is true when `after` is below the lost mark, the newest id of an event with a kind that left the store, cut by retention or purged. A cursor at or above the mark missed nothing, and an empty `after` has read nothing, so neither is a gap; a plain event's id is a cursor like any other. The rule holds across a restart. serve saves the mark to `feed-lost.json` before a rewrite or a purge erases a dropped event's line. Load cuts each line still in its file again, events that aged out while serve was down included, which raises the mark again. An unreadable `feed-lost.json` counts as a mark at the newest id loaded. A source file load cannot read at all is skipped with a log line, and its events leave no mark (`Feed` in `internal/store`).
@@ -144,6 +144,13 @@ make test     # go test ./...  (hermetic: t.TempDir + injected clock, never touc
 - `GET  /version`       : the four-key build metadata object (`version`, `commit`, `tag`, `build_time`)
 - `GET  /healthz`       : `200 ok`
 - `GET  /webkit/`       : shared chrome
+
+Every route sits behind `guard` (`internal/server`, `httpserve.LocalOnly`,
+docs/adr/0011): a `Host` that is not `localhost`, `127.0.0.1` or `[::1]`
+with serve's port is a 403, and so is a POST or DELETE from another origin.
+Producers send no `Origin`, so they pass; a test that sends requests
+through an `httptest.NewRecorder` calls `routes()`, since the Host check
+needs a listener's address.
 
 ## Commands
 

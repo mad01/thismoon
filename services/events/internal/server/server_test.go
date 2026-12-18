@@ -26,14 +26,16 @@ var testInfo = buildinfo.Info{
 }
 
 // testHandler builds the routes over an empty temp store with the default caps
-// and clock; the page route under test never reads the store.
+// and clock; the page route under test never reads the store. The routes
+// come without the guard, which needs a listener's address; guard_test.go
+// covers the guard.
 func testHandler(t *testing.T) http.Handler {
 	t.Helper()
 	st, err := store.New(t.TempDir(), store.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(st, testInfo).Handler()
+	return New(st, testInfo).routes()
 }
 
 func TestParseWindow(t *testing.T) {
@@ -103,11 +105,16 @@ func TestQueryRejectsBadWindow(t *testing.T) {
 	}
 }
 
-// serve sends one request to h and returns the recorded response.
+// serve sends one request to h and returns the recorded response. A body
+// goes with Content-Type: application/json, as every producer sends it.
 func serve(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(body)))
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	h.ServeHTTP(rec, req)
 	return rec
 }
 
@@ -160,7 +167,7 @@ func TestEmitBodyLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(st, testInfo).Handler()
+	h := New(st, testInfo).routes()
 	// body returns an event of exactly size bytes, its message padded with '<'.
 	body := func(source string, size int) string {
 		const shell = `{"source":"%s","title":"big","message":"%s"}`
@@ -207,7 +214,7 @@ func TestEmitStoreFaultIs500(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(st, testInfo).Handler()
+	h := New(st, testInfo).routes()
 	sources := filepath.Join(dir, "sources")
 	if err := os.Chmod(sources, 0o555); err != nil {
 		t.Fatalf("chmod: %v", err)
