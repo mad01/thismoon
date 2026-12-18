@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
-	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -440,7 +438,7 @@ type repoPullOutput struct {
 }
 
 func handleRepoPull(
-	_ context.Context,
+	ctx context.Context,
 	_ *mcp.CallToolRequest,
 	in repoPullInput,
 ) (*mcp.CallToolResult, repoPullOutput, error) {
@@ -488,15 +486,10 @@ func handleRepoPull(
 		return nil, out, nil
 	}
 
-	cmd := exec.Command("git", "pull", "--ff-only")
-	cmd.Dir = repo.Path
-	if pullOut, err := cmd.CombinedOutput(); err != nil {
-		return nil, repoPullOutput{}, fmt.Errorf(
-			"git pull in %s: %w\n%s",
-			repo.Path,
-			err,
-			strings.TrimSpace(string(pullOut)),
-		)
+	// The same pull a sync runs: the repo's own config starts no hook or
+	// monitor, and a hung remote is killed at the bound.
+	if pullOut, err := syncer.PullOnce(ctx, repo.Path); err != nil {
+		return nil, repoPullOutput{}, fmt.Errorf("git pull in %s: %w\n%s", repo.Path, err, pullOut)
 	}
 
 	// The pull changed git state; drop any cached fingerprint so staleness

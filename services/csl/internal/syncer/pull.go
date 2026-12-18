@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -15,6 +14,7 @@ import (
 
 	"golang.org/x/sync/semaphore"
 
+	"github.com/mad01/thismoon/services/csl/internal/gitcmd"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 )
@@ -151,7 +151,7 @@ func pullWithRetry(ctx context.Context, dir string) (status, message string) {
 	var out string
 	var err error
 	for attempt := 1; attempt <= pullMaxAttempts; attempt++ {
-		out, err = pullOnce(ctx, dir)
+		out, err = PullOnce(ctx, dir)
 		// Success, a failure that retrying won't fix (auth, diverged, missing
 		// ref), or a pull that was stopped: give up. Only flaky network/SSH
 		// errors are worth a retry.
@@ -179,19 +179,21 @@ func pullWithRetry(ctx context.Context, dir string) (status, message string) {
 	return "updated", ""
 }
 
-// pullOnce runs one pull attempt bounded by pullTimeout. It reports
-// errPullTimeout when the deadline stopped the pull and errPullCancelled when
-// ctx did, so the caller can tell a hung remote from one that refused. The
-// low-speed settings make an https remote on a dead socket abort by itself;
-// ssh remotes rely on the deadline, since overriding the ssh command would
-// clobber users' agent setups.
-func pullOnce(ctx context.Context, dir string) (string, error) {
+// PullOnce runs one fast-forward pull of the repo at dir, bounded by
+// pullTimeout and killed with its whole process tree at the bound, and
+// returns git's combined output. git runs through gitcmd, so the repo's
+// own config starts no hook or monitor. It reports errPullTimeout when the
+// deadline stopped the pull and errPullCancelled when ctx did, so the
+// caller can tell a hung remote from one that refused. The low-speed
+// settings make an https remote on a dead socket abort by itself; ssh
+// remotes rely on the deadline, since overriding the ssh command would
+// clobber users' agent setups. A sync pull and csl_repo_pull both run it.
+func PullOnce(ctx context.Context, dir string) (string, error) {
 	attemptCtx, cancel := context.WithTimeout(ctx, pullTimeout)
 	defer cancel()
 	out, err := gitOutContext(
 		attemptCtx,
 		dir,
-		"-c", "core.hooksPath=/dev/null",
 		"-c", "http.lowSpeedLimit=1",
 		"-c", "http.lowSpeedTime=30",
 		"pull", "--ff-only", "--no-rebase",
@@ -338,15 +340,15 @@ func resolveDefaultBranch(repoPath string) string {
 	return "master"
 }
 
-// gitOut runs a local git command (branch, status) in dir. It is bounded by
-// pullTimeout like the pull itself, since it runs under the sync lock and a
-// hung git status would otherwise hold that lock for good. git stays in
-// csl's process group, so a Ctrl-C in the terminal reaches it.
+// gitOut runs a local git command (branch, status) in dir, through gitcmd.
+// It is bounded by pullTimeout like the pull itself, since it runs under
+// the sync lock and a hung git status would otherwise hold that lock for
+// good. git stays in csl's process group, so a Ctrl-C in the terminal
+// reaches it.
 func gitOut(dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), pullTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
+	cmd := gitcmd.Command(ctx, dir, args...)
 	cmd.WaitDelay = pullWaitDelay
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
@@ -356,8 +358,7 @@ func gitOut(dir string, args ...string) (string, error) {
 // cancellation kills the whole group: a hung pull's ssh or git-remote-https
 // grandchild holds the output pipe and would outlive a kill of git alone.
 func gitOutContext(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
+	cmd := gitcmd.Command(ctx, dir, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return killProcessGroup(cmd.Process.Pid) }
 	cmd.WaitDelay = pullWaitDelay

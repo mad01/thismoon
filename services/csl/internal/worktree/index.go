@@ -2,14 +2,15 @@ package worktree
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
+	"github.com/mad01/thismoon/services/csl/internal/gitcmd"
 	"github.com/mad01/thismoon/services/csl/internal/repo/finder"
 	"github.com/mad01/thismoon/services/csl/internal/search"
 )
@@ -308,11 +309,12 @@ func fingerprint(path string) (search.RepoState, error) {
 
 // changedFilesSignature lists every changed or untracked file git status
 // reports, each with its size and modification time, one per line. A
-// deleted file shows as "-".
+// deleted file shows as "-". git runs through gitcmd.
 func changedFilesSignature(root string) (string, error) {
-	cmd := exec.Command("git", "status", "--porcelain=v1", "-z", "--untracked-files=all")
-	cmd.Dir = root
-	out, err := cmd.Output()
+	out, err := gitcmd.Command(
+		context.Background(), root,
+		"status", "--porcelain=v1", "-z", "--untracked-files=all",
+	).Output()
 	if err != nil {
 		return "", fmt.Errorf("git status in %s: %w", root, err)
 	}

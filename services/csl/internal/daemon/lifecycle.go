@@ -43,10 +43,23 @@ func statePath(name string) string {
 	return path
 }
 
-// WritePID writes the current process ID to the PID file.
+// privateDir creates dir, and any parent it lacks, for its owner alone
+// (0700), and narrows dir to that mode when it already exists with a wider
+// one. The daemon's socket, PID file and log live in the state directory,
+// and the daemon answers every process that can connect to the socket, so
+// the directory keeps other local users out whatever umask csl started
+// under.
+func privateDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(dir, 0o700)
+}
+
+// WritePID writes the current process ID to the PID file, in a directory
+// only its owner can enter.
 func WritePID(path string) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := privateDir(filepath.Dir(path)); err != nil {
 		return fmt.Errorf("create pid directory: %w", err)
 	}
 	data := []byte(strconv.Itoa(os.Getpid()))
@@ -104,7 +117,7 @@ func StartBackground() error {
 	}
 
 	logPath := DefaultLogPath()
-	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+	if err := privateDir(filepath.Dir(logPath)); err != nil {
 		return fmt.Errorf("create log directory: %w", err)
 	}
 

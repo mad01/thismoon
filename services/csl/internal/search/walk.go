@@ -1,13 +1,14 @@
 package search
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/mad01/thismoon/kit/cslignore"
+	"github.com/mad01/thismoon/services/csl/internal/gitcmd"
 )
 
 // WalkFile is one regular file the repo walk visits.
@@ -116,12 +117,11 @@ func listTracked(root string) map[string]bool {
 	return set
 }
 
-// TrackedFiles runs git ls-files under root and returns the tracked paths
-// in the platform's path form, the form WalkFile.Rel takes.
+// TrackedFiles runs git ls-files under root, through gitcmd, and returns
+// the tracked paths in the platform's path form, the form WalkFile.Rel
+// takes.
 func TrackedFiles(root string) (map[string]bool, error) {
-	cmd := exec.Command("git", "ls-files", "-z")
-	cmd.Dir = root
-	out, err := cmd.Output()
+	out, err := gitcmd.Command(context.Background(), root, "ls-files", "-z").Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files in %s: %w", root, err)
 	}

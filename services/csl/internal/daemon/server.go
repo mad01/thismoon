@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -223,10 +224,25 @@ func Serve(indexDir, socketPath string, idleTimeout time.Duration, semanticEnabl
 		return fmt.Errorf("remove stale files: %w", err)
 	}
 
+	// The server answers every RPC, Shutdown included, from any process that
+	// connects, so the socket is its owner's alone. The directory that holds
+	// it is made 0700 before the listen, which covers the moment between
+	// bind and chmod, and the socket itself 0600 after. The umask is left
+	// alone: it is process-wide, so narrowing it around the listen would
+	// also narrow any file another goroutine creates meanwhile.
+	if err := privateDir(filepath.Dir(socketPath)); err != nil {
+		searcher.Close()
+		return fmt.Errorf("make the socket directory private: %w", err)
+	}
 	lis, err := net.Listen("unix", socketPath)
 	if err != nil {
 		searcher.Close()
 		return fmt.Errorf("listen on %s: %w", socketPath, err)
+	}
+	if err := os.Chmod(socketPath, 0o600); err != nil {
+		_ = lis.Close()
+		searcher.Close()
+		return fmt.Errorf("make the socket private: %w", err)
 	}
 
 	if err := WritePID(pidPath); err != nil {
