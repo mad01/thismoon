@@ -628,6 +628,12 @@ auto-reload on a CSS/JS change.
   there a status or a pull csl runs still starts them. The four
   are every event a status or a pull fires (`TestConfigHooksStartNothing`);
   a new git command csl runs gets its events checked the same way.
+  `gitcmd` also adds `GIT_NO_LAZY_FETCH=1` to git's environment, so a
+  read that needs an object a partial clone lacks fails instead of
+  fetching it with the upload-pack or ssh command the checkout's own
+  config names (`TestReadsFetchNoMissingObject`); a caller never replaces
+  `cmd.Env`. A pull of a partial clone fails the same way when its
+  checkout needs a blob the clone lacks.
   `csl_repo_pull` runs the sync's own pull
   (`syncer.PullOnce`), with the same overrides and `pullTimeout`. A new git
   call goes through `gitcmd` too; only the test fixtures that build repos

@@ -48,6 +48,92 @@ func TestReadsStartNoProgramTheCheckoutNames(t *testing.T) {
 	}
 }
 
+// TestReadsFetchNoMissingObject: in a checkout whose own config marks
+// origin a promisor remote and names a program as its upload-pack, a read
+// csl runs that needs an object the checkout lacks fails instead of
+// fetching it, so the program never starts. Plain git fetches it and
+// starts the program, the control.
+func TestReadsFetchNoMissingObject(t *testing.T) {
+	reads := []struct {
+		args    []string
+		missing string // the object the read needs, as a revision
+	}{
+		{[]string{"status", "--porcelain"}, "HEAD^{tree}"},
+		{[]string{"rev-list", "--count", "--left-right", "@{u}...HEAD"}, "HEAD"},
+	}
+	for _, r := range reads {
+		t.Run(strings.Join(r.args, " "), func(t *testing.T) {
+			gitcmdtest.Isolate(t)
+			// An empty value lets the plain-git control fetch even when
+			// the developer's shell exports the switch.
+			t.Setenv("GIT_NO_LAZY_FETCH", "")
+			repo, runs := promisorRepo(t)
+			dropObject(t, repo, r.missing)
+
+			probe := exec.Command("git", r.args...)
+			probe.Dir = repo
+			probe.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1")
+			_ = probe.Run() // fails either way: the object is gone
+			if runs() != 0 {
+				t.Skip("this git fetches a missing object whatever GIT_NO_LAZY_FETCH says")
+			}
+
+			_ = gitcmd.Command(context.Background(), repo, r.args...).Run()
+			if n := runs(); n != 0 {
+				t.Errorf(
+					"git %v fetched the missing object and started upload-pack %d times, want none",
+					r.args,
+					n,
+				)
+			}
+
+			plain := exec.Command("git", r.args...)
+			plain.Dir = repo
+			_ = plain.Run()
+			if runs() == 0 {
+				t.Fatal(
+					"plain git did not fetch the missing object either, so the test shows nothing",
+				)
+			}
+		})
+	}
+}
+
+// promisorRepo makes a repo whose own config marks origin a promisor remote
+// and names a marker program as its upload-pack, so a fetch of an object
+// the repo lacks starts the marker. main tracks origin/main, which points
+// at HEAD. It returns the repo and a func that counts the marker's runs.
+func promisorRepo(t *testing.T) (repo string, runs func() int) {
+	t.Helper()
+	repo = gitcmdtest.Repo(t, filepath.Join(t.TempDir(), "repo"))
+	marker, runs := gitcmdtest.Marker(t)
+	for _, kv := range [][2]string{
+		{"remote.origin.url", t.TempDir()},
+		{"remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"},
+		{"remote.origin.promisor", "true"},
+		{"remote.origin.uploadpack", marker},
+		{"branch.main.remote", "origin"},
+		{"branch.main.merge", "refs/heads/main"},
+	} {
+		gitcmdtest.Git(t, repo, "config", kv[0], kv[1])
+	}
+	gitcmdtest.Git(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+	return repo, runs
+}
+
+// dropObject removes the loose object rev names from repo's object store.
+func dropObject(t *testing.T, repo, rev string) {
+	t.Helper()
+	oid := gitcmdtest.Git(t, repo, "rev-parse", rev)
+	path := gitcmdtest.Git(t, repo, "rev-parse", "--git-path", "objects/"+oid[:2]+"/"+oid[2:])
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(repo, path)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestPullStartsNoProgramTheCheckoutNames: a fast-forward pull, and the
 // ahead and behind count that follows one, start none of the programs the
 // checkout's own config names, and the pull still lands.
