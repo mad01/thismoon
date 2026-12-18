@@ -54,6 +54,8 @@ internal/
                     (source resolution, path match, markdown), and its
                     zoekt translation; the docs index and `csl search
                     --docs` both use it, so neither imports the other
+  zoektquery/      the one quoting of a plain string inside a zoekt query,
+                    shared by docscope/ and engine/
   hybrid/          Reciprocal Rank Fusion of lexical + semantic results
   lexical/         the rules `csl search` and csl_search share around a zoekt
                     query: shape check, case-insensitive repo filter, the

@@ -30,6 +30,8 @@ internal/
                     reference count, read from the working tree
   linerange/        the one line-range reader, shared by csl read, csl_read
                     and engine/
+  zoektquery/       the one quoting of a plain string inside a zoekt query,
+                    shared by docscope/ and engine/
   semantic/         tree-sitter chunking, Ollama embedding, per-repo vector stores
   hybrid/           Reciprocal Rank Fusion of lexical and semantic result lists
   queue/            reindex queue drained by csl sync / csl index --drain
