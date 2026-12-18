@@ -59,7 +59,11 @@ failure behavior: [`docs/commands.md`](docs/commands.md#profile).
   A leading `~` is expanded. The directory is read per request, so dropping a
   file in takes effect on the next page load; a missing directory just means
   no extra games. Each file must be named with lowercase letters, digits,
-  `-`, `_` and register itself via `ARCADE.register(name, factory)`.
+  `-`, `_` and register itself via `ARCADE.register(name, factory)`. The
+  root daemon serves only regular files with one link that the directory's
+  owner owns. It skips a symlink, a hard link, and a file of root or
+  another user, and a directory root owns serves none. The directory
+  itself may be reached through a symlink.
 - `blocklist` (array of strings, default empty): hostnames sent to the local
   block page instead of being proxied. Each entry is normalized for
   comparison (lowercased, trailing dot stripped) before being written to

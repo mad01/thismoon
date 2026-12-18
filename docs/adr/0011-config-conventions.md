@@ -254,6 +254,23 @@ owned by root or by the folder's owner: a hard link the user made to a file
 only root may read is not read. The files stay where the root daemon's
 files rule puts them.
 
+**The block page serves the user's own games only.** serve reads
+`games_dir` as root and hands each game to any loopback client that asks
+on a blocked host. The user picks `games_dir` in the routes file. So an
+open by path would let the user read any file root can, through a link in
+the folder or by naming a root-only folder. serve lists and reads the
+folder only through a handle on it. It serves or lists an entry only when
+the entry is a regular file (a symlink is not) with no second hard link,
+and the user who owns the folder owns the file too. Unlike the settings
+file, a game root owns is never served, and a folder root owns serves
+nothing.
+
+`games_dir` may lead through links. The folder judged is the one the
+handle is open on, so a link to a root-only folder exposes nothing and a
+link to the user's own folder works. The rule trusts the folder's owner,
+so it does not stop a `games_dir` that names a folder of another user who
+is not root.
+
 **Root creates only where the folder's owner controls the way to it.** The
 user can also point the whole directory, or a parent of it, at a folder only
 root may write, before serve opens it. Who controls a folder or link on the

@@ -11,11 +11,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -93,17 +91,12 @@ func Valid(key, value string) bool {
 	return ok && check(value)
 }
 
-// The reasons Open does not read a settings file that is there. Each reads
-// after the file's path.
-var (
-	// errNotRegular marks a symlink, a directory or any other entry but a
-	// regular file.
-	errNotRegular = errors.New("is not a regular file")
-	// errNotOwn marks a hard link, or a file of a user other than root and
-	// the folder's owner.
-	errNotOwn = errors.New(
-		"has more than one link, or is owned by neither root nor the folder's owner",
-	)
+// errNotOwn is why Open does not read a settings file that is there but is a
+// hard link, or a file of a user other than root and the folder's owner. It
+// reads after the file's path, as atomicfile.ErrNotRegular does for an entry
+// that is not a regular file.
+var errNotOwn = errors.New(
+	"has more than one link, or is owned by neither root nor the folder's owner",
 )
 
 // Store is the settings document in memory plus the file it is saved to.
@@ -132,7 +125,7 @@ func Open(path string, errLog *log.Logger) *Store {
 	if errors.Is(err, fs.ErrNotExist) {
 		return s
 	}
-	if errors.Is(err, errNotRegular) || errors.Is(err, errNotOwn) {
+	if errors.Is(err, atomicfile.ErrNotRegular) || errors.Is(err, errNotOwn) {
 		errLog.Printf("settings: %s %v; starting empty", path, err)
 		return s
 	}
@@ -171,13 +164,15 @@ func refusal(key, value string) string {
 	return ""
 }
 
-// read opens the file's directory and reads the file through it.
+// read opens the file's directory and reads the file through it, only when
+// it is a regular file there with one link, owned by root or by the
+// directory's owner (mayRead).
 func (s *Store) read() ([]byte, error) {
 	dir, err := s.openDir()
 	if err != nil {
 		return nil, err
 	}
-	return readRegular(dir.Root(), s.name)
+	return atomicfile.ReadRegular(dir.Root(), s.name, mayRead)
 }
 
 // openDir returns the handle on the file's directory, opening it on first
@@ -192,43 +187,6 @@ func (s *Store) openDir() (*atomicfile.Dir, error) {
 	}
 	s.dir = dir
 	return dir, nil
-}
-
-// readRegular reads name from dir only when it is a regular file there with
-// one link, owned by root or by dir's owner (mayRead). A symlink, even one to
-// another file in dir, is refused, and so is a hard link, so root never reads
-// a file dir's owner pointed it at: a link to a file only root may read has
-// a second name. The open does not block, so a FIFO swapped in after the
-// first look cannot stall the daemon, and the opened file must be the one
-// the first look saw.
-func readRegular(dir *os.Root, name string) ([]byte, error) {
-	seen, err := dir.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if !seen.Mode().IsRegular() {
-		return nil, errNotRegular
-	}
-	f, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	opened, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !opened.Mode().IsRegular() || !os.SameFile(seen, opened) {
-		return nil, errNotRegular
-	}
-	folder, err := dir.Stat(".")
-	if err != nil {
-		return nil, err
-	}
-	if err := mayRead(opened, folder); err != nil {
-		return nil, err
-	}
-	return io.ReadAll(f)
 }
 
 // mayRead is nil when root may read the opened file in folder: it has one
