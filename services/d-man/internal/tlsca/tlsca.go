@@ -75,12 +75,15 @@ func (ca *CA) CertPEM() []byte { return ca.certPEM }
 // every step after dir is opened goes through its handle: dir itself must not
 // be a symlink out of its parent, a CA file that is there but not a regular
 // file (a planted symlink) is an error, and new files are written to a temp
-// name and renamed into place.
+// name and renamed into place. A CA that is all there loads as it is; dir,
+// its parent or a missing file is made only where atomicfile.Dir lets root
+// create entries.
 func EnsureCA(dir string) (*CA, error) {
-	caDir, err := openCADir(dir)
+	parent, caDir, err := openCADir(dir)
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = parent.Close() }()
 	defer func() { _ = caDir.Close() }()
 	certOK, err := regularFile(caDir, dir, caCertFile)
 	if err != nil {
@@ -93,31 +96,38 @@ func EnsureCA(dir string) (*CA, error) {
 	if certOK && keyOK {
 		return loadCA(caDir, dir)
 	}
+	if err := parent.MayCreate(); err != nil {
+		return nil, fmt.Errorf("write the CA in %s: %w", dir, err)
+	}
 	return generateCA(caDir, dir)
 }
 
-// openCADir opens dir, creating it mode 0700 when it is absent, through a
-// handle on its parent, so a symlink at dir that leads out of the parent is
-// refused.
-func openCADir(dir string) (*os.Root, error) {
+// openCADir opens dir, creating it and its parent mode 0700 when they are
+// absent, through a handle on its parent, so a symlink at dir that leads out
+// of the parent is refused. dir is reached only through the parent, so the
+// parent's MayCreate rules what may be written in dir. The caller closes
+// both handles.
+func openCADir(dir string) (*atomicfile.Dir, *os.Root, error) {
 	dir = filepath.Clean(dir)
 	parentPath, name := filepath.Dir(dir), filepath.Base(dir)
-	if err := os.MkdirAll(parentPath, 0o700); err != nil {
-		return nil, fmt.Errorf("create ca dir parent %s: %w", parentPath, err)
-	}
-	parent, err := os.OpenRoot(parentPath)
+	parent, err := atomicfile.MakeDir(parentPath, 0o700)
 	if err != nil {
-		return nil, fmt.Errorf("open ca dir parent %s: %w", parentPath, err)
+		return nil, nil, fmt.Errorf("open ca dir parent %s: %w", parentPath, err)
 	}
-	defer func() { _ = parent.Close() }()
-	if err := parent.Mkdir(name, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, fmt.Errorf("create ca dir %s: %w", dir, err)
-	}
-	caDir, err := parent.OpenRoot(name)
+	caDir, err := openIn(parent, name)
 	if err != nil {
-		return nil, fmt.Errorf("open ca dir %s: %w", dir, err)
+		_ = parent.Close()
+		return nil, nil, fmt.Errorf("%s: %w", dir, err)
 	}
-	return caDir, nil
+	return parent, caDir, nil
+}
+
+// openIn makes the directory name in parent when it is absent and opens it.
+func openIn(parent *atomicfile.Dir, name string) (*os.Root, error) {
+	if err := parent.Mkdir(name, 0o700); err != nil {
+		return nil, fmt.Errorf("create ca dir: %w", err)
+	}
+	return parent.Root().OpenRoot(name)
 }
 
 // regularFile reports whether caDir holds name as a regular file. A missing

@@ -105,6 +105,14 @@ A blocked host still loads over https: the block-page CA is not trusted yet.
 non-root process cannot read it. serve fails to start when a CA file is a
 symlink, or the ca directory is a symlink out of its parent: remove it.
 
+serve fails to start with "will not create files in ... as root", or a
+settings change fails with "settings not saved" and the same line in the
+log, when the folder it must write in is reached through a link you can
+change to a folder you do not own, or when others may write that folder or
+one on the way to it. Point the link at a folder you own, or replace it
+with the folder itself, and drop group and other write from the folders
+(`chmod go-w`). A CA that is already there still loads.
+
 An https request fails in the handshake with an unrecognized_name alert (TLS
 alert 112; a Go client reports "remote error: tls: unrecognized name"). The
 name is neither a route host nor a block-list host in the routes file serve

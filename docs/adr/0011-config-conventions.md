@@ -248,7 +248,33 @@ only through a handle on the directory: a new file is created with
 `O_EXCL`, gets its mode on the open descriptor and is renamed within the
 directory, never through `os.Chmod`, `os.WriteFile` or `os.MkdirAll` by
 name. The CA directory may not be a symlink out of its parent, and a CA
-file that is not a regular file is an error. The files stay where the root
-daemon's files rule puts them.
+file that is not a regular file is an error. serve reads the settings file
+through the same handle, and only when it is a regular file with one link,
+owned by root or by the folder's owner: a hard link the user made to a file
+only root may read is not read. The files stay where the root daemon's
+files rule puts them.
 
-The alternatives were not recorded.
+**Root creates only where the folder's owner controls the way to it.** The
+user can also point the whole directory, or a parent of it, at a folder only
+root may write, before serve opens it. Who controls a folder or link on the
+path is whoever can change the folder that holds it: that folder's owner,
+plus anyone its group or other write bits let in. The entry's own owner
+counts for nothing, since a user can hard-link a link root owns into their
+own folder. So, running as root, d-man creates a file or folder in a
+directory only when no folder on the path, nor the directory itself, lets
+others change what it holds (a sticky folder lets them change only their
+own folders). Then it creates one only when the directory's owner is the
+one user who controls the path to it, when only root controls the path, or
+when the directory is root's own and no user can change a link on the way.
+A pointed path then gains the user nothing they could not do alone. The
+check walks the path through folder handles from `/`, reading each name in
+the folder it holds open. Its verdict counts only for the folder serve's own
+handle is open on, so a link swapped during the check cannot split the
+folder judged from the folder written. A CA
+that is all there loads wherever it is, so the check never stops a working
+setup from starting.
+
+Two alternatives were weighed for the second rule. A short-lived child
+running as the folder's owner would make that user own the CA key. A
+check against the routes file's owner would refuse a root-owned `--ca-dir`
+and a `ca install` run before the routes file exists.
