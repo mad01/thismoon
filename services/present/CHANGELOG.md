@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.31.0](https://github.com/mad01/thismoon/compare/present/v1.30.0...present/v1.31.0) (2026-12-18)
+
+
+### Features
+
+* list the other MCP servers in the MCP registry ([#739](https://github.com/mad01/thismoon/issues/739)) ([e5f37b3](https://github.com/mad01/thismoon/commit/e5f37b3f2fd0e62c2d3f18e74a02bcc09faf5eff))
+
 ## [1.30.0](https://github.com/mad01/thismoon/compare/present/v1.29.2...present/v1.30.0) (2026-12-12)
 
 
