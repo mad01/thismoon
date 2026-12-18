@@ -1,7 +1,7 @@
 # ADR-0012: repo-local belt overlay is hints-only and can never deny
 
 **Date:** 2026-08-31
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-18
 
 **Scope:** `tools/belt`. Decided while building the commit-policy hint
 (follow-up to PR #46).
@@ -63,3 +63,28 @@ are advisory.
   operator's beliefs about enforcement; a repo file carries no enforcement.
 - Every hint that adopts the overlay must define which keys it reads;
   `commit-policy` is the only consumer at this decision's date.
+
+## Amendment (2026-12-18)
+
+A repo's `message` is one line in fact, not only by convention. belt
+renders each hint as a `belt[<id>]: <text>` line, and agents read such a
+line as the operator's own tooling speaking. A message that held a line
+break could start a line of its own and pass for a different hint, which
+is more than rewording a nudge. So the loader folds every run of white
+space and control characters in `message` into one space, drops format
+characters (bidi overrides, zero-width spaces), which a terminal shows as
+nothing or uses to reorder text, and cuts it at 500 bytes. The advisory
+line for a broken file gets the same folding, since the parse error quotes
+the file, and so does the repo name the policy hints print, since it comes
+from the origin url in the checkout's own `.git/config`. A repo can still
+word its own nudge; it can no longer speak as another hint.
+
+Folding each string where a hint prints it does not cover the next one a
+hint adds, so `Render` also guards the whole block: a line of any hint's
+text after its first that starts with `belt[`, after any leading runes
+that are not visible ASCII (white space, control and format characters,
+and the many others a terminal shows as nothing) and after any line break
+(`\r`, U+2028 and the like), gets `> ` in front, which keeps its text and
+stops it reading as a hint line. Look-alike letters (a fullwidth or
+Cyrillic `belt[`) are not caught; they do not match the ASCII form agents
+are told to act on.

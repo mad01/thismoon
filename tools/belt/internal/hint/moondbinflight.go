@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -202,7 +203,7 @@ func renderInflight(files []inflightFile, now time.Time) string {
 		fmt.Fprintf(
 			&b,
 			"  %s: %s, %s\n",
-			f.Path,
+			printablePath(f.Path),
 			strings.Join(names, ", "),
 			age(now.Sub(f.LastEditAt)),
 		)
@@ -282,16 +283,36 @@ func boundedCanonicalRepo(dir string) string {
 	return gitloc.CanonicalRepo(strings.TrimSpace(string(out)))
 }
 
+// gitOverrides go in front of every git gitWithin runs. The checkout can be
+// one whose .git someone else wrote, such as an unpacked archive the session
+// opened in, and command-line config beats the checkout's own:
+//
+//   - core.fsmonitor=false: status starts the program this key names.
+//   - core.hooksPath=/dev/null and hook.post-index-change.enabled=false: a
+//     status that writes the index runs the post-index-change hook, from
+//     the hooks directory or, since git 2.54, from config.
+//
+// A clean filter the checkout's attributes name still runs for a file status
+// re-reads: git has no config key that turns filters off without their names.
+var gitOverrides = []string{
+	"-c", "core.fsmonitor=false",
+	"-c", "core.hooksPath=/dev/null",
+	"-c", "hook.post-index-change.enabled=false",
+}
+
 // gitWithin runs one git command in dir and returns its stdout, killing it
-// past inflightGitTimeout.
+// past inflightGitTimeout. It runs with gitOverrides and GIT_NO_LAZY_FETCH=1,
+// so a partial clone fails a read of an object it lacks instead of fetching
+// it from a remote the checkout names.
 func gitWithin(dir string, args ...string) ([]byte, error) {
 	if dir == "" {
 		return nil, errors.New("hint: git needs a directory")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), inflightGitTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, "git", slices.Concat(gitOverrides, args)...)
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1")
 	cmd.WaitDelay = inflightGitWaitDelay
 	return cmd.Output()
 }

@@ -70,7 +70,8 @@ func (h *LintPolicy) Check(in Input) *Advice {
 			// A broken repo file draws one line on every commit there
 			// until it is fixed (docs/adr/0012).
 			return &Advice{Hint: LintPolicyID, Text: fmt.Sprintf(
-				"could not evaluate this repo's lint policy: %v — fix or remove the file.", err)}
+				"could not evaluate this repo's lint policy: %s — fix or remove the file.",
+				oneLine(err.Error()))}
 		}
 		local := overlay.Hints[LintPolicyID]
 		if local.Message == "" {
@@ -92,10 +93,12 @@ func (h *LintPolicy) Check(in Input) *Advice {
 			continue
 		}
 		seen.record(path, []string{marker})
+		// The repo name comes from the origin URL the checkout's
+		// .git/config sets, so it is folded like the message.
 		return &Advice{Hint: LintPolicyID, Text: fmt.Sprintf(
 			"this commit landed in %s, which declares a lint/format policy: %s "+
 				"If that has not run against these changes, run it before pushing. "+
-				"This reminder fires once per session.", repo, local.Message)}
+				"This reminder fires once per session.", oneLine(repo), local.Message)}
 	}
 	return nil
 }

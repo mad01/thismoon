@@ -133,7 +133,10 @@ func (h *PreferCSL) firstSearchable(
 // locate resolves one target. A linked worktree is checked first, by files
 // alone, and its marker before its origin remote, so a worktree already
 // advised costs no git call. Its repo comes from that remote, since the
-// directory names of ~/.worktrees/<repo>/<slug> name no shard.
+// directory names of ~/.worktrees/<repo>/<slug> name no shard. A worktree
+// whose root holds a character that is not printable gets no advice: the
+// advice prints the root as it is in its prose, where a line break would
+// start a line of its own.
 func (h *PreferCSL) locate(
 	target string,
 	repos map[string]bool,
@@ -141,6 +144,9 @@ func (h *PreferCSL) locate(
 	done map[string]bool,
 ) (cslTarget, bool) {
 	if root, _, ok := cslindex.LinkedWorktree(target); ok {
+		if !printable(root) {
+			return cslTarget{}, false
+		}
 		t := cslTarget{worktree: root}
 		if done[t.marker(agentID)] {
 			return cslTarget{}, false

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -14,6 +15,10 @@ import (
 // internal/hint without a cycle, so guards structurally cannot read
 // repo-controlled config (docs/adr/0012).
 const OverlayFileName = ".belt.yaml"
+
+// maxOverlayMessageBytes caps a repo's message: one policy line, well above
+// the longest message a repo declares today.
+const maxOverlayMessageBytes = 500
 
 // repoOverlay is the parsed repo-local overlay. Unknown hint ids and unknown
 // keys are ignored rather than rejected — a repo may target a newer belt
@@ -33,7 +38,8 @@ type repoHintOverlay struct {
 	// repo. Entries match exactly, or by trailing "*" prefix wildcard
 	// ("release/*" covers release/1.2).
 	ProtectedBranches []string `yaml:"protected_branches"`
-	// Message is one repo-authored line appended to the hint's advice.
+	// Message is one repo-authored line appended to the hint's advice. The
+	// loader folds it onto one line and caps it at maxOverlayMessageBytes.
 	Message string `yaml:"message"`
 }
 
@@ -56,7 +62,31 @@ func loadRepoOverlay(root string) (repoOverlay, error) {
 	if err := yaml.Unmarshal(raw, &o); err != nil {
 		return repoOverlay{}, fmt.Errorf("parse %s: %w", OverlayFileName, err)
 	}
+	for id, h := range o.Hints {
+		h.Message = truncateRunes(oneLine(h.Message), maxOverlayMessageBytes)
+		o.Hints[id] = h
+	}
 	return o, nil
+}
+
+// oneLine folds each run of white space and control characters in s into one
+// space and drops format characters (bidi overrides, zero-width spaces, the
+// byte order mark), which a terminal shows as nothing or uses to reorder the
+// text around them. Hint text a repo or checkout controls goes through it, so
+// it cannot start a line of its own in the rendered block and pass for
+// another hint's belt[<id>]: line, nor hide text inside its own
+// (docs/adr/0012).
+func oneLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsControl(r):
+			return ' '
+		case unicode.Is(unicode.Cf, r):
+			return -1
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
 }
 
 // branchMatches reports whether branch is covered by the patterns: exact

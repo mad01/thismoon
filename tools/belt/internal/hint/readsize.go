@@ -198,9 +198,15 @@ func splitIndexed(name string, repos map[string]bool) (repo, rel string, ok bool
 // file; a file past csl_ask's line ceiling gets the reason no call can
 // read it and the ranged reads instead. csl_outline orients, and csl_read
 // or a ranged Read fetches a region the agent will edit, which needs the
-// real lines.
+// real lines. The file's name is a printablePath, so a name holding a line
+// break stays on the first line.
 func readSizeAdvice(file readFile, lines int) string {
-	head := fmt.Sprintf("%s is %d lines and was read %s.\n", file.name, lines, file.how)
+	head := fmt.Sprintf(
+		"%s is %d lines and was read %s.\n",
+		printablePath(file.name),
+		lines,
+		file.how,
+	)
 	const ranged = "csl_read or Read with offset and limit"
 	outline := outlineCall(file.loc)
 	ask, ok := file.loc.AskCall(lines)
