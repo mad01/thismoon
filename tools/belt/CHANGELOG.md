@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.6](https://github.com/mad01/thismoon/compare/belt/v3.1.5...belt/v3.1.6) (2026-12-19)
+
+
+### Bug Fixes
+
+* **belt:** read more of the files a gh or git commit call publishes ([#750](https://github.com/mad01/thismoon/issues/750)) ([9032e46](https://github.com/mad01/thismoon/commit/9032e468a731eafb03ca98c79119b2d2fe0da224))
+
 ## [3.1.5](https://github.com/mad01/thismoon/compare/belt/v3.1.4...belt/v3.1.5) (2026-12-18)
 
 
