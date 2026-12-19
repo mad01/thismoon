@@ -59,9 +59,10 @@ var ghValueFlags = map[string]map[string]bool{
 }
 
 // ghFileFlags are the flags whose value names a file a gh call reads text
-// from. For a command ghValueFlags does not list, they and -R/--repo are
-// the flags read as taking a value.
-var ghFileFlags = []string{"--body-file", "-F", "--notes-file", "--input"}
+// from: --recover is the JSON input `pr create` and `issue create` saved
+// from a failed run, title and body included. For a command ghValueFlags
+// does not list, they and -R/--repo are the flags read as taking a value.
+var ghFileFlags = []string{"--body-file", "-F", "--notes-file", "--input", "--recover"}
 
 var ghOtherValueFlags = wordSet("-R --repo " + strings.Join(ghFileFlags, " "))
 

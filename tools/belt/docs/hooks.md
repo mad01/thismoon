@@ -1555,7 +1555,10 @@ two events.
 
 - **Fires on the `bash` event** for `git push` to a github.com remote (the
   names of the pushed refs plus the messages of the commits the remote does
-  not have yet). It also fires for `git commit -m`/`-F`, `git tag`, branch
+  not have yet). It also fires for a `git commit` that carries its message
+  (`-m`, a `-F` message file, a `-t` template, which a commit run with
+  an editor that changes nothing keeps, or a `--trailer`, which git adds
+  to the message, an `--amend --no-edit` included), `git tag`, branch
   creation (`checkout -b`, `switch -c`, `branch <name>`, `worktree add -b`),
   and the gh subcommands that write: `pr create/edit/comment/review/merge/close/
   reopen`, `issue create/edit/comment/close/reopen/develop`, `release
@@ -1606,9 +1609,21 @@ two events.
 - **Command text, not one flag**: commits, tags, and gh calls are scanned
   against the whole bash command, so a heredoc body (which spans several
   line segments) is covered. The files a call reads (`--body-file`,
-  `-F`, `--notes-file`, `--input`, `key=@path`, gist file arguments, and
-  the asset files of `release create` and `release upload` after the tag,
-  less a `#label` suffix) are read from disk and scanned too. The flags
+  `-F`, `--notes-file`, `--input`, the `--recover` input `pr create` and
+  `issue create` saved from a failed run, `key=@path`, the file arguments
+  of `gist create`, the file `gist edit` adds with `--add` or takes the new
+  text from after the gist, and the asset files of `release create` and
+  `release upload` after the tag, less a `#label` suffix) are read from
+  disk and scanned too. So is each `--attach` file of `pr` and `issue`
+  `create`, `edit` and `comment`: gh reads `<file>#<alt text>` as the
+  whole value when that file exists, else the longest part before a `#`,
+  so belt reads every one of them that exists. `-T`/`--template` names one
+  of the repo's own templates, not a file, and is not read. A commit's
+  `-F` and `-t` count in every form git reads: in a bundle (`-aF msg.md`,
+  `-am text`), stuck on (`-Fmsg.md`), after `=`, and behind an
+  abbreviated long name (`--fil msg.md`), up to `--`. `-C`, `-c`,
+  `--fixup` and `--squash` take a message from a commit, which the push
+  scan reads. The flags
   and the assets come from one reading of the call's words, as gh's flag
   library reads them, with the flags each command's gh 2.106 help lists as
   taking a value: the tag is the first operand, the value of `-R`/`--repo`,
@@ -1617,8 +1632,20 @@ two events.
   short flag's value counts in every form gh reads, so `-dF n.md`,
   `-Fn.md` and `-F=n.md` all name `n.md`. An asset named by a glob (`dist/*`) is a word
   the shell expands, so belt finds no file of that name and reads none.
-  Only a regular file is read: a FIFO, a socket or a device such as
-  `/dev/zero` is passed over, since a read of one may never end. A file
+  Only a regular file is read. A FIFO, a socket or a device such as
+  `/dev/zero` is never opened, since a read of one may never end, and the
+  call denies with a reason that names the file: whatever writes into it
+  would publish text belt never saw. `/dev/null`, known by its identity
+  and not its name, publishes nothing and passes, as do a missing file and
+  a folder, which gh and git fail to read. A path to one of the shell's
+  descriptors denies before belt looks at it: `/dev/stdin`, `/dev/fd/N`
+  (`9<secret.md` hands it a file), `/proc/<pid>/fd/N`, and a process
+  substitution (`<(cat secret.md)` and `>( )`, which the shell turns into
+  `/dev/fd/63`, and zsh's `=( )`, a temporary file). belt runs in a
+  process of its own, so such a path would name belt's descriptor and not
+  the one the shell hands the command. Any other path under `/dev` or
+  `/proc` but `/dev/null` denies the same way. Write the text to a regular
+  file and name that, or name `-` and give the text in a heredoc. A file
   in a binary format belt knows is not scanned and does not count, and
   belt reads only what its header check needs, 16 MiB at most: a gzip or
   bzip2 stream that gives its first byte, a zip archive whose central
@@ -1629,7 +1656,11 @@ two events.
   scanned byte for byte, as it is published: one with a NUL, an
   uncompressed tar, a file that only starts like a known format, and an
   unknown format. A UTF-16 file with a byte order mark is decoded and
-  scanned as well. A file named twice is read once. One call reads at
+  scanned as well, and so are the keys and strings of a JSON document with
+  their escapes decoded, a UTF-8 byte order mark in front included, as gh
+  decodes a `--recover` file and the API a `--input` body: a gist's file
+  names are the keys of its `files`. A file
+  named twice is read once. One call reads at
   most 256 KiB from its files together, in the order it names them, body
   and notes files first. A file past what is left denies, with a reason
   that says the command publishes more text than belt can check in time,
