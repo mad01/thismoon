@@ -616,8 +616,8 @@ func unsureRefDenial(word string) *Denial {
 		GitPushMainID,
 		"cannot tell which branch the refspec %s pushes to: a variable, substitution, $'...' "+
 			"string, brace or glob may name main or master. Name the branch in plain text "+
-			"(git push origin <branch>), or use HEAD or \"$(git branch --show-current)\" for the "+
-			"current branch.",
+			"(git push origin <branch>), or push the current branch as HEAD "+
+			"(git push -u origin HEAD).",
 		word,
 	)
 }
@@ -643,6 +643,9 @@ type gitPush struct {
 	remote   string   // first positional; "" for a bare push
 	refspecs []string // positional args after the remote
 	explicit bool     // true when at least one refspec was given
+	// refspecAt is the index in the push's args of each refspec, so a reader
+	// can render the word as the shell does.
+	refspecAt []int
 	// The sweep and delete flags decide what publish-internal-names scans:
 	// --all/--mirror push every branch, --tags every tag, and --delete
 	// removes a ref rather than publishing one.

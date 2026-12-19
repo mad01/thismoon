@@ -11,6 +11,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -43,6 +44,12 @@ func fakeGit(answers map[string]string) func(dir string, args ...string) string 
 	}
 }
 
+// cleanIdentity is the git var -l answer of a repo whose author and
+// committer hold no blocked name; newPublishGuard gives it to every
+// fixture that does not answer git var itself.
+const cleanIdentity = "GIT_COMMITTER_IDENT=t <t@example.com> 0 +0000\n" +
+	"GIT_AUTHOR_IDENT=t <t@example.com> 0 +0000\nGIT_EDITOR=vi"
+
 type publishFixture struct {
 	git   map[string]string
 	files map[string]string
@@ -55,7 +62,12 @@ func newPublishGuard(event string, f publishFixture) *PublishInternalNames {
 		cfg.Names.BlockedWords = []string{"internalco"}
 	}
 	g := NewPublishInternalNames(cfg, event)
-	g.git = fakeGit(f.git)
+	answers := map[string]string{"*|var -l": cleanIdentity}
+	maps.Copy(answers, f.git)
+	g.git = fakeGit(answers)
+	g.gitEnv = func(dir string, env []string, args ...string) string {
+		return g.git(dir, append(slices.Clone(env), args...)...)
+	}
 	g.openFile = func(path string) (referencedReader, error) {
 		if s, ok := f.files[path]; ok {
 			return textFile{strings.NewReader(s)}, nil
@@ -478,8 +490,8 @@ func TestPublishInternalNamesBash(t *testing.T) {
 			git: map[string]string{
 				"*|remote get-url origin":                               publicOrigin,
 				"*|rev-parse --verify --quiet refs/remotes/origin/HEAD": "abc",
-				"*|log -z --format=%h%n%B -n 200 refs/remotes/origin/HEAD..feat": "1a2b3c4\n" +
-					"add internalco support\n\nlonger body\n\x00",
+				outgoingKey("refs/remotes/origin/HEAD..feat"): outgoingRecord("1a2b3c4",
+					"add internalco support\n\nlonger body"),
 			},
 			wantDeny: true, wantReason: "commit 1a2b3c4 message",
 		},
@@ -488,8 +500,10 @@ func TestPublishInternalNamesBash(t *testing.T) {
 			git: map[string]string{
 				"*|remote get-url origin":                               publicOrigin,
 				"*|rev-parse --verify --quiet refs/remotes/origin/HEAD": "abc",
-				"*|log -z --format=%h%n%B -n 200 refs/remotes/origin/HEAD..feat": "1a2b3c4\n" +
-					"fix typo\n\x00",
+				outgoingKey("refs/remotes/origin/HEAD..feat"): outgoingRecord(
+					"1a2b3c4",
+					"fix typo",
+				),
 			},
 		},
 		{
@@ -498,8 +512,8 @@ func TestPublishInternalNamesBash(t *testing.T) {
 				"*|remote get-url origin":                               publicOrigin,
 				"*|rev-parse --abbrev-ref --symbolic-full-name @{push}": "origin/feat",
 				"*|rev-parse --verify --quiet refs/remotes/origin/feat": "def",
-				"*|log -z --format=%h%n%B -n 200 refs/remotes/origin/feat..HEAD": "9f9f9f9\n" +
-					"mention internalco\n\x00",
+				outgoingKey("refs/remotes/origin/feat..HEAD"): outgoingRecord("9f9f9f9",
+					"mention internalco"),
 			},
 			wantDeny: true, wantReason: "commit 9f9f9f9 message",
 		},

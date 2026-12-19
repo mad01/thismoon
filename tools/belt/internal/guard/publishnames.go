@@ -39,6 +39,10 @@ type PublishInternalNames struct {
 	// on any failure. Every repo, branch, and commit lookup goes through it.
 	// Injectable for tests.
 	git func(dir string, args ...string) string
+	// gitEnv is git with env added to its environment, for the identity a
+	// commit records from the line's own variables (resolvedIdentity).
+	// Injectable for tests.
+	gitEnv func(dir string, env []string, args ...string) string
 	// openFile opens a file a command references (--body-file, commit -F,
 	// a release asset) for reading: errNotOpened for one that holds nothing
 	// to publish (missing, a folder, /dev/null), errSpecialFile for a FIFO,
@@ -57,6 +61,7 @@ func NewPublishInternalNames(cfg config.Config, event string) *PublishInternalNa
 		cfg:      cfg,
 		event:    event,
 		git:      gitOutput,
+		gitEnv:   gitOutputEnv,
 		openFile: openReferenced,
 		emit:     notify.EmitSync,
 	}
@@ -75,10 +80,21 @@ type publication struct {
 	// unread marks a file belt did not read in full, and read says why: the
 	// check's budget stopped it (fileOver, readReferenced), it could not
 	// read the file (fileFailed), the file is no regular file
-	// (fileNotRegular), or the path names one of the shell's descriptors
-	// (fileDescriptor). Its text is unknown, so the check denies.
+	// (fileNotRegular), the path names one of the shell's descriptors
+	// (fileDescriptor), or another command of the line may write it
+	// (fileWritten). Its text is unknown, so the check denies. detail names
+	// what the reason needs beyond the file: the command that may write it.
 	unread bool
 	read   fileRead
+	detail string
+	// fix is the way out the deny reason adds when this text holds a name:
+	// an identity is no text to reword (publishidentity.go). On a ref name
+	// belt cannot read it is the way out in place of the one for a body
+	// (refFix, substReason).
+	fix string
+	// bash32 marks text from a step belt reads as code for bash 3.2 alone
+	// (walkStep.bash32), whose reason says so (bash32Hint).
+	bash32 bool
 }
 
 // Check collects the text the tool call would publish, then matches the
@@ -101,6 +117,7 @@ func (g *PublishInternalNames) Check(in Input) *Denial {
 	}
 	var first, unread *publication
 	var found []string
+	fix := ""
 	for i := range pubs {
 		if pubs[i].unread && unread == nil {
 			unread = &pubs[i]
@@ -112,18 +129,21 @@ func (g *PublishInternalNames) Check(in Input) *Denial {
 		if first == nil {
 			first = &pubs[i]
 		}
+		if fix == "" {
+			fix = pubs[i].fix
+		}
 		found = append(found, pubs[i].where+": "+summarizeHits(hits))
 	}
 	switch {
 	case first != nil:
-		target := "a public repo"
-		if first.repo != "" {
-			target = "public repo " + first.repo
-		}
-		return g.deny(first, fmt.Sprintf("%s would publish internal names to %s (%s). "+
+		reason := fmt.Sprintf("%s would publish internal names to %s (%s). "+
 			"Internal org/repo/host names must never reach a public repo — "+
 			"rename, reword, or drop them before retrying.",
-			first.action, target, strings.Join(found, "; ")))
+			first.action, publicTarget(first.repo), strings.Join(found, "; "))
+		if fix != "" {
+			reason += " " + fix
+		}
+		return g.deny(first, reason)
 	case unread != nil:
 		return g.deny(unread, unreadReason(unread))
 	}
@@ -149,11 +169,30 @@ func unreadReason(p *publication) string {
 	case fileDescriptor:
 		return fmt.Sprintf("%s would publish the %s, which names one of the shell's "+
 			"descriptors (/dev/stdin, /dev/fd/N, a process substitution) "+
-			"or another path under /dev or /proc. belt runs in a process of its own, "+
+			"or another path under /dev or /proc, itself or through a link. "+
+			"belt runs in a process of its own, "+
 			"so it cannot read what the shell connects there. "+
 			"Write the text to a regular file and name that, or name - and give the text "+
 			"in a heredoc, or let the user run it with ! <command> in the prompt.",
 			p.action, p.where)
+	case fileWritten:
+		return writtenReason(p)
+	case fileUnknown:
+		return unknownReason(p)
+	case fileUnplaced:
+		return unplacedReason(p)
+	case fileTooBroad:
+		return tooBroadReason(p)
+	case fileStdin:
+		return stdinReason(p)
+	case fileFedArgs:
+		return fedReason(p)
+	case fileSubst, fileVarSet, fileSplit:
+		return substReason(p)
+	case identityUnread:
+		return identityReason(p)
+	case historyOver:
+		return historyReason(p)
 	}
 	return fmt.Sprintf("%s would publish more text than belt can check in time: "+
 		"it stops at the %s, past the %d KiB of files one check reads. "+
@@ -290,27 +329,46 @@ func collectStrings(v any) string {
 
 // --- bash: git push, git commit, branch and tag creation, gh ---------------
 
-// bashPublications walks the command's segments with the same cd-tracking
-// walk every git guard uses (walkSegments) and collects what each git or gh
-// invocation would publish. A heredoc body spans several segments, which is
-// why the command text (not one segment) is what gets scanned for commit and
-// gh text.
+// bashPublications walks the command with the same cd-tracking walk every
+// git guard uses (walkCommands) and collects what each git or gh invocation
+// would publish. A heredoc body spans several segments, which is why the
+// command text (not one segment) is what gets scanned for commit and gh
+// text. The files the calls name are read once the walk is done, in the
+// order the calls name them, since another command of the line may write
+// one (readCallFiles).
 func (g *PublishInternalNames) bashPublications(in Input) []publication {
 	if in.Command == "" {
 		return nil
 	}
-	var pubs []publication
-	files := newFileBudget()
-	walkSegments(in.Command, in.Cwd, func(tokens []string, cwd string) {
-		for i, tok := range tokens {
+	line := newPublishLine(in.Command, g.git)
+	var found []pendingPublication
+	walkCommands(in.Command, in.Cwd, func(s walkStep) {
+		site := callSite{
+			step: s, index: line.add(s), words: stepWords(s, line.env), env: line.env,
+			line: in.Command, walked: line,
+		}
+		for i, tok := range s.tokens {
+			site.fedBy = argumentFeeder(s.tokens[:i])
 			switch {
 			case isGitWord(tok):
-				if c, ok := parseGitCmd(tokens[i+1:], cwd); ok {
-					pubs = append(pubs, g.gitPublications(in.Command, c, files)...)
+				c, ok := parseGitCmd(s.tokens[i+1:], s.dir)
+				switch {
+				case site.fedBy != "":
+					found = append(found, g.fedGitPublication(c, ok, site))
+				case ok:
+					found = append(found, g.gitPublications(in.Command, c, site))
 				}
 			case tok == "gh":
-				if c, ok := parseGh(tokens[i+1:]); ok {
-					pubs = append(pubs, g.ghPublications(in.Command, c, cwd, files)...)
+				c, ok := parseGh(wordTexts(site.words[i+1:]))
+				c.words = site.words[i+1:]
+				if len(s.words) == len(s.tokens) {
+					c.placed = s.words[i+1:]
+				}
+				switch {
+				case site.fedBy != "":
+					found = append(found, g.fedGhPublication(c, ok, site))
+				case ok:
+					found = append(found, g.ghPublications(in.Command, c, site))
 				}
 			default:
 				continue
@@ -318,7 +376,84 @@ func (g *PublishInternalNames) bashPublications(in Input) []publication {
 			break // one invocation per segment, as gitCommandsAt does
 		}
 	})
+	files := newFileBudget()
+	pubs := line.unsureBranchReads()
+	for _, p := range found {
+		pubs = append(pubs, p.pubs...)
+		if p.files != nil {
+			pubs = append(pubs, g.readCallFiles(p.files, line, files)...)
+		}
+	}
 	return pubs
+}
+
+// callSite is where the walk met a git or gh call: its step, the step's
+// index in the line, and its words as the commands receive them, one per
+// token (stepWords).
+type callSite struct {
+	step   walkStep
+	index  int
+	words  []sourceWord
+	fedBy  string            // the command that adds words to the call (argumentFeeder)
+	env    map[string]string // the line's environment variables (lineEnv)
+	line   string            // the whole command
+	walked *publishLine      // the steps of the line up to this one
+}
+
+// files starts the files of a call made at the site, published as action to
+// repo.
+func (s callSite) files(action, repo string) *callFiles {
+	return &callFiles{
+		action: action, repo: repo, step: s.index, dir: s.step.dir, prose: s.step.prose,
+		stdin: stdinOf(s.step, s.env), fedBy: s.fedBy, line: s.line, env: s.env,
+	}
+}
+
+// gitPublishingSubs are the git subcommands this guard reads.
+var gitPublishingSubs = wordSet("push commit tag checkout switch branch worktree")
+
+// fedGitPublication is a git call run by a command that adds words to it
+// (xargs, find -exec): one that may publish to a public repo denies, since
+// the words may name a message file, a message or a ref belt never sees.
+func (g *PublishInternalNames) fedGitPublication(
+	c gitInvocation,
+	parsed bool,
+	site callSite,
+) pendingPublication {
+	dir, label := site.step.dir, "git"
+	if parsed {
+		if !gitPublishingSubs[c.sub] {
+			return pendingPublication{}
+		}
+		dir, label = c.dir, "git "+c.sub
+	}
+	repo := g.publicRepoAt(dir)
+	if repo == "" {
+		return pendingPublication{}
+	}
+	return pendingPublication{files: site.files(label, repo)}
+}
+
+// fedGhPublication is fedGitPublication for gh: a call that may publish
+// denies, unless it names a repo that is not public itself, since the
+// words added may hold a -R.
+func (g *PublishInternalNames) fedGhPublication(
+	c ghInvocation,
+	parsed bool,
+	site callSite,
+) pendingPublication {
+	label := "gh"
+	if parsed {
+		if c.sub != "" && !c.publishes() {
+			return pendingPublication{}
+		}
+		label = c.label()
+	}
+	repo, public := g.ghTarget(c, site.step.dir)
+	if _, named := c.flagValue("-R", "--repo"); named && !public {
+		return pendingPublication{}
+	}
+	return pendingPublication{files: site.files(label, repo)}
 }
 
 // gitPublications dispatches one git invocation by subcommand, in the
@@ -328,20 +463,20 @@ func (g *PublishInternalNames) bashPublications(in Input) []publication {
 func (g *PublishInternalNames) gitPublications(
 	command string,
 	c gitInvocation,
-	files *fileBudget,
-) []publication {
+	site callSite,
+) pendingPublication {
 	dir := c.dir
 	switch c.sub {
 	case "push":
-		return g.pushPublications(c, dir)
+		return g.pushPublications(c, dir, site)
 	case "commit":
-		return g.commitPublications(command, c, dir, files)
+		return g.commitPublications(command, c, dir, site)
 	case "tag":
-		return g.tagPublications(command, c, dir)
+		return g.tagPublications(command, c, dir, site)
 	case "checkout", "switch", "branch", "worktree":
-		return g.branchPublications(c, dir)
+		return g.branchPublications(c, dir, site)
 	}
-	return nil
+	return pendingPublication{}
 }
 
 // publicRepoAt resolves the origin of the repo at dir and returns its
@@ -383,30 +518,67 @@ func (g *PublishInternalNames) unknownTargetGuarded() bool {
 // with the next push, so the check happens where it is cheapest to reword.
 // A commit that only opens an editor carries no text to scan, and -C, -c,
 // --fixup and --squash take a message from a commit, which the push reads.
+// Every commit that records one, with a message or not, is checked for the
+// author and committer it records (commitIdentities); a dry run and a
+// commit in text no shell runs record none.
 func (g *PublishInternalNames) commitPublications(
 	command string,
 	c gitInvocation,
 	dir string,
-	files *fileBudget,
-) []publication {
-	opts := readCommitOptions(c.args)
-	if !slices.ContainsFunc(opts, carriesMessage) {
-		return nil
+	site callSite,
+) pendingPublication {
+	words := site.words[len(site.words)-len(c.args):]
+	opts, at := readCommitOptionsAt(wordTexts(words))
+	message := slices.ContainsFunc(opts, carriesMessage)
+	records := !site.step.prose && !commitDryRun(c.args)
+	if !message && !records {
+		return pendingPublication{}
 	}
 	repo := g.publicRepoAt(dir)
 	if repo == "" {
-		return nil
+		return pendingPublication{}
 	}
-	pubs := []publication{{action: "git commit", repo: repo, where: "command text", text: command}}
-	for _, o := range opts {
+	var idents []publication
+	if records {
+		idents = g.commitIdentities(c, repo, site, words, opts, at)
+	}
+	if !message {
+		return pendingPublication{pubs: idents}
+	}
+	files := site.files("git commit", repo)
+	files.dir = dir
+	sub := newSubstReader(site, "git commit", repo)
+	placed := site.placedTail(len(c.args))
+	for i, o := range opts {
 		if where, ok := commitMessageFiles[o.name]; ok {
-			body, read := g.readReferenced(files, dir, o.value)
-			pubs = append(
-				pubs,
-				referencedPublication("git commit", repo, where+" "+o.value, body, read)...)
+			files.refs = append(files.refs, fileRef{
+				text: o.value, where: where, word: wordOf(words, at[i], o.value),
+			})
+		}
+		if (o.name == "message" || o.name == "trailer") && placed != nil {
+			sub.words(placed[at[i] : at[i]+1])
 		}
 	}
-	return pubs
+	if placed == nil && !site.step.prose {
+		sub.pubs = unreadSubst("git commit", repo, c.args, site.step, site.line)
+	}
+	files.refs = append(files.refs, sub.refs...)
+	return pendingPublication{
+		pubs: slices.Concat([]publication{
+			{action: "git commit", repo: repo, where: "command text", text: withANSIC(command)},
+		}, sub.all(), idents),
+		files: files,
+	}
+}
+
+// placedTail returns the last n words of the site's step as the walk read
+// them, nil when it read none (the token walk).
+func (s callSite) placedTail(n int) []placedWord {
+	w := s.step.words
+	if len(w) != len(s.step.tokens) || n > len(w) {
+		return nil
+	}
+	return w[len(w)-n:]
 }
 
 // commitMessageFiles are the git commit options whose value names a file
@@ -428,12 +600,19 @@ func carriesMessage(o gitOptRead) bool {
 // commit then fails and publishes nothing. A --no- form gives no value and
 // is left out.
 func readCommitOptions(args []string) []gitOptRead {
-	var opts []gitOptRead
+	opts, _ := readCommitOptionsAt(args)
+	return opts
+}
+
+// readCommitOptionsAt is readCommitOptions with the index of the word that
+// gives each option its value (at), the option's own word when it gives
+// none.
+func readCommitOptionsAt(args []string) (opts []gitOptRead, at []int) {
 	for i := 0; i < len(args); i++ {
 		word := args[i]
 		switch {
 		case word == "--" || word == "--end-of-options":
-			return opts
+			return opts, at
 		case word == "-" || !strings.HasPrefix(word, "-"):
 			continue
 		}
@@ -450,10 +629,11 @@ func readCommitOptions(args []string) []gitOptRead {
 		for _, o := range read {
 			if !o.unset {
 				opts = append(opts, o)
+				at = append(at, i)
 			}
 		}
 	}
-	return opts
+	return opts, at
 }
 
 // commitOptions are the options of `git commit -h` (git 2.56) and its
@@ -504,43 +684,99 @@ var commitOptions = []gitOpt{
 	{long: "allow-empty-message", negates: true},
 }
 
-// tagPublications covers tag creation: the name and any -m message. Listing,
-// verifying, and deleting tags publish nothing.
+// tagPublications covers tag creation: the name and any -m message, with
+// the substitutions in its words read (substReader). Listing, verifying,
+// and deleting tags publish nothing, and a filter such as --contains makes
+// the call a listing (git tag --help: "Implies --list").
 func (g *PublishInternalNames) tagPublications(
 	command string,
 	c gitInvocation,
 	dir string,
-) []publication {
-	if hasFlag(c.args, "-d", "--delete", "-l", "--list", "-v", "--verify") ||
+	site callSite,
+) pendingPublication {
+	if hasFlag(c.args, "-d", "--delete", "-l", "--list", "-v", "--verify", "-n",
+		"--contains", "--no-contains", "--merged", "--no-merged", "--points-at") ||
 		len(positionals(c.args)) == 0 {
-		return nil
+		return pendingPublication{}
 	}
 	repo := g.publicRepoAt(dir)
 	if repo == "" {
-		return nil
+		return pendingPublication{}
 	}
-	return []publication{{action: "git tag", repo: repo, where: "command text", text: command}}
+	sub := newSubstReader(site, "git tag", repo)
+	if placed := site.placedTail(len(c.args)); placed != nil {
+		sub.words(placed)
+	} else if !site.step.prose {
+		sub.pubs = unreadSubst("git tag", repo, c.args, site.step, site.line)
+	}
+	files := site.files("git tag", repo)
+	files.refs = sub.refs
+	return pendingPublication{
+		pubs: append([]publication{
+			{action: "git tag", repo: repo, where: "command text", text: withANSIC(command)},
+		}, sub.all()...),
+		files: files,
+	}
 }
 
 // branchPublications covers the commands that mint a branch name: checkout
 // -b, switch -c, branch <name>, worktree add -b. The name becomes public on
 // the next push; catching it here means a rename instead of a force-push.
-func (g *PublishInternalNames) branchPublications(c gitInvocation, dir string) []publication {
-	names := newBranchNames(c)
+// Each name word is read as the shell renders it (refWordPublications).
+func (g *PublishInternalNames) branchPublications(
+	c gitInvocation,
+	dir string,
+	site callSite,
+) pendingPublication {
+	names, at := newBranchNames(c)
 	if len(names) == 0 {
-		return nil
+		return pendingPublication{}
 	}
 	repo := g.publicRepoAt(dir)
 	if repo == "" {
-		return nil
+		return pendingPublication{}
 	}
+	action := "git " + c.sub
 	var pubs []publication
 	for _, name := range names {
 		pubs = append(pubs, publication{
-			action: "git " + c.sub, repo: repo, where: "branch name " + name, text: name,
+			action: action, repo: repo, where: "branch name " + name, text: withANSIC(name),
 		})
 	}
-	return pubs
+	return refWordPublications(action, repo, c, at, site, pubs)
+}
+
+// refWordPublications adds to pubs the ref name words at the indexes at of
+// a git call's args as the shell renders them (substReader): a
+// substitution belt cannot read denies, as in any text a call publishes,
+// with the way out a ref name has (refFix). A step the token walk read
+// denies on any substitution (unreadSubst).
+func refWordPublications(
+	action, repo string,
+	c gitInvocation,
+	at []int,
+	site callSite,
+	pubs []publication,
+) pendingPublication {
+	sub := newSubstReader(site, action, repo)
+	sub.fix = refFix
+	if placed := site.placedTail(len(c.args)); placed != nil {
+		for _, i := range at {
+			sub.words(placed[i : i+1])
+		}
+	} else if !site.step.prose {
+		words := make([]string, len(at))
+		for k, i := range at {
+			words[k] = c.args[i]
+		}
+		sub.pubs = unreadSubst(action, repo, words, site.step, site.line)
+		for k := range sub.pubs {
+			sub.pubs[k].fix = refFix
+		}
+	}
+	files := site.files(action, repo)
+	files.refs = sub.refs
+	return pendingPublication{pubs: append(pubs, sub.all()...), files: files}
 }
 
 // branchListingFlags are the `git branch` forms that list, delete, move, or
@@ -551,26 +787,33 @@ var branchListingFlags = []string{
 	"--unset-upstream", "--edit-description", "--show-current",
 }
 
-// newBranchNames extracts the branch names a git invocation would create.
-func newBranchNames(c gitInvocation) []string {
+// newBranchNames extracts the branch names a git invocation would create,
+// each with the index in its args of the word that holds it (at).
+func newBranchNames(c gitInvocation) (names []string, at []int) {
 	switch c.sub {
 	case "checkout":
-		return flagValues(c.args, "-b", "-B", "--orphan")
+		return flagValuesAt(c.args, "-b", "-B", "--orphan")
 	case "switch":
-		return flagValues(c.args, "-c", "-C", "--create", "--force-create", "--orphan")
+		return flagValuesAt(c.args, "-c", "-C", "--create", "--force-create", "--orphan")
 	case "worktree":
 		if len(c.args) > 0 && c.args[0] == "add" {
-			return flagValues(c.args[1:], "-b", "-B")
+			names, at = flagValuesAt(c.args[1:], "-b", "-B")
+			for k := range at {
+				at[k]++
+			}
+			return names, at
 		}
 	case "branch":
 		if hasFlag(c.args, branchListingFlags...) {
-			return nil
+			return nil, nil
 		}
-		if pos := positionals(c.args); len(pos) > 0 {
-			return pos[:1]
+		for i, arg := range c.args {
+			if !strings.HasPrefix(arg, "-") {
+				return []string{arg}, []int{i}
+			}
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // outgoingLogLimit bounds the commit-message scan on a push. A branch with
@@ -578,15 +821,22 @@ func newBranchNames(c gitInvocation) []string {
 // hook has to stay fast.
 const outgoingLogLimit = "200"
 
-// pushPublications covers `git push`: the names of the refs being pushed
-// and the messages of the commits the remote does not have yet. Deletions
+// pushPublications covers `git push`: the names of the refs being pushed,
+// the messages, authors and committers of the commits the remote does not
+// have yet, and the taggers of the annotated tags it sends (pushedText). Deletions
 // publish nothing (they remove a name). The base for "new commits" is the
 // remote-tracking ref of the pushed branch when it exists, else the
-// remote's HEAD; with neither, only ref names are checked.
-func (g *PublishInternalNames) pushPublications(c gitInvocation, dir string) []publication {
+// remote's HEAD; with neither, only ref names are checked. Each refspec
+// word that creates or updates a ref is read as the shell renders it too
+// (refWordPublications).
+func (g *PublishInternalNames) pushPublications(
+	c gitInvocation,
+	dir string,
+	site callSite,
+) pendingPublication {
 	push := parsePushArgs(c)
 	if push.del {
-		return nil
+		return pendingPublication{}
 	}
 	remote, upstreamBranch := push.remote, ""
 	if remote == "" {
@@ -594,7 +844,7 @@ func (g *PublishInternalNames) pushPublications(c gitInvocation, dir string) []p
 	}
 	repo := g.publicRemote(dir, remote)
 	if repo == "" {
-		return nil
+		return pendingPublication{}
 	}
 	action := "git push " + remote
 	if push.explicit {
@@ -602,8 +852,12 @@ func (g *PublishInternalNames) pushPublications(c gitInvocation, dir string) []p
 	}
 	var pubs []publication
 	add := func(where, text string) {
-		pubs = append(pubs, publication{action: action, repo: repo, where: where, text: text})
+		pubs = append(
+			pubs,
+			publication{action: action, repo: repo, where: where, text: withANSIC(text)},
+		)
 	}
+	sent := newPushedText(action, repo)
 	for _, ref := range g.pushedRefs(push, dir, upstreamBranch) {
 		add(ref.kind+" name "+ref.name, ref.name)
 		if ref.local == "" {
@@ -613,11 +867,17 @@ func (g *PublishInternalNames) pushPublications(c gitInvocation, dir string) []p
 		if base == "" {
 			continue
 		}
-		for _, commit := range g.outgoingCommits(dir, base, ref.local) {
-			add("commit "+commit.sha+" message", commit.message)
+		sent.commits(g.outgoingCommits(dir, base, ref.local))
+	}
+	sent.taggers(g.pushedTaggers(dir, push))
+	pubs = append(pubs, sent.all()...)
+	var at []int
+	for k, spec := range push.refspecs {
+		if src, _, _ := strings.Cut(strings.TrimPrefix(spec, "+"), ":"); src != "" {
+			at = append(at, push.refspecAt[k])
 		}
 	}
-	return pubs
+	return refWordPublications(action, repo, c, at, site, pubs)
 }
 
 // pushedRef is one ref a push would create or update on the remote: its
@@ -721,25 +981,12 @@ func (g *PublishInternalNames) pushBase(dir, remote, branch string) string {
 	return ""
 }
 
-// outgoingCommit is one commit the push would publish.
-type outgoingCommit struct {
-	sha     string
-	message string
-}
-
 // outgoingCommits lists the commits in base..local with their full
-// messages, NUL-separated so a message may span lines.
-func (g *PublishInternalNames) outgoingCommits(dir, base, local string) []outgoingCommit {
-	out := g.git(dir, "log", "-z", "--format=%h%n%B", "-n", outgoingLogLimit, base+".."+local)
-	var commits []outgoingCommit
-	for record := range strings.SplitSeq(out, "\x00") {
-		sha, message, _ := strings.Cut(strings.TrimSpace(record), "\n")
-		if sha == "" {
-			continue
-		}
-		commits = append(commits, outgoingCommit{sha: sha, message: message})
-	}
-	return commits
+// messages and their authors and committers (outgoingFormat), NUL-separated
+// so a message may span lines, in one git call, and the bytes git printed.
+func (g *PublishInternalNames) outgoingCommits(dir, base, local string) ([]outgoingCommit, int) {
+	out := g.git(dir, "log", "-z", outgoingFormat, "-n", outgoingLogLimit, base+".."+local)
+	return parseOutgoing(out), len(out)
 }
 
 // localRefs lists the short names under a ref namespace (refs/heads,
@@ -758,19 +1005,30 @@ type ghInvocation struct {
 	group string
 	sub   string
 	args  []string
+	// words are args as the call receives them (sourceWord), one per arg,
+	// and placed the words the walk read, with their parts, when it read
+	// them; nil otherwise.
+	words  []sourceWord
+	placed []placedWord
 }
 
 // ghPublishing lists the gh subcommands that put text on github.com. A nil
 // list means every subcommand of the group publishes (api). Anything else
 // (view, list, checkout, status, diff) reads.
 var ghPublishing = map[string][]string{
-	"pr":      {"create", "edit", "comment", "review", "merge", "close", "reopen"},
-	"issue":   {"create", "edit", "comment", "close", "reopen", "develop"},
-	"release": {"create", "edit", "upload"},
-	"repo":    {"create", "edit", "rename"},
-	"gist":    {"create", "edit", "rename"},
-	"label":   {"create", "edit"},
-	"api":     nil,
+	"pr": {"create", "edit", "comment", "review", "merge", "close", "reopen", "revert"},
+	"issue": {
+		"create", "edit", "comment", "close", "reopen", "develop",
+		"artifact create", "artifact edit",
+	},
+	"release":    {"create", "edit", "upload"},
+	"repo":       {"create", "edit", "rename"},
+	"gist":       {"create", "edit", "rename"},
+	"label":      {"create", "edit"},
+	"discussion": {"create", "edit", "comment"},
+	"agent-task": {"create"},
+	"workflow":   {"run"},
+	"api":        nil,
 }
 
 // ghNewAlias are the groups whose create gh also runs as `new`, as `gh
@@ -792,6 +1050,12 @@ func parseGh(tokens []string) (ghInvocation, bool) {
 	}
 	if c.sub == "new" && ghNewAlias[c.group] {
 		c.sub = "create"
+	}
+	if c.group == "issue" && c.sub == "artifact" && len(pos) > 2 {
+		c.sub = "artifact " + pos[2]
+		if pos[2] == "new" {
+			c.sub = "artifact create" // gh's alias, as its --help lists under ALIASES
+		}
 	}
 	return c, true
 }
@@ -838,22 +1102,33 @@ func (c ghInvocation) label() string {
 func (g *PublishInternalNames) ghPublications(
 	command string,
 	c ghInvocation,
-	cwd string,
-	files *fileBudget,
-) []publication {
+	site callSite,
+) pendingPublication {
 	if !c.publishes() {
-		return nil
+		return pendingPublication{}
 	}
-	repo, public := g.ghTarget(c, cwd)
+	repo, public := g.ghTarget(c, site.step.dir)
 	if !public {
-		return nil
+		return pendingPublication{}
 	}
-	pubs := []publication{{action: c.label(), repo: repo, where: "command text", text: command}}
-	for _, file := range slices.Concat(c.files(), c.attachments()) {
-		body, read := g.readReferenced(files, cwd, file)
-		pubs = append(pubs, referencedPublication(c.label(), repo, "file "+file, body, read)...)
+	files := site.files(c.label(), repo)
+	files.refs = slices.Concat(c.fileRefs(), c.attachmentRefs())
+	if c.readsStdin() {
+		files.refs = append(files.refs, fileRef{text: "-"})
 	}
-	return pubs
+	pubs := []publication{
+		{action: c.label(), repo: repo, where: "command text", text: withANSIC(command)},
+	}
+	sub := newSubstReader(site, c.label(), repo)
+	switch {
+	case c.apiReads():
+	case c.placed != nil:
+		sub.words(ghPublishedWords(c.placed, files.refs))
+	case !site.step.prose:
+		sub.pubs = unreadSubst(c.label(), repo, c.args, site.step, site.line)
+	}
+	files.refs = append(files.refs, sub.refs...)
+	return pendingPublication{pubs: append(pubs, sub.all()...), files: files}
 }
 
 // ghTarget resolves which repo a gh call writes to and whether it is public
@@ -968,31 +1243,67 @@ func ghRepoArg(v string) string {
 // upload, after the tag. The flag values and the operands come from one
 // reading of the call's words (readArgs), so no word is taken for neither.
 func (c ghInvocation) files() []string {
+	return refTexts(c.fileRefs())
+}
+
+// fileRefs is files with the word that names each file, and with glob set
+// where gh expands a pattern in it itself: the file arguments of gist
+// create, and the asset files of release create and upload that carry no
+// #label (gh 2.106, cmdutil.GlobPaths over filepath.Glob).
+func (c ghInvocation) fileRefs() []fileRef {
 	a := c.readArgs()
-	files := a.valuesOf(ghFileFlags...)
-	for _, tok := range c.args {
+	var refs []fileRef
+	flags := c.fileFlags()
+	for _, v := range a.values {
+		if slices.Contains(flags, v.flag) {
+			refs = append(refs, c.ref(v.value, v.at, false))
+		}
+	}
+	for i, tok := range c.args {
 		if _, path, ok := strings.Cut(tok, "=@"); ok && path != "" {
-			files = append(files, path)
+			refs = append(refs, c.ref(path, i, false))
 		}
 	}
 	switch {
 	case c.group == "gist" && c.sub == "create":
-		if len(a.operands) > 2 {
-			files = append(files, a.operands[2:]...)
+		for i := 2; i < len(a.operands); i++ {
+			refs = append(refs, c.ref(a.operands[i], a.operandAt[i], a.operands[i] != "-"))
 		}
 	case c.group == "gist" && c.sub == "edit":
-		files = append(files, a.valuesOf("-a", "--add")...)
-		if len(a.operands) > 3 {
-			files = append(files, a.operands[3])
-		}
-	case c.group == "release" && (c.sub == "create" || c.sub == "upload"):
-		if len(a.operands) > 3 {
-			for _, asset := range a.operands[3:] {
-				files = append(files, assetFile(asset))
+		for _, v := range a.values {
+			if v.flag == "-a" || v.flag == "--add" {
+				refs = append(refs, c.ref(v.value, v.at, false))
 			}
 		}
+		if len(a.operands) > 3 {
+			refs = append(refs, c.ref(a.operands[3], a.operandAt[3], false))
+		}
+	case c.group == "issue" && c.sub == "artifact create":
+		for i := 4; i < len(a.operands); i++ {
+			v := a.operands[i]
+			if v == "-" || strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://") {
+				continue // gh refuses -, and links to a URL
+			}
+			for _, f := range hashCandidates(v) {
+				refs = append(refs, c.ref(f, a.operandAt[i], false))
+			}
+		}
+	case c.group == "release" && (c.sub == "create" || c.sub == "upload"):
+		for i := 3; i < len(a.operands); i++ {
+			asset := a.operands[i]
+			refs = append(
+				refs,
+				c.ref(assetFile(asset), a.operandAt[i], !strings.Contains(asset, "#")),
+			)
+		}
 	}
-	return files
+	return refs
+}
+
+// ref is the file text names, held by the word at index at of the call's
+// args, with glob set where gh expands a pattern in it.
+func (c ghInvocation) ref(text string, at int, glob bool) fileRef {
+	return fileRef{text: text, word: wordOf(c.words, at, text), glob: glob, ghArg: at + 1}
 }
 
 // attachments lists the files a gh call uploads with --attach (pr and
@@ -1004,14 +1315,63 @@ func (c ghInvocation) files() []string {
 // the bytes as they are, so an attachment is read like a release asset.
 // files leaves them out because the em-dash hint reads files() as text.
 func (c ghInvocation) attachments() []string {
-	var files []string
-	for _, v := range c.readArgs().valuesOf("--attach") {
-		files = append(files, v)
-		for i := strings.LastIndex(v, "#"); i > 0; i = strings.LastIndex(v[:i], "#") {
-			files = append(files, v[:i])
+	return refTexts(c.attachmentRefs())
+}
+
+// attachmentRefs is attachments with the word that names each file.
+func (c ghInvocation) attachmentRefs() []fileRef {
+	var refs []fileRef
+	for _, v := range c.readArgs().values {
+		if v.flag != "--attach" {
+			continue
+		}
+		for _, f := range hashCandidates(v.value) {
+			refs = append(refs, c.ref(f, v.at, false))
 		}
 	}
+	return refs
+}
+
+// hashCandidates are the files gh may read for a <file>#<name> value: the
+// whole value, then each part before a # in it, longest first.
+func hashCandidates(v string) []string {
+	files := []string{v}
+	for i := strings.LastIndex(v, "#"); i > 0; i = strings.LastIndex(v[:i], "#") {
+		files = append(files, v[:i])
+	}
 	return files
+}
+
+// fileFlags are the call's flags whose value names a file it reads text
+// from: ghFileFlags, less -F where it is a key=value field (api, workflow
+// run, whose key=@path values are read apart), plus --from-file for an
+// agent task.
+func (c ghInvocation) fileFlags() []string {
+	switch {
+	case c.group == "api" || c.group == "workflow" && c.sub == "run":
+		return slices.DeleteFunc(
+			slices.Clone(ghFileFlags),
+			func(f string) bool { return f == "-F" },
+		)
+	case c.group == "agent-task" && c.sub == "create":
+		return append(slices.Clone(ghFileFlags), "--from-file")
+	}
+	return ghFileFlags
+}
+
+// readsStdin reports whether the call reads its text from standard input
+// with no - written: gist create with no file, and workflow run --json.
+func (c ghInvocation) readsStdin() bool {
+	switch {
+	case c.group == "gist" && c.sub == "create":
+		return len(c.readArgs().operands) <= 2
+	case c.group == "workflow" && c.sub == "run":
+		return slices.ContainsFunc(
+			c.args,
+			func(a string) bool { return a == "--json" || a == "--json=true" },
+		)
+	}
+	return false
 }
 
 // flagValue returns the value the first of the flags is given in the call
@@ -1048,6 +1408,8 @@ const maxReferencedBytes = 256 << 10
 type fileBudget struct {
 	left int64
 	read map[string]referencedFile
+	// listed counts the folder entries the check listed to expand patterns.
+	listed int
 }
 
 // referencedFile is one file's reading: its text and what it was.
@@ -1070,6 +1432,17 @@ const (
 	fileFailed                     // a regular file belt could not read
 	fileNotRegular                 // a FIFO, a socket or a device, never opened
 	fileDescriptor                 // a process substitution, or a path under /dev or /proc, never opened
+	fileWritten                    // another command of the line may write it first (readCallFiles)
+	fileUnknown                    // a word belt cannot read as one file (sourceWord)
+	fileUnplaced                   // a relative path in a folder belt cannot place
+	fileTooBroad                   // a pattern whose folders list past maxGlobEntries
+	fileStdin                      // standard input belt cannot read (readStdin)
+	fileFedArgs                    // words a command such as xargs adds (argumentFeeder)
+	fileSubst                      // a substitution's output belt cannot read (substReader)
+	fileVarSet                     // a variable the line sets, in text the call publishes
+	fileSplit                      // a substitution outside quotes whose output the shell splits
+	identityUnread                 // an identity a commit records that belt cannot read (commitIdentities)
+	historyOver                    // the commits and tags a push sends print past maxPushLogBytes (pushedText)
 )
 
 // readReferenced reads the file a command names with word, resolved
@@ -1103,7 +1476,7 @@ func (g *PublishInternalNames) readReferenced(b *fileBudget, dir, word string) (
 		return "", fileSkipped
 	}
 	path = filepath.Clean(path)
-	if specialPath(path) != "" {
+	if specialPath(path) != "" || specialPath(followLinks(path)) != "" {
 		return "", fileDescriptor
 	}
 	if f, ok := b.read[path]; ok {
@@ -1162,7 +1535,9 @@ func referencedPublication(action, repo, where, body string, read fileRead) []pu
 	switch read {
 	case fileText:
 		return []publication{{action: action, repo: repo, where: where, text: body}}
-	case fileOver, fileFailed, fileNotRegular, fileDescriptor:
+	case fileOver, fileFailed, fileNotRegular, fileDescriptor, fileWritten,
+		fileUnknown, fileUnplaced, fileTooBroad, fileStdin, fileFedArgs, fileSubst, fileVarSet,
+		fileSplit:
 		return []publication{{action: action, repo: repo, where: where, unread: true, read: read}}
 	}
 	return nil
@@ -1299,13 +1674,15 @@ func hasFlag(args []string, flags ...string) bool {
 	return false
 }
 
-// flagValues returns every value given to any of the flags, in order.
-func flagValues(args []string, flags ...string) []string {
-	var values []string
+// flagValuesAt returns every value given to any of the flags, in order,
+// with the index of the word that holds each: the next word, or the flag's
+// own for --flag=value.
+func flagValuesAt(args []string, flags ...string) (values []string, at []int) {
 	for i := 0; i < len(args); i++ {
 		if slices.Contains(flags, args[i]) {
 			if i+1 < len(args) {
 				values = append(values, args[i+1])
+				at = append(at, i+1)
 				i++
 			}
 			continue
@@ -1313,13 +1690,14 @@ func flagValues(args []string, flags ...string) []string {
 		name, value, ok := strings.Cut(args[i], "=")
 		if ok && strings.HasPrefix(name, "--") && slices.Contains(flags, name) {
 			values = append(values, value)
+			at = append(at, i)
 		}
 	}
-	return values
+	return values, at
 }
 
 // positionals returns the non-flag tokens. Flags with a separate value are
-// not modelled here; callers that need a value read it with flagValues.
+// not modelled here; callers that need a value read it with flagValuesAt.
 func positionals(args []string) []string {
 	var pos []string
 	for _, arg := range args {

@@ -121,11 +121,13 @@ func parsePushArgs(c gitInvocation) gitPush {
 		heads: c.heads, opaque: c.opaque, setsUpstream: c.setsUpstream,
 	}
 	var positional []string
+	var positionalAt []int
 	ended := false
 	for i := 0; i < len(c.args); i++ {
 		tok := c.args[i]
 		if ended || tok == "-" || !strings.HasPrefix(tok, "-") {
 			positional = append(positional, tok)
+			positionalAt = append(positionalAt, i)
 			continue
 		}
 		if tok == "--" || tok == "--end-of-options" {
@@ -146,6 +148,7 @@ func parsePushArgs(c gitInvocation) gitPush {
 	}
 	if len(positional) > 1 {
 		push.refspecs = positional[1:]
+		push.refspecAt = positionalAt[1:]
 		push.explicit = true
 	}
 	push.sweep = pushSweep(push, c)
