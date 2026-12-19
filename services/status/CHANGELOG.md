@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/mad01/thismoon/compare/status/v0.13.0...status/v1.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* move d-man to its own repo ([#756](https://github.com/mad01/thismoon/issues/756))
+
+### Features
+
+* move d-man to its own repo ([#756](https://github.com/mad01/thismoon/issues/756)) ([784ed99](https://github.com/mad01/thismoon/commit/784ed9958184ea6edb9db51f871adea561818f0b))
+
 ## [0.13.0](https://github.com/mad01/thismoon/compare/status/v0.12.1...status/v0.13.0) (2026-12-12)
 
 
