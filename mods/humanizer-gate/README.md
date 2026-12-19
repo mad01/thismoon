@@ -52,4 +52,4 @@ node --test mods/humanizer-gate/test/*.test.mjs  # lib and the pi face
 claude plugin test mods/humanizer-gate           # the PR and commit gates against the engine's test kit
 ```
 
-Needs `~/code/bin/humanizer` (thismoon `tools/humanizer`) and `vale` on PATH, which detect shells out to. The engine writes `.claude-plugin/types/` beside the mod on load; those files are the authority on event shapes for the build you run.
+Needs `~/code/bin/humanizer` (built from [mad01/humanizer](https://github.com/mad01/humanizer)) and `vale` on PATH, which detect shells out to. The engine writes `.claude-plugin/types/` beside the mod on load; those files are the authority on event shapes for the build you run.

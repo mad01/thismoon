@@ -1,0 +1,16 @@
+id: humanizer-moved-out
+date: 2026-12-19
+components: [humanizer]
+since: [main only]
+title: the tool, its skill and its recipe move to their own repo
+change: |
+  thismoon #756. humanizer, its skill and its recipe leave this repo for their own, `mad01/humanizer`. The recipe's identity changes from `thismoon/humanizer` to `humanizer/humanizer`, so an override keyed on the old name stops matching. Its item keys stay `packages.humanizer`, `dotfiles.humanizer_skill`, `dotfiles.humanizer_codex_skill` and `hooks.builds.humanizer_chmod_mcp_wrapper`. The binary still installs to `~/code/bin/humanizer`, and the skill still links to `~/.claude/skills/humanizer` and `~/.agents/skills/humanizer`. The MCP wrapper moves to `~/.config/ralph/sources/humanizer/recipes/humanizer/humanizer-mcp-sandbox.sh`. The releases already cut here stay. New releases come from the new repo, tagged `vX.Y.Z`. The `humanizer-gate` mod stays here and still calls `~/code/bin/humanizer`.
+run: |
+  on every machine that applied the `thismoon/humanizer` recipe. In this order:
+
+  1. Bring the thismoon source to this change without a `ralph up`: `git -C ~/.config/ralph/sources/thismoon pull --ff-only`. Item keys are global in ralph, so an older thismoon source next to the new one defines `packages.humanizer` twice, and `ralph up` fails on the duplicate.
+  2. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "humanizer"`, `url = "git@github.com:mad01/humanizer.git"`, `ref = "main"` and `update = true`. If the config has `[recipes_config.overrides."thismoon/humanizer"]`, rename that line to `[recipes_config.overrides."humanizer/humanizer"]` and keep its body.
+  3. If your MCP server set (the agent-sync `servers.json`, `recipes/agent-config/servers.json` in this repo's example) starts humanizer with `"command": "~/.config/ralph/sources/thismoon/recipes/humanizer/humanizer-mcp-sandbox.sh"`, change that line to `"command": "~/.config/ralph/sources/humanizer/recipes/humanizer/humanizer-mcp-sandbox.sh"`. Step 1 removes the old file, so the humanizer MCP server fails to start in a new session until this edit is applied.
+  4. With ralph: `ralph up`. The item keys are the same, so ralph state carries over, the binary stays in place and the skill links point into the new source. Do steps 1 to 4 in one go. If a `ralph up --enable-cleanup` ran between this change and step 2, it removed `~/code/bin/humanizer` and the skill links. This run puts them back. ralph keeps each old skill link next to the new one as `humanizer.bak.<timestamp>`, and Claude Code then lists the skill twice: delete `~/.claude/skills/humanizer.bak.*` and `~/.agents/skills/humanizer.bak.*` after the run. Without ralph: nothing to run. The binary you installed keeps working. To follow the new releases with mise, run `mise unuse -g humanizer`, then `mise tool-alias unset humanizer`, then `mise use -g github:mad01/humanizer`.
+verify: |
+  `ralph up` finishes with no error that names `packages.humanizer`. `readlink ~/.claude/skills/humanizer` ends in `sources/humanizer/skills/humanizer`, `command -v humanizer` prints `~/code/bin/humanizer`, and `test -x ~/.config/ralph/sources/humanizer/recipes/humanizer/humanizer-mcp-sandbox.sh && echo ok` prints `ok`. Without ralph and with mise: `mise ls github:mad01/humanizer` lists an installed version.

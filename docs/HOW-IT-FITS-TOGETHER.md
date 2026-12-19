@@ -200,11 +200,11 @@ the hook behind each.
 
 ## Skills
 
-Nine agent skills ship in `skills/` at the repo root, one directory per
+Eight agent skills ship in `skills/` at the repo root, one directory per
 skill. Each recipe symlinks its skill into `~/.claude/skills` and
 `~/.agents/skills`, so a provisioned machine has them in every session (for
 Claude Code and Codex both). Invoke one by name (`/decision-records`, `/golang-pro`, `/golang-style`, `/handoff`,
-`/humanizer`, `/loom`, `/present`, `/upgrade-note`, `/worklog`) or let the agent load it when
+`/loom`, `/present`, `/upgrade-note`, `/worklog`) or let the agent load it when
 a task matches its description.
 
 | Skill | Use it when | Needs |
@@ -213,7 +213,6 @@ a task matches its description.
 | `golang-pro` | Go concurrency, generics, profiling, or gRPC needs specialist depth | nothing |
 | `golang-style` | writing or reviewing Go in this codebase's idiom | nothing |
 | `handoff` | a session ends mid-task and the next one starts cold | nothing |
-| `humanizer` | prose is about to land in docs, a PR description, or a commit body | the humanizer MCP registered |
 | `loom` | several sessions work one repo in parallel, each in its own git worktree | nothing |
 | `present` | a work summary or research result deserves a readable briefing page | the present service running |
 | `upgrade-note` | a change needs an action on machines that already run the tools | nothing |
@@ -222,6 +221,10 @@ a task matches its description.
 The skill is the workflow; the MCP server is its hands. Without the backing
 MCP a skill still loads, but its tool-backed steps have nothing to call;
 MCP registration is machine-private wiring (step 6 above).
+
+The `humanizer` skill, with the tool and MCP server behind the
+`humanizer_detect` nudge above, ships from its own repo:
+[mad01/humanizer](https://github.com/mad01/humanizer).
 
 ## Where to go next
 

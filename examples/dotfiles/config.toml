@@ -36,6 +36,14 @@ url = "git@github.com:mad01/d-man.git"
 ref = "main"
 update = true
 
+# humanizer lives in its own repo. Its recipe merges as humanizer/humanizer and
+# ships the binary, the skill and the MCP wrapper that servers.json names.
+[[recipe_sources]]
+name = "humanizer"
+url = "git@github.com:mad01/humanizer.git"
+ref = "main"
+update = true
+
 # --- Host-scoping remote recipes -----------------------------------------
 # Remote recipes are enabled on every machine by default. Override one by its
 # namespaced key (source/recipe, quoted). Two axes:

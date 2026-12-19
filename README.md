@@ -42,7 +42,7 @@ record of what has stuck on mine.
 > and updates everything. The core set (ralph,
 > [t-man](https://github.com/mad01/t-man),
 > [d-man](https://github.com/mad01/d-man), csl, belt, suspenders,
-> humanizer, worklog, events, present,
+> [humanizer](https://github.com/mad01/humanizer), worklog, events, present,
 > [toss-bin](https://github.com/mad01/toss-bin)) is what I use
 > daily, wired together. Every tool works standalone, but some run degraded
 > that way: belt does nothing until its hooks are wired, and events is only
@@ -103,13 +103,12 @@ CLI tools under `tools/`, installed to your local bin.
 
 | Tool | What it does | Interfaces | State |
 |------|--------------|------------|-------|
-| [humanizer](tools/humanizer/README.md) | AI-writing detection and voice profiling; its STE check for agent-to-agent text is experimental | CLI · MCP | proven |
 | [worklog](tools/worklog/README.md) | Resumable cross-session work state, keyed by ticket or topic | CLI · MCP | proven |
 | [belt](tools/belt/README.md) | Claude Code guard and hint hooks: denies risky tool calls, injects context | CLI | experimental |
 | [suspenders](tools/suspenders/README.md) | Git secret scanner and pre-commit hook orchestrator | CLI | experimental |
 | [agent-sync](tools/agent-sync/README.md) | Syncs Claude Code settings, mods and MCP servers from a data repo onto the machine | CLI | experimental |
 
-toss-bin, the safe `rm` replacement, lives in its own repo: [mad01/toss-bin](https://github.com/mad01/toss-bin).
+Two tools live in their own repos: toss-bin, the safe `rm` replacement, in [mad01/toss-bin](https://github.com/mad01/toss-bin), and humanizer, AI-writing detection and voice profiling (CLI and MCP), in [mad01/humanizer](https://github.com/mad01/humanizer). The humanizer repo also ships the `humanizer` skill and its recipe.
 
 t-man, the declarative launchd agent and daemon manager, lives in its own repo: [mad01/t-man](https://github.com/mad01/t-man).
 
@@ -120,7 +119,7 @@ rather than a copy of them.
 
 ## Skills
 
-Alongside the binaries, `skills/` ships nine agent skills: instructions
+Alongside the binaries, `skills/` ships eight agent skills: instructions
 Claude Code and Codex load on demand. Invoke one by name (`/golang-style`)
 or let the agent pick it up when a task matches its description. Each
 skill's ralph recipe symlinks it into `~/.claude/skills` and
@@ -133,7 +132,6 @@ ralph, symlink the skill directory there yourself.
 | [golang-pro](skills/golang-pro/SKILL.md) | Go work needs specialist depth on concurrency, generics, profiling, or gRPC (vendored from [jeffallan/claude-skills](https://github.com/jeffallan/claude-skills), MIT) | nothing — guidance only |
 | [golang-style](skills/golang-style/SKILL.md) | writing or reviewing Go: naming, package layout, error handling, the HTTP/CLI/store patterns this codebase uses | nothing — guidance only |
 | [handoff](skills/handoff/SKILL.md) | a session is ending mid-task and the next one must continue from a cold start | nothing — guidance only |
-| [humanizer](skills/humanizer/SKILL.md) | prose is headed for docs, PR descriptions, or commit bodies and should not read as AI-written | the humanizer MCP |
 | [loom](skills/loom/SKILL.md) | several agent sessions work one repo in parallel: each claims its own git worktree and commits there, one weaver session lands the branches in order | nothing — guidance only |
 | [present](skills/present/SKILL.md) | a work summary or research result deserves a scrollable briefing page with graphs and charts | the present service |
 | [upgrade-note](skills/upgrade-note/SKILL.md) | a change to this repo needs an action on machines that already run the tools, and its note file in `docs/upgrade-notes/` has to be written or reviewed | nothing (guidance only) |

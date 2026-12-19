@@ -13,7 +13,6 @@ services/present/present
 services/speak/speak
 services/status/status
 tools/belt/belt
-tools/humanizer/humanizer
 tools/suspenders/suspenders
 tools/worklog/worklog
 **/node_modules

@@ -42,7 +42,7 @@ the cert and exits.
 
 ## Signing a new component
 
-Copy the `resign` target from `tools/humanizer/Makefile` and call it from
+Copy the `resign` target from `tools/worklog/Makefile` and call it from
 `install` with `BIN=<installed path>`. It signs with the cert and the
 identifier `com.mad01.<binary>`, and falls back to ad-hoc when the cert is
 missing.

@@ -75,7 +75,6 @@ every component below:
 | csl | `csl` | `csl/` |
 | deps | `deps` | `deps/` |
 | events | `events` | `events/` |
-| humanizer | `humanizer` | `humanizer/` |
 | present | `present` | `present/` |
 | speak | `speak` | `speak/` |
 | status | `status` | `status/` |
@@ -93,6 +92,10 @@ t-man, the launchd agent manager, lives in its own repo:
 ```sh
 mise use -g github:mad01/t-man
 ```
+
+humanizer moved to its own repo, [mad01/humanizer](https://github.com/mad01/humanizer),
+which tags its releases plain `vX.Y.Z`. So it needs no alias and no prefix:
+`mise use -g github:mad01/humanizer`.
 
 Each alias installs into its own directory, so any number of components sit
 side by side, and `mise upgrade` re-resolves each one within its own
@@ -381,8 +384,8 @@ you want them):
 | `status.this` | status | 7426 |
 
 The names are whatever your `routes.toml` says; each recipe fixes its
-service's port. The CLI tools (belt, humanizer, suspenders, t-man, worklog)
-sit in `~/code/bin`.
+service's port. The CLI tools (belt, suspenders, t-man, worklog) sit in
+`~/code/bin`.
 
 A `<name>.this` address needs d-man running; every service in the table
 above also answers on plain `http://localhost:<port>` with no d-man setup
@@ -469,9 +472,9 @@ belt's own config file. The
 the `csl_search` call after it.
 [`CLAUDE.md.example`](../examples/dotfiles/CLAUDE.md.example) is for the
 instruction file that teaches the agent when to reach for which tool. The
-nine skills under `skills/` load without registration of their own: their
+eight skills under `skills/` load without registration of their own: their
 recipes symlink them into `~/.claude/skills`, and they load when invoked by
-name (`/decision-records`, `/golang-pro`, `/golang-style`, `/handoff`, `/humanizer`, `/loom`,
+name (`/decision-records`, `/golang-pro`, `/golang-style`, `/handoff`, `/loom`,
 `/present`, `/upgrade-note`, `/worklog`) or when a task matches. The MCP-backed ones
 assume their server from this section is registered.
 

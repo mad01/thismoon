@@ -24,7 +24,6 @@ services/speak/speak
 services/status/status
 tools/agent-sync/agent-sync
 tools/belt/belt
-tools/humanizer/humanizer
 tools/srtspec/srtspec
 tools/suspenders/suspenders
 tools/worklog/worklog
