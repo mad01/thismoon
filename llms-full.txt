@@ -46,7 +46,8 @@ record of what has stuck on mine.
 
 > [!NOTE]
 > I run this as one system: [ralph](https://github.com/mad01/ralph) installs
-> and updates everything. The core set (ralph, t-man, d-man, csl, belt,
+> and updates everything. The core set (ralph, t-man,
+> [d-man](https://github.com/mad01/d-man), csl, belt,
 > suspenders, humanizer, worklog, events, present,
 > [toss-bin](https://github.com/mad01/toss-bin)) is what I use
 > daily, wired together. Every tool works standalone, but some run degraded
@@ -91,7 +92,6 @@ address, managed as launchd agents by t-man.
 | Service | What it does | Interfaces | State |
 |---------|--------------|------------|-------|
 | [csl](services/csl/README.md) | Code search over local checkouts (zoekt index) | web · CLI · MCP | proven |
-| [d-man](services/d-man/README.md) | The `.this` front door: managed `/etc/hosts` entries + reverse proxy | CLI | proven |
 | [deps](services/deps/README.md) | Supply-chain scanner: checks dependencies against OSV.dev, flags advisories | web · CLI · MCP | proven |
 | [events](services/events/README.md) | Local event and audit log in a JSONL store that readers follow with their own cursor | web · CLI · MCP | proven |
 | [present](services/present/README.md) | Single-page HTML briefings and slide decks, authored as structured JSON | web · CLI · MCP | proven |
@@ -99,6 +99,8 @@ address, managed as launchd agents by t-man.
 | [status](services/status/README.md) | Status page with 30-day uptime history for the fleet | web · CLI | proven |
 | [flows](services/flows/README.md) | Runs declared workflows that events start: durable runs of commands and named waits | web · CLI | experimental |
 | [moondb](services/moondb/README.md) | Edit history between commits: every file edit an agent session makes, linked to the turn and prompt behind it | web · CLI · MCP | experimental |
+
+d-man, the `.this` front door (managed `/etc/hosts` entries and a reverse proxy), lives in its own repo: [mad01/d-man](https://github.com/mad01/d-man).
 
 ## Tools
 
@@ -235,7 +237,9 @@ update = true
 
 Recipes merge under the identity `thismoon/<recipe>`. With `ref = "main"` and
 `update = true`, every `ralph up` pulls main and converges the machine on the
-latest recipes; pin `ref` to a tag or commit to stay put.
+latest recipes; pin `ref` to a tag or commit to stay put. d-man, which gives
+the `.this` names, ships its recipe from its own repo: add a second stanza
+with `name = "d-man"` and `url = "git@github.com:mad01/d-man.git"`.
 
 The recipes here are deliberately the public layer only: portable build and
 install steps. Anything machine-private lives in your own config repo as small
@@ -296,8 +300,9 @@ symlinks) on a fresh machine:
 
 1. Install ralph: `mise use -g github:mad01/ralph`
    (or `go install github.com/mad01/ralph/cmd/ralph@latest`)
-2. Run `ralph init`, then add the `[[recipe_sources]]` stanza shown above to
-   `~/.config/ralph/config.toml` (or to your private config repo)
+2. Run `ralph init`, then add the `[[recipe_sources]]` stanzas for thismoon
+   and d-man shown above to `~/.config/ralph/config.toml` (or to your
+   private config repo)
 3. Run `ralph up`
 4. Register the d-man daemon (the one sudo step) and verify — walkthrough in
    [the getting-started guide](docs/GETTING-STARTED.md)
@@ -449,7 +454,6 @@ every component below:
 |-----------|-------|------------------|
 | belt | `belt` | `belt/` |
 | csl | `csl` | `csl/` |
-| d-man | `d-man` | `d-man/` |
 | deps | `deps` | `deps/` |
 | events | `events` | `events/` |
 | humanizer | `humanizer` | `humanizer/` |
@@ -516,12 +520,12 @@ a versioned install path stays on the old build after `mise upgrade`:
 t-man add --name csl-web -- "$HOME/.local/share/mise/shims/csl" web --port 7424
 ```
 
-Three components need more than the command. deps runs its Go scans with
+Two components need more than the command. deps runs its Go scans with
 the `go` on the service's PATH. speak needs a text-to-speech engine at the
-`--tts-url` address, or a provider key in its environment. d-man binds port
-80 and writes `/etc/hosts`, so it runs as root; its
-[README](../services/d-man/README.md) covers that. Each component's README
-has the details.
+`--tts-url` address, or a provider key in its environment. Each component's
+README has the details. The `.this` names come from d-man, which lives in
+its own repo, [mad01/d-man](https://github.com/mad01/d-man). It binds port
+80 and writes `/etc/hosts`, so it runs as root; its README covers that.
 
 A service started this way runs without the sandbox that the fleet recipes
 put around it. To add the sandbox by hand, see
@@ -589,6 +593,12 @@ name = "thismoon"
 url = "git@github.com:mad01/thismoon.git"
 ref = "main"
 update = true
+
+[[recipe_sources]]
+name = "d-man"
+url = "git@github.com:mad01/d-man.git"
+ref = "main"
+update = true
 ```
 
 ralph clones the repo into `~/.config/ralph/sources/thismoon` and discovers
@@ -596,6 +606,10 @@ every recipe in it, merged under the identity `thismoon/<recipe>`. With
 `ref = "main"` and `update = true`, every `ralph up` pulls main before
 applying; pin `ref` to a tag or commit to stay put. The clone runs over SSH,
 so the machine needs an SSH key registered with GitHub.
+
+The second stanza brings d-man, the `.this` front door, from its own repo.
+Keep its name `d-man`: its recipe builds from
+`~/.config/ralph/sources/d-man`.
 
 ### 4. Declare the machine's profiles
 
@@ -624,7 +638,8 @@ ralph up            # add --dry-run to preview
 
 What happens on this run:
 
-1. ralph pulls the source cache under `~/.config/ralph/sources/thismoon`.
+1. ralph pulls the source caches under `~/.config/ralph/sources/thismoon`
+   and `~/.config/ralph/sources/d-man`.
 2. Each component builds with its own Makefile out of that cache and
    installs to `~/code/bin` (codesigned with a local identity when one is
    present; the `codesign` recipe creates it first, which prompts once for
@@ -640,7 +655,7 @@ differ.
 
 ### 6. Register the d-man daemon (the one sudo)
 
-[d-man](../services/d-man/README.md) is the `.this` front door: it writes a
+[d-man](https://github.com/mad01/d-man) is the `.this` front door: it writes a
 managed block into `/etc/hosts` and reverse-proxies `127.0.0.1:80` by `Host`
 header. Both need root, so it runs as a root launchd daemon, and registering
 it is a deliberate manual step: `ralph up` keeps printing the
@@ -667,7 +682,8 @@ port = 7426
 ```
 
 Add a `[[route]]` per service you want a name for (ports in the table
-below; full format in [services/d-man/README.md](../services/d-man/README.md)).
+below; full format in
+[d-man's README](https://github.com/mad01/d-man/blob/main/README.md)).
 Then register the daemon:
 
 ```sh
@@ -679,7 +695,8 @@ That's the only sudo the platform needs. Afterwards the daemon watches its
 routes file, so edits apply on save. It also watches its own binary, so a
 rebuild by `ralph up` makes it exit and launchd relaunch the new build. The
 full walkthrough, including the optional block-page CA, is in
-[recipes/d-man/SETUP.md](../recipes/d-man/SETUP.md).
+[recipes/d-man/SETUP.md](https://github.com/mad01/d-man/blob/main/recipes/d-man/SETUP.md)
+in the d-man repo.
 
 ### 7. Verify
 
@@ -964,7 +981,8 @@ it describes is personal.
 Two components are the platform's foundations rather than peers: **t-man**
 runs every service as a launchd agent, and **d-man** gives each one its
 `<name>.this` address. They are the only recipes anything else may hard
-depend on across the source boundary.
+depend on across the source boundary. d-man lives in its own repo,
+[mad01/d-man](https://github.com/mad01/d-man), with its recipe beside it.
 
 ## The ralph vocabulary
 
@@ -1022,8 +1040,8 @@ order is written down somewhere.
    not a sketch.
 3. **Declare your profiles**: `ralph profile set personal` (or `work`, or
    both). This writes `config.local.toml`, which stays out of git.
-4. **Add the thismoon source** (the `[[recipe_sources]]` stanza in your
-   `config.toml`) and run **`ralph up`**. Everything builds from source
+4. **Add the thismoon and d-man sources** (the `[[recipe_sources]]`
+   stanzas in your `config.toml`) and run **`ralph up`**. Everything builds from source
    into `~/code/bin`; services register with t-man.
 5. **The one sudo step**: write your `routes.toml` and register the d-man
    daemon ([GETTING-STARTED.md](GETTING-STARTED.md), step 6). Verify with
@@ -1845,8 +1863,8 @@ What carries over to the next one:
   posts to events), `reads: [~/code/bin, workdir]`, `writes: [workdir,
   temp]`, no `egress`. Add only what a probe shows the service needs.
 
-Four services stay outside srt: csl-web, sandbox-watch, d-man and flows
-serve. The ADR amendments in
+Four services stay outside srt: csl-web, sandbox-watch,
+[d-man](https://github.com/mad01/d-man) and flows serve. The ADR amendments in
 [docs/adr/0006](adr/0006-recipe-layering-and-platform-deps.md) record why.
 Their components say so with `sandbox: none` and the reason.
 
@@ -2742,241 +2760,6 @@ Further docs:
 ## License
 
 BSD 3-Clause License - see the LICENSE file at the repository root.
-</document>
-
-<document path="services/d-man/README.md">
-# d-man
-
-A local domain front door for macOS. Map friendly hostnames to localhost
-services so you reach them by name on port 80 instead of remembering ports:
-
-```
-http://present.this/   ->  127.0.0.1:7423
-http://csl.this/       ->  127.0.0.1:7424
-http://p.this/         ->  alias of present.this
-```
-
-It does two things, both driven by one routes file:
-
-1. hosts sync: writes a managed block into `/etc/hosts` so `<name>.<suffix>`
-   resolves to `127.0.0.1`.
-2. reverse proxy: listens on `127.0.0.1:80` and routes each request to the
-   right backend port by its `Host` header.
-
-## How it works
-
-On macOS 26 (Tahoe), `mDNSResponder` hijacks DNS queries for any non-IANA TLD
-(`.this`, `.test`, `.lan`) and answers them itself. A local DNS server with
-`/etc/resolver/this` is registered but **never receives the query**.
-`*.localhost` only resolves in Chrome/Firefox, not Safari or `curl`.
-`/etc/hosts` is read by `getaddrinfo` *before* `mDNSResponder`, so it resolves
-in **every** client and keeps the short `.this` suffix. The cost is no
-wildcards: every name is listed explicitly, which is exactly what the routes
-file already is. See [`CLAUDE.md`](CLAUDE.md) for the module layout and the
-fail-safe writer/proxy design.
-
-## Install
-
-```bash
-make install   # builds and installs ~/code/bin/d-man (codesigned on macOS)
-```
-
-See [`docs/getting-started.md`](docs/getting-started.md) for the full
-walkthrough, install to first request.
-
-## Usage
-
-`d-man serve` is the long-running daemon. Binding `:80` and writing `/etc/hosts`
-both need root, so it runs as a root launchd daemon via t-man. This is a
-one-time, explicit step (see [`recipes/d-man/SETUP.md`](../../recipes/d-man/SETUP.md)):
-
-```bash
-sudo t-man --daemon add --name d-man -- \
-  $HOME/code/bin/d-man serve --config $HOME/.config/d-man/routes.toml
-```
-
-That is the **only** time you need `sudo`.
-
-After that, changing routes is just editing `routes.toml`: the daemon watches it
-(fsnotify) and re-syncs `/etc/hosts` plus reloads the proxy automatically, so
-you need neither sudo nor a restart. If an edit is invalid (bad hostname,
-unknown `cname` target, a `cname` cycle), it's logged and ignored, and the
-previous good routes stay live. Check `t-man logs d-man` for the validation
-error, and confirm the daemon is watching the file you edited
-(`t-man logs d-man` shows `config=…` on start).
-
-To upgrade the binary, run `make install` (or `ralph up`); the daemon notices its
-binary changed, exits, and launchd's `KeepAlive` relaunches the new build. If it
-doesn't take effect, check `t-man status d-man` and launchd directly:
-`launchctl print system/d-man`.
-
-Other subcommands:
-
-```bash
-d-man list                 # print resolved host -> backend routes
-d-man config               # print the routes file in use and the effective config
-d-man profile [name]       # print the block-list profile, or switch to another
-sudo d-man sync             # write the /etc/hosts block once (manual fallback)
-sudo d-man ca install       # trust the local block-page CA (one-time, see below)
-d-man version [-o json]    # build sha; -o json adds commit, tag, build time
-```
-
-| Flag | Env | Default | Description |
-|------|-----|---------|-------------|
-| `--config` | `DMAN_CONFIG` | `~/.config/d-man/routes.toml`, then `/etc/d-man/routes.toml` | Path to the routes file, first existing path wins. `XDG_CONFIG_HOME` relocates the per-user path. |
-| `--hosts-file` | _(none)_ | `/etc/hosts` | Hosts file to sync into; point at a temp file to dry-run. |
-| `--port` (serve) | _(none)_ | `80` | Port the proxy listens on (loopback only). |
-| `--tls-port` (serve) | _(none)_ | `443` | Port the block-page TLS listener uses (loopback only). |
-| `--ca-dir` (serve, ca) | _(none)_ | `<config dir>/ca` | Directory holding the block-page CA cert and key. |
-| `--settings-file` (serve) | _(none)_ | `<config dir>/ui-settings.json` | File the UI settings that follow you between `.this` hosts are saved to. |
-
-If a hostname isn't resolving, confirm the entry landed in `/etc/hosts`:
-
-```bash
-grep 'present.this' /etc/hosts
-```
-
-See [`docs/commands.md`](docs/commands.md) for every subcommand in detail.
-
-## Endpoints
-
-- `GET /__this/sites.json`: navigable site list as JSON for the webkit ⌘K
-  picker, live-filtered to backends currently responding (any configured
-  host; answered by d-man itself, not proxied; an unknown host gets the 502).
-  If a running site is missing from the list, confirm its backend is actually
-  up on the declared port: a dead backend is dropped, not shown as down.
-  Cross-origin, it answers only pages on this machine: an `Origin` on loopback
-  or under `.this` (see [config.md](config.md)).
-- `GET` and `PATCH /__this/settings.json`: the webkit UI settings (theme,
-  palette, font, size, fixation reading), one document for every `.this`
-  host, so a theme picked on one host shows on the next. Answered by d-man on
-  any configured host and saved to `ui-settings.json` beside the routes file.
-  It sends no CORS headers, and a `PATCH` must come from the page's own host
-  (see [config.md](config.md#ui-settings)).
-- Everything else: proxied to the matching route's backend by `Host` header.
-  A `502` means the backend isn't running, or the port in `routes.toml`
-  doesn't match the backend's listen port; check with
-  `curl -i http://127.0.0.1:<port>/`.
-
-## Configuration
-
-```toml
-suffix = "this"            # default TLD; "csl" => csl.this
-
-blocklist = [              # hosts sent to the local block page instead
-  "reddit.com",
-  "www.reddit.com",
-]
-
-[[route]]
-name = "present"           # http://present.this/ -> 127.0.0.1:7423
-port = 7423
-
-[[route]]
-name = "csl"               # http://csl.this/     -> 127.0.0.1:7424
-port = 7424
-
-[[route]]
-name = "p"                 # http://p.this/       -> alias of present.this
-cname = "present"
-```
-
-A route is either **port-backed** (a `port`) or a **CNAME alias** (a `cname`
-naming another route) that resolves to that route's backend. CNAME chains are
-followed and cycles are rejected. `target` (default `127.0.0.1`) lets a
-port-backed route point at a non-loopback host.
-
-`d-man` never corrupts `/etc/hosts`. It only ever replaces the text between its
-two markers; every other line is preserved byte-for-byte. Before writing it
-validates the result, backs up to `/etc/hosts.d-man.bak`, and replaces the file
-atomically (temp then rename). A pre-existing malformed foreign line is preserved
-and reported as a warning rather than aborting, but `d-man` refuses to write if
-*its own* change would make a previously-valid file invalid. An invalid
-`routes.toml` edit is logged and ignored; the last good routes stay live.
-
-The reverse proxy normalizes the `Host` header (case, trailing FQDN dot, port)
-and rewrites a backend's self-redirect `Location` back to the `.this` hostname,
-so a redirect never bounces you to `127.0.0.1:<port>`.
-
-## Blocking sites
-
-`blocklist` is a top-level array of hostnames (put it before the `[[route]]`
-tables, like `suffix`). Each listed host is pinned to `127.0.0.1` in
-`/etc/hosts` and served a local "you're blocked" page hosting a small
-dependency-free retro arcade, rather than being proxied. List `www.` and the
-bare domain separately; there is no wildcard matching.
-
-To block a set of hosts only some of the time, keep the routes in
-`routes.base.toml` and each set in its own `blocklist.<name>.toml`, beside the
-routes file. `d-man profile work` then writes the routes file with
-`blocklist.work.toml` on top, and `d-man profile personal` writes it with no
-block list. The daemon reloads either way, so the switch can run from a macOS
-Focus automation. See [`docs/commands.md`](docs/commands.md#profile).
-
-The arcade picks one game at random per visit (`n` switches). More games can be
-added as plugins with the optional top-level `games_dir` key:
-
-```toml
-games_dir = "~/.config/d-man/games"
-```
-
-Any flat `<name>.js` file in that directory (lowercase letters, digits, `-`,
-`_`) is loaded into the page after the built-in games and joins the rotation by
-calling `ARCADE.register(name, factory)`. The file must be a regular file
-owned by the directory's owner: a symlinked or hard-linked game is skipped.
-It's the same one-file contract the bundled games use (see
-`internal/blockpage/assets/smash.js` for a complete example). The kit calls a game's `update` 60 times a second on any display and
-its `draw` once per display frame, so a game counts updates for speed and
-timers and changes no state in `draw`. The directory is read per request, so
-dropping a file in takes effect on the next page load; a missing directory
-simply means no extra games.
-
-Distraction sites force HTTPS via HSTS, so the browser hits port 443 before you
-ever see plain HTTP. `d-man serve` listens on `127.0.0.1:443` too and mints a
-certificate from a local certificate authority for each route host and
-block-list host; it refuses the handshake for any other name. Trust that CA
-once so the block page loads without a warning (writing the system keychain
-needs root):
-
-```bash
-sudo d-man ca install      # generate the CA if needed and trust it
-```
-
-`d-man ca uninstall` removes it; `d-man ca path` prints the CA directory.
-
-## Where things live
-
-- Binary: `~/code/bin/d-man`
-- Routes config: `~/.config/d-man/routes.toml` (or `$XDG_CONFIG_HOME/d-man/`),
-  falling back to `/etc/d-man/routes.toml` for root daemons with no useful
-  HOME (or `--config`/`DMAN_CONFIG`)
-- Managed block: inside `/etc/hosts`, between the `# >>> d-man managed >>>` /
-  `# <<< d-man managed <<<` markers; every other line stays untouched
-- Backup: `/etc/hosts.d-man.bak`, written before each change
-- Block-page CA: a `ca/` directory beside the routes config (`ca.pem` +
-  `ca-key.pem`), or `--ca-dir`
-- UI settings: `ui-settings.json` beside the routes config, or
-  `--settings-file`
-- Daemon logs: `/var/log/d-man/` (the root launchd daemon registered by t-man)
-
-## Develop
-
-```bash
-make test    # go test ./..., then the arcade kit's node tests (make test-js)
-make build   # ./d-man
-make tidy    # go mod tidy
-```
-
-See [`CLAUDE.md`](CLAUDE.md) for the module layout and design rationale, and
-[`recipes/d-man/SETUP.md`](../../recipes/d-man/SETUP.md) for first-time setup
-on a new machine.
-
-## Docs
-
-- [architecture](architecture.md): internal structure and data flow
-- [operating](operating.md): runtime behavior, failure modes, first moves
-- [why](why.md): why this component exists
-- [config](config.md): configuration reference
 </document>
 
 <document path="services/deps/README.md">
@@ -7114,166 +6897,6 @@ query forks a fresh one from the current binary.
 3. `csl repo <name> --list` to confirm the repo is discovered at all
 4. Compare `csl version -o json` with `GET {{.BaseURL}}/version` for skew
 5. Tail {{.LogPath}} if queries keep falling back to in-process search
-</document>
-
-<document path="services/d-man/operating.md">
-# operating d-man
-
-d-man is the layer that makes `.this` hostnames work at all: every other
-component's `http://<name>.this/` URL resolves and routes through it. One
-long-running process, `d-man serve`, does two jobs from one routes file. It
-keeps a marker-delimited managed block in /etc/hosts mapping every configured
-host to 127.0.0.1, and runs a reverse proxy on 127.0.0.1:80 that picks the
-backend port by Host header. A second listener on 127.0.0.1:443 shares the
-same handler. It mints a certificate from a local CA for each route host and
-block-list host, so hosts on the block list reach the block page over https
-too, and refuses the handshake for any other name. d-man has no `.this` address
-of its own; when it is down, every `.this` host is down at once.
-
-## how it runs
-
-serve runs as a root launchd daemon, registered once with
-`sudo t-man --daemon add`: binding :80/:443 and writing /etc/hosts both need
-root, and concentrating them here is why no other component ever does. It
-never starts or supervises the backends it routes to; a dead backend gets a
-502, and fixing that is t-man's job. Upgrades need no sudo: serve watches its
-own binary and exits cleanly when the file changes, and launchd's KeepAlive
-relaunches the new build. Logs land in /var/log/d-man/.
-
-## config and reload
-
-The routes file resolves in order: --config, DMAN_CONFIG, {{.StorePath}} when
-it exists (XDG_CONFIG_HOME relocates that directory), then
-/etc/d-man/routes.toml (the fallback for the root daemon, whose HOME points
-nowhere useful). Which routes exist is machine-private
-overlay config: a freshly installed service has no route until this machine's
-overlay adds one. serve watches the file with fsnotify and reloads on content
-change or SIGHUP. Two sharp edges:
-
-- The watch resolves symlinks once at startup and watches the real file's
-  directory. Editing that file reloads; repointing the symlink at a different
-  file does not. Change the content, or send serve a SIGHUP.
-- Top-level keys (blocklist, suffix, games_dir) must come before the first
-  [[route]] table. TOML reads every key after a [[route]] header as a field
-  of that table, where d-man silently ignores it, so a blocklist at the
-  bottom of the file blocks nothing.
-
-A bad edit is logged and ignored: the last good routes and /etc/hosts stay
-live, so a typo breaks nothing but also changes nothing until fixed.
-
-A machine that switches block lists generates the routes file instead of
-editing it. `d-man profile <name>` writes it from routes.base.toml in the
-same directory, with blocklist.<name>.toml above it, and records the name in
-a file called profile there. Edit those inputs, never the generated file, and
-re-apply with `d-man profile "$(d-man profile)"`. The personal profile needs
-no block list; any other name without one fails, and a result that does not
-validate is never written.
-
-## ui settings
-
-serve answers GET and PATCH /__this/settings.json on every configured route
-host. The document holds the webkit theme, palette, font, size and fixation
-choices, so a choice made on one .this host shows on the next. It lives in
-ui-settings.json beside the routes file (--settings-file moves it), written
-by the root daemon with mode 0644 through a temp file and a rename. A missing
-file opens empty. A file that does not parse is logged on stderr and serve
-starts with no settings, and the next change overwrites it. A route reload
-keeps the settings; only a restart rereads the file.
-
-A PATCH must carry an Origin equal to the page's own scheme and host, so only
-the page on that host can change the settings. No answer on this path
-carries a CORS header. Values outside what the kit accepts are refused with a
-400. The kit syncs only on pages served through d-man under the .this
-suffix. A page on a localhost port, or under a custom suffix, keeps its
-settings in that origin's own browser storage.
-
-## failure modes
-
-Start with `d-man docs` for this doc, then `d-man doctor`: four read-only
-checks, one line each. config-loads parses and validates the resolved routes
-file. hosts-entries-present confirms the managed /etc/hosts block exists and
-names every configured host. proxy-answers fetches d-man's own
-/__this/sites.json on 127.0.0.1:80 as the first configured route's host,
-because serve answers its own paths on configured hosts only.
-settings-answers fetches /__this/settings.json the same way and wants a
-version 1 document. With no route configured, settings-answers skips and
-proxy-answers sends a placeholder host instead, which d-man answers with its
-no-route 502. Doctor checks the wiring this machine has, not the wiring it
-should have.
-
-One host fails while others work: almost always the route, not the daemon.
-`d-man list` shows what is routed; a 502 means the route exists but the
-backend is down, so restart the backend, not d-man.
-
-Every host fails at once: serve is not running, or something else holds :80.
-A proxy-answers FAIL with connection refused means serve is down; an answer
-that is not the sites list means another process holds the port.
-
-The command-K site picker is empty on a page not behind d-man: the picker
-falls back to fetching /__this/sites.json cross-origin. That fallback URL is
-fixed at http://present.this/__this/sites.json, so it works only when
-routes.toml has a route for present.this; without one the fetch fails and
-the picker stays empty. d-man answers the fallback only for this machine's
-own origins, a page whose Origin is loopback or ends in .this. Any other
-origin gets no CORS headers and the browser drops the response. Open the
-page through its .this host or its localhost port; there is no setting that
-widens this.
-
-A blocked host still loads over https: the block-page CA is not trusted yet.
-`sudo d-man ca install` fixes it once. The CA key is root-owned by design; a
-non-root process cannot read it. serve fails to start when a CA file is a
-symlink, or the ca directory is a symlink out of its parent: remove it.
-
-serve fails to start with "will not create files in ... as root", or a
-settings change fails with "settings not saved" and the same line in the
-log, when the folder it must write in is reached through a link you can
-change to a folder you do not own, or when others may write that folder or
-one on the way to it. Point the link at a folder you own, or replace it
-with the folder itself, and drop group and other write from the folders
-(`chmod go-w`). A CA that is already there still loads.
-
-An https request fails in the handshake with an unrecognized_name alert (TLS
-alert 112; a Go client reports "remote error: tls: unrecognized name"). The
-name is neither a route host nor a block-list host in the routes file serve
-loaded, and serve mints certificates for those names only. The daemon logs
-it as a TLS handshake error ending in "tls: no certificates configured". Add
-the name as a route or to the blocklist; the reload picks it up with no
-restart. A client that sends no server name (it dialed 127.0.0.1) still gets
-the localhost certificate, then the no-route 502.
-
-UI settings do not follow between hosts: run `d-man doctor`. A
-settings-answers FAIL with a 404, or with a page that is not a settings
-document, means the running serve predates the endpoint and sent the request
-to the backend. Kill serve and KeepAlive starts the current binary. A FAIL
-with a 502 that says the daemon has no route for the host means serve loaded
-another routes file than the one doctor read; `d-man config` names doctor's.
-A PATCH that gets a 403 sent an Origin other than the page's own. A 500 means
-the save failed; the log names the file, and the settings in memory stay as
-they were.
-
-The wrong hosts are blocked after a profile switch: `d-man profile` names the
-recorded profile, and `d-man config` shows the blocklist the routes file holds.
-A hand edit to a generated routes file is lost at the next switch.
-
-## version skew
-
-`d-man version` reports the binary on PATH. The running daemon normally
-cannot lag it: serve exits when its binary changes and KeepAlive relaunches
-the new build. There is no /version endpoint to compare against, so doctor
-carries no general skew check; settings-answers fails on a serve older than
-the settings endpoint. If skew is still suspected, kill the serve process;
-KeepAlive brings it back on the current binary.
-
-## first moves
-
-1. `d-man docs`, then `d-man doctor`: config parses, hosts block present and
-   complete, proxy answering, in one pass.
-2. Split the fault: `curl -s http://127.0.0.1:<port>/` against the backend
-   directly. Backend answers but `<name>.this` does not: it is d-man.
-3. `d-man list` and `d-man config`: does the route exist, and which routes
-   file (loaded / missing / parse error) produced it.
-4. Check /var/log/d-man/ for "reload failed, keeping current routes/hosts":
-   a bad edit is being ignored and the file needs fixing.
 </document>
 
 <document path="services/deps/operating.md">
@@ -12591,7 +12214,7 @@ with it.
 
 ```
 your-dotfiles/
-  config.toml                # ralph config: [[recipe_sources]] points at thismoon,
+  config.toml                # ralph config: [[recipe_sources]] points at thismoon and d-man,
                              #   plus a host-scoping override example
   config.local.toml.example  # template for the machine-local profiles file
   CLAUDE.md.example          # a global ~/.claude/CLAUDE.md tuned for the fleet
@@ -12645,13 +12268,16 @@ Each kind of machine-private wiring has a worked example in `recipes/`:
 
 1. `config.toml` declares the thismoon source. ralph clones it to
    `~/.config/ralph/sources/thismoon` and discovers every `recipes/*/recipe.toml`
-   there, merged under the identity `thismoon/<recipe>`.
+   there, merged under the identity `thismoon/<recipe>`. A second stanza does
+   the same for d-man, the `.this` front door, which ships from its own repo
+   as `d-man/d-man`.
 2. Your local `recipes/` load as usual. Overlay recipes keep only the items the
-   machine owns. The binary always ships from the thismoon source; the overlay
-   layers wiring on top. `recipes/d-man/` symlinks a personal route set,
-   `recipes/config-overlay/` a service's config, `recipes/secrets-env/` a
-   secret resolved at runtime, and `recipes/agent-config/` the data agent-sync
-   merges into Claude Code's settings, mods and MCP registrations.
+   machine owns. The binary always ships from a source (thismoon, or d-man for
+   the front door); the overlay layers wiring on top. `recipes/d-man/`
+   symlinks a personal route set, `recipes/config-overlay/` a service's
+   config, `recipes/secrets-env/` a secret resolved at runtime, and
+   `recipes/agent-config/` the data agent-sync merges into Claude Code's
+   settings, mods and MCP registrations.
 3. Item keys are global across all loaded recipes: an overlay must not
    redeclare a key the thismoon recipe already defines (ralph rejects it).
 4. To disable or host-scope a remote recipe, use the namespaced override key:
@@ -12730,9 +12356,9 @@ guard and no second run.
    template, which turns belt's hooks on. The mods sync registers the
    thismoon marketplace and installs the mods. The mcp sync registers the
    servers. New Claude Code sessions see all of it.
-5. The one sudo step: register the d-man daemon (thismoon
-   `recipes/d-man/SETUP.md`). Then verify with `ralph doctor` (one line per
-   sync: in sync, or drift and why), `agent-sync doctor`, `claude mcp list`
+5. The one sudo step: register the d-man daemon (`recipes/d-man/SETUP.md`
+   in the d-man repo). Then verify with `ralph doctor` (one line per sync:
+   in sync, or drift and why), `agent-sync doctor`, `claude mcp list`
    and `claude plugin list`.
 
 ## Updates
@@ -12863,7 +12489,7 @@ and set your machine's profiles, then run `ralph up --dry-run`. The dry run
 previews every item, the agent-sync hooks included, without running them.
 
 One-time steps stay manual by design: the d-man daemon registration needs sudo
-once per machine (`recipes/d-man/SETUP.md` in this repo). Trusting the d-man
+once per machine (`recipes/d-man/SETUP.md` in the d-man repo). Trusting the d-man
 block-page CA needs `sudo d-man ca install` once (only if you use a block
 list). The `secrets-env` pattern needs a `~/.config/myservice/secrets.env`
 created by hand from the committed `.example` (the recipe never writes the

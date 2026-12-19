@@ -66,7 +66,8 @@ it describes is personal.
 Two components are the platform's foundations rather than peers: **t-man**
 runs every service as a launchd agent, and **d-man** gives each one its
 `<name>.this` address. They are the only recipes anything else may hard
-depend on across the source boundary.
+depend on across the source boundary. d-man lives in its own repo,
+[mad01/d-man](https://github.com/mad01/d-man), with its recipe beside it.
 
 ## The ralph vocabulary
 
@@ -124,8 +125,8 @@ order is written down somewhere.
    not a sketch.
 3. **Declare your profiles**: `ralph profile set personal` (or `work`, or
    both). This writes `config.local.toml`, which stays out of git.
-4. **Add the thismoon source** (the `[[recipe_sources]]` stanza in your
-   `config.toml`) and run **`ralph up`**. Everything builds from source
+4. **Add the thismoon and d-man sources** (the `[[recipe_sources]]`
+   stanzas in your `config.toml`) and run **`ralph up`**. Everything builds from source
    into `~/code/bin`; services register with t-man.
 5. **The one sudo step**: write your `routes.toml` and register the d-man
    daemon ([GETTING-STARTED.md](GETTING-STARTED.md), step 6). Verify with

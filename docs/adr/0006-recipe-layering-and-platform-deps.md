@@ -1,7 +1,7 @@
 # ADR-0006: Two-layer recipes, hard deps allowed on platform foundations
 
 **Date:** 2026-07-05
-**Status:** Accepted, amended 2026-12-12
+**Status:** Accepted, amended 2026-12-19
 
 **Scope:** every recipe under `recipes/`. Decided after the reminder pilot
 and the five-service batch that established the recipe pattern.
@@ -67,6 +67,13 @@ exception for is now same-source, so the exception is dormant rather than
 load-bearing. The layering decision itself is unchanged: the public/private
 split, and the ban on cross-source deps for anything that is not a platform
 foundation, still govern every recipe added since.
+
+**Amended 2026-12-19:** d-man left this repo for its own,
+[mad01/d-man](https://github.com/mad01/d-man). Its recipe now comes from a
+`[[recipe_sources]]` stanza named `d-man`, so a recipe here or in a
+consuming repo that names `packages.d_man` in `depends_on` takes the
+cross-source exception again. The record lives on there too, as d-man
+ADR-0006.
 
 This repo is also headed toward a public release, which flips the default
 assumption in the original Context. A fresh machine with no private consuming

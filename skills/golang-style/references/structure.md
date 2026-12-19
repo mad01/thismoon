@@ -33,7 +33,7 @@ A tool starts as a few `internal/` packages. Split a package out when it has a d
 
 ## Functional core, imperative shell
 
-Keep pure model + helpers in one file and the I/O shell in another. `events/internal/event/event.go` holds the `Event` model and pure functions (`Validate`, `SanitizeSource`, `NewID`, `TimeFromID`); `events/internal/store/store.go` holds the mutable, file-touching store. thismoon `services/d-man/internal/hosts` is pure `Validate`/`Render`/`Splice` plus a thin `Sync` shell. Side effects (`exec`, file writes, notifications, time) live at the edge (see `safety.md` and `functions.md`).
+Keep pure model + helpers in one file and the I/O shell in another. `events/internal/event/event.go` holds the `Event` model and pure functions (`Validate`, `SanitizeSource`, `NewID`, `TimeFromID`); `events/internal/store/store.go` holds the mutable, file-touching store. d-man's `internal/hosts` (in its own repo, mad01/d-man) is pure `Validate`/`Render`/`Splice` plus a thin `Sync` shell. Side effects (`exec`, file writes, notifications, time) live at the edge (see `safety.md` and `functions.md`).
 
 ## File organization
 

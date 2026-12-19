@@ -17,9 +17,10 @@ recipe's directory inside the cache.
 - `wave = 0`: builds `~/code/bin/deps` like the other Go tools (before the
   the consuming repo's agent-sync recipe at wave 1 registers the MCP server).
 - No `profiles` gate: public recipes here never carry one (docs/adr/0006,
-  2026-09-08 amendment). It depends on d-man and t-man, which ship from this
-  repo, and on a catalog registry the consuming repo provides per machine
-  class; that registry scopes which repos get scanned.
+  2026-09-08 amendment). It depends on t-man, which ships from this repo,
+  on d-man, which ships from its own repo (mad01/d-man), and on a catalog
+  registry the consuming repo provides per machine class; that registry
+  scopes which repos get scanned.
 - **`directories.deps_config`** + **`dotfiles.deps_config`** — creates
   `~/.config/deps/` and symlinks `config.toml` (the `exclude_repos` /
   `exclude_paths` discovery config) into it. Editing it takes effect on the next

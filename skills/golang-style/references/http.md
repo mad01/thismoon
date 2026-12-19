@@ -1,6 +1,6 @@
 # HTTP service patterns
 
-The shape every `net/http` server in this repo shares (`events`, `moondb`, `present`, `d-man`, `status`). Stdlib only, no chi/gin/echo. Backed by the `net/http` docs and the repo servers.
+The shape every `net/http` server in this repo shares (`events`, `moondb`, `present`, `status`), and `d-man` in its own repo. Stdlib only, no chi/gin/echo. Backed by the `net/http` docs and the repo servers.
 
 ## ServeMux with Go 1.22 method routing
 

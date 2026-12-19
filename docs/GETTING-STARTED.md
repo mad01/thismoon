@@ -73,7 +73,6 @@ every component below:
 |-----------|-------|------------------|
 | belt | `belt` | `belt/` |
 | csl | `csl` | `csl/` |
-| d-man | `d-man` | `d-man/` |
 | deps | `deps` | `deps/` |
 | events | `events` | `events/` |
 | humanizer | `humanizer` | `humanizer/` |
@@ -140,12 +139,12 @@ a versioned install path stays on the old build after `mise upgrade`:
 t-man add --name csl-web -- "$HOME/.local/share/mise/shims/csl" web --port 7424
 ```
 
-Three components need more than the command. deps runs its Go scans with
+Two components need more than the command. deps runs its Go scans with
 the `go` on the service's PATH. speak needs a text-to-speech engine at the
-`--tts-url` address, or a provider key in its environment. d-man binds port
-80 and writes `/etc/hosts`, so it runs as root; its
-[README](../services/d-man/README.md) covers that. Each component's README
-has the details.
+`--tts-url` address, or a provider key in its environment. Each component's
+README has the details. The `.this` names come from d-man, which lives in
+its own repo, [mad01/d-man](https://github.com/mad01/d-man). It binds port
+80 and writes `/etc/hosts`, so it runs as root; its README covers that.
 
 A service started this way runs without the sandbox that the fleet recipes
 put around it. To add the sandbox by hand, see
@@ -213,6 +212,12 @@ name = "thismoon"
 url = "git@github.com:mad01/thismoon.git"
 ref = "main"
 update = true
+
+[[recipe_sources]]
+name = "d-man"
+url = "git@github.com:mad01/d-man.git"
+ref = "main"
+update = true
 ```
 
 ralph clones the repo into `~/.config/ralph/sources/thismoon` and discovers
@@ -220,6 +225,10 @@ every recipe in it, merged under the identity `thismoon/<recipe>`. With
 `ref = "main"` and `update = true`, every `ralph up` pulls main before
 applying; pin `ref` to a tag or commit to stay put. The clone runs over SSH,
 so the machine needs an SSH key registered with GitHub.
+
+The second stanza brings d-man, the `.this` front door, from its own repo.
+Keep its name `d-man`: its recipe builds from
+`~/.config/ralph/sources/d-man`.
 
 ### 4. Declare the machine's profiles
 
@@ -248,7 +257,8 @@ ralph up            # add --dry-run to preview
 
 What happens on this run:
 
-1. ralph pulls the source cache under `~/.config/ralph/sources/thismoon`.
+1. ralph pulls the source caches under `~/.config/ralph/sources/thismoon`
+   and `~/.config/ralph/sources/d-man`.
 2. Each component builds with its own Makefile out of that cache and
    installs to `~/code/bin` (codesigned with a local identity when one is
    present; the `codesign` recipe creates it first, which prompts once for
@@ -264,7 +274,7 @@ differ.
 
 ### 6. Register the d-man daemon (the one sudo)
 
-[d-man](../services/d-man/README.md) is the `.this` front door: it writes a
+[d-man](https://github.com/mad01/d-man) is the `.this` front door: it writes a
 managed block into `/etc/hosts` and reverse-proxies `127.0.0.1:80` by `Host`
 header. Both need root, so it runs as a root launchd daemon, and registering
 it is a deliberate manual step: `ralph up` keeps printing the
@@ -291,7 +301,8 @@ port = 7426
 ```
 
 Add a `[[route]]` per service you want a name for (ports in the table
-below; full format in [services/d-man/README.md](../services/d-man/README.md)).
+below; full format in
+[d-man's README](https://github.com/mad01/d-man/blob/main/README.md)).
 Then register the daemon:
 
 ```sh
@@ -303,7 +314,8 @@ That's the only sudo the platform needs. Afterwards the daemon watches its
 routes file, so edits apply on save. It also watches its own binary, so a
 rebuild by `ralph up` makes it exit and launchd relaunch the new build. The
 full walkthrough, including the optional block-page CA, is in
-[recipes/d-man/SETUP.md](../recipes/d-man/SETUP.md).
+[recipes/d-man/SETUP.md](https://github.com/mad01/d-man/blob/main/recipes/d-man/SETUP.md)
+in the d-man repo.
 
 ### 7. Verify
 

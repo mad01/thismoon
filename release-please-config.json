@@ -8,7 +8,6 @@
   "commit-search-depth": 200,
   "packages": {
     "services/csl": { "component": "csl" },
-    "services/d-man": { "component": "d-man" },
     "services/deps": { "component": "deps" },
     "services/events": { "component": "events" },
     "services/flows": { "component": "flows" },

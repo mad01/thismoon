@@ -13,7 +13,6 @@ import (
 	"github.com/mad01/thismoon/kit/agentdoc"
 	"github.com/mad01/thismoon/kit/confdir"
 	"github.com/mad01/thismoon/kit/envdefault"
-	dman "github.com/mad01/thismoon/services/d-man"
 	status "github.com/mad01/thismoon/services/status"
 	"github.com/mad01/thismoon/services/status/internal/server"
 )
@@ -26,6 +25,10 @@ var (
 	flagRestartWindow    time.Duration
 	flagRestartThreshold int
 )
+
+// dmanRoutesPath is d-man's per-user routes file. d-man lives in its own
+// repo (github.com/mad01/d-man) and owns this path; keep the two in step.
+const dmanRoutesPath = "~/.config/d-man/routes.toml"
 
 var rootCmd = &cobra.Command{
 	Use:   "status",
@@ -71,9 +74,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&flagWorkdir, "workdir",
 		envdefault.String("STATUS_WORKDIR", status.DefaultWorkdir),
 		"directory holding the uptime history (env STATUS_WORKDIR)")
-	// d-man owns this path; taking the constant from its package keeps the two
-	// from drifting apart the way a copied string literal would.
-	rootCmd.PersistentFlags().StringVar(&flagRoutes, "routes", dman.DefaultRoutesPath,
+	rootCmd.PersistentFlags().StringVar(&flagRoutes, "routes", dmanRoutesPath,
 		"d-man routes.toml used to map service ports to .this links")
 	rootCmd.PersistentFlags().DurationVar(&flagRestartWindow, "restart-window", time.Hour,
 		"window for counting launchd respawns per service")

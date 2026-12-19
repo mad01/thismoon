@@ -1,0 +1,15 @@
+id: d-man-moved-out
+date: 2026-12-19
+components: [d-man]
+since: [main only]
+title: the service and its recipe move to their own repo
+change: |
+  thismoon #756. d-man and its recipe leave this repo for their own, `mad01/d-man`. The recipe's identity changes from `thismoon/d-man` to `d-man/d-man`. Its item key stays `packages.d_man`, and the binary still installs to `~/code/bin/d-man`. The routes file, the `.this` names and the root daemon stay as they are. The releases already cut here stay. New releases come from the new repo, tagged `vX.Y.Z`.
+run: |
+  on every machine that applied the `thismoon/d-man` recipe. In this order:
+
+  1. Bring the thismoon source to this change without a `ralph up`: `git -C ~/.config/ralph/sources/thismoon pull --ff-only`. Item keys are global in ralph, so an older thismoon source next to the new one defines `packages.d_man` twice, and `ralph up` fails on the duplicate.
+  2. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "d-man"`, `url = "git@github.com:mad01/d-man.git"`, `ref = "main"` and `update = true`. Keep the name `d-man`: the recipe builds from `~/.config/ralph/sources/d-man`. If the config has `[recipes_config.overrides."thismoon/d-man"]`, rename that line to `[recipes_config.overrides."d-man/d-man"]` and keep its body. If that table only holds an `enable = false` you added for this switch, delete the table instead.
+  3. With ralph: `ralph up`. The item key is the same, so ralph state carries over and the binary stays in place. If the run rebuilds it, the daemon restarts itself on the new build, so no sudo step. Do steps 1 to 3 in one go. A `ralph up` between this change and step 2 fails at once when a recipe in your dotfiles repo names `packages.d_man` in `depends_on`, with `depends_on references 'packages.d_man', but packages 'd_man' does not exist`, and applies nothing. Without such a recipe the run goes through and the daemon keeps running. If that run had `--enable-cleanup`, it also removed `~/code/bin/d-man`, and the daemon stopped with it, so `.this` names do not answer until this run puts the binary back. If `d-man doctor` still prints `FAIL proxy-answers` a minute after this run, run `sudo t-man --daemon restart d-man` once. The next run with `--enable-cleanup` prints `d-man: to remove the daemon run: sudo t-man --daemon remove d-man` from the old recipe's uninstall hook. Do not run that command: the daemon it names is the one the new recipe keeps. Without ralph: nothing to run. The binary you installed keeps working. Later releases come from `mad01/d-man`.
+verify: |
+  `ralph up` finishes with no error that names `packages.d_man`. `ls -d ~/.config/ralph/sources/d-man` prints the folder, `command -v d-man` prints `~/code/bin/d-man`, and `d-man doctor` prints `ok proxy-answers`.
