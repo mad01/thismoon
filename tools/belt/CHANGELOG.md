@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.8](https://github.com/mad01/thismoon/compare/belt/v3.1.7...belt/v3.1.8) (2026-12-19)
+
+
+### Bug Fixes
+
+* **belt:** judge git behind an expansion, in a script and over ignored files ([#762](https://github.com/mad01/thismoon/issues/762)) ([84a0d42](https://github.com/mad01/thismoon/commit/84a0d42f8ec238b84d605cae00ef3ede45c67c01))
+
 ## [3.1.7](https://github.com/mad01/thismoon/compare/belt/v3.1.6...belt/v3.1.7) (2026-12-19)
 
 
