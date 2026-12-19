@@ -226,7 +226,7 @@ in the same step.
 srt's settings have no key for some sandbox classes. speak-tts needs
 `iokit-open` to reach Metal for its MLX engine, so it keeps a hand-written
 seatbelt profile run by t-man's `--sandbox-profile` flag
-([`tools/t-man/config.md`](../tools/t-man/config.md)). Use this path only
+([`config.md` in mad01/t-man](https://github.com/mad01/t-man/blob/main/config.md)). Use this path only
 when srt can't express what the service needs, and say so in the manifest
 with `sandbox: seatbelt` and the reason. Tag every deny rule in the
 profile with `(with message "SRT_RUN=<label>")`. The log then appends the

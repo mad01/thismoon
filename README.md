@@ -39,9 +39,10 @@ record of what has stuck on mine.
 
 > [!NOTE]
 > I run this as one system: [ralph](https://github.com/mad01/ralph) installs
-> and updates everything. The core set (ralph, t-man,
-> [d-man](https://github.com/mad01/d-man), csl, belt,
-> suspenders, humanizer, worklog, events, present,
+> and updates everything. The core set (ralph,
+> [t-man](https://github.com/mad01/t-man),
+> [d-man](https://github.com/mad01/d-man), csl, belt, suspenders,
+> humanizer, worklog, events, present,
 > [toss-bin](https://github.com/mad01/toss-bin)) is what I use
 > daily, wired together. Every tool works standalone, but some run degraded
 > that way: belt does nothing until its hooks are wired, and events is only
@@ -80,7 +81,8 @@ state, proven first, then by name.
 ## Services
 
 Long-running local web services under `services/`, each on its own `*.this`
-address, managed as launchd agents by t-man.
+address, managed as launchd agents by
+[t-man](https://github.com/mad01/t-man).
 
 | Service | What it does | Interfaces | State |
 |---------|--------------|------------|-------|
@@ -102,13 +104,14 @@ CLI tools under `tools/`, installed to your local bin.
 | Tool | What it does | Interfaces | State |
 |------|--------------|------------|-------|
 | [humanizer](tools/humanizer/README.md) | AI-writing detection and voice profiling; its STE check for agent-to-agent text is experimental | CLI · MCP | proven |
-| [t-man](tools/t-man/README.md) | Declarative launchd agent/daemon manager | CLI | proven |
 | [worklog](tools/worklog/README.md) | Resumable cross-session work state, keyed by ticket or topic | CLI · MCP | proven |
 | [belt](tools/belt/README.md) | Claude Code guard and hint hooks: denies risky tool calls, injects context | CLI | experimental |
 | [suspenders](tools/suspenders/README.md) | Git secret scanner and pre-commit hook orchestrator | CLI | experimental |
 | [agent-sync](tools/agent-sync/README.md) | Syncs Claude Code settings, mods and MCP servers from a data repo onto the machine | CLI | experimental |
 
 toss-bin, the safe `rm` replacement, lives in its own repo: [mad01/toss-bin](https://github.com/mad01/toss-bin).
+
+t-man, the declarative launchd agent and daemon manager, lives in its own repo: [mad01/t-man](https://github.com/mad01/t-man).
 
 The MCP column is the AI half of the toolbox. Register those components as
 stdio MCP servers. Then your agent gets the code search, the audit log, and
@@ -217,8 +220,10 @@ your config repo       machine-private wiring: secrets, host config, overlays
 ```
 
 Each component ships with a recipe under `recipes/` that builds it, installs
-it, and (for services) registers it as a launchd agent. ralph consumes those
-recipes remotely through a `[[recipe_sources]]` stanza in its config:
+it, and (for services) registers it as a launchd agent with t-man. t-man
+ships its recipe from its own repo, and every service recipe here depends on
+it (`packages.t_man`). ralph consumes both sets of recipes remotely through
+two `[[recipe_sources]]` stanzas in its config:
 
 ```toml
 [[recipe_sources]]
@@ -226,12 +231,20 @@ name = "thismoon"
 url = "git@github.com:mad01/thismoon.git"
 ref = "main"
 update = true
+
+[[recipe_sources]]
+name = "t-man"
+url = "git@github.com:mad01/t-man.git"
+ref = "main"
+update = true
 ```
 
-Recipes merge under the identity `thismoon/<recipe>`. With `ref = "main"` and
+Recipes merge under the identity `thismoon/<recipe>`, and t-man's as
+`t-man/t-man`. Without the `t-man` source, `ralph up` fails validation on
+the service recipes, because they name `packages.t_man`. With `ref = "main"` and
 `update = true`, every `ralph up` pulls main and converges the machine on the
 latest recipes; pin `ref` to a tag or commit to stay put. d-man, which gives
-the `.this` names, ships its recipe from its own repo: add a second stanza
+the `.this` names, ships its recipe from its own repo too: add a third stanza
 with `name = "d-man"` and `url = "git@github.com:mad01/d-man.git"`.
 
 The recipes here are deliberately the public layer only: portable build and
@@ -267,7 +280,7 @@ csl web --port 7424   # web UI on http://127.0.0.1:7424
 The same two commands with another component's name install it;
 [the getting-started guide](docs/GETTING-STARTED.md#one-tool-with-mise)
 lists every component worth installing on its own. To keep a service
-running, register it as a [t-man](tools/t-man/README.md) agent instead of
+running, register it as a [t-man](https://github.com/mad01/t-man) agent instead of
 running it in a terminal.
 
 Everything installs from the module path too:
@@ -293,8 +306,8 @@ symlinks) on a fresh machine:
 
 1. Install ralph: `mise use -g github:mad01/ralph`
    (or `go install github.com/mad01/ralph/cmd/ralph@latest`)
-2. Run `ralph init`, then add the `[[recipe_sources]]` stanzas for thismoon
-   and d-man shown above to `~/.config/ralph/config.toml` (or to your
+2. Run `ralph init`, then add the `[[recipe_sources]]` stanzas for thismoon,
+   t-man and d-man shown above to `~/.config/ralph/config.toml` (or to your
    private config repo)
 3. Run `ralph up`
 4. Register the d-man daemon (the one sudo step) and verify — walkthrough in

@@ -10,8 +10,8 @@ with it.
 
 ```
 your-dotfiles/
-  config.toml                # ralph config: [[recipe_sources]] points at thismoon and d-man,
-                             #   plus a host-scoping override example
+  config.toml                # ralph config: [[recipe_sources]] points at thismoon, t-man
+                             #   and d-man, plus a host-scoping override example
   config.local.toml.example  # template for the machine-local profiles file
   CLAUDE.md.example          # a global ~/.claude/CLAUDE.md tuned for the fleet
   recipes/
@@ -43,6 +43,11 @@ the real file per machine.
 Hard `depends_on` across the boundary is allowed only onto the platform
 foundations (`packages.t_man`, `packages.d_man`); see `thismoon ADR-0006`.
 
+t-man ships from its own repo, [mad01/t-man](https://github.com/mad01/t-man),
+so `config.toml` declares a second source, named `t-man`, beside thismoon.
+Every thismoon service recipe names `packages.t_man` in `depends_on`, so a
+machine that loads them without the `t-man` source fails ralph validation.
+
 Each kind of machine-private wiring has a worked example in `recipes/`:
 
 | Pattern | Example | What it owns |
@@ -64,12 +69,13 @@ Each kind of machine-private wiring has a worked example in `recipes/`:
 
 1. `config.toml` declares the thismoon source. ralph clones it to
    `~/.config/ralph/sources/thismoon` and discovers every `recipes/*/recipe.toml`
-   there, merged under the identity `thismoon/<recipe>`. A second stanza does
-   the same for d-man, the `.this` front door, which ships from its own repo
-   as `d-man/d-man`.
+   there, merged under the identity `thismoon/<recipe>`. It declares the
+   `t-man` source the same way: cloned to `~/.config/ralph/sources/t-man`,
+   merged as `t-man/t-man`. A third stanza does the same for d-man, the
+   `.this` front door, which ships from its own repo as `d-man/d-man`.
 2. Your local `recipes/` load as usual. Overlay recipes keep only the items the
-   machine owns. The binary always ships from a source (thismoon, or d-man for
-   the front door); the overlay layers wiring on top. `recipes/d-man/`
+   machine owns. The binary always ships from a source (thismoon, t-man or
+   d-man); the overlay layers wiring on top. `recipes/d-man/`
    symlinks a personal route set, `recipes/config-overlay/` a service's
    config, `recipes/secrets-env/` a secret resolved at runtime, and
    `recipes/agent-config/` the data agent-sync merges into Claude Code's

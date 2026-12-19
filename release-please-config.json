@@ -20,7 +20,6 @@
     "tools/humanizer": { "component": "humanizer" },
     "tools/srtspec": { "component": "srtspec" },
     "tools/suspenders": { "component": "suspenders" },
-    "tools/t-man": { "component": "t-man" },
     "tools/worklog": { "component": "worklog" }
   }
 }

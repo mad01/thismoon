@@ -2,9 +2,10 @@
 name = "deps"
 description = "deps, supply-chain dependency scanner: discovers deps across the tool repos, checks OSV.dev, notifies on flagged packages"
 wave = 0
-# No profile gate: depends on t-man (ships from this repo), d-man (ships from
-# its own repo, mad01/d-man) and a catalog registry the consuming repo
-# installs; the machine's registry.yaml scopes which repos it scans.
+# No profile gate: depends on t-man (ships from its own repo, mad01/t-man),
+# d-man (ships from its own repo, mad01/d-man), both platform foundations per
+# docs/adr/0006, and a catalog registry the consuming repo installs; the
+# machine's registry.yaml scopes which repos it scans.
 
 # Consumed as a remote recipe: machines point at this repo with a
 # [[recipe_sources]] stanza (name = "thismoon"), and ralph caches the checkout

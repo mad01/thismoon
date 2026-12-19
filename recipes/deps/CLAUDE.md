@@ -17,10 +17,10 @@ recipe's directory inside the cache.
 - `wave = 0`: builds `~/code/bin/deps` like the other Go tools (before the
   the consuming repo's agent-sync recipe at wave 1 registers the MCP server).
 - No `profiles` gate: public recipes here never carry one (docs/adr/0006,
-  2026-09-08 amendment). It depends on t-man, which ships from this repo,
-  on d-man, which ships from its own repo (mad01/d-man), and on a catalog
-  registry the consuming repo provides per machine class; that registry
-  scopes which repos get scanned.
+  2026-09-08 amendment). It depends on t-man and d-man, which each ship
+  from their own repo (mad01/t-man, mad01/d-man), and on a catalog registry
+  the consuming repo provides per machine class; that registry scopes which
+  repos get scanned.
 - **`directories.deps_config`** + **`dotfiles.deps_config`** — creates
   `~/.config/deps/` and symlinks `config.toml` (the `exclude_repos` /
   `exclude_paths` discovery config) into it. Editing it takes effect on the next
@@ -61,9 +61,9 @@ Machine-specific wiring is deliberately not here:
   `deps mcp`, with whatever machine gate that repo wants — unsandboxed
   first-party code, HTTP client only)
 - the `deps.this` route: `recipes/d-man/routes.toml` (`deps` → 7429)
-- `depends_on = ["packages.t_man"]` references the dotfiles t-man recipe's
-  package key — the merged config must include the dotfiles recipes for
-  validation to pass.
+- `depends_on = ["packages.t_man"]` references the package key of the t-man
+  recipe, which ships from its own repo (mad01/t-man): the merged config
+  must load the `t-man` recipe source for validation to pass.
 
 ## Architecture
 

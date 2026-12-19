@@ -1,0 +1,15 @@
+id: t-man-moved-out
+date: 2026-12-19
+components: [t-man]
+since: [main only]
+title: the tool and its recipe move to their own repo
+change: |
+  thismoon #757. t-man and its recipe leave this repo for their own, `mad01/t-man`. The recipe's identity changes from `thismoon/t-man` to `t-man/t-man`, and its source must be named `t-man`, because the recipe builds from `~/.config/ralph/sources/t-man`. Its item key stays `packages.t_man`, and the binary still installs to `~/code/bin/t-man`. The service recipes here keep `packages.t_man` in `depends_on`, so a machine that applies them now needs the `t-man` source as well. The releases already cut here, up to `t-man/v0.8.0`, stay. New releases come from the new repo, tagged `vX.Y.Z`. The decision record ADR-0045 moved with the code and is marked Retired here.
+run: |
+  on every machine that applied the `thismoon/t-man` recipe. In this order:
+
+  1. Bring the thismoon source to this change without a `ralph up`: `git -C ~/.config/ralph/sources/thismoon pull --ff-only`. Item keys are global in ralph, so an older thismoon source next to the new one defines `packages.t_man` twice, and `ralph up` fails on the duplicate.
+  2. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "t-man"`, `url = "git@github.com:mad01/t-man.git"`, `ref = "main"` and `update = true`. If the config has `[recipes_config.overrides."thismoon/t-man"]` with `hosts` or `vars`, rename that line to `[recipes_config.overrides."t-man/t-man"]` and keep its body. If the config already had a `t-man` source and that override only says `enable = false`, delete the override instead, and do not rename it: as `t-man/t-man` it would switch the new recipe off. The old name now matches no recipe, and ralph ignores such an override with no error and no warning, so the line is dead.
+  3. With ralph: `ralph up`. The item key is the same, so ralph state carries over and the binary stays in place. Running services keep running: the launchd agents t-man registered do not depend on where the binary was built. Do steps 1 to 3 in one go. A `ralph up` between this change and step 2 fails validation on every service recipe here, with an error such as `build 'csl_web_service': depends_on references 'packages.t_man', but packages 't_man' does not exist`, and applies nothing until the `t-man` source is in the config. Without ralph: nothing to run. The binary you installed keeps working. A mise install keeps its last release and gets no update: delete the `t-man` lines under `[tool_alias]` and `[tools]` in `~/.config/mise/config.toml`, then run `mise use -g github:mad01/t-man`. Later releases come from `mad01/t-man`.
+verify: |
+  `ralph up` finishes with no error that names `packages.t_man`. `ls -d ~/.config/ralph/sources/t-man` prints the folder, `t-man version` prints a version, and `t-man list` still shows every agent it showed before.

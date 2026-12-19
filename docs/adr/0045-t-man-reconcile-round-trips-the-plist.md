@@ -1,7 +1,11 @@
 # ADR-0045: t-man reconcile hashes the definition read back from the plist, so every field must survive the trip
 
 **Date:** 2026-07-05
-**Status:** Accepted, amended 2026-12-08
+**Status:** Retired
+
+**Retired 2026-12-19:** t-man left this repository for its own,
+[mad01/t-man](https://github.com/mad01/t-man), and nothing here implements
+this decision any more. The record lives on there as t-man ADR-0001.
 
 **Scope:** `tools/t-man`: plist writing and reading in
 `internal/platform/launchd`, the Definition and its hash in
