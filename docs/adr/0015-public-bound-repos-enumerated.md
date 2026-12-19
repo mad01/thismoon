@@ -1,7 +1,7 @@
 # ADR-0015: the internal-name guards enumerate public-bound repos
 
 **Date:** 2026-09-08
-**Status:** Accepted, amended 2026-12-18
+**Status:** Accepted, amended 2026-12-18 and 2026-12-19
 
 **Scope:** `tools/belt`, the write-internal-names and publish-internal-names
 guards.
@@ -126,3 +126,101 @@ An archive passes however it stores its files. So a zip that stores a text
 file passes unread like any archive, and so does a zstd or xz stream of a
 short text, which both tools store as it is. Any file whose header parses
 passes whole, whatever follows the header, text included.
+
+## Amendment (2026-12-19)
+
+**A file is read as the call will find it when it runs.** The guard reads
+the files before the line runs, so a file another command of the same line
+writes first, or while the call runs, is not the file on disk. The guard
+reads a whole command line before it reads any file. When the only writers
+of a file are redirections and `tee` whose text the walk read whole, that
+text is scanned in place of the file. Any other command that may write it
+(`cp`, `ln`, `git checkout`, a shell running a script, a function) makes
+the call deny, naming that command: the way out is to run it in a Bash
+call of its own first. A command after the call counts when it may run at
+the same time, across a pipe or `&` or in a loop. Commands that write no
+file count only by their redirections, so `mkdir`, `cat` and `grep` in the
+same line cost nothing. Links are followed before the descriptor check, so
+a link to `/dev/fd/9` denies like the path itself.
+
+**A word is read as the call receives it, and a word the guard cannot
+read denies.** Quotes are taken off, `$PWD` and `$HOME` are expanded, and a
+pattern is read as every file it matches: in the file arguments of `gist
+create` and the assets of `release create` and `release upload`, which gh
+expands itself, and wherever the shell expands an unquoted one. Listing
+stops at 4096 folder entries for one check, and past it the call denies.
+A word with an expansion only the shell can make, and a relative path
+after a `cd` the guard cannot follow, deny with a reason asking for a
+literal or absolute path. `$TMPDIR` is expanded too, from belt's own
+environment, when the line names it only as a plain reference: the shell
+that runs the line inherits the same value. A `$(mktemp)` file name stays a
+deny; the way out is `mktemp` in a Bash call of its own.
+
+**A write is matched to every name the file may have.** A `tee` operand
+is read by tee's own options, so `tee -- -x.md` writes `-x.md`, and a
+word that is no tee option counts as a file as well. A write is keyed by
+the path with links followed and, for a file that exists, by device and
+inode, so a write through a hard link counts. A file the call reads whose
+path differs from a written one only in case or Unicode form denies, on
+every system: macOS opens one file for `NEW.md` and `new.md`, and a false
+match only costs a deny.
+
+**git and gh calls that write no file cost nothing.** `git add`, `status`,
+`diff`, `log`, `show`, `rev-parse`, a `commit` and an `add` that open no
+editor or prompt, and a `push` to a network remote, and every gh command
+but those that write on the machine, count only by their redirections, as
+`cat` does. One stays a writer when given an option that writes a file or
+starts an editor, a prompt or a browser (`--output`, `git add -p`, `git
+commit -e`, gh's `--clone` or `--web`), read as git's and gh's own
+option parsers read them, bundles included; a global option or `-c`
+setting; or a variable git or gh reads set in the line. The hooks a repo
+installs and the programs its git config names are trusted as they stand
+before the line: they are the repo's own, and checking them would make
+every `git commit` a writer in a repo with a pre-commit hook, and every
+`git add` one on a machine with Git LFS installed. One case stays open: a
+gh call that pushes on its own may run the repo's pre-push hook, which
+the guard does not count.
+
+**Text a call publishes is read with its substitutions rendered.** A
+substitution in a published word, herestring or expanding heredoc, a new
+branch name or a pushed refspec is read when its command is a plain `cat`
+of one file or of a heredoc, a `printf` or `echo` of literal words, or a
+read of the current branch (`git branch --show-current`). The guard runs
+that read itself before the line runs, so it reads it only where no
+command of the line before the call may move the branch or the shell's
+folder, and none beside it may either; elsewhere it denies.
+Its output is read as the shell gives it, NUL bytes and last newlines
+dropped, joined to the text around it and to the other files of the same
+word or body, since names match as whole words. A substitution outside
+quotes is split by the shell into words and read as a pattern, so one
+whose output holds white space or a glob character denies, with the way
+out: quote it. Any other substitution, and a variable the line itself
+sets, denies with the way out: write the text out, or put it in a file
+and name the file; in a ref name, write the name out or push `HEAD`. That
+denies everyday forms such as `--title "$(git log -1 --format=%s)"` and
+`git tag "$T"`; the guard accepts that cost, since it cannot know what
+such a command prints. A `gh api` GET publishes nothing and is not read
+this way. A `printf` piped into a call that reads standard input is read
+as what it prints, where belt prints it as bash and zsh do. A `$'...'`
+string is read decoded in the command text, branch names and pushed ref
+names.
+
+**Standard input is a file the call names.** For a `-` file, `gist create`
+with no file and `workflow run --json`, a heredoc or herestring is scanned
+as command text, a redirected file and the files a plain `cat` pipes in
+are read, and every other source denies: the guard cannot read the output
+of another command. Text read from standard input is scanned with its NUL
+bytes and again without them. A call run by `xargs`, `parallel`, or `find` or `fd`
+with an exec option denies, since its words come from where the guard
+cannot see.
+
+**More gh commands publish.** `pr revert`, `issue artifact create` and
+`edit`, `discussion create`, `edit` and `comment`, `agent-task create`
+and `workflow run` read as publishing calls, with their files read like
+the others. Commands that upload key material, secrets or variables, or
+send no local text, stay out.
+
+**An identity is published text like a message:** the author and committer
+of each commit a push sends, the tagger of each annotated tag it sends,
+and the identity a `git commit` will record are matched against the same
+names, and an identity the guard cannot read denies.

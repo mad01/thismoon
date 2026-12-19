@@ -1554,21 +1554,31 @@ without a local commit. Same name set, same `allow_phrases`, one guard id on
 two events.
 
 - **Fires on the `bash` event** for `git push` to a github.com remote (the
-  names of the pushed refs plus the messages of the commits the remote does
-  not have yet). It also fires for a `git commit` that carries its message
+  names of the pushed refs, the messages, authors and committers of the
+  commits the remote does not have yet, and the taggers of the annotated
+  tags it sends). It also fires for every `git commit` that makes a commit,
+  for the identity it records (see **Identity**), and for a `git commit`
+  that carries its message
   (`-m`, a `-F` message file, a `-t` template, which a commit run with
   an editor that changes nothing keeps, or a `--trailer`, which git adds
   to the message, an `--amend --no-edit` included), `git tag`, branch
   creation (`checkout -b`, `switch -c`, `branch <name>`, `worktree add -b`),
   and the gh subcommands that write: `pr create/edit/comment/review/merge/close/
-  reopen`, `issue create/edit/comment/close/reopen/develop`, `release
-  create/edit/upload`, `repo create/edit/rename`, `gist create/edit/rename`,
-  `label create/edit`, and every `gh api`. gh's own `new` alias of
-  `create` for `pr`, `issue`, `release`, `repo` and `gist` reads as
-  create, so `gh pr new` and `gh gist new` count. A `-R` or `--repo`
-  before the group names the repo, as gh reads it, so `gh -R o/r pr
-  create` counts too. `pr view`, `pr list`,
-  `pr checkout`, `repo clone` read and pass.
+  reopen/revert`, `issue create/edit/comment/close/reopen/develop`, `issue
+  artifact create/edit`, `release create/edit/upload`, `repo
+  create/edit/rename`, `gist create/edit/rename`, `label create/edit`,
+  `discussion create/edit/comment`, `agent-task create`, `workflow run`,
+  and every `gh api`. gh's own `new` alias of
+  `create` for `pr`, `issue`, `release`, `repo`, `gist` and `issue
+  artifact` reads as create, so `gh pr new` and `gh gist new` count. A
+  `-R` or `--repo` before the group names the repo, as gh reads it, so
+  `gh -R o/r pr create` counts too. `pr view`, `pr list`,
+  `pr checkout`, `repo clone` read and pass. Of the other gh commands that
+  upload a file, `gpg-key add`, `ssh-key add` and `repo deploy-key add`
+  publish key material to an account or a repo's settings, `secret set`
+  and `variable set` store values no visitor sees, `codespace cp` copies
+  into a private codespace, `alias import` stays on the machine, and
+  `skill publish` sends no local file's text, so none of them is read.
 - **Fires on the `external-text` event** for every MCP tool the matcher
   routes there whose operation is not a read verb (`get`, `list`, `search`,
   `read`, `fetch` at either end of the name). Every string in the call's
@@ -1600,24 +1610,71 @@ two events.
 - **Outgoing commits**: for each pushed branch the base is its
   remote-tracking ref when one exists, else the remote's HEAD
   (`refs/remotes/<remote>/HEAD`). With neither, only ref names are checked
-  rather than all of history. Messages come from `git log -z` bounded to
-  the last 200 commits, and the deny names the commit (`commit 1a2b3c4
-  message`). A bare `git push` resolves its target through `@{push}`, else
-  origin and the current branch. `--all`, `--mirror`, and `--tags` sweeps
-  check names only. Deletions (`--delete`, `:branch`) are allowed: they
-  remove a name.
+  rather than all of history. One `git log -z` per pushed branch, bounded
+  to the last 200 commits, prints each commit's message with its author
+  name and email and its committer name and email, and each of them is
+  scanned. The deny names the commit and the field (`commit 1a2b3c4
+  message`, `commit 1a2b3c4 author email`). An identity value that repeats
+  down the branch is scanned once, named after its newest commit. A commit
+  the base already holds is never read, so an identity already on the
+  remote never denies. A bare `git push` resolves its target through
+  `@{push}`, else origin and the current branch. `--all`, `--mirror`, and
+  `--tags` sweeps check names only, plus the taggers of the tags (see
+  **Identity**).
+  Deletions (`--delete`, `:branch`) are allowed: they remove a name. The
+  git output of one push, its commits and its tags together, is held to
+  4 MiB, room for 200 commits with long bodies on each pushed branch;
+  past it the push denies, with the way out: push fewer commits at a
+  time, an older one first.
+- **Identity**: the author and committer of a commit and the tagger of an
+  annotated tag reach the remote with it, as text a visitor reads. A push
+  reads the tagger of each annotated tag it sends with one `git
+  for-each-ref`: every local tag for `--tags` and `--mirror`, since belt
+  cannot tell which tags the remote has, else each refspec source read as
+  a tag (`git push origin v1`, `refs/tags/v1`). A `git commit` in a
+  public-bound repo, with a message or not, is checked for the identity it
+  will record where the line shows it: the `--author` value, a `-c`
+  setting of `user.name`, `user.email`, `author.name`, `author.email`,
+  `committer.name` or `committer.email`, and the command text when the
+  line sets `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` or
+  `GIT_COMMITTER_EMAIL`. It also reads the author and committer git
+  resolves for the repo, from its `user.name` and `user.email` and its
+  environment, with one `git var -l` that gets the line's own `-c`
+  identity settings and the identity variables in front of the commit,
+  so a wrong identity denies before the commit exists, not at the push,
+  and one the line sets right passes. With `--author` the author is the
+  one it names, so git's author is not read, and the committer still is.
+  A dry run and a commit in text no shell runs record none and are not
+  read. The deny gives the way out: set `user.name` and `user.email` to
+  an identity without the name, for the repo or for one commit with `git
+  -c`, then amend the commit (`git commit --amend --no-edit
+  --reset-author`), redo the commits a push sends (`git rebase --exec
+  'git commit --amend --no-edit --reset-author' <base>`), or delete the
+  tag and create it again. `--author` alone does not change the
+  committer. An identity belt cannot read denies: a `git var -l` that
+  prints nothing, and an `--author` word with a substitution or a
+  variable in it.
 - **Command text, not one flag**: commits, tags, and gh calls are scanned
   against the whole bash command, so a heredoc body (which spans several
-  line segments) is covered. The files a call reads (`--body-file`,
+  line segments) is covered. Each `$'...'` string in it is read decoded as
+  well, and so is each branch name a call creates and each ref name a push
+  sends, so `--body $'\x69...'` and `checkout -b $'\x69...'` read as the
+  name the escapes spell. A substitution in such a name is read as
+  **Substitutions and variables** says. The files a call reads (`--body-file`,
   `-F`, `--notes-file`, `--input`, the `--recover` input `pr create` and
   `issue create` saved from a failed run, `key=@path`, the file arguments
   of `gist create`, the file `gist edit` adds with `--add` or takes the new
   text from after the gist, and the asset files of `release create` and
-  `release upload` after the tag, less a `#label` suffix) are read from
-  disk and scanned too. So is each `--attach` file of `pr` and `issue`
-  `create`, `edit` and `comment`: gh reads `<file>#<alt text>` as the
+  `release upload` after the tag, less a `#label` suffix, the file
+  operands of `issue artifact create` after the issue, the `-F` of
+  `discussion` and `pr revert`, and the `--from-file` of `agent-task
+  create`) are read from disk and scanned too. `-F` of `gh api` and
+  `workflow run` is a `key=value` field, read only for `key=@path`. So
+  is each `--attach` file of `pr` and `issue` `create`, `edit` and
+  `comment`, and of `issue artifact`: gh reads `<file>#<alt text>` as the
   whole value when that file exists, else the longest part before a `#`,
-  so belt reads every one of them that exists. `-T`/`--template` names one
+  so belt reads every one of them that exists, and an artifact file
+  operand the same way. `-T`/`--template` names one
   of the repo's own templates, not a file, and is not read. A commit's
   `-F` and `-t` count in every form git reads: in a bundle (`-aF msg.md`,
   `-am text`), stuck on (`-Fmsg.md`), after `=`, and behind an
@@ -1630,9 +1687,181 @@ two events.
   `--title`, `--notes`, `--target` and the other options that take one is
   no asset, and `--clobber`, `--draft` and the other switches take none. A
   short flag's value counts in every form gh reads, so `-dF n.md`,
-  `-Fn.md` and `-F=n.md` all name `n.md`. An asset named by a glob (`dist/*`) is a word
-  the shell expands, so belt finds no file of that name and reads none.
-  Only a regular file is read. A FIFO, a socket or a device such as
+  `-Fn.md` and `-F=n.md` all name `n.md`.
+- **Each file as the call receives it**: belt reads a file word with its
+  quotes taken off, so `"plan (1).md"` and `"notes[1].md"` name those
+  files, and `$PWD`, `$HOME` and `$TMPDIR` expanded. `$HOME` is expanded
+  only when nothing in the line assigns it. `$TMPDIR` takes its value from
+  belt's own environment, which the shell that runs the line inherits, and
+  only when the line names it in no other way than `$TMPDIR` or
+  `${TMPDIR}` (no assignment, `export`, `read` or `unset`). A pattern is read as every file it matches, its
+  names published too where gh publishes them: gh expands one itself in
+  the file arguments of `gist create` and the assets of `release create`
+  and `release upload` without a `#label` (gh 2.106 globs those, and no
+  other file argument), so `gh release upload v1 'dist/*'` reads every
+  file in `dist`, and the shell expands an unquoted `*`, `?` or `[`
+  anywhere. Listing stops past 4096 folder entries for the whole check,
+  and the call then denies: name the files or a narrower pattern. A
+  pattern under `/dev` or `/proc` denies like a descriptor path. A word
+  belt cannot read as one file denies, naming the file and asking for a
+  literal path: one with a `$VAR` or `$( )` it cannot expand, a brace
+  list, a `**`, a `[!` class, or a `( )`. So `f=$(mktemp) && ... && gh pr
+  create --body-file "$f"` denies: run `mktemp` in a Bash call of its own
+  and name the path it prints. So does a relative path after a `cd` only
+  the shell can follow: name the file with an absolute path.
+- **Standard input**: a file named `-` (and `gist create` with no file,
+  and `workflow run --json`) is the call's standard input. A heredoc or a
+  herestring on the call is in the command text, which is scanned; the
+  substitutions and variables in a herestring, or in a heredoc whose
+  delimiter is unquoted, are read as **Substitutions and variables** says.
+  A file redirected in (`< notes.md`) is read as a file the call names,
+  and so are the files a plain `cat` in front of it in a pipe names (`cat
+  notes.md | gh pr comment 1 -F -`); the words of a plain `echo` are in
+  the command text. Text read from standard input is scanned with its NUL
+  bytes and again without them, so a NUL inside a name does not hide it.
+  A `printf` of literal words in front of it is read as
+  the text it prints (`printf '%s\n' 'fix typo' | gh issue create -F
+  -`): its escapes, `%s`, `%b`, `%c`, `%d`, `%i` and `%%`, widths and
+  precisions, and the format used again while words are left, as bash and
+  zsh print them. A `printf` belt cannot print the same way denies: a word
+  that is not literal, `-v`, a `*` width, any other conversion, a `\0NNN`
+  octal or a `\c` in the format. Any other source denies: a pipe from
+  another command (`jq -r .body d.json | gh ... -F -` included), `<&3`,
+  or input the call gets from the shell around it (`{ ...; } <
+  notes.md`, a loop's redirection). Name the file in the call, or give the
+  text in a heredoc on the call itself.
+- **Substitutions and variables**: the substitutions and variables in the
+  text a call publishes are rendered as the shell renders them. That text
+  is every word of a publishing gh call but the `-R`/`--repo` value and
+  the words that name a file it reads, the `-m` and `--trailer` values of
+  a commit, every word of a `git tag` that creates one, each branch name
+  a call creates (`checkout -b`, `switch -c`, `branch <name>`, `worktree
+  add -b`), each refspec of a push that creates or updates a ref, and a
+  herestring or expanding heredoc a call reads as input. A `$( )` or
+  backtick in it is read when its command is a plain `cat` of one literal
+  file or `$(< file)` (that file, read like a file the call names, from
+  the shell's folder), a plain `cat` of a heredoc (its body, expanded
+  again when its delimiter is unquoted), a `printf` or `echo` of literal
+  words (what it prints), or a whole read of the current branch (`git
+  branch --show-current`, `git rev-parse --abbrev-ref HEAD`, `git
+  symbolic-ref --short HEAD`: the branch, which belt reads by running it
+  in the shell's folder). A variable set to such a read, in the one shape
+  git-push-main reads as the current branch (`B=$(git branch
+  --show-current); git push -u origin "$B"`), is read the same way. belt
+  runs the read before the line does, so it reads it only where the walk
+  knows the shell's folder, the line sets no variable git reads, runs no
+  loop or function, and no command before the call may move the branch:
+  only a read-only command, an assignment, and the git commands
+  git-push-main counts as leaving HEAD alone (`git add`, `commit`,
+  `fetch`, `pull`, `merge`, `status`, `log`, `diff`, a plain `rebase`)
+  may come first. A call a pipe or a `&`
+  runs beside a later command that may move the branch denies too. So
+  `git switch main && git push origin "$(git branch --show-current)"`
+  denies. The output is read as the shell gives
+  it, its NUL bytes dropped as bash drops them and then its last
+  newlines, and joined to the text around it in the same word or body.
+  The files of several substitutions in one word or body are read joined
+  the same way, so a name split across a file and the word, or across two
+  files (`"$(cat a.md) $(cat b.md)"` for a name of two words), still
+  matches. A substitution outside quotes in a word the call gets is split
+  by the shell into words and read as a pattern, so one whose output
+  holds white space or a `*`, `?` or `[` denies, with the way out: quote
+  it (`--title "$(cat t.md)"`). `--title $(cat flags.md)` with `t
+  --body-file secret.md` in the file would hand gh a flag belt never
+  read; a herestring and a heredoc are not split. A variable is read by
+  its value: `$HOME`, `$PWD` and `$TMPDIR` as above, any other from
+  belt's own environment; a special parameter (`$1`, `$?`) reads as
+  nothing. Everything else denies, with the way out: write the text out
+  in the call (a quoted heredoc, `--body-file - <<'EOF'`), or put it in a
+  file and name the file. In a branch name or a pushed refspec the way
+  out is to write the branch name out, or to push the current branch as
+  `HEAD` (`git push -u origin HEAD`). That covers any other command
+  (`--title "$(git log -1 --format=%s)"`, `git checkout -b
+  "feat-$(date +%F)"`, `"$(jq -r .body d.json)"`), a variable the line
+  itself sets (`X=$(...)`, `read X`, `for X in ...`, `export X=...`), so
+  `T=v1-$H; git tag "$T"` and `URL=$(gh pr create ...) && gh pr merge
+  "$URL"` deny, `${X:-...}`, `$(( ))`, a `cat` with an option, a `-`, a
+  pattern or more than one file, and a heredoc that prints a file in a
+  substitution outside quotes. A `gh api` GET publishes nothing and is not read
+  this way: no `-X` other than `GET`, and with no `-X`, no field and no
+  `--input`. Neither is a `git tag` that lists (`--contains`,
+  `--no-contains`, `--merged`, `--no-merged`, `--points-at`, `-n`), nor
+  a word of a commit other than its message, so `git -C "$(git rev-parse
+  --show-toplevel)" commit -m 'text'` passes. In a line belt reads the
+  token way (an unusual space in it, or text it cannot parse) a
+  publishing call denies when a word it publishes, or the line, holds a
+  `$( )`, a backtick or a `${ }`.
+- **Words a command adds**: a publishing gh call, or a git call that may
+  publish, run by `xargs`, `parallel`, or `find`/`fd` with an exec option
+  denies, since the words those add (file names, a body, a message, a
+  ref) are never in the command belt reads. Write the call out, one call
+  per file.
+- **Files the same line writes**: belt reads every file before the line
+  runs, so a file another command of the same Bash call may write first,
+  or while the call runs, is not read from disk. When the only writers are
+  redirections and `tee` whose text the walk read whole (`cat > notes.md
+  <<'EOF'`, `printf 'text\n' > notes.md`), that text is scanned instead.
+  Any other writer denies every file the call names, with a reason that
+  names it: `cp`, `ln`, `git checkout -- f`, `sh -c`, a function, a heredoc
+  that expands. A command after the call counts too when it may run at the
+  same time: across a pipe or `&`, in a loop, or behind a heredoc of the
+  call that runs a `$( )`. Commands that write no file (`echo`, `cat`,
+  `grep`, `ls`, `mkdir`, `cd` and similar) count only by their
+  redirections. A `tee` writes each operand that is not an option: `--`
+  ends its options, a lone `-` is a file, and a word that is no `tee`
+  option (`-x.md`) is a file too, so `tee -x.md` counts as writing
+  `-x.md`. A file is known by its path with each link followed, and, when
+  it exists, by its device and inode too, so a write through a hard link
+  or a symlink to it counts. A file the call reads whose path differs from
+  one the line writes only in case or Unicode form denies, naming the
+  command that writes it: macOS opens one file for `NEW.md` and `new.md`,
+  or for `café.md` composed and decomposed. belt compares the folded
+  paths on every system, since a false match only costs a deny, and does
+  so even when the line also writes the exact name, so `cat secret.md >
+  NEW.md && gh pr create --body-file new.md` denies. A redirection to `"$TMPDIR/x"` is known by its
+  word alone, so a later call that names `"$TMPDIR/x"` reads it as written
+  and denies; write it in a Bash call of its own first. Run the commands
+  that write the file in a Bash call of their own first, then the call
+  that publishes it.
+- **git and gh calls that write no file** count only by their
+  redirections too. For git that is `add` with none of `-e`, `-p` or
+  `-i`, `status`, `diff`, `log`, `show` and `rev-parse`; `commit` with
+  `-m`, `-F` or `-C` and none of `-e`, `-c`, `--interactive` or
+  `--patch`, so no editor or prompt runs, each read as git's option
+  parser reads them (bundles such as `-Ap` and abbreviated long names
+  included; for `add`, a word git would refuse counts as one of them); and
+  `push` to a network remote (`https://`, `ssh://`, `git@host:`, as `git
+  remote get-url --push` names it), without `--receive-pack`, `--exec` or
+  `--recurse-submodules`. It stays a writer with any option before the
+  subcommand but `-C`, `--no-pager` and `-P` (a `-c` setting, `--git-dir`,
+  `--exec-path`), an alias or any other subcommand (`fetch` included), an
+  option that writes a file (`--output`), a push to a path, a `file://`
+  URL or a `<transport>::` remote helper, and in any line that sets a variable git or gh reads: a `GIT_` or
+  `GH_` name, `EDITOR`, `VISUAL`, `PAGER`, `BROWSER`, `PATH`, `HOME`,
+  `XDG_CONFIG_HOME`, `XDG_CONFIG_DIRS`, `ZDOTDIR`, `BASH_ENV`, `ENV` or
+  `SSH_ASKPASS`, by assignment, `export`, `read`, `for`, `${X:=...}` and
+  the like. A line that changes where a push goes counts the same. For gh
+  it is every command but `pr checkout` and `merge`, `issue develop`,
+  `release download`, `run download`, `gist clone` and `edit`, `repo`
+  other than `view`, `list`, `edit`, `delete`, `archive`, `unarchive` and
+  `create`, `config` other than `get` and `list`, and the groups that
+  write on the machine (`auth`, `alias`, `extension`, `codespace` and any
+  group belt does not know). A gh call with `-O`/`--output`, `-D`/`--dir`,
+  `--clone`, `--delete-branch` (and `pr close -d`), `--source`, `--push`
+  (and `repo create -c` and `-s`), `-e`/`--editor` or `-w`/`--web` stays
+  a writer, the flags read as gh's flag library reads them: in a bundle
+  (`pr close -dc bye`, `repo create -cd x`) and with a value after `=`
+  (`-d=true`). A file under a `.git` folder, by any name that folds to it
+  such as `.GIT`, is not read past any git call in the line, which may
+  write it, and denies. The hooks a repo installs and the programs its git
+  config names (`core.fsmonitor`, a diff or filter driver,
+  `gpg.program`, `core.sshCommand`, a credential helper) are trusted as
+  they stand before the line: they are the repo's own, and counting them
+  would make `git commit -m x && gh pr create --body-file f.md` deny in
+  every repo with a pre-commit hook. A `git config` in the line is a
+  writer like any other. One case stays open: a gh call that pushes on its
+  own may run the repo's pre-push hook, which belt does not count.
+- **Only a regular file is read**. A FIFO, a socket or a device such as
   `/dev/zero` is never opened, since a read of one may never end, and the
   call denies with a reason that names the file: whatever writes into it
   would publish text belt never saw. `/dev/null`, known by its identity
@@ -1644,7 +1873,10 @@ two events.
   `/dev/fd/63`, and zsh's `=( )`, a temporary file). belt runs in a
   process of its own, so such a path would name belt's descriptor and not
   the one the shell hands the command. Any other path under `/dev` or
-  `/proc` but `/dev/null` denies the same way. Write the text to a regular
+  `/proc` but `/dev/null` denies the same way, itself or through links:
+  belt follows each link in the path first, one that is missing or made
+  earlier in the line included, so a link to `/dev/fd/9` or into
+  `/dev/fd` denies too. Write the text to a regular
   file and name that, or name `-` and give the text in a heredoc. A file
   in a binary format belt knows is not scanned and does not count, and
   belt reads only what its header check needs, 16 MiB at most: a gzip or
@@ -1667,10 +1899,9 @@ two events.
   and to split it or let the user run it with `!`. A regular file belt
   fails to open or read denies too. Each blocked name is matched over
   the whole text, so the bound keeps a call that names a large file, or
-  many, well inside the hook's timeout. A file that does
-  not exist yet
-  contributes nothing; the same command is usually writing it, and then its
-  text is in the command. `cd` is tracked across `&&` segments and `git -C`
+  many, well inside the hook's timeout. A file that does not exist and
+  that no command of the line writes contributes nothing (see **Files the
+  same line writes**). `cd` is tracked across `&&` segments and `git -C`
   is honored, as in git-push-main. A cd target only a shell can resolve
   leaves the repo unknown, and so do `popd`, a bare `pushd`, `cd -P`, and
   a commit or push run with `--git-dir`/`--work-tree`; an unknown repo
@@ -4025,6 +4256,8 @@ missing key:
 | nested script depth, the file the call runs included | 8 files | script-deny-list |
 | script text one call reads, the files it runs itself and their nested ones together | 1 MiB | script-deny-list |
 | text one call reads from the files it names (body files, release assets) | 256 KiB | publish-internal-names |
+| git output one push reads for the commits and tags it sends | 4 MiB | publish-internal-names |
+| folder entries one check lists to expand the patterns its calls name | 4096 | publish-internal-names |
 | nested run targets one call looks at, a repeat counted once | 1,024 | script-deny-list |
 | temp folders | `/tmp`, `/var/tmp`, `/private/tmp`, `/private/var/tmp`, `~/.tmp`, `~/code/tmp` | rm-temp (the folders `toss-bin --temp-only` accepts), file-discard, script-deny-list text heredocs |
 | memory block budget, prefix and headers included | 9,000 bytes | agent-memory |

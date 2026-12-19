@@ -22,6 +22,7 @@ var ghValueFlags = map[string]map[string]bool{
 	"pr review":  wordSet("-R --repo -b --body -F --body-file"),
 	"pr merge": wordSet("-R --repo -A --author-email -b --body -F --body-file " +
 		"--match-head-commit -t --subject"),
+	"pr revert": wordSet("-R --repo -b --body -F --body-file -t --title"),
 	"pr close":  wordSet("-R --repo -c --comment"),
 	"pr reopen": wordSet("-R --repo -c --comment"),
 	"issue create": wordSet("-R --repo -a --assignee --attach --blocked-by --blocking -b --body " +
@@ -35,6 +36,19 @@ var ghValueFlags = map[string]map[string]bool{
 	"issue close":   wordSet("-R --repo -c --comment --duplicate-of -r --reason"),
 	"issue reopen":  wordSet("-R --repo -c --comment"),
 	"issue develop": wordSet("-R --repo -b --base --branch-repo -n --name --worktree"),
+	"issue artifact create": wordSet(
+		"-R --repo --attach -b --body -F --body-file --name --type",
+	),
+	"issue artifact edit": wordSet(
+		"-R --repo --attach -b --body -F --body-file --name --restore-version",
+	),
+	"discussion create": wordSet("-R --repo -b --body -F --body-file -c --category " +
+		"-l --label -t --title"),
+	"discussion edit": wordSet("-R --repo --add-label -b --body -F --body-file " +
+		"-c --category --remove-label -t --title"),
+	"discussion comment": wordSet("-R --repo -b --body -F --body-file"),
+	"agent-task create":  wordSet("-R --repo -b --base -a --custom-agent -F --from-file"),
+	"workflow run":       wordSet("-R --repo -F --field -f --raw-field -r --ref"),
 	"release create": wordSet("-R --repo --discussion-category -n --notes -F --notes-file " +
 		"--notes-start-tag --target -t --title"),
 	"release edit": wordSet("-R --repo --discussion-category -n --notes -F --notes-file --tag " +
@@ -67,15 +81,41 @@ var ghFileFlags = []string{"--body-file", "-F", "--notes-file", "--input", "--re
 var ghOtherValueFlags = wordSet("-R --repo " + strings.Join(ghFileFlags, " "))
 
 // ghArgs is a gh call's words as gh's flag library reads them: each value
-// a flag is given, under the flag as written, and the operands, the group
-// and subcommand first.
+// a flag is given, under the flag as written, the switches given without
+// one, and the operands, the group and subcommand first, each with the
+// index of the word that holds it (operandAt), so a reader can look at how
+// the word was written.
 type ghArgs struct {
-	values   []ghFlagValue
-	operands []string
+	values    []ghFlagValue
+	switches  []string
+	operands  []string
+	operandAt []int
 }
 
-// ghFlagValue is the value one flag of a gh call is given.
-type ghFlagValue struct{ flag, value string }
+// flags returns every flag the call is given, as written (-d, --clone):
+// the switches and the flags given a value, an =value on a switch
+// included.
+func (a ghArgs) flags() []string {
+	out := slices.Clone(a.switches)
+	for _, v := range a.values {
+		out = append(out, v.flag)
+	}
+	return out
+}
+
+// ghFlagValue is the value one flag of a gh call is given, and the index of
+// the word that holds it: the flag's own word for a stuck value (-Fn.md,
+// --body-file=n.md), else the next.
+type ghFlagValue struct {
+	flag, value string
+	at          int
+}
+
+// operand adds the operand at index i of args.
+func (a *ghArgs) operand(args []string, i int) {
+	a.operands = append(a.operands, args[i])
+	a.operandAt = append(a.operandAt, i)
+}
 
 // readArgs reads the call's words with the value flags of its command
 // (ghValueFlags).
@@ -105,19 +145,24 @@ func readGhArgs(args []string, takes map[string]bool) ghArgs {
 		word := args[i]
 		switch {
 		case word == "--":
-			a.operands = append(a.operands, args[i+1:]...)
+			for i++; i < len(args); i++ {
+				a.operand(args, i)
+			}
 			return a
 		case strings.HasPrefix(word, "--"):
 			name, value, eq := strings.Cut(word, "=")
 			switch {
 			case eq:
-				a.values = append(a.values, ghFlagValue{name, value})
+				a.values = append(a.values, ghFlagValue{name, value, i})
 			case takes[name] && i+1 < len(args):
 				i++
-				a.values = append(a.values, ghFlagValue{name, args[i]})
+				a.values = append(a.values, ghFlagValue{name, args[i], i})
+			case !takes[name]:
+				a.switches = append(a.switches, name)
 			}
 		case strings.HasPrefix(word, "-") && word != "-":
-			flag, value, next, ok := ghShortValue(word, takes)
+			switches, flag, value, next, ok := ghShortValue(word, takes)
+			a.switches = append(a.switches, switches...)
 			if next {
 				if i+1 >= len(args) {
 					continue
@@ -126,32 +171,37 @@ func readGhArgs(args []string, takes map[string]bool) ghArgs {
 				value = args[i]
 			}
 			if ok {
-				a.values = append(a.values, ghFlagValue{flag, value})
+				a.values = append(a.values, ghFlagValue{flag, value, i})
 			}
 		default:
-			a.operands = append(a.operands, word)
+			a.operand(args, i)
 		}
 	}
 	return a
 }
 
-// ghShortValue reads one bundle of short flags for readGhArgs: the flag in
-// it that is given a value, and that value, or next when the value is the
-// next word. ok is false for a bundle of switches alone.
-func ghShortValue(bundle string, takes map[string]bool) (flag, value string, next, ok bool) {
+// ghShortValue reads one bundle of short flags for readGhArgs: the
+// switches in front of the flag in it that is given a value, that flag and
+// its value, or next when the value is the next word. ok is false for a
+// bundle of switches alone, which are all in switches then.
+func ghShortValue(
+	bundle string,
+	takes map[string]bool,
+) (switches []string, flag, value string, next, ok bool) {
 	for j := 1; j < len(bundle); j++ {
 		flag, rest := "-"+bundle[j:j+1], bundle[j+1:]
 		switch {
 		case len(rest) > 1 && rest[0] == '=':
-			return flag, rest[1:], false, true
+			return switches, flag, rest[1:], false, true
 		case !takes[flag]:
+			switches = append(switches, flag)
 			continue
 		case rest != "":
-			return flag, rest, false, true
+			return switches, flag, rest, false, true
 		}
-		return flag, "", true, true
+		return switches, flag, "", true, true
 	}
-	return "", "", false, false
+	return switches, "", "", false, false
 }
 
 // valuesOf returns every value any of the flags is given, in order.
