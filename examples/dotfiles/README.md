@@ -10,7 +10,7 @@ with it.
 
 ```
 your-dotfiles/
-  config.toml                # ralph config: [[recipe_sources]] points at thismoon,
+  config.toml                # ralph config: [[recipe_sources]] points at thismoon and d-man,
                              #   plus a host-scoping override example
   config.local.toml.example  # template for the machine-local profiles file
   CLAUDE.md.example          # a global ~/.claude/CLAUDE.md tuned for the fleet
@@ -64,13 +64,16 @@ Each kind of machine-private wiring has a worked example in `recipes/`:
 
 1. `config.toml` declares the thismoon source. ralph clones it to
    `~/.config/ralph/sources/thismoon` and discovers every `recipes/*/recipe.toml`
-   there, merged under the identity `thismoon/<recipe>`.
+   there, merged under the identity `thismoon/<recipe>`. A second stanza does
+   the same for d-man, the `.this` front door, which ships from its own repo
+   as `d-man/d-man`.
 2. Your local `recipes/` load as usual. Overlay recipes keep only the items the
-   machine owns. The binary always ships from the thismoon source; the overlay
-   layers wiring on top. `recipes/d-man/` symlinks a personal route set,
-   `recipes/config-overlay/` a service's config, `recipes/secrets-env/` a
-   secret resolved at runtime, and `recipes/agent-config/` the data agent-sync
-   merges into Claude Code's settings, mods and MCP registrations.
+   machine owns. The binary always ships from a source (thismoon, or d-man for
+   the front door); the overlay layers wiring on top. `recipes/d-man/`
+   symlinks a personal route set, `recipes/config-overlay/` a service's
+   config, `recipes/secrets-env/` a secret resolved at runtime, and
+   `recipes/agent-config/` the data agent-sync merges into Claude Code's
+   settings, mods and MCP registrations.
 3. Item keys are global across all loaded recipes: an overlay must not
    redeclare a key the thismoon recipe already defines (ralph rejects it).
 4. To disable or host-scope a remote recipe, use the namespaced override key:
@@ -149,9 +152,9 @@ guard and no second run.
    template, which turns belt's hooks on. The mods sync registers the
    thismoon marketplace and installs the mods. The mcp sync registers the
    servers. New Claude Code sessions see all of it.
-5. The one sudo step: register the d-man daemon (thismoon
-   `recipes/d-man/SETUP.md`). Then verify with `ralph doctor` (one line per
-   sync: in sync, or drift and why), `agent-sync doctor`, `claude mcp list`
+5. The one sudo step: register the d-man daemon (`recipes/d-man/SETUP.md`
+   in the d-man repo). Then verify with `ralph doctor` (one line per sync:
+   in sync, or drift and why), `agent-sync doctor`, `claude mcp list`
    and `claude plugin list`.
 
 ## Updates
@@ -282,7 +285,7 @@ and set your machine's profiles, then run `ralph up --dry-run`. The dry run
 previews every item, the agent-sync hooks included, without running them.
 
 One-time steps stay manual by design: the d-man daemon registration needs sudo
-once per machine (`recipes/d-man/SETUP.md` in this repo). Trusting the d-man
+once per machine (`recipes/d-man/SETUP.md` in the d-man repo). Trusting the d-man
 block-page CA needs `sudo d-man ca install` once (only if you use a block
 list). The `secrets-env` pattern needs a `~/.config/myservice/secrets.env`
 created by hand from the committed `.example` (the recipe never writes the

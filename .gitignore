@@ -15,7 +15,6 @@
 
 # per-component build artifacts (binary name matches directory name)
 services/csl/csl
-services/d-man/d-man
 services/deps/deps
 services/events/events
 services/flows/flows

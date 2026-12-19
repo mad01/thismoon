@@ -1,6 +1,6 @@
 # Overlay recipe: machine-personal routes + work-profile block list for the
-# d-man front door. The d-man binary + its build recipe ship from the thismoon
-# source (thismoon/d-man); this overlay owns the route set and the block list.
+# d-man front door. The d-man binary + its build recipe ship from the d-man
+# source (d-man/d-man); this overlay owns the route set and the block list.
 # Which `.this` names resolve, and which hosts the work profile blocks, is
 # private wiring, so it belongs in the consuming repo (thismoon ADR-0006).
 [recipe]
@@ -30,7 +30,7 @@ action = "symlink"
 # daemon runs as root, where ~ would expand to /var/root. Switch by hand (or
 # from a macOS Focus automation) with `d-man profile work|personal`.
 #
-# depends_on: the command ships in the d-man binary (thismoon/d-man, a
+# depends_on: the command ships in the d-man binary (d-man/d-man, a
 # platform foundation per thismoon ADR-0006), so the hook waits for that build.
 #
 # Never idempotent = true here: ralph's idempotent flag hashes the command

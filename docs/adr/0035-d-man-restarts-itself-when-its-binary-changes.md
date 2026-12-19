@@ -1,7 +1,11 @@
 # ADR-0035: d-man restarts itself when its binary changes
 
 **Date:** 2026-07-06
-**Status:** Accepted
+**Status:** Retired
+
+**Retired 2026-12-19:** d-man left this repository for its own,
+[mad01/d-man](https://github.com/mad01/d-man), and nothing here implements
+this decision any more. The record lives on there as d-man ADR-0035.
 
 **Scope:** `recipes/d-man/recipe.toml` and the binary watch in
 `services/d-man/internal/cli/serve.go`. Recorded from the code on

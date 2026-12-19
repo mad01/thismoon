@@ -19,7 +19,6 @@ The docs below are also in one file, [llms-full.txt](https://raw.githubuserconte
 ## Services
 
 - [csl](https://raw.githubusercontent.com/mad01/thismoon/main/services/csl/README.md): code search over local git checkouts on a zoekt index (web, CLI, MCP)
-- [d-man](https://raw.githubusercontent.com/mad01/thismoon/main/services/d-man/README.md): the `.this` front door, with managed `/etc/hosts` entries and a reverse proxy (CLI)
 - [deps](https://raw.githubusercontent.com/mad01/thismoon/main/services/deps/README.md): supply-chain scanner that checks dependencies against OSV.dev advisories (web, CLI, MCP)
 - [events](https://raw.githubusercontent.com/mad01/thismoon/main/services/events/README.md): local event and audit log in a JSONL store that readers follow with their own cursor (web, CLI, MCP)
 - [flows](https://raw.githubusercontent.com/mad01/thismoon/main/services/flows/README.md): runs declared workflows that events start: durable runs of commands and named waits (web, CLI)
@@ -43,7 +42,6 @@ The docs below are also in one file, [llms-full.txt](https://raw.githubuserconte
 The text each CLI prints with `<bin> docs`, written for an agent that has to run or repair the tool. In the raw file `{{.Bin}}` stands for the binary name, and `{{.BaseURL}}`, `{{.StorePath}}` and `{{.LogPath}}` for values the binary fills in.
 
 - [csl](https://raw.githubusercontent.com/mad01/thismoon/main/services/csl/operating.md): how `csl` runs, where its config and state live, its failure modes and the first moves when it breaks
-- [d-man](https://raw.githubusercontent.com/mad01/thismoon/main/services/d-man/operating.md): how `d-man` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [deps](https://raw.githubusercontent.com/mad01/thismoon/main/services/deps/operating.md): how `deps` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [events](https://raw.githubusercontent.com/mad01/thismoon/main/services/events/operating.md): how `events` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [flows](https://raw.githubusercontent.com/mad01/thismoon/main/services/flows/operating.md): how `flows` runs, where its config and state live, its failure modes and the first moves when it breaks

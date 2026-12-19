@@ -39,7 +39,8 @@ record of what has stuck on mine.
 
 > [!NOTE]
 > I run this as one system: [ralph](https://github.com/mad01/ralph) installs
-> and updates everything. The core set (ralph, t-man, d-man, csl, belt,
+> and updates everything. The core set (ralph, t-man,
+> [d-man](https://github.com/mad01/d-man), csl, belt,
 > suspenders, humanizer, worklog, events, present,
 > [toss-bin](https://github.com/mad01/toss-bin)) is what I use
 > daily, wired together. Every tool works standalone, but some run degraded
@@ -84,7 +85,6 @@ address, managed as launchd agents by t-man.
 | Service | What it does | Interfaces | State |
 |---------|--------------|------------|-------|
 | [csl](services/csl/README.md) | Code search over local checkouts (zoekt index) | web · CLI · MCP | proven |
-| [d-man](services/d-man/README.md) | The `.this` front door: managed `/etc/hosts` entries + reverse proxy | CLI | proven |
 | [deps](services/deps/README.md) | Supply-chain scanner: checks dependencies against OSV.dev, flags advisories | web · CLI · MCP | proven |
 | [events](services/events/README.md) | Local event and audit log in a JSONL store that readers follow with their own cursor | web · CLI · MCP | proven |
 | [present](services/present/README.md) | Single-page HTML briefings and slide decks, authored as structured JSON | web · CLI · MCP | proven |
@@ -92,6 +92,8 @@ address, managed as launchd agents by t-man.
 | [status](services/status/README.md) | Status page with 30-day uptime history for the fleet | web · CLI | proven |
 | [flows](services/flows/README.md) | Runs declared workflows that events start: durable runs of commands and named waits | web · CLI | experimental |
 | [moondb](services/moondb/README.md) | Edit history between commits: every file edit an agent session makes, linked to the turn and prompt behind it | web · CLI · MCP | experimental |
+
+d-man, the `.this` front door (managed `/etc/hosts` entries and a reverse proxy), lives in its own repo: [mad01/d-man](https://github.com/mad01/d-man).
 
 ## Tools
 
@@ -228,7 +230,9 @@ update = true
 
 Recipes merge under the identity `thismoon/<recipe>`. With `ref = "main"` and
 `update = true`, every `ralph up` pulls main and converges the machine on the
-latest recipes; pin `ref` to a tag or commit to stay put.
+latest recipes; pin `ref` to a tag or commit to stay put. d-man, which gives
+the `.this` names, ships its recipe from its own repo: add a second stanza
+with `name = "d-man"` and `url = "git@github.com:mad01/d-man.git"`.
 
 The recipes here are deliberately the public layer only: portable build and
 install steps. Anything machine-private lives in your own config repo as small
@@ -289,8 +293,9 @@ symlinks) on a fresh machine:
 
 1. Install ralph: `mise use -g github:mad01/ralph`
    (or `go install github.com/mad01/ralph/cmd/ralph@latest`)
-2. Run `ralph init`, then add the `[[recipe_sources]]` stanza shown above to
-   `~/.config/ralph/config.toml` (or to your private config repo)
+2. Run `ralph init`, then add the `[[recipe_sources]]` stanzas for thismoon
+   and d-man shown above to `~/.config/ralph/config.toml` (or to your
+   private config repo)
 3. Run `ralph up`
 4. Register the d-man daemon (the one sudo step) and verify — walkthrough in
    [the getting-started guide](docs/GETTING-STARTED.md)

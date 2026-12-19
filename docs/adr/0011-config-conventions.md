@@ -1,12 +1,18 @@
 # ADR-0011: one configuration surface across components
 
 **Date:** 2026-08-29
-**Status:** Accepted, amended 2026-12-06 and 2026-12-18
+**Status:** Accepted, amended 2026-12-06, 2026-12-18 and 2026-12-19
 
 **Scope:** every component under `services/` and `tools/`, plus the shared
 `kit/confdir`, `kit/envdefault`, `kit/httpserve`, and `kit/notify`
 packages. Decided after an inventory of every flag, environment variable,
 and config file in the repo, reviewed against current CLI and MCP practice.
+
+**Amended 2026-12-19:** d-man left this repo for its own,
+[mad01/d-man](https://github.com/mad01/d-man). The d-man parts below (its
+settings `PATCH` and site list, the root daemon's files, and the root
+daemon's writes and block page in the 2026-12-18 amendment) describe code
+that now lives there. The record lives on there too, as d-man ADR-0011.
 
 ## Context
 

@@ -525,8 +525,8 @@ What carries over to the next one:
   posts to events), `reads: [~/code/bin, workdir]`, `writes: [workdir,
   temp]`, no `egress`. Add only what a probe shows the service needs.
 
-Four services stay outside srt: csl-web, sandbox-watch, d-man and flows
-serve. The ADR amendments in
+Four services stay outside srt: csl-web, sandbox-watch,
+[d-man](https://github.com/mad01/d-man) and flows serve. The ADR amendments in
 [docs/adr/0006](adr/0006-recipe-layering-and-platform-deps.md) record why.
 Their components say so with `sandbox: none` and the reason.
 

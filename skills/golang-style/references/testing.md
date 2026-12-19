@@ -11,7 +11,7 @@ A test must never touch the real `$HOME`, the wall clock, or the network. Two to
 
 ## Helpers with `t.Helper()`
 
-Extract setup into a helper that calls `t.Helper()` so a failure points at the caller, not the helper. From thismoon `services/d-man/internal/config/config_test.go`:
+Extract setup into a helper that calls `t.Helper()` so a failure points at the caller, not the helper. From d-man's `internal/config/config_test.go` (in its own repo, mad01/d-man):
 
 ```go
 func writeConfig(t *testing.T, body string) string {

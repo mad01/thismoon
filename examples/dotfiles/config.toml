@@ -16,6 +16,16 @@ url = "git@github.com:mad01/thismoon.git"
 ref = "main"
 update = true
 
+# d-man, the .this front door, ships its recipe from its own repo, merged as
+# d-man/d-man. Keep the name "d-man": the recipe builds from
+# ~/.config/ralph/sources/d-man. recipes/d-man/ here depends on its
+# packages.d_man item.
+[[recipe_sources]]
+name = "d-man"
+url = "git@github.com:mad01/d-man.git"
+ref = "main"
+update = true
+
 # --- Host-scoping remote recipes -----------------------------------------
 # Remote recipes are enabled on every machine by default. Override one by its
 # namespaced key (source/recipe, quoted). Two axes:
