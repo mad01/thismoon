@@ -58,6 +58,48 @@ verify: |
 
 The release step runs `ralph notes fill <component> <version>`, which writes the version into every note that reads `<component> unreleased`. It fills only the notes the release commit held, so a note merged after it waits for the next release. Then `ralph notes generate` rebuilds this page, also when no note was filled, so a `main only` note reaches it too. From a checkout, `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` and `make notes-generate` do the same with the pinned ralph.
 
+## 2026-12-19 cards, opener, clipboard: the tools and their recipes are removed
+
+Change: thismoon #754. The cards, opener and clipboard tools leave this repo, and so do their recipes. The releases already cut stay, but no new release comes. The cards decision records, ADR-0046 and ADR-0059, are marked Retired.
+
+Run: on every machine that applied the `cards`, `opener` or `clipboard` recipe from this repo. In this order:
+
+1. In your dotfiles repo, delete every reference to `packages.cards`, `packages.opener` and `packages.clipboard` from this repo, such as a `depends_on`, and every override of those three recipes. Merge it before the next `ralph up` pulls this change. While a recipe still names one of those packages, ralph validation fails.
+2. With ralph: `ralph up --enable-cleanup`. The first apply after a recipe removal needs the flag. It removes `~/code/bin/cards`, `~/code/bin/opener` and `~/code/bin/clipboard`. Cleanup keeps a binary that a recipe from another source installs at the same path. Without ralph: `rm -f ~/code/bin/cards ~/code/bin/opener ~/code/bin/clipboard`, for each tool you do not build from another source. A mise install keeps its last release and gets no update: delete the `cards`, `opener` and `clipboard` lines under `[tool_alias]` and `[tools]` in `~/.config/mise/config.toml`.
+3. Skip this step if your dotfiles repo builds opener and clipboard from another source and registers that build. Otherwise delete the `clipboard` and `opener` entries from the MCP registration in your dotfiles repo, then run `claude mcp remove clipboard --scope user` and `claude mcp remove opener --scope user`. On Codex, delete the `[mcp_servers.clipboard]` and `[mcp_servers.opener]` tables from `~/.codex/config.toml`. cards has no MCP server.
+
+Verify: `ls ~/code/bin/cards ~/code/bin/opener ~/code/bin/clipboard` prints `No such file or directory` for every path, and `claude mcp list` has no `clipboard` or `opener` entry. On a machine whose dotfiles repo builds a tool from another source, that tool's binary and registration stay, and `ralph up` finishes with no error that names `packages.cards`, `packages.opener` or `packages.clipboard`.
+
+Since: main only.
+
+## 2026-12-19 d-man: the service and its recipe move to their own repo
+
+Change: thismoon #756. d-man and its recipe leave this repo for their own, `mad01/d-man`. The recipe's identity changes from `thismoon/d-man` to `d-man/d-man`. Its item key stays `packages.d_man`, and the binary still installs to `~/code/bin/d-man`. The routes file, the `.this` names and the root daemon stay as they are. The releases already cut here stay. New releases come from the new repo, tagged `vX.Y.Z`.
+
+Run: on every machine that applied the `thismoon/d-man` recipe. In this order:
+
+1. Bring the thismoon source to this change without a `ralph up`: `git -C ~/.config/ralph/sources/thismoon pull --ff-only`. Item keys are global in ralph, so an older thismoon source next to the new one defines `packages.d_man` twice, and `ralph up` fails on the duplicate.
+2. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "d-man"`, `url = "git@github.com:mad01/d-man.git"`, `ref = "main"` and `update = true`. Keep the name `d-man`: the recipe builds from `~/.config/ralph/sources/d-man`. If the config has `[recipes_config.overrides."thismoon/d-man"]`, rename that line to `[recipes_config.overrides."d-man/d-man"]` and keep its body. If that table only holds an `enable = false` you added for this switch, delete the table instead.
+3. With ralph: `ralph up`. The item key is the same, so ralph state carries over and the binary stays in place. If the run rebuilds it, the daemon restarts itself on the new build, so no sudo step. Do steps 1 to 3 in one go. A `ralph up` between this change and step 2 fails at once when a recipe in your dotfiles repo names `packages.d_man` in `depends_on`, with `depends_on references 'packages.d_man', but packages 'd_man' does not exist`, and applies nothing. Without such a recipe the run goes through and the daemon keeps running. If that run had `--enable-cleanup`, it also removed `~/code/bin/d-man`, and the daemon stopped with it, so `.this` names do not answer until this run puts the binary back. If `d-man doctor` still prints `FAIL proxy-answers` a minute after this run, run `sudo t-man --daemon restart d-man` once. The next run with `--enable-cleanup` prints `d-man: to remove the daemon run: sudo t-man --daemon remove d-man` from the old recipe's uninstall hook. Do not run that command: the daemon it names is the one the new recipe keeps. Without ralph: nothing to run. The binary you installed keeps working. Later releases come from `mad01/d-man`.
+
+Verify: `ralph up` finishes with no error that names `packages.d_man`. `ls -d ~/.config/ralph/sources/d-man` prints the folder, `command -v d-man` prints `~/code/bin/d-man`, and `d-man doctor` prints `ok proxy-answers`.
+
+Since: main only.
+
+## 2026-12-19 toss-bin: the tool and its recipe move to their own repo
+
+Change: thismoon #755. toss-bin and its recipe leave this repo for their own, `mad01/toss-bin`. The recipe's identity changes from `thismoon/toss-bin` to `toss-bin/toss-bin`. Its item keys stay `packages.toss_bin` and `shell.functions.rm`, and the binary still installs to `~/.local/bin/toss-bin`. The releases already cut here stay. New releases come from the new repo, tagged `vX.Y.Z`.
+
+Run: on every machine that applied the `thismoon/toss-bin` recipe. In this order:
+
+1. Bring the thismoon source to this change without a `ralph up`: `git -C ~/.config/ralph/sources/thismoon pull --ff-only`. Item keys are global in ralph, so an older thismoon source next to the new one defines `packages.toss_bin` twice, and `ralph up` fails on the duplicate.
+2. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "toss-bin"`, `url = "git@github.com:mad01/toss-bin.git"`, `ref = "main"` and `update = true`. If the config has `[recipes_config.overrides."thismoon/toss-bin"]`, rename that line to `[recipes_config.overrides."toss-bin/toss-bin"]` and keep its body.
+3. With ralph: `ralph up`. The item keys are the same, so ralph state carries over and the binary stays in place. Do steps 1 to 3 in one go. A `ralph up` between this change and step 2 writes the shell config without the `rm` function, so `rm` in every new shell is the real `rm`, with no trash, until this run. If that run had `--enable-cleanup`, it also removed `~/.local/bin/toss-bin`. This run puts both back. Without ralph: nothing to run. The binary you installed keeps working. Later releases come from `mad01/toss-bin`.
+
+Verify: `ralph up` finishes with no error that names `packages.toss_bin`. `ls -d ~/.config/ralph/sources/toss-bin` prints the folder, and `command -v toss-bin` prints `~/.local/bin/toss-bin`. In a new shell, `type rm` prints `rm is a shell function`.
+
+Since: main only.
+
 ## 2026-12-18 csl: a pull refuses a repo whose own git config names a program
 
 Change: thismoon #718. `csl sync`, the `csl web` refresh and `csl_repo_pull` no longer pull a repo whose own git config (`.git/config` and the files it includes) names a program for the pull to run: `core.sshCommand`, `core.gitProxy`, `core.askPass`, a credential helper, `remote.<name>.uploadpack`, a filter driver such as the one `git lfs install --local` writes, `gpg.program`, and a few more. The repo is listed under "Needs attention" with the key, and the sync goes on with the rest. The same keys in your global or system git config pull as before. The pulls also no longer fetch submodules.
@@ -80,6 +122,24 @@ A machine that skips this keeps those repos at their last pull; csl still search
 Verify: `csl sync 2>&1 | grep -c 'pull refused'` prints `0`.
 
 Since: csl 1.0.0.
+
+## 2026-12-18 suspenders: a repo's .suspenders.yaml suppresses only in repos listed in trusted_repos
+
+Change: thismoon #732. suspenders applies the suppressions in a repo's `.suspenders.yaml` (`rules`, `paths`, `patterns`, `allowlist` and `guard.allowlist`) only when the repo's origin remote matches the new `trusted_repos` list in your own suspenders config. In any other repo it ignores them and prints one line on stderr, `suspenders: ignoring the suppressions in <file>: <reason>`. The file's `watch` and `guard.blocked_words` still apply everywhere. Until you list a repo, its file's suppressions stop counting, this repo's own `.suspenders.yaml` included, so a commit they let through before now blocks. suspenders also runs its own git with the scanned tree's fsmonitor command and hooks turned off.
+
+Run: Every machine where a repo's `.suspenders.yaml` should keep counting. Do it before the update or right after it: an older suspenders ignores the new key.
+
+Edit the suspenders config: `~/.config/suspenders/config.yaml`, or the file `--config` or `$SUSPENDERS_CONFIG` names. Before the edit it has no `trusted_repos` key. After it, the file has this top-level key, with one entry per repo or owner whose `.suspenders.yaml` you write or review:
+
+    trusted_repos:
+      - github.com/mad01/thismoon   # this repo, for its fixture paths
+      - github.com/<owner>/*        # every repo of one owner
+
+An entry is a glob over `host/owner/repo` from the origin remote, matched without regard to case; `*` stops at `/`. Trust is by name: a copied tree can claim any remote in its own `.git/config`. When the consuming repo renders this config, add the key there and run `ralph up`.
+
+Verify: In a checkout of each listed repo that has a `.suspenders.yaml`, `suspenders doctor | grep 'trusted repo'` prints `trusted repo: yes (<host/owner/repo> matches trusted_repos)`.
+
+Since: suspenders 1.0.0.
 
 ## 2026-12-12 flows: serve leaves the sandbox, and each step runs in its workflow's own
 
