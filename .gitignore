@@ -25,10 +25,7 @@ services/speak/speak
 services/status/status
 tools/agent-sync/agent-sync
 tools/belt/belt
-tools/cards/cards
-tools/clipboard/clipboard
 tools/humanizer/humanizer
-tools/opener/opener
 tools/srtspec/srtspec
 tools/suspenders/suspenders
 tools/t-man/t-man

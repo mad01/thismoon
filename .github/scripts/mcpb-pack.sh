@@ -16,7 +16,7 @@
 #
 #   mcpb-pack.sh <server.json> <binary> <tag> <out-dir>
 #
-# <tag> is the release tag, such as clipboard/v0.2.1. Needs jq, zip and shasum
+# <tag> is the release tag, such as worklog/v0.15.0. Needs jq, zip and shasum
 # on PATH. Bash 3.2 compatible.
 set -euo pipefail
 

@@ -36,11 +36,8 @@ The docs below are also in one file, [llms-full.txt](https://raw.githubuserconte
 - [humanizer](https://raw.githubusercontent.com/mad01/thismoon/main/tools/humanizer/README.md): AI-writing detection and voice profiling (CLI, MCP)
 - [t-man](https://raw.githubusercontent.com/mad01/thismoon/main/tools/t-man/README.md): declarative launchd agent and daemon manager (CLI)
 - [toss-bin](https://raw.githubusercontent.com/mad01/thismoon/main/tools/toss-bin/README.md): safe `rm` replacement that moves files to a dated folder in the Trash (CLI)
-- [clipboard](https://raw.githubusercontent.com/mad01/thismoon/main/tools/clipboard/README.md): macOS clipboard bridge over pbcopy and pbpaste (CLI, MCP)
-- [opener](https://raw.githubusercontent.com/mad01/thismoon/main/tools/opener/README.md): macOS open bridge for URLs, files, apps, and Finder reveal (CLI, MCP)
 - [agent-sync](https://raw.githubusercontent.com/mad01/thismoon/main/tools/agent-sync/README.md): syncs Claude Code settings, mods, and MCP servers from a data repo onto the machine (CLI)
 - [srtspec](https://raw.githubusercontent.com/mad01/thismoon/main/tools/srtspec/README.md): renders each component's access manifest to the sandbox settings file (CLI)
-- [cards](https://raw.githubusercontent.com/mad01/thismoon/main/tools/cards/README.md): terminal UI that shows JSON Lines from stdin as cards, a list to pick from or a feed to follow (CLI)
 
 ## Operating docs
 
@@ -61,11 +58,8 @@ The text each CLI prints with `<bin> docs`, written for an agent that has to run
 - [humanizer](https://raw.githubusercontent.com/mad01/thismoon/main/tools/humanizer/operating.md): how `humanizer` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [t-man](https://raw.githubusercontent.com/mad01/thismoon/main/tools/t-man/operating.md): how `t-man` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [toss-bin](https://raw.githubusercontent.com/mad01/thismoon/main/tools/toss-bin/operating.md): how `toss-bin` runs, where its config and state live, its failure modes and the first moves when it breaks
-- [clipboard](https://raw.githubusercontent.com/mad01/thismoon/main/tools/clipboard/operating.md): how `clipboard` runs, where its config and state live, its failure modes and the first moves when it breaks
-- [opener](https://raw.githubusercontent.com/mad01/thismoon/main/tools/opener/operating.md): how `opener` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [agent-sync](https://raw.githubusercontent.com/mad01/thismoon/main/tools/agent-sync/operating.md): how `agent-sync` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [srtspec](https://raw.githubusercontent.com/mad01/thismoon/main/tools/srtspec/operating.md): how `srtspec` runs, where its config and state live, its failure modes and the first moves when it breaks
-- [cards](https://raw.githubusercontent.com/mad01/thismoon/main/tools/cards/operating.md): how `cards` runs, where its config and state live, its failure modes and the first moves when it breaks
 
 ## Skills
 
