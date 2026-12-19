@@ -162,9 +162,6 @@ serve the same object from `GET /version`, so you can ask a downloaded or
 deployed binary which release it came from. Plain `<name> version` stays the
 bare version token that status and ralph parse.
 
-Swift components take no ldflags: release-please writes the version into their
-source, and the workflow builds them with `swift build`.
-
 ## Verifying a release
 
 ```sh

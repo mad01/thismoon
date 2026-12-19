@@ -35,7 +35,6 @@ The docs below are also in one file, [llms-full.txt](https://raw.githubuserconte
 - [worklog](https://raw.githubusercontent.com/mad01/thismoon/main/tools/worklog/README.md): resumable cross-session work state, keyed by ticket or topic (CLI, MCP)
 - [humanizer](https://raw.githubusercontent.com/mad01/thismoon/main/tools/humanizer/README.md): AI-writing detection and voice profiling (CLI, MCP)
 - [t-man](https://raw.githubusercontent.com/mad01/thismoon/main/tools/t-man/README.md): declarative launchd agent and daemon manager (CLI)
-- [toss-bin](https://raw.githubusercontent.com/mad01/thismoon/main/tools/toss-bin/README.md): safe `rm` replacement that moves files to a dated folder in the Trash (CLI)
 - [agent-sync](https://raw.githubusercontent.com/mad01/thismoon/main/tools/agent-sync/README.md): syncs Claude Code settings, mods, and MCP servers from a data repo onto the machine (CLI)
 - [srtspec](https://raw.githubusercontent.com/mad01/thismoon/main/tools/srtspec/README.md): renders each component's access manifest to the sandbox settings file (CLI)
 
@@ -57,7 +56,6 @@ The text each CLI prints with `<bin> docs`, written for an agent that has to run
 - [worklog](https://raw.githubusercontent.com/mad01/thismoon/main/tools/worklog/operating.md): how `worklog` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [humanizer](https://raw.githubusercontent.com/mad01/thismoon/main/tools/humanizer/operating.md): how `humanizer` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [t-man](https://raw.githubusercontent.com/mad01/thismoon/main/tools/t-man/operating.md): how `t-man` runs, where its config and state live, its failure modes and the first moves when it breaks
-- [toss-bin](https://raw.githubusercontent.com/mad01/thismoon/main/tools/toss-bin/operating.md): how `toss-bin` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [agent-sync](https://raw.githubusercontent.com/mad01/thismoon/main/tools/agent-sync/operating.md): how `agent-sync` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [srtspec](https://raw.githubusercontent.com/mad01/thismoon/main/tools/srtspec/operating.md): how `srtspec` runs, where its config and state live, its failure modes and the first moves when it breaks
 

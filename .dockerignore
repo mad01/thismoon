@@ -18,5 +18,4 @@ tools/humanizer/humanizer
 tools/suspenders/suspenders
 tools/t-man/t-man
 tools/worklog/worklog
-tools/toss-bin/.build
 **/node_modules

@@ -40,7 +40,8 @@ record of what has stuck on mine.
 > [!NOTE]
 > I run this as one system: [ralph](https://github.com/mad01/ralph) installs
 > and updates everything. The core set (ralph, t-man, d-man, csl, belt,
-> suspenders, humanizer, worklog, events, present, toss-bin) is what I use
+> suspenders, humanizer, worklog, events, present,
+> [toss-bin](https://github.com/mad01/toss-bin)) is what I use
 > daily, wired together. Every tool works standalone, but some run degraded
 > that way: belt does nothing until its hooks are wired, and events is only
 > as useful as what reports into it. The cross-tool loops (search hints,
@@ -100,11 +101,12 @@ CLI tools under `tools/`, installed to your local bin.
 |------|--------------|------------|-------|
 | [humanizer](tools/humanizer/README.md) | AI-writing detection and voice profiling; its STE check for agent-to-agent text is experimental | CLI · MCP | proven |
 | [t-man](tools/t-man/README.md) | Declarative launchd agent/daemon manager | CLI | proven |
-| [toss-bin](tools/toss-bin/README.md) | Safe `rm` replacement: moves files to a dated `~/.Trash` folder | CLI | proven |
 | [worklog](tools/worklog/README.md) | Resumable cross-session work state, keyed by ticket or topic | CLI · MCP | proven |
 | [belt](tools/belt/README.md) | Claude Code guard and hint hooks: denies risky tool calls, injects context | CLI | experimental |
 | [suspenders](tools/suspenders/README.md) | Git secret scanner and pre-commit hook orchestrator | CLI | experimental |
 | [agent-sync](tools/agent-sync/README.md) | Syncs Claude Code settings, mods and MCP servers from a data repo onto the machine | CLI | experimental |
+
+toss-bin, the safe `rm` replacement, lives in its own repo: [mad01/toss-bin](https://github.com/mad01/toss-bin).
 
 The MCP column is the AI half of the toolbox. Register those components as
 stdio MCP servers. Then your agent gets the code search, the audit log, and

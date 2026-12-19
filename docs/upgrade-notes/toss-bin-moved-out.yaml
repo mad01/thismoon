@@ -1,0 +1,15 @@
+id: toss-bin-moved-out
+date: 2026-12-19
+components: [toss-bin]
+since: [main only]
+title: the tool and its recipe move to their own repo
+change: |
+  thismoon #755. toss-bin and its recipe leave this repo for their own, `mad01/toss-bin`. The recipe's identity changes from `thismoon/toss-bin` to `toss-bin/toss-bin`. Its item keys stay `packages.toss_bin` and `shell.functions.rm`, and the binary still installs to `~/.local/bin/toss-bin`. The releases already cut here stay. New releases come from the new repo, tagged `vX.Y.Z`.
+run: |
+  on every machine that applied the `thismoon/toss-bin` recipe. In this order:
+
+  1. Bring the thismoon source to this change without a `ralph up`: `git -C ~/.config/ralph/sources/thismoon pull --ff-only`. Item keys are global in ralph, so an older thismoon source next to the new one defines `packages.toss_bin` twice, and `ralph up` fails on the duplicate.
+  2. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "toss-bin"`, `url = "git@github.com:mad01/toss-bin.git"`, `ref = "main"` and `update = true`. If the config has `[recipes_config.overrides."thismoon/toss-bin"]`, rename that line to `[recipes_config.overrides."toss-bin/toss-bin"]` and keep its body.
+  3. With ralph: `ralph up`. The item keys are the same, so ralph state carries over and the binary stays in place. Do steps 1 to 3 in one go. A `ralph up` between this change and step 2 writes the shell config without the `rm` function, so `rm` in every new shell is the real `rm`, with no trash, until this run. If that run had `--enable-cleanup`, it also removed `~/.local/bin/toss-bin`. This run puts both back. Without ralph: nothing to run. The binary you installed keeps working. Later releases come from `mad01/toss-bin`.
+verify: |
+  `ralph up` finishes with no error that names `packages.toss_bin`. `ls -d ~/.config/ralph/sources/toss-bin` prints the folder, and `command -v toss-bin` prints `~/.local/bin/toss-bin`. In a new shell, `type rm` prints `rm is a shell function`.
