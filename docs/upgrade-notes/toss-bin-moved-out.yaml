@@ -4,7 +4,7 @@ components: [toss-bin]
 since: [main only]
 title: the tool and its recipe move to their own repo
 change: |
-  thismoon #NNN. toss-bin and its recipe leave this repo for their own, `mad01/toss-bin`. The recipe's identity changes from `thismoon/toss-bin` to `toss-bin/toss-bin`. Its item keys stay `packages.toss_bin` and `shell.functions.rm`, and the binary still installs to `~/.local/bin/toss-bin`. The releases already cut here stay. New releases come from the new repo, tagged `vX.Y.Z`.
+  thismoon #755. toss-bin and its recipe leave this repo for their own, `mad01/toss-bin`. The recipe's identity changes from `thismoon/toss-bin` to `toss-bin/toss-bin`. Its item keys stay `packages.toss_bin` and `shell.functions.rm`, and the binary still installs to `~/.local/bin/toss-bin`. The releases already cut here stay. New releases come from the new repo, tagged `vX.Y.Z`.
 run: |
   on every machine that applied the `thismoon/toss-bin` recipe. In this order:
 
