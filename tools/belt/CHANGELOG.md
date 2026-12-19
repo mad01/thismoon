@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.7](https://github.com/mad01/thismoon/compare/belt/v3.1.6...belt/v3.1.7) (2026-12-19)
+
+
+### Bug Fixes
+
+* **belt:** read what a publishing line writes, expands and signs ([#761](https://github.com/mad01/thismoon/issues/761)) ([8422711](https://github.com/mad01/thismoon/commit/842271110fef58b2643aac346c86775ff699ca9e))
+
 ## [3.1.6](https://github.com/mad01/thismoon/compare/belt/v3.1.5...belt/v3.1.6) (2026-12-19)
 
 
