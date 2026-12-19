@@ -2047,12 +2047,14 @@ Blocks git commands that throw away uncommitted work.
   to it when it stands alone and refuses it as ambiguous otherwise. An
   operand belt cannot look up reads as a path: a word the shell may rewrite,
   a directory belt cannot name, a lookup past the budget. Alone that
-  reading drops the most, since a switch drops nothing. In patch mode or
-  with more operands git may restore from it instead, so the proof cannot
-  vouch and only a clean tree passes. A branch only a remote has also
-  reads as a path; git creates it from `origin/<name>`. On its own that
-  checkout still passes, since the proof finds no file of that name to
-  drop. A checkout whose paths belt cannot see is a path checkout too:
+  reading drops the most, since a switch keeps local changes. In patch
+  mode or with more operands git may restore from it instead, so the proof
+  cannot vouch and only a clean tree passes. A lone operand that names no
+  ref but a remote-tracking branch (`refs/remotes/<remote>/<name>`) reads
+  as a switch, as git creates the branch from it: unless `-b`, `-B`,
+  `--orphan`, `--no-guess` or patch mode is given, or a file of that name
+  stands in the directory. A failed lookup of the remote-tracking branches
+  keeps the path reading. A checkout whose paths belt cannot see is a path checkout too:
   `--pathspec-from-file`, or one a command in front of git may hand more
   words, such as `xargs git checkout`.
 - **Reads a patch checkout as taking every hunk.** `-p` (`--patch`, or in a
@@ -2197,10 +2199,55 @@ Blocks git commands that throw away uncommitted work.
   x:refs/remotes/origin/newb && git reset --hard origin/newb` denies when
   any ignored file stands in the tree. A source belt cannot read (a
   variable, a `read-tree` of two trees) passes only when no ignored file
-  stands in the tree. `checkout -f -` and `switch -f -` are read as a move
-  to `@{-1}`. A plain checkout or switch, a `git merge other` and a `git
-  reset --keep other` overwrite an ignored file too, but they are no
-  discard here and pass.
+  stands in the tree. A checkout or switch reads what it writes from as
+  git does: a word that is a whole branch name is a local branch before a
+  tag of the same name, for a move, a `--detach` and a path checkout
+  alike, then the word as `git rev-parse` reads it, then, for a move, each
+  remote-tracking branch of that name, which git creates the branch from.
+  A word with a suffix (`x~0`, `x^0`, `x^{commit}`, `x@{1}`) is no branch
+  name, so it takes `git rev-parse`'s order alone, a tag first, as git
+  does. `checkout -f -` and `switch -f -` are read as a move to `@{-1}`,
+  the branch `git check-ref-format --branch @{-1}` names. A reset,
+  `read-tree` or restore takes `git rev-parse`'s order, a tag first. The
+  proof reads a path checkout's tree the same way.
+- **Checks the ignored files a plain move overwrites.** A checkout or
+  switch to a branch or commit, a merge, a `reset --keep`, a pull, a
+  rebase, a cherry-pick and a revert keep local changes and stop at an
+  untracked file in the way, but overwrite an ignored file the source
+  tracks with no `-f` (git 2.56). belt reads them on any tree, dirty or
+  clean: it lists the paths the source has and the index lacks (`git
+  diff-index --cached`), keeps those a file stands at, or that need a
+  directory where a file stands, and asks `git check-ignore` which are
+  ignored. One that is denies, with the way past it: move the file aside
+  first, or add `--no-overwrite-ignore`, which makes a checkout, switch or
+  merge stop at it. A merge writes from each commit it names, or from
+  `@{upstream}` when it names none; a reset `--keep` from the commit it
+  names. A rebase writes from `--onto`, else from the upstream it names
+  (`@{upstream}` when it names none), and from the branch a second operand
+  names. A cherry-pick writes the paths each commit it names changes, from
+  that commit; a revert writes them from the commit's parent (`-m` picks
+  which); a range `A..B` writes the paths its ends differ in. A pull
+  fetches before it merges or rebases, so belt reads its source as the
+  last fetch left it: `@{upstream}` for a bare `git pull`, `git pull
+  --rebase` or a pull that names only the remote, the local ref for `git
+  pull . <ref>`, and `refs/remotes/<remote>/<branch>` for `git pull
+  <remote> <branch>`. A commit the fetch brings is not seen, so the
+  everyday pull passes in a repository whose upstream tracks no ignored
+  file; a pull from a URL or a path, or of a refspec belt cannot name,
+  passes only when no ignored file stands in the tree. A move that writes
+  from HEAD alone (`checkout -b new`, `switch -c new`, `--orphan`), one
+  that goes on with or leaves a stopped one (`--continue`, `--quit`, a
+  rebase's `--edit-todo` or `--show-current-patch`) and one with
+  `--no-overwrite-ignore` pass without a read. When a step
+  before the move may change the files (a build, a `printf > x`, a commit),
+  or the call runs with settings belt does not (a `-c` key, a git variable,
+  `sudo`), the files in the way now may not be the ones git meets. Then
+  every path the target writes counts if the ignore rules ignore it, file
+  or not, so `make && git checkout release` denies when `release` tracks
+  build output the rules ignore. A source belt cannot read passes only
+  when `git status --ignored` lists no ignored file, and a move in a
+  directory belt cannot name denies. A comment or a heredoc body no shell
+  runs does not count. `allow_repos` exempts, and `mode: soft` warns.
 - **Denies a stash drop or clear on any tree.** The loss is the stash
   entry, not the tree. Every worktree of a repo shares one stash list, so
   an entry may be another session's set-aside work. A dropped entry comes
@@ -2387,6 +2434,98 @@ Blocks git commands that throw away uncommitted work.
   stash clear`, `G=$(which git); $G stash clear`, `which git | xargs ...`
   and `which git > x.sh; sh x.sh` keep the deny, as does a redirection to a
   variable, a process substitution or a `>&` to a word.
+- **Reads a command name the shell builds.** When the word a command runs
+  holds an expansion, such as `$(command -v git)`, `"$(command -v git)"`,
+  a backtick lookup, `"$GIT"` or `${GIT:-git}`, it may print git's path,
+  so the words after it are judged as git's: `$(command -v git) stash
+  clear` denies on any tree and `"$GIT" reset --hard` on a dirty one,
+  while `$(command -v git) status` passes. Three forms name a program. A
+  lookup of a program by name (`$(command -v go)`, `$(which python3)`,
+  `$(type -p go)`, `$(whence -p go)`) is that program. A word whose last
+  path part holds no expansion is that part: `"$VIRTUAL_ENV/bin/python"`
+  is `python`. A plain variable (`$GO`, `"${PYTHON}"`) is its value in
+  belt's own environment when the command assigns nothing to it (no `GO=`,
+  `read GO` or `export GO`) and runs no `.`, `source`, `eval` or `set -a`
+  (`set -o allexport`) anywhere, which may set any variable from text belt
+  does not read; a value that holds `git` past its first word stays git.
+  Each is read as that program when it is git, an interpreter, a shell, or
+  a program that runs no code or command it is handed (no wrapper such as
+  `sudo` or `env`, no `xargs` or `eval`); any other stays git. So `"$GO"
+  clean -cache` and `"$DOCKER" stash drop` pass, and the script of
+  `"$PYTHON" -c '...'` or `$(which python3) -c '...'` is read as below. A
+  shell named this way (`"$SHELL" -c "..."`, `"$X/bin/bash" -lc "..."`) has
+  its `-c` script walked as a named shell's, so `"$SHELL" -c "git stash
+  clear"` denies as `bash -c "git stash clear"` does; one with no `-c`
+  script stays git. Any other expansion stays git. When belt cannot name
+  the program, it is handed words or standard input, and no git subcommand
+  follows (`"$UNSET" -c '...'`, `"$UNSET" --version`), the command denies
+  on any tree, with the denial of another step first when one denies. A
+  name alone, with no words and no input, passes. The word is found past `xargs`
+  and the wrappers, so `echo --hard | xargs "$GIT" reset` is judged as
+  `git reset --hard`, and the text `env -S` or `sudo -s` hands on is split
+  again: `env -S "git reset --hard"` is that git call with env in front,
+  which may set what git reads, so it passes on no tree. When `sudo -s`
+  hands a shell text that
+  may run more than one command or change directory, the git call in it
+  runs where belt cannot tell, and denies. A command that names git in
+  another word keeps its own reading (`$SUDO git reset --hard` is a git
+  call with a word in front). A lookup alone, `command -v git` included,
+  still passes as above.
+- **Judges a script in another language by the git words in it.** belt
+  cannot follow code in another language, so it reads the script's text.
+  The code runners are Python, Perl, Ruby, Node, Deno, Bun, osascript,
+  awk (awk, gawk, mawk, nawk), PHP, Lua, LuaJIT, Tcl, expect, R, Julia,
+  PowerShell, Elixir, tsx and ts-node, a versioned name included
+  (`php8.3`, `lua5.4`), also behind a launcher: `uv run`, `npx`, `bunx`,
+  `pnpm exec`, `poetry run`, `pipenv run` and `xargs` run the first later
+  word that names one (`npx tsx -e '...'`, `poetry run python -c '...'`).
+  Their script is what they get by heredoc, by a file descriptor (`python3
+  /dev/fd/3 3<<'EOF'`), by a here-string, by a pipe from `echo`, `printf`
+  or `cat`, after an option that takes code (`-c`, `-e`, `-r`, `-p`,
+  `--eval`, `-Command`, a cluster such as `-ne`), after `deno eval`, and
+  as awk's program. A script file run by path, and the arguments a script
+  gets (`python3 -m pytest -k "git and checkout"`), are not read. A script
+  is a hidden git call when its text names git (`git`, or a path ending in
+  `/git`, as a word of its own or a part of an attribute chain, so
+  `sh.git.reset` and `git.Repo(".").git.reset` count) with a subcommand
+  that can discard or move work or delete stash entries: those the rules
+  of this guard judge (`am`, `apply`, `checkout`, `checkout-index`,
+  `cherry-pick`, `clean`, `merge`, `mv`, `pull`, `read-tree`, `rebase`,
+  `reflog`, `reset`, `restore`, `revert`, `rm`, `stash`, `submodule`,
+  `switch`, `update-ref`, `worktree`). The subcommand is the first word
+  after git that is no option, past git's global options and the value of
+  each that takes one (`-c`, `-C`, `--git-dir`, `--work-tree`,
+  `--namespace`, `--super-prefix`, `--config-env`, `--attr-source`) and
+  past the key of an object (`{args: [...]}`), up to the mark that ends
+  the call: a `)`, `;` or `}`, or a `]` no `+` follows. So `["git", "-c",
+  "user.name=ci", "checkout", "-f", "main"]` names `checkout`. A call that
+  takes its words from a list built before it (`["git", *args]`,
+  `["git"] + args`) is also judged by the eight words before git. A
+  script whose git calls have other subcommands passes on any tree (`log`,
+  `status`, `rev-parse`, a `stash list` or `stash show`, a `worktree
+  list`), and so does a word such as pandas' `.merge`, a `def clean` or
+  JavaScript's `switch` that stands near such a call but is not its
+  subcommand. A hidden call passes only on a clean tree. Ignored files
+  count as changes only when the script names a subcommand that drops them
+  or moves over them (`clean`, `checkout`, `switch`, `reset`, `merge`,
+  `pull`, `rebase`, `cherry-pick`, `revert`, `read-tree`, `restore`, `mv`,
+  `am`). It denies on any tree when it names `stash drop` or `stash
+  clear`, `reflog` or `update-ref`, and when it names a way to run git
+  elsewhere or with other settings (`cwd`, `chdir`, `cd`, `pushd`, a `-C`
+  or `-c` after git, `--git-dir`, `--work-tree`, `--config-env` or a
+  `GIT_` variable). The denial says what to do: run each git command as a
+  shell command of its own, where belt reads it. The words of the script
+  are read, not its meaning, so a string that says `git reset` counts too.
+  Out of reach for scripts: the calls that lose commits on any tree,
+  which this guard denies as shell commands. A script's `fetch`, `gc`,
+  `prune`, `repack` and `config` calls are not judged, so a forced or
+  pruning fetch, a `gc --prune=now` and a write of a gc expiry pass in a
+  script on any tree. Also out of reach: text built to hide git (`"gi" +
+  "t"`, a subcommand held in a variable, `spawn("git", args)`), a script
+  file run by path, a library call far from the word git, a `-C` or `-c`
+  in a list built before git, and a program or launcher that is not on
+  the lists. These guard against an accident, not against a script
+  written to get past belt.
 - **Passes a dirty tree when nothing is lost.** A checkout or restore of
   paths, a `clean -f`, a `reset --hard [<commit>]`, a `reset --merge
   [<commit>]`, a `merge --abort` and the six tree writers

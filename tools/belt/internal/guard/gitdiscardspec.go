@@ -54,7 +54,10 @@ type discardSpec struct {
 	kind discardKind
 	// source is the tree the command writes from. "" means the index for a
 	// path restore; a hard reset always names one (HEAD by default).
-	source string
+	// branchFirst marks a checkout's source, which git reads as a local
+	// branch before a tag of the same name (checkoutSources).
+	source      string
+	branchFirst bool
 	// pathspecs are the paths the command names, each a literal path
 	// relative to the directory it runs in.
 	pathspecs []string
@@ -136,6 +139,7 @@ func readCheckout(args []string) (discardSpec, error) {
 	switch {
 	case w.dashed && len(words) == 1:
 		spec.source, spec.staged, spec.overlay = words[0], true, !w.on("patch")
+		spec.branchFirst = true
 	case w.dashed && len(words) == 0:
 	case !w.dashed && len(words) == 1 && words[0] == ".":
 		spec.pathspecs = words

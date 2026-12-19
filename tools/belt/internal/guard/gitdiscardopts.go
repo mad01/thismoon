@@ -236,6 +236,119 @@ var switchOptions = []gitOpt{
 	{long: "ignore-other-worktrees", negates: true},
 }
 
+// mergeOptions are the options of `git merge -h` (git 2.56). -n, -F and
+// --ff-only take no --no- form; --no-verify is read as the --no- form of
+// --verify, which git also takes.
+var mergeOptions = []gitOpt{
+	{short: 'n'},
+	{long: "stat", negates: true},
+	{long: "summary", negates: true},
+	{long: "compact-summary", negates: true},
+	{long: "log", arg: argOptional, negates: true},
+	{long: "squash", negates: true},
+	{long: "commit", negates: true},
+	{long: "edit", short: 'e', negates: true},
+	{long: "cleanup", arg: argNeeded, negates: true},
+	{long: "ff", negates: true},
+	{long: "ff-only"},
+	{long: "rerere-autoupdate", negates: true},
+	{long: "verify-signatures", negates: true},
+	{long: "strategy", short: 's', arg: argNeeded, negates: true},
+	{long: "strategy-option", short: 'X', arg: argNeeded, negates: true},
+	{long: "message", short: 'm', arg: argNeeded, negates: true},
+	{long: "file", short: 'F', arg: argNeeded},
+	{long: "into-name", arg: argNeeded, negates: true},
+	{long: "verbose", short: 'v', negates: true},
+	{long: "quiet", short: 'q', negates: true},
+	{long: "abort", negates: true},
+	{long: "quit", negates: true},
+	{long: "continue", negates: true},
+	{long: "allow-unrelated-histories", negates: true},
+	{long: "progress", negates: true},
+	{long: "gpg-sign", short: 'S', arg: argOptional, negates: true},
+	{long: "autostash", negates: true},
+	{long: "overwrite-ignore", negates: true},
+	{long: "signoff", negates: true},
+	{long: "verify", negates: true},
+}
+
+// rebaseOptions are the options of `git rebase -h` (git 2.56). -n is the
+// short form of --no-stat; --no-verify and --no-ff are read as the --no-
+// forms of --verify and --ff, which git also takes.
+var rebaseOptions = []gitOpt{
+	{long: "onto", arg: argNeeded, negates: true},
+	{long: "keep-base", negates: true},
+	{long: "verify", negates: true},
+	{long: "quiet", short: 'q', negates: true},
+	{long: "verbose", short: 'v', negates: true},
+	{long: "stat", negates: true},
+	{short: 'n'},
+	{long: "trailer", arg: argNeeded, negates: true},
+	{long: "signoff", negates: true},
+	{long: "committer-date-is-author-date", negates: true},
+	{long: "reset-author-date", negates: true},
+	{short: 'C', arg: argNeeded},
+	{long: "ignore-whitespace", negates: true},
+	{long: "whitespace", arg: argNeeded, negates: true},
+	{long: "force-rebase", short: 'f', negates: true},
+	{long: "ff", negates: true},
+	{long: "continue"},
+	{long: "skip"},
+	{long: "abort"},
+	{long: "quit"},
+	{long: "edit-todo"},
+	{long: "show-current-patch"},
+	{long: "apply"},
+	{long: "merge", short: 'm'},
+	{long: "interactive", short: 'i'},
+	{long: "rerere-autoupdate", negates: true},
+	{long: "empty", arg: argNeeded},
+	{long: "autosquash", negates: true},
+	{long: "update-refs", negates: true},
+	{long: "gpg-sign", short: 'S', arg: argOptional, negates: true},
+	{long: "autostash", negates: true},
+	{long: "exec", short: 'x', arg: argNeeded, negates: true},
+	{long: "rebase-merges", short: 'r', arg: argOptional, negates: true},
+	{long: "fork-point", negates: true},
+	{long: "strategy", short: 's', arg: argNeeded, negates: true},
+	{long: "strategy-option", short: 'X', arg: argNeeded, negates: true},
+	{long: "root", negates: true},
+	{long: "reschedule-failed-exec", negates: true},
+	{long: "reapply-cherry-picks", negates: true},
+}
+
+// pickOptions are the options `git cherry-pick -h` and `git revert -h`
+// share (git 2.56). -n is the short form of --no-commit.
+var pickOptions = []gitOpt{
+	{long: "quit"},
+	{long: "continue"},
+	{long: "abort"},
+	{long: "skip"},
+	{long: "cleanup", arg: argNeeded, negates: true},
+	{long: "commit", negates: true},
+	{short: 'n'},
+	{long: "edit", short: 'e', negates: true},
+	{long: "signoff", short: 's', negates: true},
+	{long: "mainline", short: 'm', arg: argNeeded, negates: true},
+	{long: "rerere-autoupdate", negates: true},
+	{long: "strategy", arg: argNeeded, negates: true},
+	{long: "strategy-option", short: 'X', arg: argNeeded, negates: true},
+	{long: "gpg-sign", short: 'S', arg: argOptional, negates: true},
+}
+
+// cherryPickOptions are the options of `git cherry-pick -h` (git 2.56).
+var cherryPickOptions = append(slices.Clip(pickOptions),
+	gitOpt{short: 'x'},
+	gitOpt{long: "ff", negates: true},
+	gitOpt{long: "allow-empty", negates: true},
+	gitOpt{long: "allow-empty-message", negates: true},
+	gitOpt{long: "keep-redundant-commits", negates: true},
+	gitOpt{long: "empty", arg: argNeeded},
+)
+
+// revertOptions are the options of `git revert -h` (git 2.56).
+var revertOptions = append(slices.Clip(pickOptions), gitOpt{long: "reference", negates: true})
+
 // stashSaveOptions are the options of `git stash save -h` (git 2.55).
 var stashSaveOptions = []gitOpt{
 	{long: "keep-index", short: 'k', negates: true},

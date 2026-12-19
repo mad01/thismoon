@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,6 +55,9 @@ type discardFixture struct {
 	// idle marks directories where no merge, cherry-pick, revert, rebase or
 	// am is stopped; in any other one, each of them is.
 	idle map[string]bool
+	// env is the guard's own environment (GitDiscard.env); nil holds no
+	// variable.
+	env map[string]string
 }
 
 // fakeAges are the dates fakeExpiry reads, as how long ago each is; a
@@ -144,6 +148,10 @@ func newDiscardGuard(cfg config.Config, f discardFixture, warned *[]string) *Git
 		}, nil
 	}
 	g.expiry = fakeExpiry
+	g.env = func(name string) (string, bool) {
+		v, ok := f.env[name]
+		return v, ok
+	}
 	g.requireForce = func(_ context.Context, dir string) bool { return !f.unforced[dir] }
 	g.prove = func(gitInvocation) error { return errors.New("`file.go` holds unique work") }
 	g.stopped = func(_ context.Context, dir, _ string) (bool, error) { return !f.idle[dir], nil }
@@ -165,6 +173,13 @@ func newDiscardGuard(cfg config.Config, f discardFixture, warned *[]string) *Git
 		}
 		return nil
 	}
+	g.moved = func(_ context.Context, c gitInvocation, _ bool) error {
+		if f.ignoredInWay[c.dir] {
+			return ignoredLoss{"git writes other over the ignored file `build/x`"}
+		}
+		return nil
+	}
+	g.remotes = func(context.Context, string, string) ([]string, error) { return nil, nil }
 	g.emit = func(ev notify.Event) {
 		*warned = append(*warned, ev.Message)
 	}
@@ -336,6 +351,13 @@ func TestGitDiscardCommands(t *testing.T) {
 		{"make test && git stash", true},
 		{"git -C /repo stash", true},
 		{"cd /repo && git reset --hard", true},
+		// git reached through an expansion in the command word.
+		{"$(command -v git) reset --hard", true},
+		{`"$(command -v git)" checkout -- file.go`, true},
+		{"`command -v git` clean -fd", true},
+		{"$GIT reset --hard", true},
+		{"$(command -v git) checkout main", false},
+		{"$(command -v git) log -1", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.command, func(t *testing.T) {
@@ -2637,7 +2659,15 @@ func TestGitDiscardDecision(t *testing.T) {
 			fixture: discardFixture{
 				repo: repo, refspecsFail: true, unpushed: map[string]string{"--branches": "85cb511"},
 			},
+			command: `cd "$(mktemp -d)" && git fetch`, cwd: "/repo",
+		},
+		{
+			name: "a pull in an unresolvable directory denies: its merge may overwrite an ignored file",
+			fixture: discardFixture{
+				repo: repo, refspecsFail: true, unpushed: map[string]string{"--branches": "85cb511"},
+			},
 			command: `cd "$(mktemp -d)" && git pull`, cwd: "/repo",
+			wantDeny: true,
 		},
 		{
 			name: "fetch.prune in the repository's config denies a fetch with its pattern refspec into refs/heads",
@@ -2829,7 +2859,10 @@ func TestSortCheckoutOperands(t *testing.T) {
 		{dir: "/repo", args: "-p -- f", want: "-p -- f"},
 		{dir: "/repo", args: "-bp", want: "-bp"},
 	}
-	g := &GitDiscard{isTree: fakeIsTree}
+	g := &GitDiscard{
+		isTree:  fakeIsTree,
+		remotes: func(context.Context, string, string) ([]string, error) { return nil, nil },
+	}
 	for _, tt := range tests {
 		t.Run(tt.dir+" "+tt.args, func(t *testing.T) {
 			c := gitInvocation{dir: tt.dir, sub: "checkout", args: strings.Fields(tt.args)}
@@ -2996,6 +3029,17 @@ func TestGitDiscardLookups(t *testing.T) {
 		{"which git 2>&1 >x.sh", true},
 		{"$(which git) stash clear", true},
 		{"G=$(which git); $G stash clear", true},
+		{"$(command -v git) stash clear", true},
+		{`"$(command -v git)" stash clear`, true},
+		{"`command -v git` stash clear", true},
+		{"sudo $(command -v git) stash clear", true},
+		{"G=$(command -v git); $G stash clear", true},
+		{`"$GIT" stash clear`, true},
+		{"${GIT:-git} stash drop", true},
+		{command: "$(command -v git) status"},
+		{command: `"$(command -v git)" --version`},
+		{command: `"$PAGER" README.md`},
+		{command: "$EDITOR notes.txt"},
 		{"which git | xargs -I{} {} stash clear", true},
 		{"which git > g", true},
 		{"{ which git; } | sh", true},
@@ -3089,6 +3133,351 @@ func TestGitDiscardInterpreterHeredoc(t *testing.T) {
 	}
 }
 
+// TestGitDiscardScriptGit pins how a script in another language is judged
+// by its words (readScriptGit): one whose git call has a subcommand this
+// guard judges, read past git's global options, is a git call whose
+// subcommand belt cannot see, so only a clean tree passes it, counting
+// ignored files only when the subcommand may delete or overwrite one, with
+// no tree at all when it names a way to run git elsewhere, and none when it
+// may drop stash entries. A script whose git calls only read, list stash
+// entries or worktrees, or stand near a code word that is no subcommand of
+// theirs, passes on any tree. A runner behind a launcher is read too. The
+// fixtures are a clean tree, one whose ignored files git status --ignored
+// lists, and a dirty one.
+func TestGitDiscardScriptGit(t *testing.T) {
+	const repo = "github.com/mad01/thismoon"
+	py := func(body string) string { return "cd /repo && python3 - <<'EOF'\n" + body + "\nEOF" }
+	type verdict struct{ clean, ignored, dirty bool }
+	discard := verdict{ignored: true, dirty: true} // a discard that may overwrite an ignored file
+	anyTree := verdict{clean: true, ignored: true, dirty: true}
+	tests := []struct {
+		name    string
+		command string
+		deny    verdict
+	}{
+		{
+			name:    "a Python list call",
+			command: py("import subprocess\nsubprocess.run([\"git\", \"reset\", \"--hard\"])"),
+			deny:    discard,
+		},
+		{
+			name:    "a Python shell string that clears the stash",
+			command: py("import subprocess\nsubprocess.run(\"git stash clear\", shell=True)"),
+			deny:    anyTree,
+		},
+		{
+			name:    "os.system",
+			command: py("import os\nos.system('git checkout -- .')"),
+			deny:    discard,
+		},
+		{
+			name:    "a from import",
+			command: py("from subprocess import run\nrun(['/usr/bin/git', 'clean', '-fd'])"),
+			deny:    discard,
+		},
+		{
+			name: "asyncio",
+			command: py(
+				"import asyncio\nasyncio.run(asyncio.create_subprocess_exec('git', 'reset', '--hard'))",
+			),
+			deny: discard,
+		},
+		{
+			name:    "GitPython",
+			command: `cd /repo && python3 -c 'import git; git.Repo(".").git.reset("--hard")'`,
+			deny:    discard,
+		},
+		{
+			name:    "the sh library",
+			command: `cd /repo && python3 -c 'import sh; sh.git.reset("--hard")'`,
+			deny:    discard,
+		},
+		{
+			name: "the call's words built before git",
+			command: py(
+				"import subprocess\nargs = ['reset', '--hard']\nsubprocess.run(['git', *args])",
+			),
+			deny: discard,
+		},
+		{
+			name:    "deno eval",
+			command: `cd /repo && deno eval 'new Deno.Command("git",{args:["reset","--hard"]}).outputSync()'`,
+			deny:    discard,
+		},
+		{
+			name:    "php -r",
+			command: `cd /repo && php -r 'system("git reset --hard");'`,
+			deny:    discard,
+		},
+		{
+			name:    "lua -e",
+			command: `cd /repo && lua -e 'os.execute("git reset --hard")'`,
+			deny:    discard,
+		},
+		{
+			name:    "an awk program",
+			command: `cd /repo && awk 'BEGIN{system("git reset --hard")}'`,
+			deny:    discard,
+		},
+		{
+			name:    "a script on a file descriptor",
+			command: "cd /repo && python3 /dev/fd/3 3<<'EOF'\nimport os\nos.system('git reset --hard')\nEOF",
+			deny:    discard,
+		},
+		{
+			name:    "a script echo pipes into php",
+			command: `cd /repo && echo '<?php system("git reset --hard");' | php`,
+			deny:    discard,
+		},
+		{
+			name:    "a php here-string",
+			command: `cd /repo && php <<< '<?php system("git reset --hard");'`,
+			deny:    discard,
+		},
+		{
+			name: "a call in another directory",
+			command: py("import subprocess\n" +
+				"subprocess.run(['git', 'reset', '--hard'], cwd='/elsewhere')"),
+			deny: anyTree,
+		},
+		{
+			name:    "a cd in a shell string",
+			command: py("import os\nos.system('cd /elsewhere && git reset --hard')"),
+			deny:    anyTree,
+		},
+		{
+			name: "git run through -C",
+			command: py(
+				"import subprocess\nsubprocess.run(['git', '-C', '/x', 'reset', '--hard'])",
+			),
+			deny: anyTree,
+		},
+		{
+			name:    "a node heredoc",
+			command: "cd /repo && node <<'EOF'\nrequire('child_process').execSync('git reset --hard')\nEOF",
+			deny:    discard,
+		},
+		{
+			// cat runs beside it, and any command there may change the files.
+			name:    "a script piped from cat",
+			command: "cd /repo && cat <<'EOF' | python3 -\nimport os\nos.system('git reset --hard')\nEOF",
+			deny:    anyTree,
+		},
+		{
+			name:    "an inline -c script",
+			command: `cd /repo && python3 -c 'import os; os.system("git restore .")'`,
+			deny:    discard,
+		},
+		{
+			name:    "a perl -e script",
+			command: `cd /repo && perl -e 'system("git reset --hard")'`,
+			deny:    discard,
+		},
+		{
+			// A script that names git reset may run it, whatever starts it.
+			name:    "a script that names git reset with no process call",
+			command: py("import json\nprint(json.dumps({'cmd': 'git reset --hard'}))"),
+			deny:    discard,
+		},
+		{
+			name:    "a stash push",
+			command: py("import subprocess\nsubprocess.run(['git', 'stash'])"),
+			deny:    verdict{dirty: true},
+		},
+		{
+			name:    "an rm that keeps ignored files",
+			command: `cd /repo && python3 -c 'import subprocess; subprocess.run(["git", "rm", "-r", "--cached", "x"])'`,
+			deny:    verdict{dirty: true},
+		},
+		{
+			name: "a read-only git call",
+			command: py(
+				"import subprocess\nprint(subprocess.check_output(['git', 'log', '-1']))",
+			),
+		},
+		{
+			name:    "a read-only call with a cwd",
+			command: `cd /repo && python3 -c 'import subprocess; subprocess.run(["git","log","-1"], cwd=".")'`,
+		},
+		{
+			name:    "a node read-only call",
+			command: `cd /repo && node -e 'console.log(require("child_process").execSync("git log -1 --format=%H").toString())'`,
+		},
+		{
+			name: "a bash -c in a script that names git",
+			command: py(
+				"import subprocess\nsubprocess.run(['bash', '-c', 'ls'])\nprint('see git log')",
+			),
+		},
+		{
+			name:    "a script that starts a process but names no git",
+			command: py("import subprocess\nsubprocess.run(['ls', '-la'])"),
+		},
+		{
+			name:    "a script that names git with a reading subcommand",
+			command: py("import os\nprint(\"see git status\", os.path.sep)"),
+		},
+		{
+			name: "a judged word far from git",
+			command: py(
+				"import subprocess\nsha = subprocess.check_output(['git', 'rev-parse', 'HEAD'])\nprint(sha)\nprint('one two three four five six seven eight')\nconfig = {}",
+			),
+		},
+		{
+			name:    "a script file belt does not read",
+			command: "cd /repo && python3 tools/reset.py --hard",
+		},
+		{
+			name:    "a program that runs no code",
+			command: "cd /repo && grep -e 'git reset --hard' docs/notes.md",
+		},
+		{
+			name:    "the arguments a module gets",
+			command: `cd /repo && python3 -m pytest -k "git and checkout"`,
+		},
+		{
+			name:    "awk's data file after a program file",
+			command: "cd /repo && awk -f count.awk 'git checkout'",
+		},
+		{
+			name:    "a perl one-liner with code in an option cluster",
+			command: "cd /repo && perl -ne 'system(\"git checkout -- .\")' list.txt",
+			deny:    discard,
+		},
+		{
+			name:    "awk's program after a field separator",
+			command: "cd /repo && awk -F, '{system(\"git checkout -- \" $1)}' files.csv",
+			deny:    discard,
+		},
+		{
+			name: "git's global options before the subcommand",
+			command: py("import subprocess\nsubprocess.run([\"git\",\"-c\",\"user.name=ci\"," +
+				"\"-c\",\"user.email=ci@example.com\",\"checkout\",\"-f\",\"main\"])"),
+			deny: anyTree,
+		},
+		{
+			name: "git's flags before the subcommand",
+			command: py(
+				"import subprocess\nsubprocess.run(['git', '--no-pager', '--literal-pathspecs', 'reset', '--hard'])",
+			),
+			deny: discard,
+		},
+		{
+			name: "the call's words added to a list",
+			command: py(
+				"import subprocess\nargs = ['reset', '--hard']\nsubprocess.run(['git'] + args)",
+			),
+			deny: discard,
+		},
+		{
+			name:    "an object key between git and its words",
+			command: `cd /repo && node -e 'require("child_process").spawnSync("git", {args: ["reset", "--hard"]})'`,
+			deny:    discard,
+		},
+		{
+			name: "a pandas merge next to a reading git call",
+			command: py("import subprocess\nimport pandas as pd\n" +
+				"sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'])\n" +
+				"df = left.merge(right, on='id')"),
+		},
+		{
+			name: "a function named clean next to a reading git call",
+			command: py("import subprocess\n" +
+				"log = subprocess.check_output(['git', 'log', '-1'])\ndef clean(rows):\n    return rows"),
+		},
+		{
+			name: "a JavaScript switch next to a reading git call",
+			command: `cd /repo && node -e 'const out = require("child_process").execSync("git log -1").toString(); ` +
+				`switch (out.length) { case 0: break; }'`,
+		},
+		{
+			name: "a stash list",
+			command: py(
+				"import subprocess\nprint(subprocess.check_output(['git', 'stash', 'list']))",
+			),
+		},
+		{
+			name:    "a stash show",
+			command: `cd /repo && python3 -c 'import os; os.system("git stash show -p")'`,
+		},
+		{
+			name: "a worktree list",
+			command: py(
+				"import subprocess\nsubprocess.run(['git', 'worktree', 'list', '--porcelain'])",
+			),
+		},
+		{
+			name:    "a stash drop after a stash list",
+			command: py("import os\nos.system('git stash list')\nos.system('git stash drop')"),
+			deny:    anyTree,
+		},
+		{
+			name:    "tsx behind npx",
+			command: `cd /repo && npx tsx -e 'require("child_process").execSync("git reset --hard")'`,
+			deny:    discard,
+		},
+		{
+			name:    "tsx behind bunx",
+			command: `cd /repo && bunx tsx -e 'require("child_process").execSync("git reset --hard")'`,
+			deny:    discard,
+		},
+		{
+			name:    "tsx behind pnpm exec",
+			command: `cd /repo && pnpm exec tsx -e 'require("child_process").execSync("git reset --hard")'`,
+			deny:    discard,
+		},
+		{
+			name:    "python behind poetry run",
+			command: `cd /repo && poetry run python -c 'import os; os.system("git reset --hard")'`,
+			deny:    discard,
+		},
+		{
+			name:    "python behind pipenv run",
+			command: `cd /repo && pipenv run python -c 'import os; os.system("git reset --hard")'`,
+			deny:    discard,
+		},
+		{
+			name:    "python behind xargs",
+			command: `cd /repo && xargs -n1 python3 -c 'import os; os.system("git reset --hard")' < list.txt`,
+			deny:    discard,
+		},
+		{
+			name:    "a module behind poetry run",
+			command: `cd /repo && poetry run python -m pytest -k "git and reset"`,
+		},
+	}
+	fixtures := map[string]discardFixture{
+		"clean":   {repo: repo},
+		"ignored": {repo: repo, ignoredDirty: map[string]bool{"/repo": true}},
+		"dirty":   {repo: repo, dirty: map[string]bool{"/repo": true}},
+	}
+	for name, fixture := range fixtures {
+		for _, tt := range tests {
+			t.Run(name+"/"+tt.name, func(t *testing.T) {
+				want := map[string]bool{
+					"clean": tt.deny.clean, "ignored": tt.deny.ignored, "dirty": tt.deny.dirty,
+				}[name]
+				var warned []string
+				g := newDiscardGuard(config.Config{}, fixture, &warned)
+				d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: "/repo"})
+				switch {
+				case want && d == nil:
+					t.Fatalf("Check(%q) = allow, want deny", tt.command)
+				case !want && d != nil:
+					t.Fatalf("Check(%q) = %q, want allow", tt.command, d.Reason)
+				case d != nil && !strings.Contains(d.Reason, scriptGitHint):
+					t.Fatalf(
+						"Check(%q) = %q, want the hint %q",
+						tt.command,
+						d.Reason,
+						scriptGitHint,
+					)
+				}
+			})
+		}
+	}
+}
+
 // TestGitDiscardIgnoredInWayWiring pins that a discard on a clean tree
 // denies when it writes over an ignored file (GitDiscard.ignored), with
 // ignoredRule, and that a status read with --ignored skips that read.
@@ -3105,5 +3494,258 @@ func TestGitDiscardIgnoredInWayWiring(t *testing.T) {
 	}
 	if d := g.Check(Input{Event: EventBash, Command: "git clean -fdx", Cwd: "/repo"}); d != nil {
 		t.Fatalf("Check(clean -fdx on a tree --ignored reads clean) = %q, want allow", d.Reason)
+	}
+}
+
+// TestGitDiscardPlainMoveWiring pins how a plain move (readPlainMove) is
+// decided: a checkout, switch, merge or reset --keep that overwrites an
+// ignored file (GitDiscard.moved) denies with moveRule on any tree, one
+// that keeps ignored files or writes from HEAD alone never asks, a
+// directory belt cannot name denies, and allow_repos and soft mode pass.
+func TestGitDiscardPlainMoveWiring(t *testing.T) {
+	const repo = "github.com/mad01/thismoon"
+	inWay := discardFixture{repo: repo, ignoredInWay: map[string]bool{"/repo": true}}
+	tests := []struct {
+		command  string
+		wantDeny bool
+	}{
+		// The fixture's trees are main, HEAD, @{-1} and origin/main
+		// (fakeTrees); a checkout of any other word reads as a path.
+		{"git checkout main", true},
+		{"git switch other", true},
+		{"git checkout -q -m main", true},
+		{"git checkout -", true},
+		{"git checkout -b new origin/main", true},
+		{"git merge other", true},
+		{"git merge --ff-only origin/main", true},
+		{"git merge", true},
+		{"git reset --keep other", true},
+		{"git reset --soft --keep other", true},
+		{"git -C \"$D\" switch main", true},
+		{"git -C \"$D\" merge main", true},
+		{"git merge --frobnicate other", true},
+		{"git pull", true},
+		{"git pull --rebase", true},
+		{"git pull . other", true},
+		{"git pull origin other", true},
+		{"git pull https://example.com/x.git main", true},
+		{"git rebase", true},
+		{"git rebase other", true},
+		{"git rebase -i --onto other main", true},
+		{"git cherry-pick other", true},
+		{"git cherry-pick main..other", true},
+		{"git revert --no-edit other", true},
+		{"git cherry-pick --stdin", true},
+		{command: "git rebase --continue"},
+		{command: "git rebase --quit"},
+		{command: "git rebase --edit-todo"},
+		{command: "git rebase --show-current-patch"},
+		{command: "git cherry-pick --continue"},
+		{command: "git revert --quit"},
+		{command: "git checkout --no-overwrite-ignore main"},
+		{command: "git switch --no-overwrite-i other"},
+		{command: "git merge --no-overwrite-ignore other"},
+		{command: "git checkout -b new"},
+		{command: "git switch -c new"},
+		{command: "git checkout --orphan new"},
+		{command: "git reset --keep"},
+		{command: "git reset --keep --soft other"},
+		{command: "git merge --continue"},
+		{command: "git merge --quit"},
+		{command: "# git checkout main"},
+		{command: "git status"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			var warned []string
+			g := newDiscardGuard(config.Config{}, inWay, &warned)
+			d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: "/repo"})
+			switch {
+			case tt.wantDeny && d == nil:
+				t.Fatalf("Check(%q) = allow, want deny", tt.command)
+			case !tt.wantDeny && d != nil:
+				t.Fatalf("Check(%q) = %q, want allow", tt.command, d.Reason)
+			case d != nil && !strings.Contains(d.Reason, moveRule):
+				t.Fatalf("Check(%q) = %q, want %q", tt.command, d.Reason, moveRule)
+			}
+		})
+	}
+	exempt := config.Config{Guards: map[string]config.Toggle{
+		GitDiscardID: {AllowRepos: []string{repo}},
+	}}
+	soft := config.Config{Guards: map[string]config.Toggle{GitDiscardID: {Mode: config.ModeSoft}}}
+	for name, cfg := range map[string]config.Config{"exempt": exempt, "soft": soft} {
+		var warned []string
+		g := newDiscardGuard(cfg, inWay, &warned)
+		if d := g.Check(Input{Event: EventBash, Command: "git switch other", Cwd: "/repo"}); d != nil {
+			t.Fatalf("%s: Check(git switch other) = %q, want allow", name, d.Reason)
+		}
+		if name == "soft" && len(warned) != 1 {
+			t.Fatalf("soft: warnings = %q, want one", warned)
+		}
+	}
+	var warned []string
+	clear := newDiscardGuard(config.Config{}, discardFixture{repo: repo}, &warned)
+	for _, command := range []string{
+		"git checkout main", "git merge other", "git reset --keep x", "git pull",
+		"git pull --rebase", "git rebase origin/main", "git cherry-pick x", "git revert x",
+	} {
+		if d := clear.Check(Input{Event: EventBash, Command: command, Cwd: "/repo"}); d != nil {
+			t.Fatalf("Check(%q) with nothing in the way = %q, want allow", command, d.Reason)
+		}
+	}
+}
+
+// TestWorkSubcommands holds workSubcommands, the table a script's words are
+// read against (readScriptGit), to the readers of the rules that guard
+// uncommitted work and stash entries: a subcommand is in it exactly when
+// discards, stashDrops or readPlainMove judges some call of it, with words a
+// command in front of git may hand over.
+func TestWorkSubcommands(t *testing.T) {
+	probes := [][]string{
+		nil,
+		{"x"},
+		{"."},
+		{"--hard"},
+		{"-f"},
+		{"--keep", "x"},
+		{"remove", "x"},
+		{"drop"},
+		{"expire", "--expire=now", "--all"},
+		{"--abort"},
+	}
+	judged := func(sub string) bool {
+		for _, args := range probes {
+			c := gitInvocation{dir: "/repo", sub: sub, args: args}
+			_, moves := readPlainMove(c)
+			if discards(c, true) || stashDrops(c, true) || moves {
+				return true
+			}
+		}
+		return false
+	}
+	subs := maps.Clone(gitBuiltins)
+	maps.Copy(subs, workSubcommands)
+	for sub := range subs {
+		if got := judged(sub); got != workSubcommands[sub] {
+			t.Errorf("a reader judges %s: %v, workSubcommands holds it: %v",
+				sub, got, workSubcommands[sub])
+		}
+	}
+}
+
+// TestGitDiscardCommandWord pins how the guard finds the command a step
+// runs before it judges it as git: past xargs and the wrappers, with the
+// words env -S or sudo -s hand on as text split again, and with a command
+// name the shell builds from an expansion read as what it names. An
+// expansion is that program when the line assigns nothing to the variable,
+// sources, evals and sets -a nothing, and the guard's environment holds a
+// value with no git past its first word that names git, an interpreter, a
+// shell or a program that runs nothing it is handed (`uv run` runs the
+// program after it), when it looks such a program up, or when its last
+// path part is literal; any other stays git. An interpreter's script is
+// read, a shell's -c script is walked as a named shell's, and a name belt
+// cannot tell that is handed words but no git subcommand denies. env may
+// set what git reads, so a git call behind env -S passes on no tree; text
+// sudo -s hands a shell that may run more than one command runs where belt
+// cannot tell. A named shell or a step that may change files before the
+// call voids the clean tree's pass, as for git itself.
+func TestGitDiscardCommandWord(t *testing.T) {
+	env := map[string]string{
+		"GO": "/usr/local/go/bin/go", "DOCKER": "docker", "GIT_BIN": "/usr/bin/git",
+		"SHELL_BIN": "/bin/zsh", "RUNNER": "sudo", "WRAPPED": "nice -n 5 git", "TOOLS": "uv run",
+		"PYTHON": "/usr/bin/python3", "SHELL": "/bin/zsh",
+	}
+	const pyReset = `-c 'import os; os.system("git reset --hard")'`
+	const nodeReset = `-e 'require("child_process").execSync("git reset --hard")'`
+	tests := []struct {
+		command           string
+		denyClean, denies bool
+	}{
+		// An expansion that names an interpreter runs its script, which is
+		// read; one belt cannot name and that gets no git subcommand denies.
+		{command: `"$VIRTUAL_ENV/bin/python" ` + pyReset, denies: true},
+		{command: `"$PYTHON" ` + pyReset, denies: true},
+		{command: `$(which python3) ` + pyReset, denyClean: true, denies: true},
+		{command: `"$(command -v node)" ` + nodeReset, denyClean: true, denies: true},
+		{command: `"$PYTHON" -c 'import subprocess; subprocess.run(["git", "log", "-1"])'`},
+		{command: `"$PYTHON" tools/build.py`},
+		{command: `"$NO_SUCH_PYTHON" ` + pyReset, denyClean: true, denies: true},
+		{command: `"$NO_SUCH_TOOL" --version`, denyClean: true, denies: true},
+		// An expansion that names a shell runs its -c text, walked as a
+		// named shell's.
+		{command: `"$SHELL" -c "git stash clear"`, denyClean: true, denies: true},
+		{command: `"$SHELL" -lc "git stash clear"`, denyClean: true, denies: true},
+		{command: `$SHELL -ic 'git reset --hard'`, denyClean: true, denies: true},
+		{command: `"$X/bin/bash" -c "git reset --hard"`, denyClean: true, denies: true},
+		{command: `"$SHELL" -c "cd /elsewhere && git reset --hard"`, denyClean: true, denies: true},
+		{command: `"$SHELL" -c "git status"`},
+		{command: `bash -c "git reset --hard"`, denyClean: true, denies: true},
+		{command: `zsh -ic 'git reset --hard'`, denyClean: true, denies: true},
+		{command: `"$NO_SUCH_SHELL" -c "git stash clear"`, denyClean: true, denies: true},
+		// A file the command sources or evals may set any variable.
+		{command: `. ./env.sh && "$GO" reset --hard`, denyClean: true, denies: true},
+		{command: `eval "$(cat env.sh)"; "$GO" reset --hard`, denyClean: true, denies: true},
+		{command: `source env.sh; "$DOCKER" stash drop`, denyClean: true, denies: true},
+		{command: `set -a; "$DOCKER" stash drop`, denyClean: true, denies: true},
+		{
+			command:   `for i in 1 2; do "$GO" reset --hard; . ./env.sh; done`,
+			denyClean: true,
+			denies:    true,
+		},
+		{command: `set -o allexport; "$GO" reset --hard`, denyClean: true, denies: true},
+		{command: `echo --hard | xargs "$GIT" reset`, denies: true},
+		{command: `echo --hard | xargs -n1 "$GIT" reset`, denies: true},
+		{command: `env -S "git reset --hard"`, denyClean: true, denies: true},
+		{command: `env -S "$GIT reset --hard"`, denyClean: true, denies: true},
+		{command: `env -S'git reset --hard'`, denies: true},
+		{command: `env --split-string='git stash clear'`, denyClean: true, denies: true},
+		{command: `echo x | xargs env -S "git reset --hard"`, denyClean: true, denies: true},
+		{command: `env -S "git status"`},
+		{command: `sudo -s "cd /elsewhere && git reset --hard"`, denyClean: true, denies: true},
+		{command: `"$GO" clean -cache`},
+		{command: `"$DOCKER" stash drop`},
+		{command: `$DOCKER stash drop`},
+		{command: `${DOCKER} stash drop`},
+		{command: `$(command -v go) clean -cache`},
+		{command: "`which docker` stash drop"},
+		{command: `"$(type -p docker)" stash drop`},
+		{command: `"$GIT_BIN" stash clear`, denyClean: true, denies: true},
+		{command: `"$WRAPPED" stash clear`, denyClean: true, denies: true},
+		{command: `$RUNNER stash clear`, denyClean: true, denies: true},
+		{command: `$TOOLS stash clear`},
+		{command: `"$SHELL_BIN" stash clear`, denyClean: true, denies: true},
+		{command: `"$UNSET" stash clear`, denyClean: true, denies: true},
+		{command: `DOCKER=git; "$DOCKER" stash drop`, denyClean: true, denies: true},
+		{command: `export DOCKER; "$DOCKER" stash drop`, denyClean: true, denies: true},
+		{command: `read -r GO; "$GO" clean -fdx`, denyClean: true, denies: true},
+		{command: `"${DOCKER:-git}" stash drop`, denyClean: true, denies: true},
+		{command: `$(command -v git) stash clear`, denyClean: true, denies: true},
+		{command: `$(command -v "$X") stash clear`, denyClean: true, denies: true},
+		{command: `$(command -v go; echo git) stash clear`, denyClean: true, denies: true},
+	}
+	const repo = "github.com/mad01/thismoon"
+	fixtures := map[string]discardFixture{
+		"clean": {repo: repo, env: env},
+		"dirty": {repo: repo, env: env, dirty: map[string]bool{"/repo": true}},
+	}
+	for name, fixture := range fixtures {
+		for _, tt := range tests {
+			t.Run(name+"/"+tt.command, func(t *testing.T) {
+				var warned []string
+				g := newDiscardGuard(config.Config{}, fixture, &warned)
+				d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: "/repo"})
+				want := tt.denies
+				if name == "clean" {
+					want = tt.denyClean
+				}
+				switch {
+				case want && d == nil:
+					t.Fatalf("Check(%q) = allow, want deny", tt.command)
+				case !want && d != nil:
+					t.Fatalf("Check(%q) = %q, want allow", tt.command, d.Reason)
+				}
+			})
+		}
 	}
 }

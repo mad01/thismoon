@@ -39,12 +39,15 @@ func (g *GitDiscard) sortCheckoutOperands(
 
 // sortOperands sorts the words of a checkout without `--` in dir (see
 // sortCheckoutOperands), its options read as git reads them (readGitWords).
-// A first operand belt cannot look up (a word git may read past plainRef, a
-// directory belt cannot name, a lookup past the budget) reads as a path.
-// Alone that is the wider reading, since a switch drops nothing; in patch
-// mode or with more operands git may restore from it instead, so the error
-// says the proof cannot vouch for the paths. Words readGitWords refuses stay
-// as written, and the error says the same.
+// A lone operand that names no tree-ish but a remote-tracking branch git
+// creates a local one from (guessesBranch) stays as written: a branch
+// switch, judged as a plain move. A first operand belt cannot look up (a
+// word git may read past plainRef, a directory belt cannot name, a lookup
+// past the budget) reads as a path. Alone that is the wider reading of what
+// it drops, since a switch keeps local changes; in patch mode or with more
+// operands git may restore from it instead, so the error says the proof
+// cannot vouch for the paths. Words readGitWords refuses stay as written,
+// and the error says the same.
 func (g *GitDiscard) sortOperands(
 	ctx context.Context,
 	dir string,
@@ -63,6 +66,9 @@ func (g *GitDiscard) sortOperands(
 		first = "@{-1}"
 	}
 	tree, known := g.lookupTree(ctx, dir, first)
+	if !tree && known && len(operands) == 1 && g.guessesBranch(ctx, dir, first, w) {
+		return args, nil
+	}
 	switch {
 	case tree && len(operands) == 1:
 		return args, nil
