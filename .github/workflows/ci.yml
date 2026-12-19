@@ -23,8 +23,6 @@ jobs:
     outputs:
       components: ${{ steps.matrix.outputs.components }}
       has_components: ${{ steps.matrix.outputs.has_components }}
-      swift_components: ${{ steps.matrix.outputs.swift_components }}
-      has_swift: ${{ steps.matrix.outputs.has_swift }}
       has_mods: ${{ steps.filter.outputs.mods }}
       has_webkit: ${{ steps.filter.outputs.webkit }}
     steps:
@@ -129,9 +127,6 @@ jobs:
         with:
           filters: .github/filters.generated.yml
 
-      # Swift components (a Package.swift beside the Makefile) split into
-      # their own matrix: the Go toolchain steps don't apply to them and
-      # they need a macOS runner.
       - name: Build component matrix
         id: matrix
         env:
@@ -140,23 +135,16 @@ jobs:
           all=$(for dir in services/*/ tools/*/; do
             [ -f "${dir}Makefile" ] && echo "${dir%/}"
           done | jq -R . | jq -sc .)
-          all_swift=$(for dir in services/*/ tools/*/; do
-            [ -f "${dir}Makefile" ] && [ -f "${dir}Package.swift" ] && echo "${dir%/}"
-          done | jq -R . | jq -sc .)
           if echo "$CHANGES" | jq -e 'index("fanout")' > /dev/null; then
-            changed="$all"
+            components="$all"
           else
             # mods and webkit are filters of their own (each drives its own
             # job), not component directories, so they never enter the Go matrix.
-            changed=$(echo "$CHANGES" | jq -c '. - ["mods", "webkit"]')
+            components=$(echo "$CHANGES" | jq -c '. - ["mods", "webkit"]')
           fi
-          components=$(echo "$changed" | jq -c --argjson swift "$all_swift" '. - $swift')
-          swift_components=$(echo "$changed" | jq -c --argjson swift "$all_swift" 'map(select(IN($swift[])))')
           echo "components=$components" >> "$GITHUB_OUTPUT"
           echo "has_components=$(echo "$components" | jq 'length > 0')" >> "$GITHUB_OUTPUT"
-          echo "swift_components=$swift_components" >> "$GITHUB_OUTPUT"
-          echo "has_swift=$(echo "$swift_components" | jq 'length > 0')" >> "$GITHUB_OUTPUT"
-          echo "matrix: go=$components swift=$swift_components"
+          echo "matrix: $components"
 
   component:
     name: ${{ matrix.component }}
@@ -232,36 +220,6 @@ jobs:
         with:
           scope: ${{ matrix.component }}
           save: "true"
-
-  component-swift:
-    name: ${{ matrix.component }}
-    needs: changes
-    if: needs.changes.outputs.has_swift == 'true'
-    # Swift components target macOS APIs; build and test on the platform
-    # they ship to instead of standing up Swift on Linux.
-    runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        component: ${{ fromJSON(needs.changes.outputs.swift_components) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Test
-        env:
-          COMPONENT: ${{ matrix.component }}
-        run: make -C "$COMPONENT" test
-
-      # make test regenerates codegenned sources before running, so a stale
-      # committed copy would pass silently — fail the PR if regeneration
-      # changed what is checked in.
-      - name: Generated files are committed
-        run: git diff --exit-code tools/toss-bin/Sources/TossBinCore/OperatingDoc.generated.swift
-
-      - name: Build
-        env:
-          COMPONENT: ${{ matrix.component }}
-        run: make -C "$COMPONENT" build
 
   # Mods are Claude Code plugin modules, not components (docs/adr/0021): no
   # Go, no release line. The runner has no Claude Code binary, so `claude
@@ -517,7 +475,6 @@ jobs:
     needs:
       - changes
       - component
-      - component-swift
       - mods
       - webkit
       - present-kind

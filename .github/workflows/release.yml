@@ -212,20 +212,13 @@ jobs:
       # darwin/arm64 only — the platform targets macOS (docs/adr/0007).
       # cgo stays off except for csl, whose tree-sitter grammars compile as
       # C; the runner is already darwin/arm64 so no cross-compile happens.
-      # Swift components (a Package.swift in the component dir) build with
-      # the runner's Swift toolchain; their version is baked into source by
-      # release-please's generic updater, so no ldflags injection.
       # checksums.txt covers every tarball so a single cosign verify-blob
       # vouches for all artifacts of the release.
       - name: Build platform tarballs
         run: |
-          # Go components name the binary after the sole cmd/ subdir, which can
+          # Components name the binary after the sole cmd/ subdir, which can
           # differ from the component dir.
-          # Swift components have no cmd/ and keep the component dir name.
-          name=$(basename "$COMPONENT_PATH")
-          if [ -d "${COMPONENT_PATH}/cmd" ]; then
-            name=$(basename "$(find "${COMPONENT_PATH}/cmd" -mindepth 1 -maxdepth 1 -type d | head -1)")
-          fi
+          name=$(basename "$(find "${COMPONENT_PATH}/cmd" -mindepth 1 -maxdepth 1 -type d | head -1)")
           version="${TAG##*/}"
           short_sha=$(git rev-parse --short HEAD)
           buildinfo="github.com/mad01/thismoon/buildinfo"
@@ -239,17 +232,9 @@ jobs:
           for platform in darwin/arm64; do
             goos="${platform%/*}"
             goarch="${platform#*/}"
-            if [ -f "${COMPONENT_PATH}/Package.swift" ]; then
-              # make build regenerates codegenned sources (e.g. toss-bin's
-              # embedded operating doc) before compiling, so a stale
-              # committed copy can never ship in a release.
-              make -C "$COMPONENT_PATH" build
-              cp "${COMPONENT_PATH}/.build/release/${name}" "dist/${name}"
-            else
-              CGO_ENABLED="$cgo" GOOS="$goos" GOARCH="$goarch" \
-                go build -trimpath -ldflags "$ldflags" \
-                -o "dist/${name}" "./${COMPONENT_PATH}/cmd/${name}"
-            fi
+            CGO_ENABLED="$cgo" GOOS="$goos" GOARCH="$goarch" \
+              go build -trimpath -ldflags "$ldflags" \
+              -o "dist/${name}" "./${COMPONENT_PATH}/cmd/${name}"
             tar -C dist -czf "dist/${name}_${version}_${goos}_${goarch}.tar.gz" "$name"
             # A component with a server.json lists its MCP server in the MCP
             # registry: pack the same binary as an MCPB bundle and fill the

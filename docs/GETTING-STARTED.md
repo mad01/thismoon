@@ -82,7 +82,6 @@ every component below:
 | status | `status` | `status/` |
 | suspenders | `suspenders` | `suspenders/` |
 | t-man | `t-man` | `t-man/` |
-| toss-bin | `toss-bin` | `toss-bin/` |
 | worklog | `worklog` | `worklog/` |
 
 That is every proven component from the [README](../README.md) tables plus
@@ -348,8 +347,8 @@ you want them):
 | `status.this` | status | 7426 |
 
 The names are whatever your `routes.toml` says; each recipe fixes its
-service's port. The CLI tools (belt, humanizer, suspenders, t-man, toss-bin,
-worklog) sit in `~/code/bin`.
+service's port. The CLI tools (belt, humanizer, suspenders, t-man, worklog)
+sit in `~/code/bin`.
 
 A `<name>.this` address needs d-man running; every service in the table
 above also answers on plain `http://localhost:<port>` with no d-man setup

@@ -7,6 +7,10 @@
 `kit/agentdoc` package. Decided after a five-reviewer design panel ran two
 rounds over the proposal.
 
+**Amended 2026-12-19:** toss-bin left the repo for its own,
+[mad01/toss-bin](https://github.com/mad01/toss-bin), so every component
+here now embeds its operating doc with `go:embed`.
+
 ## Context
 
 Coding agents are first-class users of the platform's MCP servers and CLI
