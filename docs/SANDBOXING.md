@@ -570,20 +570,21 @@ add its directory in the
 }
 ```
 
-Register the service with `srtspec run` as the program and mise's `latest`
-link as the binary:
+Register the service with `srtspec run` as the program and mise's `global`
+link as the binary. mise keeps that link in the install directory, pointed
+at the version `mise use -g` selected:
 
 ```sh
 t-man add --name events -- "$HOME/.local/share/mise/shims/srtspec" run \
   "$HOME/.config/srt/events.json" \
-  "$HOME/.local/share/mise/installs/events/latest/events" \
+  "$HOME/.local/share/mise/installs/events/global/events" \
   serve --port 7430 --workdir "$HOME/.local/share/events"
 ```
 
 The layer lists the whole install directory because a symlink resolves
-before the read check: `latest` and the version it points at both sit under
+before the read check: `global` and the version it points at both sit under
 that directory. A mise shim doesn't work as the binary inside the
-sandbox, so name the real path. After `mise upgrade`, `latest` points at
+sandbox, so name the real path. After `mise upgrade`, `global` points at
 the new version, and `t-man restart events` picks it up.
 
 ### flows: each step in its own sandbox
