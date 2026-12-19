@@ -53,8 +53,10 @@ Cross-source deps on anything that is not a platform foundation stay banned.
   "packages.t_man"]` unchanged; no recipe edits came out of this decision.
 - At the time of this decision, a machine consuming thismoon recipes without
   the private repo's t-man recipe failed validation, and the failure named
-  the missing prerequisite. See the amendment below: this no longer applies,
-  now that t-man ships from this repo.
+  the missing prerequisite. See the amendments below: this stopped applying
+  while t-man shipped from this repo (2026-08-29), and applies again since
+  t-man moved to its own repo (2026-12-19), with the `t-man` recipe source
+  in place of the private repo's recipe.
 - New machine-private needs get a companion recipe in the consuming repo, not
   a field in a public recipe. If field-level overlay pressure grows, that is
   a ralph feature request, not a layering exception.
@@ -73,7 +75,7 @@ foundation, still govern every recipe added since.
 `[[recipe_sources]]` stanza named `d-man`, so a recipe here or in a
 consuming repo that names `packages.d_man` in `depends_on` takes the
 cross-source exception again. The record lives on there too, as d-man
-ADR-0006.
+ADR-0006. t-man left the same day; the last amendment below covers it.
 
 This repo is also headed toward a public release, which flips the default
 assumption in the original Context. A fresh machine with no private consuming
@@ -167,3 +169,18 @@ grant, and a process inside srt cannot give a child more than it has
 (ADR-0063). Its registration names no `srt-run`, and keeps
 `packages.srtspec` in `depends_on`, since every sandboxed step launches
 through it.
+
+## Amendment (2026-12-19): t-man has its own repo
+
+t-man and its recipe left this repo for their own,
+[mad01/t-man](https://github.com/mad01/t-man), on the same day as d-man
+(see the note under the 2026-08-29 amendment). A machine consumes that
+recipe from a recipe source named `t-man`, so its identity is
+`t-man/t-man`, and the item key stays `packages.t_man`. The service
+recipes here keep `packages.t_man` in `depends_on`. That dependency is
+cross-source again, so the exception for platform foundations is
+load-bearing again, as it was before the 2026-08-29 amendment. A machine
+that consumes the service recipes needs the `t-man` source as well, and
+without it ralph validation fails on `packages.t_man`, the signal the
+Decision calls correct. srtspec stays in this repo, so dependencies on it
+stay same-source.

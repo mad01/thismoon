@@ -60,9 +60,9 @@ Machine-specific wiring is deliberately not here (docs/adr/0006):
 - MCP registration: the consuming repo's agent-sync `servers.json` (entry
   `moondb`, command `moondb mcp`, an HTTP client only)
 - the `moondb.this` route: `recipes/d-man/routes.toml` (`moondb` → 7433)
-- `depends_on = ["packages.t_man"]` references the dotfiles t-man recipe's
-  package key, so the merged config must include the dotfiles recipes for
-  validation to pass.
+- `depends_on = ["packages.t_man"]` references the package key of the t-man
+  recipe, which ships from its own repo (mad01/t-man), so the merged config
+  must load the `t-man` recipe source for validation to pass.
 
 ## Architecture
 

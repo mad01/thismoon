@@ -80,12 +80,19 @@ every component below:
 | speak | `speak` | `speak/` |
 | status | `status` | `status/` |
 | suspenders | `suspenders` | `suspenders/` |
-| t-man | `t-man` | `t-man/` |
 | worklog | `worklog` | `worklog/` |
 
 That is every proven component from the [README](../README.md) tables plus
 belt and suspenders. The other components release the same way, but they
 are still settling and aren't worth installing standalone yet.
+
+t-man, the launchd agent manager, lives in its own repo:
+[mad01/t-man](https://github.com/mad01/t-man). Its releases are tagged plain
+`vX.Y.Z`, so mise needs no alias and no `version_prefix` for it:
+
+```sh
+mise use -g github:mad01/t-man
+```
 
 Each alias installs into its own directory, so any number of components sit
 side by side, and `mise upgrade` re-resolves each one within its own
@@ -130,7 +137,8 @@ straight from your shell and serves until you stop it:
 | status | `status serve --port 7426` | 7426 |
 
 To keep a service running as a launchd agent, use
-[t-man](../tools/t-man/README.md), which installs from the alias table. Give
+[t-man](https://github.com/mad01/t-man), which installs with the
+`mise use -g github:mad01/t-man` line above. Give
 t-man the shim path (`$HOME/.local/share/mise/shims/<tool>`) and the command
 from the table. t-man bakes the resolved command into the launchd plist, and
 a versioned install path stays on the old build after `mise upgrade`:
@@ -201,7 +209,7 @@ An interactive setup that creates `~/.config/ralph/config.toml`. ralph is a
 dotfiles manager first, and the fleet rides on its package and recipe
 machinery, so init also asks where your dotfiles repo lives.
 
-### 3. Point ralph at this repo
+### 3. Point ralph at this repo, t-man and d-man
 
 Add to `~/.config/ralph/config.toml` (or to the config in your own dotfiles
 repo):
@@ -210,6 +218,12 @@ repo):
 [[recipe_sources]]
 name = "thismoon"
 url = "git@github.com:mad01/thismoon.git"
+ref = "main"
+update = true
+
+[[recipe_sources]]
+name = "t-man"
+url = "git@github.com:mad01/t-man.git"
 ref = "main"
 update = true
 
@@ -226,7 +240,15 @@ every recipe in it, merged under the identity `thismoon/<recipe>`. With
 applying; pin `ref` to a tag or commit to stay put. The clone runs over SSH,
 so the machine needs an SSH key registered with GitHub.
 
-The second stanza brings d-man, the `.this` front door, from its own repo.
+t-man ships its recipe from its own repo,
+[mad01/t-man](https://github.com/mad01/t-man), and every service recipe here
+depends on it (`packages.t_man`). The second stanza adds it, cached under
+`~/.config/ralph/sources/t-man` with the identity `t-man/t-man`. Without it,
+`ralph up` stops on a validation error that names `packages.t_man`. The
+source name must be `t-man`, because the recipe builds from that cache
+path.
+
+The third stanza brings d-man, the `.this` front door, from its own repo.
 Keep its name `d-man`: its recipe builds from
 `~/.config/ralph/sources/d-man`.
 
@@ -257,8 +279,8 @@ ralph up            # add --dry-run to preview
 
 What happens on this run:
 
-1. ralph pulls the source caches under `~/.config/ralph/sources/thismoon`
-   and `~/.config/ralph/sources/d-man`.
+1. ralph pulls the source caches under `~/.config/ralph/sources/thismoon`,
+   `~/.config/ralph/sources/t-man` and `~/.config/ralph/sources/d-man`.
 2. Each component builds with its own Makefile out of that cache and
    installs to `~/code/bin` (codesigned with a local identity when one is
    present; the `codesign` recipe creates it first, which prompts once for

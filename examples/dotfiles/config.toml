@@ -16,6 +16,16 @@ url = "git@github.com:mad01/thismoon.git"
 ref = "main"
 update = true
 
+# t-man, the launchd manager, ships its recipe from its own repo, merged as
+# t-man/t-man. Keep the name "t-man": the recipe builds from
+# ~/.config/ralph/sources/t-man. Every thismoon service recipe depends on its
+# packages.t_man item.
+[[recipe_sources]]
+name = "t-man"
+url = "git@github.com:mad01/t-man.git"
+ref = "main"
+update = true
+
 # d-man, the .this front door, ships its recipe from its own repo, merged as
 # d-man/d-man. Keep the name "d-man": the recipe builds from
 # ~/.config/ralph/sources/d-man. recipes/d-man/ here depends on its

@@ -203,9 +203,9 @@ Machine-specific wiring is deliberately not here:
   ```
 
 - the workflows under `~/.config/flows/`, with their grants.
-- `depends_on = ["packages.t_man"]` references the dotfiles t-man recipe's
-  package key: the merged config must include the dotfiles recipes for
-  validation to pass.
+- `depends_on = ["packages.t_man"]` references the package key of the t-man
+  recipe, which ships from its own repo (mad01/t-man): the merged config
+  must load the `t-man` recipe source for validation to pass.
 
 On hosts without d-man the page is at `http://localhost:7434/`; the
 `flows.this` route only applies where d-man runs.

@@ -43,9 +43,9 @@ Machine-specific wiring is deliberately not here:
 - MCP registration: the consuming repo's agent-sync `servers.json` (entry `events`, command
   `events mcp` — unsandboxed first-party code, HTTP client only)
 - the `events.this` route: `recipes/d-man/routes.toml` (`events` → 7430)
-- `depends_on = ["packages.t_man"]` references the dotfiles t-man recipe's
-  package key — the merged config must include the dotfiles recipes for
-  validation to pass.
+- `depends_on = ["packages.t_man"]` references the package key of the t-man
+  recipe, which ships from its own repo (mad01/t-man): the merged config
+  must load the `t-man` recipe source for validation to pass.
 
 ## Architecture
 

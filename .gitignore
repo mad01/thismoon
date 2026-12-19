@@ -27,7 +27,6 @@ tools/belt/belt
 tools/humanizer/humanizer
 tools/srtspec/srtspec
 tools/suspenders/suspenders
-tools/t-man/t-man
 tools/worklog/worklog
 evals/harness/harness
 # `go build ./evals/...` from the repo root writes the harness eval binary here

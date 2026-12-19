@@ -66,9 +66,11 @@ it describes is personal.
 Two components are the platform's foundations rather than peers: **t-man**
 runs every service as a launchd agent, and **d-man** gives each one its
 `<name>.this` address. They are the only recipes anything else may hard
-depend on across the source boundary. d-man lives in its own repo,
-[mad01/d-man](https://github.com/mad01/d-man), with its recipe beside it.
-
+depend on across the source boundary. Each lives in its own repo with its
+recipe beside it: [mad01/t-man](https://github.com/mad01/t-man) and
+[mad01/d-man](https://github.com/mad01/d-man). A machine that runs
+thismoon's service recipes adds the t-man repo as a second recipe source,
+named `t-man`, because every service recipe depends on it.
 ## The ralph vocabulary
 
 The recipes are written in ralph's terms. Five of them carry the whole
@@ -125,9 +127,12 @@ order is written down somewhere.
    not a sketch.
 3. **Declare your profiles**: `ralph profile set personal` (or `work`, or
    both). This writes `config.local.toml`, which stays out of git.
-4. **Add the thismoon and d-man sources** (the `[[recipe_sources]]`
-   stanzas in your `config.toml`) and run **`ralph up`**. Everything builds from source
-   into `~/code/bin`; services register with t-man.
+4. **Add the thismoon, t-man and d-man sources** (the `[[recipe_sources]]`
+   stanzas in your `config.toml`, shown in
+   [GETTING-STARTED.md](GETTING-STARTED.md), step 3) and run **`ralph up`**.
+   Everything builds from source into `~/code/bin`; services register with
+   t-man. Without the `t-man` source, validation fails on every service
+   recipe, since each one depends on `packages.t_man`.
 5. **The one sudo step**: write your `routes.toml` and register the d-man
    daemon ([GETTING-STARTED.md](GETTING-STARTED.md), step 6). Verify with
    `ralph doctor`, `t-man list`, and `status.this`.

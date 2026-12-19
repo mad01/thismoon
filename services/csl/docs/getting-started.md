@@ -283,9 +283,9 @@ the CLI and the MCP server cannot:
   plus a `/refresh` page showing each repo's last refresh outcome.
 - It gives you a browser search box with lexical, semantic, and hybrid modes.
 
-To keep it running, register it with [t-man](../../../tools/t-man/README.md),
-a launchd wrapper that installs the same way as csl (`mise tool-alias set
-t-man github:mad01/thismoon`, then `mise use -g "t-man[version_prefix=t-man/]"`):
+To keep it running, register it with [t-man](https://github.com/mad01/t-man),
+a launchd wrapper that lives in its own repo and installs with
+`mise use -g github:mad01/t-man`:
 
 ```sh
 t-man add --name csl-web -- "$HOME/.local/share/mise/shims/csl" web --port 7424

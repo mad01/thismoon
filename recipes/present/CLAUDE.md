@@ -61,9 +61,9 @@ Machine-specific wiring is deliberately not here:
 - the `present.this` route: `recipes/d-man/routes.toml` (`present` → 7423)
 - the MCP server's sandbox settings, `~/.config/srt/present.json` (see
   Sandbox containment below); the serve agent's ship here
-- `depends_on = ["packages.t_man"]` references the dotfiles t-man recipe's
-  package key — the merged config must include the dotfiles recipes for
-  validation to pass.
+- `depends_on = ["packages.t_man"]` references the package key of the t-man
+  recipe, which ships from its own repo (mad01/t-man): the merged config
+  must load the `t-man` recipe source for validation to pass.
 
 ## Sandbox containment
 
