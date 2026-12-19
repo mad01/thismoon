@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/mad01/thismoon/compare/csl/v1.1.0...csl/v2.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* move t-man to its own repo ([#757](https://github.com/mad01/thismoon/issues/757))
+
+### Features
+
+* move t-man to its own repo ([#757](https://github.com/mad01/thismoon/issues/757)) ([9b9adc6](https://github.com/mad01/thismoon/commit/9b9adc6692af7dfc4f986177500d838e428aee31))
+
 ## [1.1.0](https://github.com/mad01/thismoon/compare/csl/v1.0.1...csl/v1.1.0) (2026-12-18)
 
 
