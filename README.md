@@ -98,16 +98,13 @@ CLI tools under `tools/`, installed to your local bin.
 
 | Tool | What it does | Interfaces | State |
 |------|--------------|------------|-------|
-| [clipboard](tools/clipboard/README.md) | macOS clipboard bridge over pbcopy/pbpaste | CLI · MCP | proven |
 | [humanizer](tools/humanizer/README.md) | AI-writing detection and voice profiling; its STE check for agent-to-agent text is experimental | CLI · MCP | proven |
-| [opener](tools/opener/README.md) | macOS open bridge: URLs, files, apps, Finder reveal | CLI · MCP | proven |
 | [t-man](tools/t-man/README.md) | Declarative launchd agent/daemon manager | CLI | proven |
 | [toss-bin](tools/toss-bin/README.md) | Safe `rm` replacement: moves files to a dated `~/.Trash` folder | CLI | proven |
 | [worklog](tools/worklog/README.md) | Resumable cross-session work state, keyed by ticket or topic | CLI · MCP | proven |
 | [belt](tools/belt/README.md) | Claude Code guard and hint hooks: denies risky tool calls, injects context | CLI | experimental |
 | [suspenders](tools/suspenders/README.md) | Git secret scanner and pre-commit hook orchestrator | CLI | experimental |
 | [agent-sync](tools/agent-sync/README.md) | Syncs Claude Code settings, mods and MCP servers from a data repo onto the machine | CLI | experimental |
-| [cards](tools/cards/README.md) | Terminal UI that shows JSON Lines from stdin as cards: a list to pick from or a feed to follow | CLI | experimental |
 
 The MCP column is the AI half of the toolbox. Register those components as
 stdio MCP servers. Then your agent gets the code search, the audit log, and

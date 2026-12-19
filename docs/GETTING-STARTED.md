@@ -72,13 +72,11 @@ every component below:
 | Component | Alias | `version_prefix` |
 |-----------|-------|------------------|
 | belt | `belt` | `belt/` |
-| clipboard | `clipboard` | `clipboard/` |
 | csl | `csl` | `csl/` |
 | d-man | `d-man` | `d-man/` |
 | deps | `deps` | `deps/` |
 | events | `events` | `events/` |
 | humanizer | `humanizer` | `humanizer/` |
-| opener | `opener` | `opener/` |
 | present | `present` | `present/` |
 | speak | `speak` | `speak/` |
 | status | `status` | `status/` |

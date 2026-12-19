@@ -3,8 +3,8 @@
 An example `~/.claude/CLAUDE.md` (user-global instructions, applied to every
 project) tuned for someone running the `*.this` platform locally. It wires
 Claude Code to the thismoon MCP servers (csl, worklog, humanizer, events,
-deps, present, speak, clipboard, opener) and sets sensible defaults for
-commits, PRs, code search, and agent discipline.
+deps, present, speak) and sets sensible defaults for commits, PRs, code
+search, and agent discipline.
 
 Copy the parts you want into your own `~/.claude/CLAUDE.md`. Everything here is
 portable: no machine-private hostnames, secrets, or private tracker IDs.

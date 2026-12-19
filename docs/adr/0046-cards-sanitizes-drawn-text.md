@@ -1,7 +1,10 @@
 # ADR-0046: cards replaces each control character in the text it draws with a space
 
 **Date:** 2026-11-21
-**Status:** Accepted, amended 2026-12-11
+**Status:** Retired
+
+`tools/cards` left this repository, and nothing in the repo implements
+this decision any more.
 
 **Scope:** `tools/cards`: `internal/protocol` (Decode and Sanitize),
 `internal/frame`, `internal/feedview`, `internal/listview`,

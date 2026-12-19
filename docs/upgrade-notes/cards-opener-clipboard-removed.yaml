@@ -1,0 +1,15 @@
+id: cards-opener-clipboard-removed
+date: 2026-12-19
+components: [cards, opener, clipboard]
+since: [main only]
+title: the tools and their recipes are removed
+change: |
+  thismoon #754. The cards, opener and clipboard tools leave this repo, and so do their recipes. The releases already cut stay, but no new release comes. The cards decision records, ADR-0046 and ADR-0059, are marked Retired.
+run: |
+  on every machine that applied the `cards`, `opener` or `clipboard` recipe from this repo. In this order:
+
+  1. In your dotfiles repo, delete every reference to `packages.cards`, `packages.opener` and `packages.clipboard` from this repo, such as a `depends_on`, and every override of those three recipes. Merge it before the next `ralph up` pulls this change. While a recipe still names one of those packages, ralph validation fails.
+  2. With ralph: `ralph up --enable-cleanup`. The first apply after a recipe removal needs the flag. It removes `~/code/bin/cards`, `~/code/bin/opener` and `~/code/bin/clipboard`. Cleanup keeps a binary that a recipe from another source installs at the same path. Without ralph: `rm -f ~/code/bin/cards ~/code/bin/opener ~/code/bin/clipboard`, for each tool you do not build from another source. A mise install keeps its last release and gets no update: delete the `cards`, `opener` and `clipboard` lines under `[tool_alias]` and `[tools]` in `~/.config/mise/config.toml`.
+  3. Skip this step if your dotfiles repo builds opener and clipboard from another source and registers that build. Otherwise delete the `clipboard` and `opener` entries from the MCP registration in your dotfiles repo, then run `claude mcp remove clipboard --scope user` and `claude mcp remove opener --scope user`. On Codex, delete the `[mcp_servers.clipboard]` and `[mcp_servers.opener]` tables from `~/.codex/config.toml`. cards has no MCP server.
+verify: |
+  `ls ~/code/bin/cards ~/code/bin/opener ~/code/bin/clipboard` prints `No such file or directory` for every path, and `claude mcp list` has no `clipboard` or `opener` entry. On a machine whose dotfiles repo builds a tool from another source, that tool's binary and registration stay, and `ralph up` finishes with no error that names `packages.cards`, `packages.opener` or `packages.clipboard`.

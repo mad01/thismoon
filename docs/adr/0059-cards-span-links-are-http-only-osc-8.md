@@ -1,7 +1,10 @@
 # ADR-0059: a cards span may carry a link, http or https only, drawn as a terminal hyperlink
 
 **Date:** 2026-12-11
-**Status:** Accepted
+**Status:** Retired
+
+`tools/cards` left this repository, and nothing in the repo implements
+this decision any more.
 
 **Scope:** `tools/cards`: `internal/protocol` (the span `link` field and
 its rules), `internal/render` (drawing it). Amends ADR-0046.
