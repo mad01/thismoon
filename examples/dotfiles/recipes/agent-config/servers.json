@@ -15,8 +15,8 @@
       "args": ["mcp"]
     },
     "humanizer": {
-      "_comment": "Sandboxed: the wrapper ships with the thismoon humanizer recipe in the ralph sources cache. It pulls only the judge backend vars from the secrets file, scrubs env with env -i, cd-s to / and execs humanizer mcp through srt-run with ~/.config/srt/humanizer.json, which recipes/humanizer here provides.",
-      "command": "~/.config/ralph/sources/thismoon/recipes/humanizer/humanizer-mcp-sandbox.sh",
+      "_comment": "Sandboxed: the wrapper ships with the humanizer recipe from the mad01/humanizer source in the ralph sources cache. It pulls only the judge backend vars from the secrets file, scrubs env with env -i, cd-s to / and execs humanizer mcp through srt-run with ~/.config/srt/humanizer.json, which your humanizer overlay provides (worked example: examples/dotfiles/recipes/humanizer in mad01/humanizer).",
+      "command": "~/.config/ralph/sources/humanizer/recipes/humanizer/humanizer-mcp-sandbox.sh",
       "args": []
     },
     "events": {

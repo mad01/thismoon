@@ -2,14 +2,14 @@
 
 An example `~/.claude/CLAUDE.md` (user-global instructions, applied to every
 project) tuned for someone running the `*.this` platform locally. It wires
-Claude Code to the thismoon MCP servers (csl, worklog, humanizer, events,
-deps, present, speak) and sets sensible defaults for commits, PRs, code
-search, and agent discipline.
+Claude Code to the thismoon MCP servers (csl, worklog, events, deps,
+present, speak), plus humanizer from its own repo (mad01/humanizer), and sets
+sensible defaults for commits, PRs, code search, and agent discipline.
 
 Copy the parts you want into your own `~/.claude/CLAUDE.md`. Everything here is
 portable: no machine-private hostnames, secrets, or private tracker IDs.
 
-Every MCP server named here is a thismoon component; each component's README
+Every MCP server named here but humanizer is a thismoon component; each component's README
 covers what it does. Registering them is the `agent-config` recipe's job in
 this example repo (`recipes/agent-config/servers.json`).
 
@@ -18,7 +18,7 @@ Two more pieces this file leans on are not MCP servers. **belt**
 and hints fire without any instruction here, once the hooks block in the
 settings template registers it (`recipes/agent-config/settings.json`, with
 the config in `recipes/claude-hooks/`). The repo's **skills** (`skills/` at
-the repo root: `/golang-pro`, `/golang-style`, `/handoff`, `/humanizer`,
+the repo root: `/golang-pro`, `/golang-style`, `/handoff`,
 `/loom`, `/present`, `/worklog`) load on demand when invoked by
 name or when a task matches their description; their recipes symlink them
 into `~/.claude/skills`. Other skill references you might carry (like
@@ -150,7 +150,7 @@ in a tmp dir.
 - Use /golang-style (shipped by thismoon) when writing new Go or reviewing a
   Go diff for structure and idioms; skip it for mechanical few-line edits.
   Use /golang-pro for concurrency, generics depth, pprof, and gRPC.
-- Use /humanizer (shipped by thismoon) for documentation and external-facing
+- Use /humanizer (shipped by mad01/humanizer) for documentation and external-facing
   text.
 - Use /worklog (shipped by thismoon) to checkpoint and resume long
   cross-session tasks, /handoff when a session ends mid-task, and /present to
@@ -309,8 +309,8 @@ confirmation. Don't silently start destructive or external ops.
   show the updated plan?"
 
 ## Documentation & Writing Style
-- **Zero AI-writing patterns in committed text.** Run text through humanizer (a
-  thismoon tool). `humanizer_detect` for short-form text; the `/humanizer`
+- **Zero AI-writing patterns in committed text.** Run text through humanizer (from
+  mad01/humanizer). `humanizer_detect` for short-form text; the `/humanizer`
   skill for docs and multi-paragraph prose. Key MCP tools: `humanizer_detect`,
   `humanizer_voice_profile`, `humanizer_voice_diff`.
 - **No em dashes** in PR bodies, commit messages, drafted messages, or

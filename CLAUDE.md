@@ -84,7 +84,7 @@ docs/CONTAINER-BUILDS.md package-manager build steps (npm, pip, gem) in a throwa
 
 ## Skills
 
-The repo ships nine agent skills under `skills/`, one directory per skill. Each is a `SKILL.md` that Claude Code and Codex load on demand. The paired recipe under `recipes/<skill>/` symlinks it into `~/.claude/skills` and `~/.agents/skills` when the fleet applies recipes, so a provisioned machine has it in every session. Invoke one explicitly with `/<skill-name>`, or let the agent load it when the task matches the skill's description.
+The repo ships eight agent skills under `skills/`, one directory per skill. Each is a `SKILL.md` that Claude Code and Codex load on demand. The paired recipe under `recipes/<skill>/` symlinks it into `~/.claude/skills` and `~/.agents/skills` when the fleet applies recipes, so a provisioned machine has it in every session. Invoke one explicitly with `/<skill-name>`, or let the agent load it when the task matches the skill's description.
 
 | Skill | What it does | Backed by |
 |-------|--------------|-----------|
@@ -92,13 +92,14 @@ The repo ships nine agent skills under `skills/`, one directory per skill. Each 
 | `golang-pro` | Go concurrency, channels, generics depth, pprof profiling, and gRPC — the specialist scope `golang-style` defers to. Vendored from [jeffallan/claude-skills](https://github.com/jeffallan/claude-skills) under MIT; `skills/golang-pro/LICENSE` carries the notice. | nothing (guidance only) |
 | `golang-style` | Idiomatic Go review and authoring — naming, package layout, error handling, the HTTP/CLI/store patterns used across this codebase. Covers every Go component here. | nothing (guidance only) |
 | `handoff` | Writes a cold-start handoff document and persists key learnings to memory so the next agent or session can continue work without re-discovering context. | nothing (guidance only; writes to `~/.handoff/` and durable memory) |
-| `humanizer` | Strips AI-writing tells from prose before it lands in docs, PR descriptions, or commit bodies. | the `humanizer` MCP for detection and voice profiling, plus `humanizer_judge` (LLM backend, Haiku 5.5 via a LiteLLM proxy or OpenRouter) for holistic judgment |
 | `loom` | Coordinates parallel sessions on one repo with git worktrees: each session claims its own worktree under `~/.worktrees/` and commits there. A single weaver session rebases the finished branches and lands them in order. | nothing (guidance only; creates worktrees under `~/.worktrees/`) |
 | `present` | Generates a scrollable briefing page with fixation reading, graphs, and inline charts for digesting a work summary or research. | the `present` service (`services/present`) |
 | `upgrade-note` | Writes and checks an upgrade note file in `docs/upgrade-notes/`: the input to collect, when a note is needed, the note form and the result to report. | nothing (guidance only; `make notes-check` checks the form from a checkout) |
 | `worklog` | Saves and resumes cross-session work state keyed by ticket or topic, not by working directory. | the `worklog` MCP, with the `worklog` CLI as fallback |
 
-Prerequisites: `decision-records`, `golang-pro`, `golang-style`, `handoff`, `loom`, and `upgrade-note` need nothing beyond the checkout. The other three need their backing MCP or service registered: that wiring is machine-private and lives in the consuming repo alongside the recipe (see docs/adr/0006), not here. Without the backing MCP the skill still loads, but its tool-backed steps are unavailable.
+Prerequisites: `decision-records`, `golang-pro`, `golang-style`, `handoff`, `loom`, and `upgrade-note` need nothing beyond the checkout. The other two need their backing MCP or service registered: that wiring is machine-private and lives in the consuming repo alongside the recipe (see docs/adr/0006), not here. Without the backing MCP the skill still loads, but its tool-backed steps are unavailable.
+
+The `humanizer` skill moved with its tool to its own repo, [mad01/humanizer](https://github.com/mad01/humanizer).
 
 ## Release process
 

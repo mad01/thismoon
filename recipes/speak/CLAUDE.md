@@ -49,7 +49,7 @@ ralph merges the recipe with the identity `thismoon/speak`. The package
   `recipes/lib/provider-env.sh` helper. The helper pulls exactly those
   variables from `~/.config/ralph/secrets.sh` (legacy `~/.secrets.sh`) in a
   subshell and exports them; a variable already set wins. The csl and
-  humanizer launchers pull their variables through the same helper. Select
+  present launchers pull their variables through the same helper. Select
   the provider with the config file or `SPEAK_PROVIDER`: a `--provider` flag
   after the subcommand is invisible to the query.
 - **`speak-serve-test.sh`**: run by `make test-recipes`, it runs both

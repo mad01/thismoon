@@ -1,5 +1,6 @@
 // Package llm selects and drives the hosted model behind a component's
-// one-shot completions: humanizer's judge pass and csl's bulk reader. The
+// one-shot completions: csl's bulk reader, and humanizer's judge pass, which
+// imports this package as a module from its own repo (mad01/humanizer). The
 // deterministic paths of those tools never touch it; only their opt-in
 // model calls do.
 //

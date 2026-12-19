@@ -17,7 +17,6 @@
     "services/status": { "component": "status" },
     "tools/agent-sync": { "component": "agent-sync" },
     "tools/belt": { "component": "belt" },
-    "tools/humanizer": { "component": "humanizer" },
     "tools/srtspec": { "component": "srtspec" },
     "tools/suspenders": { "component": "suspenders" },
     "tools/worklog": { "component": "worklog" }

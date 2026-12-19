@@ -14,7 +14,7 @@ RALPH_VERSION := v0.5.0
 RALPH := go run github.com/mad01/ralph/cmd/ralph@$(RALPH_VERSION)
 NOTES_DIR := docs/upgrade-notes
 # Retired components (comma-separated): no longer released, but old notes still name them.
-RETIRED_COMPONENTS := harvest,cards,opener,clipboard,toss-bin,d-man,t-man
+RETIRED_COMPONENTS := harvest,cards,opener,clipboard,toss-bin,d-man,t-man,humanizer
 
 .PHONY: build test test-recipes sandbox-settings sandbox-verify fmt-changed install-all components \
 	notes-check notes-generate notes-fill llms-full

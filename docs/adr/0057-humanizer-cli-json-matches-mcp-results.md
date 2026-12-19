@@ -1,7 +1,12 @@
 # ADR-0057: humanizer's CLI JSON output and its MCP results share one shape
 
 **Date:** 2026-08-27
-**Status:** Accepted
+**Status:** Retired
+
+`tools/humanizer` left this repository for its own, and this decision moved
+with it: it is now `humanizer ADR-0001` in the
+[mad01/humanizer records](https://github.com/mad01/humanizer/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/humanizer/internal/cli`, `tools/humanizer/internal/mcpserver`,
 and the payload types in `tools/humanizer/internal/rules`, `internal/voice`
