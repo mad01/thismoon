@@ -22,13 +22,17 @@ func (e ignoredLoss) Error() string { return e.reason }
 // status reads as clean overwrites, nil for none. git status lists no
 // ignored file, yet a reset, read-tree, checkout or restore that writes
 // from a tree tracking a path an ignored file holds overwrites that file,
-// and so does a forced checkout or switch to it (git 2.56). The paths at
+// and so does a forced checkout or switch to it (git 2.56); an unforced
+// one is a plain move (moveOverwrites). The paths at
 // stake are those the tree has and the index lacks: on a clean tree, a
 // file there (inTheWay) is ignored, unless the index tracks it as a parent
 // the tree turns into a directory. The tree is read as the command finds
 // it, so a step before it that moves the ref (a fetch) is not seen. A
-// source belt cannot read (writeSource) passes only when no ignored file
-// stands in the tree at all.
+// checkout or switch reads its source as git does (checkoutSources): a
+// local branch before a tag of the same name, and for a move a
+// remote-tracking branch git creates the branch from. A source belt cannot
+// read (writeSource) passes only when no ignored file stands in the tree at
+// all.
 func ignoredOverwrites(ctx context.Context, c gitInvocation, fed bool) error {
 	src, paths, ok := writeSource(c, fed)
 	switch {
@@ -37,19 +41,38 @@ func ignoredOverwrites(ctx context.Context, c gitInvocation, fed bool) error {
 	case src == "" || src == "HEAD" || src == "@":
 		return nil // the index or HEAD, which track no ignored file on a clean tree
 	}
+	srcs := []string{src}
+	if c.sub == "checkout" || c.sub == "switch" {
+		var err error
+		if srcs, err = checkoutSources(ctx, c.dir, src, len(paths) == 0); err != nil {
+			return anyIgnored(ctx, c.dir, "belt could not read "+src)
+		}
+	}
 	top, err := runProofGit(ctx, c.dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return anyIgnored(ctx, c.dir, "belt could not find the top of the work tree")
 	}
+	for _, s := range srcs {
+		if err := ignoredFrom(ctx, c.dir, strings.TrimSpace(string(top)), s, paths); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ignoredFrom returns the first ignored file writing paths (none for
+// every one) of the tree src over the clean work tree at top, run from dir,
+// overwrites.
+func ignoredFrom(ctx context.Context, dir, top, src string, paths []string) error {
 	args := append(
 		[]string{"diff-index", "--cached", "--name-status", "-z", "--no-renames", src, "--"},
 		paths...)
-	out, err := runProofGit(ctx, c.dir, args...)
+	out, err := runProofGit(ctx, dir, args...)
 	if err != nil {
-		return anyIgnored(ctx, c.dir, "belt could not read "+src)
+		return anyIgnored(ctx, dir, "belt could not read "+src)
 	}
 	added, tracked := treeOnly(out)
-	for _, p := range inTheWay(strings.TrimSpace(string(top)), added) {
+	for _, p := range inTheWay(top, added) {
 		if !tracked[p] {
 			return ignoredLoss{fmt.Sprintf("git writes %s over the ignored file `%s`", src, p)}
 		}

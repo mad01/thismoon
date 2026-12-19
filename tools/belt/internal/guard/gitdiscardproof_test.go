@@ -2461,6 +2461,200 @@ func TestGitDiscardIgnoredPreviousBranch(t *testing.T) {
 	}
 }
 
+// TestGitDiscardIgnoredPlainMove pins, with real git 2.56, that a checkout
+// or switch to a branch, a merge and a reset --keep overwrite an ignored
+// file x the target tracks with no -f, and that belt denies each
+// (moveOverwrites). One that writes nothing at x, writes from HEAD, or keeps
+// ignored files with --no-overwrite-ignore passes.
+func TestGitDiscardIgnoredPlainMove(t *testing.T) {
+	tests := []struct {
+		command  string
+		wantDeny bool
+	}{
+		{"git checkout other", true},
+		{"git checkout -q other", true},
+		{"git switch other", true},
+		{"cd d && git switch other", true},
+		{"git merge other", true},
+		{"git merge --no-ff -m m other", true},
+		{"git reset --keep other", true},
+		{"git checkout -m other", true},
+		{"git checkout --detach other", true},
+		{"git switch -d other", true},
+		{"git checkout -b new other", true},
+		{"git switch -c new other", true},
+		{command: "git checkout side"},
+		{command: "git switch side"},
+		{command: "git merge side"},
+		{command: "git reset --keep side"},
+		{command: "git checkout --no-overwrite-ignore other"},
+		{command: "git switch --no-overwrite-ignore other"},
+		{command: "git merge --no-overwrite-ignore other"},
+		{command: "git checkout -b new"},
+		{command: "git switch -c new"},
+		{command: "git checkout main"},
+		{command: "git reset --keep"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			r := newIgnoredRepos(t, "side")
+			checkIgnoredRow(t, r, tt.command, tt.wantDeny)
+		})
+	}
+}
+
+// TestGitDiscardIgnoredStepBeforeMove pins, with real git 2.56, that a step
+// before a plain move that may write files voids the read of the files in
+// the way: the move then denies when a path it writes is one the ignore
+// rules ignore, since the step may put an ignored file there, and passes
+// when none is. The tree starts with no x; the row then reads file.
+func TestGitDiscardIgnoredStepBeforeMove(t *testing.T) {
+	tests := []struct {
+		command, file, want string
+		wantDeny            bool
+	}{
+		{"printf 'mine\\n' > x && git checkout other", "x", "theirs\n", true},
+		{"printf 'mine\\n' > x; git merge other", "x", "theirs\n", true},
+		{command: "printf 'mine\\n' > y.txt && git checkout side", file: "y.txt", want: "mine\n"},
+		{
+			command: "git commit -q --allow-empty -m z && git switch side",
+			file:    "s.txt",
+			want:    "s\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			r := newIgnoredRepos(t, "side")
+			if err := os.Remove(filepath.Join(r.clone, "x")); err != nil {
+				t.Fatal(err)
+			}
+			g := NewGitDiscard(config.Config{})
+			g.emit = func(notify.Event) {}
+			d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: r.clone})
+			switch {
+			case tt.wantDeny && d == nil:
+				t.Fatalf("Check(%q) = allow, want deny", tt.command)
+			case !tt.wantDeny && d != nil:
+				t.Fatalf("Check(%q) = %q, want allow", tt.command, d.Reason)
+			}
+			runShell(t, r.clone, tt.command)
+			if !readsAs(filepath.Join(r.clone, tt.file), tt.want) {
+				t.Fatalf("after %q %s does not read %q", tt.command, tt.file, tt.want)
+			}
+		})
+	}
+}
+
+// TestGitDiscardIgnoredTagLikeBranch pins, with real git 2.56, that belt
+// reads what a checkout or switch writes from as git does when a tag has a
+// branch's name: the local branch first, for a move, a --detach and a path
+// checkout alike, with `-` read as the branch it names, then rev-parse's
+// order, then a remote-tracking branch git creates the branch from. A merge
+// and a reset take rev-parse's order, the tag first. tag names the tag
+// made at the commit at, and gone a local branch deleted first.
+func TestGitDiscardIgnoredTagLikeBranch(t *testing.T) {
+	tests := []struct {
+		previous, tag, at, gone, command string
+		wantDeny                         bool
+	}{
+		{"side", "other", "main", "", "git checkout other", true},
+		{"side", "other", "main", "", "git switch other", true},
+		{"side", "other", "main", "", "git checkout -f other", true},
+		{"side", "other", "main", "", "git switch -f other", true},
+		{"side", "other", "main", "", "git checkout --detach other", true},
+		{"side", "other", "main", "", "git checkout other -- .", true},
+		{previous: "side", tag: "other", at: "main", command: "git merge other"},
+		{previous: "side", tag: "other", at: "main", command: "git reset --keep other"},
+		{"other", "other", "main", "", "git checkout -", true},
+		{"other", "other", "main", "", "git checkout -f -", true},
+		{"other", "other", "main", "", "git switch -", true},
+		{"other", "other", "main", "", "git switch -f -", true},
+		{previous: "side", tag: "side", at: "other", command: "git checkout side"},
+		{previous: "side", tag: "side", at: "other", command: "git checkout -f side"},
+		{previous: "side", tag: "side", at: "other", command: "git switch -f side"},
+		{previous: "side", tag: "side", at: "other", command: "git checkout --detach side"},
+		{previous: "side", tag: "side", at: "other", command: "git checkout -f -"},
+		{"side", "", "", "other", "git checkout other", true},
+		{"side", "", "", "other", "git switch other", true},
+		{"side", "", "", "other", "git checkout -f other", true},
+		// A word with a suffix resolves in rev-parse order, the tag first:
+		// git warns the name is ambiguous and writes the tag's x.
+		{"side", "side", "other", "", "git checkout side~0", true},
+		{"side", "side", "other", "", "git switch --detach side^0", true},
+		{"side", "side", "other", "", "git checkout side^{commit}", true},
+		{"side", "side", "other", "", "git checkout -f side~0", true},
+		{"side", "side", "other", "", "git switch -f --detach side^{commit}", true},
+		// @{0} reads the reflog, which the branch has and the tag lacks.
+		{previous: "side", tag: "side", at: "other", command: "git checkout side@{0}"},
+	}
+	for _, tt := range tests {
+		name := tt.previous + "/" + tt.tag + "@" + tt.at + "/" + tt.gone + "/" + tt.command
+		t.Run(name, func(t *testing.T) {
+			r := newIgnoredRepos(t, tt.previous)
+			if tt.tag != "" {
+				r.git(r.clone, "tag", tt.tag, tt.at)
+			}
+			if tt.gone != "" {
+				r.git(r.clone, "branch", "-q", "-D", tt.gone)
+			}
+			checkIgnoredRow(t, r, tt.command, tt.wantDeny)
+		})
+	}
+}
+
+// TestGitDiscardProofTagLikeBranch pins, with real git 2.56, that the proof
+// reads the tree a path checkout writes from as git does when a tag has
+// the branch's name: the local branch first. The branch other tracks n.txt,
+// the branch withu tracks u.txt, and the tag other sits at tagAt. With an
+// untracked n.txt in the tree, `git checkout other -- .` overwrites it from
+// the branch, which belt denies though the tag lacks n.txt; with an
+// untracked u.txt it keeps it, which belt passes though the tag tracks u.txt.
+// A word with a suffix (`other~0`) resolves in rev-parse order, the tag
+// first, the other way round.
+func TestGitDiscardProofTagLikeBranch(t *testing.T) {
+	tests := []struct {
+		tagAt, file, word string
+		wantDeny          bool
+	}{
+		{"main", "n.txt", "other", true},
+		{"withu", "u.txt", "other", false},
+		{"main", "n.txt", "other~0", false},
+		{"withu", "u.txt", "other~0", true},
+		{"withu", "u.txt", "other^{commit}", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.tagAt+"/"+tt.file+"/"+tt.word, func(t *testing.T) {
+			r := newDiscardRepos(t)
+			r.git(r.clone, "checkout", "-q", "-b", "other")
+			r.local(map[string]string{"n.txt": "theirs\n"})
+			r.git(r.clone, "add", "n.txt")
+			r.git(r.clone, "commit", "-q", "-m", "add n")
+			r.git(r.clone, "checkout", "-q", "-b", "withu", "main")
+			r.local(map[string]string{"u.txt": "theirs\n"})
+			r.git(r.clone, "add", "u.txt")
+			r.git(r.clone, "commit", "-q", "-m", "add u")
+			r.git(r.clone, "checkout", "-q", "main")
+			r.git(r.clone, "tag", "other", tt.tagAt)
+			r.local(map[string]string{tt.file: "mine\n"})
+			command := "git checkout " + tt.word + " -- ."
+			g := NewGitDiscard(config.Config{})
+			g.emit = func(notify.Event) {}
+			d := g.Check(Input{Event: EventBash, Command: command, Cwd: r.clone})
+			switch {
+			case tt.wantDeny && d == nil:
+				t.Fatalf("Check(%q) = allow, want deny", command)
+			case !tt.wantDeny && d != nil:
+				t.Fatalf("Check(%q) = %q, want allow", command, d.Reason)
+			}
+			runShell(t, r.clone, command)
+			if kept := readsAs(filepath.Join(r.clone, tt.file), "mine\n"); kept == tt.wantDeny {
+				t.Fatalf("after %q the untracked %s kept = %v; the row pins the opposite",
+					command, tt.file, kept)
+			}
+		})
+	}
+}
+
 // newIgnoredRepos builds the tree the ignored-file rows start from: main
 // ignores x and build/ and holds both untracked, the branch other tracks
 // x, the branch side adds s.txt alone, and previous is the branch checked
@@ -2507,5 +2701,283 @@ func checkIgnoredRow(t *testing.T, r discardRepos, command string, wantDeny bool
 	runShell(t, r.clone, command)
 	if kept := readsAs(filepath.Join(r.clone, "x"), "mine\n"); kept == wantDeny {
 		t.Fatalf("after %q the ignored x kept = %v; the row pins the opposite", command, kept)
+	}
+}
+
+// TestGitDiscardScriptGitRealRepos pins, against real git, how a script in
+// another language is judged by its words (readScriptGit) in three trees:
+// one with an ignored build/out.o on disk and a clean git status, one with
+// a changed tracked file, and one with neither. A script that names git
+// with only reading subcommands passes in all three; one that names a
+// subcommand that may overwrite an ignored file passes only in the tree
+// with neither; one that may drop stash entries passes in none.
+func TestGitDiscardScriptGitRealRepos(t *testing.T) {
+	type verdict struct{ ignored, dirty, plain bool }
+	discard := verdict{ignored: true, dirty: true}
+	tests := []struct {
+		name, command string
+		deny          verdict
+	}{
+		{
+			name:    "a Python status read",
+			command: `python3 -c 'import subprocess; print(subprocess.check_output(["git","status","--porcelain"]))'`,
+		},
+		{
+			name:    "a Python heredoc rev-parse",
+			command: "python3 - <<'EOF'\nimport subprocess\nprint(subprocess.check_output(['git', 'rev-parse', 'HEAD']))\nEOF",
+		},
+		{
+			name:    "a node log read",
+			command: `node -e 'console.log(require("child_process").execSync("git log -1 --format=%H").toString())'`,
+		},
+		{
+			name:    "a read with a cwd",
+			command: `python3 -c 'import subprocess; subprocess.run(["git","log","-1"], cwd=".")'`,
+		},
+		{
+			name:    "a bash -c and the word git",
+			command: "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['bash', '-c', 'ls'])\nprint('git')\nEOF",
+		},
+		{
+			name:    "asyncio",
+			command: "python3 - <<'EOF'\nimport asyncio\nasyncio.run(asyncio.create_subprocess_exec('git', 'reset', '--hard'))\nEOF",
+			deny:    discard,
+		},
+		{
+			name:    "GitPython",
+			command: `python3 -c 'import git; git.Repo(".").git.reset("--hard")'`,
+			deny:    discard,
+		},
+		{
+			name:    "the sh library",
+			command: `python3 -c 'import sh; sh.git.reset("--hard")'`,
+			deny:    discard,
+		},
+		{
+			name:    "deno eval",
+			command: `deno eval 'new Deno.Command("git",{args:["reset","--hard"]}).outputSync()'`,
+			deny:    discard,
+		},
+		{
+			name:    "php -r",
+			command: `php -r 'system("git reset --hard");'`,
+			deny:    discard,
+		},
+		{
+			name:    "lua -e",
+			command: `lua -e 'os.execute("git reset --hard")'`,
+			deny:    discard,
+		},
+		{
+			name:    "awk",
+			command: `awk 'BEGIN{system("git reset --hard")}'`,
+			deny:    discard,
+		},
+		{
+			name:    "a script on a file descriptor",
+			command: "python3 /dev/fd/3 3<<'EOF'\nimport os\nos.system('git reset --hard')\nEOF",
+			deny:    discard,
+		},
+		{
+			name:    "a stash clear",
+			command: `python3 -c 'import os; os.system("git stash clear")'`,
+			deny:    verdict{ignored: true, dirty: true, plain: true},
+		},
+		{
+			name:    "an rm that keeps ignored files",
+			command: `python3 -c 'import subprocess; subprocess.run(["git", "rm", "-r", "--cached", "b.txt"])'`,
+			deny:    verdict{dirty: true},
+		},
+	}
+	trees := map[string]func(r discardRepos){
+		"ignored": func(r discardRepos) {
+			r.local(map[string]string{".gitignore": "build/\n"})
+			r.git(r.clone, "add", ".gitignore")
+			r.git(r.clone, "commit", "-q", "-m", "ignore build")
+			r.local(map[string]string{"build/out.o": "o\n"})
+			if out, ok := gitStatusPorcelain(context.Background(), r.clone); !ok || out != "" {
+				t.Fatalf("git status = %q, %v; want a clean tree", out, ok)
+			}
+		},
+		"dirty": func(r discardRepos) { r.local(map[string]string{"a.txt": "mine\n"}) },
+		"plain": func(discardRepos) {},
+	}
+	for tree, build := range trees {
+		r := newDiscardRepos(t)
+		build(r)
+		for _, tt := range tests {
+			t.Run(tree+"/"+tt.name, func(t *testing.T) {
+				want := map[string]bool{
+					"ignored": tt.deny.ignored, "dirty": tt.deny.dirty, "plain": tt.deny.plain,
+				}[tree]
+				g := NewGitDiscard(config.Config{})
+				g.emit = func(notify.Event) {}
+				d := g.Check(Input{Event: EventBash, Command: tt.command, Cwd: r.clone})
+				switch {
+				case want && d == nil:
+					t.Fatalf("Check(%q) = allow, want deny", tt.command)
+				case !want && d != nil:
+					t.Fatalf("Check(%q) = %q, want allow", tt.command, d.Reason)
+				case d != nil && !strings.Contains(d.Reason, scriptGitHint):
+					t.Fatalf(
+						"Check(%q) = %q, want the hint %q",
+						tt.command,
+						d.Reason,
+						scriptGitHint,
+					)
+				}
+			})
+		}
+	}
+}
+
+// TestGitDiscardSuffixSourceReason pins, with real git 2.56, that a denial
+// names what a word with a suffix resolves to as the user wrote it, not as
+// a branch ref: the tag side tracks x, the branch side does not.
+func TestGitDiscardSuffixSourceReason(t *testing.T) {
+	for _, command := range []string{
+		"git switch -f --detach side^{commit}",
+		"git checkout side^{commit}",
+	} {
+		t.Run(command, func(t *testing.T) {
+			r := newIgnoredRepos(t, "side")
+			r.git(r.clone, "tag", "side", "other")
+			g := NewGitDiscard(config.Config{})
+			g.emit = func(notify.Event) {}
+			d := g.Check(Input{Event: EventBash, Command: command, Cwd: r.clone})
+			const want = "git writes side^{commit} over the ignored file `x`"
+			if d == nil || !strings.Contains(d.Reason, want) {
+				t.Fatalf("Check(%q) = %v, want a denial that says %q", command, d, want)
+			}
+		})
+	}
+}
+
+// TestGitDiscardIgnoredSequencerMove pins, with real git 2.56, that a pull,
+// rebase, cherry-pick and revert overwrite an ignored file x their source
+// tracks with no -f, and that belt denies each (moveOverwrites), while one
+// whose source tracks no x passes. In the tree newIgnoredRepos builds the
+// upstream origin/main tracks no x and the branch other does; setup, when
+// set, changes the tree first.
+func TestGitDiscardIgnoredSequencerMove(t *testing.T) {
+	// pickFromOther gives other a tip commit that adds y.txt alone, so a
+	// cherry-pick of it writes no x though other tracks x.
+	pickFromOther := func(r discardRepos) {
+		r.git(r.clone, "checkout", "-q", "other")
+		r.local(map[string]string{"y.txt": "y\n"})
+		r.git(r.clone, "add", "y.txt")
+		r.git(r.clone, "commit", "-q", "-m", "add y")
+		r.git(r.clone, "checkout", "-q", "main")
+		r.local(map[string]string{"x": "mine\n"})
+	}
+	// untrackX checks out a branch whose last commit stops tracking x, which
+	// a revert of it tracks again.
+	untrackX := func(r discardRepos) {
+		r.git(r.clone, "checkout", "-q", "-b", "untrack", "other")
+		r.git(r.clone, "rm", "-q", "--cached", "x")
+		r.git(r.clone, "commit", "-q", "-m", "untrack x")
+		r.local(map[string]string{"x": "mine\n"})
+	}
+	tests := []struct {
+		command  string
+		setup    func(discardRepos)
+		wantDeny bool
+	}{
+		{command: "git pull . other", wantDeny: true},
+		{command: "git pull origin other", wantDeny: true},
+		{command: "git pull --rebase . other", wantDeny: true},
+		{command: "git pull --no-rebase origin other", wantDeny: true},
+		{command: "git rebase other", wantDeny: true},
+		{command: "git rebase --onto other main", wantDeny: true},
+		{command: "git cherry-pick other", wantDeny: true},
+		{command: "git cherry-pick -n other", wantDeny: true},
+		{command: "git revert --no-edit HEAD", setup: untrackX, wantDeny: true},
+		{command: "git pull"},
+		{command: "git pull --rebase"},
+		{command: "git pull origin main"},
+		{command: "git rebase origin/main"},
+		{command: "git rebase side"},
+		{command: "git cherry-pick side"},
+		{command: "git cherry-pick other", setup: pickFromOther},
+		{command: "git revert --no-edit side"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			r := newIgnoredRepos(t, "side")
+			if tt.setup != nil {
+				tt.setup(r)
+			}
+			checkIgnoredRow(t, r, tt.command, tt.wantDeny)
+		})
+	}
+}
+
+// everydayCommands are the moves, sequencer steps and scripts an agent runs
+// in a working repository every day, which pass on any tree.
+var everydayCommands = []string{
+	"git checkout main",
+	"git checkout -b topic",
+	"git switch feat",
+	"git merge origin/main",
+	"git pull",
+	"git pull --rebase",
+	"git fetch && git rebase origin/main",
+	"git rebase -i HEAD~3",
+	"git rebase --continue",
+	"git cherry-pick --continue",
+	"git stash list",
+	"python3 - <<'EOF'\nimport subprocess, sys\n" +
+		"sys.exit(subprocess.run([sys.executable, '-m', 'pytest', '-q']).returncode)\nEOF",
+	`python3 -c 'import subprocess; print(subprocess.check_output(["git", "status"]).decode())'`,
+	`"$EDITOR" notes.txt`,
+}
+
+// newEverydayRepos builds a clone on main, which tracks origin/main, with
+// three commits past its first, a branch feat, a .gitignore that ignores
+// build/ and *.log, and ignored files on disk; git status reads clean.
+func newEverydayRepos(t *testing.T) discardRepos {
+	t.Helper()
+	r := newDiscardRepos(t)
+	r.local(map[string]string{".gitignore": "build/\n*.log\n"})
+	r.git(r.clone, "add", ".gitignore")
+	r.git(r.clone, "commit", "-q", "-m", "ignore build output")
+	for _, name := range []string{"c1.txt", "c2.txt", "c3.txt"} {
+		r.local(map[string]string{name: name + "\n"})
+		r.git(r.clone, "add", name)
+		r.git(r.clone, "commit", "-q", "-m", name)
+	}
+	r.git(r.clone, "push", "-q", "origin", "main")
+	r.git(r.clone, "branch", "feat")
+	r.local(map[string]string{"build/out.o": "o\n", "build/cache/x": "x\n", "debug.log": "log\n"})
+	if out, ok := gitStatusPorcelain(context.Background(), r.clone); !ok || out != "" {
+		t.Fatalf("git status = %q, %v; want a clean tree", out, ok)
+	}
+	return r
+}
+
+// TestGitDiscardEverydayRealRepos pins, against real git, that the
+// everydayCommands pass in a tree whose only files outside HEAD are
+// ignored, and in one with a changed tracked file and an untracked one
+// besides.
+func TestGitDiscardEverydayRealRepos(t *testing.T) {
+	t.Setenv("EDITOR", "vi")
+	trees := map[string]func(r discardRepos){
+		"ignored": func(discardRepos) {},
+		"dirty": func(r discardRepos) {
+			r.local(map[string]string{"a.txt": "mine\n", "new.txt": "new\n"})
+		},
+	}
+	for tree, build := range trees {
+		r := newEverydayRepos(t)
+		build(r)
+		for _, command := range everydayCommands {
+			t.Run(tree+"/"+command, func(t *testing.T) {
+				g := NewGitDiscard(config.Config{})
+				g.emit = func(notify.Event) {}
+				if d := g.Check(Input{Event: EventBash, Command: command, Cwd: r.clone}); d != nil {
+					t.Fatalf("Check(%q) = %q, want allow", command, d.Reason)
+				}
+			})
+		}
 	}
 }

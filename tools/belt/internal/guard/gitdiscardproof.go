@@ -219,7 +219,8 @@ func (r proofRepo) hiddenEntries(dir string, pathspecs []string) error {
 // restoreDrops lists the paths a checkout or restore writes. From the index
 // that is every index path the pathspecs match. From a tree it is every path
 // the tree has there, plus, for restore, the index paths the tree lacks,
-// which it deletes.
+// which it deletes. A checkout's tree is read as git reads it, a local
+// branch first (checkoutSources).
 func (r proofRepo) restoreDrops(spec discardSpec) ([]drop, error) {
 	index, err := r.indexEntries(r.dir, spec.pathspecs)
 	if err != nil {
@@ -232,7 +233,15 @@ func (r proofRepo) restoreDrops(spec discardSpec) ([]drop, error) {
 		}
 		return drops, nil
 	}
-	tree, err := r.treeEntries(r.dir, spec.source, true, spec.pathspecs)
+	source := spec.source
+	if spec.branchFirst {
+		srcs, err := checkoutSources(r.ctx, r.dir, source, false)
+		if err != nil || len(srcs) != 1 {
+			return nil, notListed("the ref " + source)
+		}
+		source = srcs[0]
+	}
+	tree, err := r.treeEntries(r.dir, source, true, spec.pathspecs)
 	if err != nil {
 		return nil, err
 	}
@@ -765,7 +774,12 @@ func runProofGit(ctx context.Context, dir string, args ...string) ([]byte, error
 
 // runProofGitInput runs git as runProofGit does, with each of in as a line
 // on its stdin; with none, stdin is empty.
-func runProofGitInput(ctx context.Context, dir string, in []string, args ...string) ([]byte, error) {
+func runProofGitInput(
+	ctx context.Context,
+	dir string,
+	in []string,
+	args ...string,
+) ([]byte, error) {
 	out, _, err := execGit(ctx, proofExec(dir, in), args...)
 	if err != nil {
 		return nil, err
@@ -776,7 +790,12 @@ func runProofGitInput(ctx context.Context, dir string, in []string, args ...stri
 // runProofGitCode runs git as runProofGitInput does and returns its stdout
 // and exit status, for a git command whose status is its answer (rev-parse
 // --verify). err is set only when git did not run to its end.
-func runProofGitCode(ctx context.Context, dir string, in []string, args ...string) ([]byte, int, error) {
+func runProofGitCode(
+	ctx context.Context,
+	dir string,
+	in []string,
+	args ...string,
+) ([]byte, int, error) {
 	out, _, err := execGit(ctx, proofExec(dir, in), args...)
 	var f *gitRunError
 	if errors.As(err, &f) && f.status > 0 {
@@ -831,7 +850,10 @@ func execGit(ctx context.Context, e gitExec, args ...string) (stdout, stderr []b
 		if ctx.Err() != nil {
 			return nil, nil, fmt.Errorf("git %s timed out", args[0])
 		}
-		return out.Bytes(), errOut.Bytes(), &gitRunError{sub: args[0], status: cmd.ProcessState.ExitCode()}
+		return out.Bytes(), errOut.Bytes(), &gitRunError{
+			sub:    args[0],
+			status: cmd.ProcessState.ExitCode(),
+		}
 	}
 	return out.Bytes(), errOut.Bytes(), nil
 }

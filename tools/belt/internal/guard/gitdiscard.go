@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -75,7 +76,9 @@ func gitDiscardReason(why error) string {
 // refs/stash, which delete stash entries any worktree of the repo may have
 // set aside, whatever the tree holds, and any worktree remove or prune that
 // deletes the HEAD and HEAD reflog that alone hold some commits
-// (keepsWorktreeCommits, judgePrune). It blocks the commands that make the
+// (keepsWorktreeCommits, judgePrune), and a plain checkout, switch, merge or
+// reset --keep that would overwrite an ignored file the target tracks
+// (checkMove), on any tree. It blocks the commands that make the
 // loss of a commit off its branch final (finalLoss: a reflog expire, gc,
 // prune or repack that deletes sooner than git's default, a reflog delete
 // or drop, a call or config write with such a gc expiry), and a fetch,
@@ -99,11 +102,20 @@ type GitDiscard struct {
 	// status reads as clean, overwrites (ignoredOverwrites), nil for none.
 	// Injectable for tests.
 	ignored func(ctx context.Context, c gitInvocation, fed bool) error
+	// moved returns the first ignored file a plain move c overwrites
+	// (moveOverwrites), nil for none; wide says a step or setting may change
+	// the files first. Injectable for tests.
+	moved func(ctx context.Context, c gitInvocation, wide bool) error
 	// isTree reports whether rev names a tree-ish in the repo at dir, which
 	// sorts a checkout's operands (sortCheckoutOperands); err is set when
 	// ctx ran out first. Injectable for tests.
 	isTree func(ctx context.Context, dir, rev string) (bool, error)
-	// lookupBudget bounds every isTree call of one Check together.
+	// remotes returns the remote-tracking branches of a name in the repo at
+	// dir (gitRemoteTracking), which tell a checkout's guessed branch from a
+	// path (guessesBranch). Injectable for tests.
+	remotes func(ctx context.Context, dir, name string) ([]string, error)
+	// lookupBudget bounds every isTree and remotes call of one Check
+	// together.
 	lookupBudget time.Duration
 	// worktrees lists the worktrees of the repository at dir, which places
 	// a worktree remove (removedWorktrees). Injectable for tests.
@@ -138,6 +150,10 @@ type GitDiscard struct {
 	// (sub) is stopped in the work tree at dir (stoppedOperation).
 	// Injectable for tests.
 	stopped func(ctx context.Context, dir, sub string) (bool, error)
+	// env returns the value of a variable in the guard's own environment,
+	// which names the program an expansion runs (expandedName). Injectable
+	// for tests.
+	env func(name string) (string, bool)
 	// emit sends the soft-mode warning to the events service. Injectable
 	// for tests.
 	emit emitFunc
@@ -151,7 +167,9 @@ func NewGitDiscard(cfg config.Config) *GitDiscard {
 		status:         gitStatusPorcelain,
 		statusBudget:   treeStatusBudget,
 		ignored:        ignoredOverwrites,
+		moved:          moveOverwrites,
 		isTree:         gitIsTree,
+		remotes:        gitRemoteTracking,
 		lookupBudget:   treeLookupBudget,
 		worktrees:      gitWorktrees,
 		requireForce:   cleanRequiresForce,
@@ -163,6 +181,7 @@ func NewGitDiscard(cfg config.Config) *GitDiscard {
 		prove:          newProver().prove,
 		submoduleCheck: submoduleDirt,
 		stopped:        stoppedOperation,
+		env:            os.LookupEnv,
 		emit:           notify.EmitSync,
 	}
 }
@@ -180,11 +199,17 @@ func (g *GitDiscard) Event() string { return EventBash }
 // first, since a step after a discard may run beside it (proofBlocker). An
 // invocation that may delete stash entries (stashDrops) is judged on its own
 // (checkStashDrop), outside text no shell runs (walkStep.prose), and so is
-// one whose subcommand belt cannot see (hiddenGit, checkHidden). So is one
+// one whose subcommand belt cannot see (hiddenGit, checkHidden), a script in
+// another language that names git next to a subcommand this guard judges
+// (readScriptGit, judgeUnseen), and
+// a plain move that may overwrite an ignored file (readPlainMove,
+// checkMove). So is one
 // that makes a loss final (checkFinalLoss) or fetches in a way that may
 // move or delete a local branch (checkFetch), outside text no shell runs,
 // with the settings its -c words, its environment and the steps before it
-// give it (callSettings). A clean without -f or -i counts when
+// give it (callSettings). A command found past xargs and the wrappers,
+// whose name an expansion builds, is read as what it names, git when belt
+// cannot tell (gitTokens). A clean without -f or -i counts when
 // clean.requireForce may be off (unforcedCleanDeletes). A discard the
 // command may point at another work tree runs where belt cannot tell
 // (withWorkTree). A denial for a step
@@ -199,7 +224,12 @@ func (g *GitDiscard) Check(in Input) *Denial {
 	}
 	var steps []walkStep
 	walkCommands(in.Command, in.Cwd, func(s walkStep) { steps = append(steps, s) })
-	beside := runsBeside(in.Command)
+	scope := &stepScope{
+		steps:   steps,
+		beside:  runsBeside(in.Command),
+		command: in.Command,
+		env:     expansionEnv(steps, g.env),
+	}
 	quiet := printsOnly(in.Command, 0)
 	lookups, cancel := context.WithTimeout(context.Background(), g.lookupBudget)
 	defer cancel()
@@ -209,25 +239,66 @@ func (g *GitDiscard) Check(in Input) *Denial {
 		if quiet && looksUp(s) {
 			continue
 		}
-		if d := g.checkStep(statuses, lookups, steps, i, beside); d != nil {
+		if d := g.checkStep(statuses, lookups, scope, i); d != nil {
 			return interpHinted(bash32Hinted(d, s.bash32), s.interp)
 		}
 	}
-	return nil
+	return scope.fallback
 }
 
-// checkStep judges the step steps[i] as Check describes. lookups bounds
-// its ref lookups and statuses its status calls; beside says the command
-// may run two steps at once (runsBeside).
+// stepScope is what checkStep reads around one step of a command.
+type stepScope struct {
+	// steps are the command's steps, and beside says it may run two of them
+	// at once (runsBeside).
+	steps  []walkStep
+	beside bool
+	// command is the whole command text, and env the environment an
+	// expansion in it names a program from (expansionEnv).
+	command string
+	env     func(string) (string, bool)
+	// fallback is the first denial for a name belt cannot tell
+	// (unknownProgramReason), which counts only when no step denies.
+	fallback *Denial
+}
+
+// expansionEnv is env, the guard's environment, for a command none of
+// whose steps may set variables from text belt does not read
+// (setsVariables), and an environment with no variable for one that has
+// such a step anywhere.
+func expansionEnv(steps []walkStep, env func(string) (string, bool)) func(string) (string, bool) {
+	if slices.ContainsFunc(steps, setsVariables) {
+		return noVariables
+	}
+	return env
+}
+
+// checkStep judges the step scope.steps[i] as Check describes. lookups
+// bounds its ref lookups and statuses its status calls. A step whose
+// command name the shell builds from an expansion is judged as what it
+// names (gitTokens), and text env -S or sudo -s hands on is split again;
+// the other steps keep their own reading. A shell an expansion names has
+// its -c script walked as a named shell's (checkShellText). A name belt
+// cannot tell that is handed text (handsText) but no git subcommand denies
+// when no other step does (stepScope.fallback, unknownProgramReason),
+// outside the lines of a heredoc an interpreter reads.
 func (g *GitDiscard) checkStep(
 	statuses, lookups context.Context,
-	steps []walkStep,
+	scope *stepScope,
 	i int,
-	beside bool,
 ) *Denial {
+	steps, beside := scope.steps, scope.beside
+	read, rewritten := gitTokens(steps[i].tokens, scope.command, scope.env)
+	rewritten = rewritten && !steps[i].prose
+	if rewritten && read.runsShell() {
+		return g.checkShellText(statuses, lookups, scope, i, shellText(steps[i], read))
+	}
+	if rewritten {
+		steps = slices.Clone(steps)
+		steps[i].tokens = read.tokens
+	}
 	s := steps[i]
 	dir := s.dir
-	if s.unread {
+	if s.unread || rewritten && read.moved {
 		dir = ""
 	}
 	shifted := fileShifter(steps, i, beside)
@@ -235,8 +306,24 @@ func (g *GitDiscard) checkStep(
 		shifted = cmp.Or(shifted, ownShifter(s, c))
 		return g.checkHidden(statuses, withWorkTree(c, steps, i, beside), drops, shifted)
 	}
+	if call, ok := readScriptGit(s); ok {
+		if call.moved {
+			dir = ""
+		}
+		c := withWorkTree(gitInvocation{dir: dir, hidden: call.ignored}, steps, i, beside)
+		d := g.judgeUnseen(statuses, c, call.drops, cmp.Or(shifted, interpSettings(s)))
+		return interpHinted(scriptGitHinted(d, call.sub), readsPythonHeredoc(s))
+	}
 	c, ok := segmentGitCommand(s.tokens, dir)
 	if !ok {
+		if rewritten && read.unknown && !s.interp && handsText(s, read) {
+			d := g.denyAnyTree(
+				gitInvocation{dir: dir},
+				"may run a program belt cannot name",
+				unknownProgramReason(read.word),
+			)
+			scope.fallback = cmp.Or(scope.fallback, bash32Hinted(d, s.bash32))
+		}
 		return nil
 	}
 	fed := fedOperands(s.tokens)
@@ -254,10 +341,59 @@ func (g *GitDiscard) checkStep(
 	}
 	c, unsorted := g.sortCheckoutOperands(lookups, withWorkTree(c, steps, i, beside))
 	if !discards(c, fed) && !g.unforcedCleanDeletes(lookups, c, steps, i, beside) {
+		if _, move := readPlainMove(c); move && !s.prose {
+			return g.checkMove(statuses, c, cmp.Or(shifted, ownShifter(s, c)))
+		}
 		return nil
 	}
 	unsure := cmp.Or(shifted, ownShifter(s, c), proofBlocker(steps, i, beside), unsorted)
 	return g.checkDiscard(statuses, c, fed, unsure)
+}
+
+// checkShellText judges the steps the walk finds in text, the command of
+// scope.steps[i] with the shell its expansion names written out
+// (shellText), in place of that step, so its -c script is read as a named
+// shell's and each step of it is judged with the steps around it. The text
+// starts in the step's directory, none when belt cannot name it.
+func (g *GitDiscard) checkShellText(
+	statuses, lookups context.Context,
+	scope *stepScope,
+	i int,
+	text string,
+) *Denial {
+	step := scope.steps[i]
+	dir := step.dir
+	if step.unread {
+		dir = ""
+	}
+	var inner []walkStep
+	walkCommands(text, dir, func(s walkStep) { inner = append(inner, s) })
+	all := slices.Concat(scope.steps[:i], inner, scope.steps[i+1:])
+	in := &stepScope{
+		steps:   all,
+		beside:  scope.beside || runsBeside(text),
+		command: scope.command,
+		env:     expansionEnv(all, g.env),
+	}
+	defer func() { scope.fallback = cmp.Or(scope.fallback, in.fallback) }()
+	for k := range inner {
+		if d := g.checkStep(statuses, lookups, in, i+k); d != nil {
+			return d
+		}
+	}
+	return nil
+}
+
+// unknownProgramReason is what the model reads when a command name built
+// from the expansion word names a program belt cannot tell, and the words
+// after it name no git subcommand: it may be git, a shell or another
+// program that runs text it is handed (gitTokens).
+func unknownProgramReason(word string) string {
+	return fmt.Sprintf("belt cannot tell which program `%s` runs, and the words after it "+
+		"name no git subcommand, so it may be git, a shell or another program that runs "+
+		"the text it is handed. Write the program by name (python3, bash, git), or run "+
+		"each git command as a shell command of its own, where belt reads it. %s: let "+
+		"the user run it with `! <command>`.", word, gitGoAhead)
 }
 
 // interpHeredocHint is added to a git-discard denial for a step of a
@@ -498,13 +634,26 @@ func (g *GitDiscard) exempt(c gitInvocation) bool {
 }
 
 // checkHidden decides a git call whose subcommand belt cannot see
-// (hiddenGit). It may discard, so only a clean tree passes, with no proof
-// to read, and none after a step that may change the files the status
-// reads (shifted, fileShifter). When it may delete stash entries too (drops),
-// only an exempt repo passes (checkStashDrop), so such a step changes no
-// verdict and the clean tree's reason stays the stash rule's. The clean
-// tree is read as for the worst subcommand it may be (gitInvocation.hidden).
+// (hiddenGit), with its clean tree read as for the worst subcommand it may
+// be (gitInvocation.hidden), ignored files included (judgeUnseen).
 func (g *GitDiscard) checkHidden(
+	statuses context.Context,
+	c gitInvocation,
+	drops bool,
+	shifted error,
+) *Denial {
+	c.hidden = true
+	return g.judgeUnseen(statuses, c, drops, shifted)
+}
+
+// judgeUnseen decides a git call whose subcommand belt cannot see. It may
+// discard, so only a clean tree passes, with no proof to read, and none
+// after a step that may change the files the status reads (shifted,
+// fileShifter). c.hidden says the clean tree counts ignored files too
+// (statusExtra). When it may delete stash entries too (drops), only an
+// exempt repo passes (checkStashDrop), so such a step changes no verdict
+// and the clean tree's reason stays the stash rule's.
+func (g *GitDiscard) judgeUnseen(
 	statuses context.Context,
 	c gitInvocation,
 	drops bool,
@@ -513,7 +662,6 @@ func (g *GitDiscard) checkHidden(
 	if drops {
 		shifted = nil
 	}
-	c.hidden = true
 	if d := g.checkDiscard(statuses, c, false, cmp.Or(shifted, errNoProof)); d != nil || !drops {
 		return d
 	}
@@ -672,6 +820,18 @@ func statusExtra(c gitInvocation, fed bool) []string {
 	}
 	return nil
 }
+
+// workSubcommands are the git subcommands that may discard or move
+// uncommitted work, or delete stash entries: those discards, stashDrops
+// and readPlainMove read. A script in another language that names one next
+// to git is judged as a git call (readScriptGit). The subcommands that lose
+// commits on any tree (finalLoss, readFetchCall) are not among them: a
+// clean tree rules none of their losses out. TestWorkSubcommands holds the
+// table to those readers.
+var workSubcommands = wordSet(`
+	am apply checkout checkout-index cherry-pick clean merge mv pull read-tree
+	rebase reflog reset restore revert rm stash submodule submodule--helper switch
+	update-ref worktree`)
 
 // discards reports whether one git invocation throws away uncommitted work.
 // fed marks one a command in front of git may hand more words (xargs,
