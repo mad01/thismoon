@@ -76,11 +76,17 @@ async function detect(
   return summary
 }
 
-// Pins the status line for `target` (clears it on a clean scan) and keeps
-// the counts in state. A failed detect leaves both as they were.
-async function report($: EngineInterface, summary: FindingsSummary | null, target: string): Promise<void> {
+// Pins the status line for `target` (clears it on a clean scan) unless
+// `status` is off, and keeps the counts in state either way. A failed detect
+// leaves both as they were.
+async function report(
+  $: EngineInterface,
+  config: GateConfig,
+  summary: FindingsSummary | null,
+  target: string,
+): Promise<void> {
   if (summary === null) return
-  $.ui.status(statusText(summary, target))
+  if (config.status) $.ui.status(statusText(summary, target))
   const { total, errors, warnings, suggestions } = summary
   await update($, lastReport, () => ({ target, total, errors, warnings, suggestions }))
 }
@@ -122,7 +128,7 @@ async function gate(
   isHolding: boolean,
 ): Promise<string | null> {
   const summary = await detect($, binary, { text }, config.minSeverity)
-  await report($, summary, target)
+  await report($, config, summary, target)
   const id = await sessionId($)
   const verdict = judge({
     summary,
@@ -170,7 +176,8 @@ export const register: Register = (on, options) => {
     const bin = binary
     if (bin === null || answered.deny !== undefined || answered.isError === true) return answered
     if (!isProseFile(e.file_path)) return answered
-    await report($, await detect($, bin, { file: e.file_path }, config.minSeverity), basename(e.file_path))
+    const summary = await detect($, bin, { file: e.file_path }, config.minSeverity)
+    await report($, config, summary, basename(e.file_path))
     return answered
   }).catch(skipOnFailure)
 

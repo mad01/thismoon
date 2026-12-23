@@ -28,22 +28,28 @@ describe('readConfig', () => {
   })
 
   test('takes booleans and a known severity', () => {
-    const options = { holdOnError: false, holdOnCommitError: true, feedbackWarnings: false, minSeverity: 'error' }
+    const options = { holdOnError: false, holdOnCommitError: true, feedbackWarnings: false, minSeverity: 'error', status: false }
     assert.deepEqual(readConfig(options), {
       holdOnError: false,
       holdOnCommitError: true,
       feedbackWarnings: false,
       minSeverity: 'error',
+      status: false,
     })
   })
 
   test('falls back on a value of the wrong kind', () => {
-    const options = { holdOnError: 'yes', holdOnCommitError: 1, feedbackWarnings: 'off', minSeverity: 'loud' }
+    const options = { holdOnError: 'yes', holdOnCommitError: 1, feedbackWarnings: 'off', minSeverity: 'loud', status: 'off' }
     assert.deepEqual(readConfig(options), DEFAULT_CONFIG)
   })
 
   test('hands warnings back to the model by default', () => {
     assert.equal(readConfig({}).feedbackWarnings, true)
+  })
+
+  test('pins the status line by default; `status` off changes no other key', () => {
+    assert.equal(readConfig({}).status, true)
+    assert.deepEqual(readConfig({ status: false }), { ...DEFAULT_CONFIG, status: false })
   })
 })
 

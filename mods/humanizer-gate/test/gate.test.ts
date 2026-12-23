@@ -32,16 +32,18 @@ type World = {
   answer: 'Proceed' | 'Cancel'
   asked: string[]
   statuses: Array<string | undefined>
+  // The state store beneath the mod, keyed `<plugin>/<key>`.
+  state: Map<string, unknown>
   // The calls that reached the tools beneath the mod, so went through.
   sent: string[]
 }
 
 function seat(on: On): World {
-  const world: World = { sessionId: 's1', answer: 'Proceed', asked: [], statuses: [], sent: [] }
+  const values = new Map<string, unknown>()
+  const world: World = { sessionId: 's1', answer: 'Proceed', asked: [], statuses: [], state: values, sent: [] }
   mock.env(on, { HOME })
   on('fs.exists', (_$, e) => ({ value: e.path === `${HOME}/code/bin/humanizer` }))
   on('process.run', (_$, e) => ({ value: detected(e.init?.stdin ?? '') }))
-  const values = new Map<string, unknown>()
   const versions = new Map<string, number>()
   on('state.get', (_$, e) => {
     const key = `${e.plugin}/${e.key}`
@@ -157,6 +159,18 @@ test('feedbackWarnings off: a warning reaches the status line only', { options: 
   expect(denyOf(ran)).toBeUndefined()
   expect(world.sent).toEqual(['We delve into it.'])
   expect(world.statuses.at(-1)).toBe('1 warning in PR body')
+})
+
+test('status off: nothing is pinned, and the deny, the dialog and lastReport stay', { options: { status: false } }, async ($, on) => {
+  const world = seat(on)
+  await started($)
+  expect(denyOf(await $.tool.call(pr('We delve into it.')))).toMatch(/^humanizer-gate: not sent\./)
+  expect(world.state.get('humanizer-gate/lastReport')).toEqual({ target: 'PR body', total: 1, errors: 0, warnings: 1, suggestions: 0 })
+  world.answer = 'Cancel'
+  expect(denyOf(await $.tool.call(pr('It is a testament.')))).toBe(CANCELLED)
+  expect(world.asked.length).toBe(1)
+  expect(world.sent).toEqual([])
+  expect(world.statuses).toEqual([])
 })
 
 test('a commit message with a finding is denied once, errors included, and the same message passes', async ($, on) => {

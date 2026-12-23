@@ -24,7 +24,7 @@ import {
   staleAfterMs,
 } from '../lib/policy.ts'
 
-const config = { enforce: true, reviewModel: 'opus', overrideFrom: ['sonnet'], fanoutToast: 4, fanoutHold: 0, staleMinutes: 30 }
+const config = { enforce: true, reviewModel: 'opus', overrideFrom: ['sonnet'], fanoutToast: 4, fanoutHold: 0, staleMinutes: 30, status: true }
 const STALE_MS = 30 * 60_000
 
 const member = (over = {}) => ({
@@ -310,11 +310,11 @@ describe('readConfig', () => {
 
   test('takes typed values, string forms and a comma list', () => {
     assert.deepEqual(
-      readConfig({ enforce: false, reviewModel: 'claude-opus-4-1', overrideFrom: ['sonnet', ' haiku '], fanoutToast: 6, fanoutHold: 3, staleMinutes: 5 }),
-      { enforce: false, reviewModel: 'claude-opus-4-1', overrideFrom: ['sonnet', 'haiku'], fanoutToast: 6, fanoutHold: 3, staleMinutes: 5 },
+      readConfig({ enforce: false, reviewModel: 'claude-opus-4-1', overrideFrom: ['sonnet', ' haiku '], fanoutToast: 6, fanoutHold: 3, staleMinutes: 5, status: false }),
+      { enforce: false, reviewModel: 'claude-opus-4-1', overrideFrom: ['sonnet', 'haiku'], fanoutToast: 6, fanoutHold: 3, staleMinutes: 5, status: false },
     )
     assert.deepEqual(
-      readConfig({ enforce: 'false', overrideFrom: 'sonnet, haiku,', fanoutToast: '2', fanoutHold: '-1', reviewModel: ' ', staleMinutes: '0' }),
+      readConfig({ enforce: 'false', overrideFrom: 'sonnet, haiku,', fanoutToast: '2', fanoutHold: '-1', reviewModel: ' ', staleMinutes: '0', status: 'false' }),
       {
         enforce: false,
         reviewModel: 'opus',
@@ -322,8 +322,14 @@ describe('readConfig', () => {
         fanoutToast: 2,
         fanoutHold: 0,
         staleMinutes: 0,
+        status: false,
       },
     )
+  })
+
+  test('pins the status line by default; `status` off changes no other key', () => {
+    assert.equal(readConfig({}).status, true)
+    assert.deepEqual(readConfig({ status: false }), { ...config, status: false })
   })
 
   test('staleAfterMs turns the minutes into a budget; 0 stays 0', () => {

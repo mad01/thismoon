@@ -35,6 +35,7 @@ Set under `pluginConfigs["humanizer-gate"].options` in settings, or from `/confi
 | `holdOnCommitError` | boolean | `false` | ask before a `git commit` whose message has one |
 | `feedbackWarnings` | boolean | `true` | deny a PR body or commit message once, with its findings as the reason; off reports in the status line only |
 | `minSeverity` | `suggestion`, `warning`, `error` | `warning` | the lowest severity `humanizer detect` reports |
+| `status` | boolean | `true` | pin the status line; off pins nothing, and the scans, dialogs and denies stay the same |
 
 The last scan's counts sit in `$.state` under `humanizer-gate.lastReport` for another mod to read.
 

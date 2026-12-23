@@ -1,6 +1,6 @@
 {
   "name": "panel-policy",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Runs review and verifier subagents on the review model, counts the agents a turn spawns, and shows the batch's progress in the status line under the prompt.",
   "types": "./types/index.d.ts",
   "author": {
@@ -42,6 +42,12 @@
       "type": "number",
       "description": "A member in flight longer than this is marked stale and leaves the in-flight count, so the band can clear without it; 0 never marks one stale.",
       "default": 30
+    },
+    "status": {
+      "title": "Status line",
+      "type": "boolean",
+      "description": "Pin the batch's progress in the status line. Off pins nothing; the model rule, the toast, the hold and the member tracking stay the same.",
+      "default": true
     }
   }
 }

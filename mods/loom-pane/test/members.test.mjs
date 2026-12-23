@@ -14,6 +14,7 @@ import {
   membersFrom,
   parseLedger,
   parseSessions,
+  readConfig,
   trailingDelay,
 } from '../lib/loom.ts'
 
@@ -50,7 +51,23 @@ const ledgerJson = JSON.stringify([
   { id: '1', source: 'belt-ledger', title: 'subagent started (general-purpose)', tags: { event: 'subagent-start', agent_id: 'a1', model: 'sonnet', effort: 'low' } },
 ])
 
-describe('parseSessions', () => {
+describe('readConfig', () => {
+  test('everything is on by default', () => {
+    assert.deepEqual(readConfig({}), { guards: true, members: true, status: true })
+  })
+
+  test('`status` off takes the members with it and leaves the guards', () => {
+    assert.deepEqual(readConfig({ status: false }), { guards: true, members: false, status: false })
+    assert.deepEqual(readConfig({ status: false, members: true }), { guards: true, members: false, status: false })
+  })
+
+  test('`members` or `guards` off leaves the status line on', () => {
+    assert.deepEqual(readConfig({ members: false }), { guards: true, members: false, status: true })
+    assert.deepEqual(readConfig({ guards: false }), { guards: false, members: true, status: true })
+  })
+})
+
+describe('parseSessions',() => {
   test('reads session id, name, cwd and state from both row kinds', () => {
     const rows = parseSessions(sessionsJson)
     assert.equal(rows.length, 6)

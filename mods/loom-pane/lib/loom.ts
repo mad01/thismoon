@@ -25,6 +25,23 @@ export type PathClass = 'own' | 'canonical' | 'other' | 'outside'
 
 export type Detected = Omit<Layout, 'worktrees'> & { repo: string | null; role: Role }
 
+/** What the mod's options switch on. */
+export type PaneConfig = {
+  guards: boolean
+  /** Whether the members are read; they only feed the status line. */
+  members: boolean
+  status: boolean
+}
+
+/**
+ * The mod's options, each on unless set to `false`. With `status` off there
+ * is no line for the members to go on, so they are off too.
+ */
+export function readConfig(options: Readonly<Record<string, unknown>>): PaneConfig {
+  const status = options.status !== false
+  return { guards: options.guards !== false, members: status && options.members !== false, status }
+}
+
 /** How long one git call may take. */
 export const GIT_BUDGET_MS = 2_000
 

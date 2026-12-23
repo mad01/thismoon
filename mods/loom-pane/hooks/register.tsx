@@ -29,6 +29,7 @@ import {
   parseLedger,
   parseSessions,
   parseWorktreeList,
+  readConfig,
   removalQuestion,
   resolvePath,
   shouldAskBranchDeletion,
@@ -39,7 +40,7 @@ import {
   worktreeAt,
   worktreeOfBranch,
 } from '../lib/loom'
-import type { AgentLike, Layout, LedgerFacts, Removal, WorktreeEntry } from '../lib/loom'
+import type { AgentLike, Layout, LedgerFacts, PaneConfig, Removal, WorktreeEntry } from '../lib/loom'
 
 const role = atom({ plugin: 'loom-pane', key: 'role' } as const, 'none' as LoomPaneRole)
 const canonical = atom({ plugin: 'loom-pane', key: 'canonical' } as const, null as string | null)
@@ -96,6 +97,8 @@ async function layoutOf($: EngineInterface): Promise<Layout> {
   }
 }
 
+// Pins the role and the members. Never called with `status` off: detect and
+// claimOwner check it, and readMembers runs only with it on.
 async function showStatus($: EngineInterface): Promise<void> {
   $.ui.status(composeStatus(statusText(await read($, role), await layoutOf($)), await read($, members)))
 }
@@ -235,8 +238,8 @@ async function refreshWorktrees($: EngineInterface): Promise<void> {
 }
 
 // Finds the repo around `cwd` and the session's role in its loom, writes
-// both to the state and pins the status line.
-async function detect($: EngineInterface, cwd: string): Promise<void> {
+// both to the state and pins the status line unless `status` is off.
+async function detect($: EngineInterface, config: PaneConfig, cwd: string): Promise<void> {
   const toplevel = await git($, ['rev-parse', '--show-toplevel'], cwd)
   let commonDir: string | null = null
   if (toplevel !== null) {
@@ -260,7 +263,7 @@ async function detect($: EngineInterface, cwd: string): Promise<void> {
   await update($, repo, () => found.repo)
   await update($, role, () => found.role)
   await refreshWorktrees($)
-  await showStatus($)
+  if (config.status) await showStatus($)
   $.ui.log(
     found.canonical === null
       ? `loom-pane: no git repo at ${cwd}`
@@ -272,27 +275,27 @@ async function detect($: EngineInterface, cwd: string): Promise<void> {
 // Detects the role for session `id` in `cwd` and records the id, dropping
 // stored members first when the listing is off, and the created worktrees
 // when the id is not the one detected last.
-async function redetect($: EngineInterface, cwd: string, id: string | null, isListing: boolean): Promise<void> {
-  if (!isListing) await update($, members, () => [])
+async function redetect($: EngineInterface, config: PaneConfig, cwd: string, id: string | null): Promise<void> {
+  if (!config.members) await update($, members, () => [])
   if (id !== (await read($, detectedSession))) {
     await update($, createdWorktrees, () => [])
     await update($, launchedAgents, () => [])
   }
-  await detect($, cwd)
+  await detect($, config, cwd)
   await update($, detectedSession, () => id)
-  if (isListing) await refreshMembers($)
+  if (config.members) await refreshMembers($)
 }
 
 // A Bash command that enters a worktree of the loom layout, by `cd` or by
 // `git worktree add`, makes this session its owner; a weaver stays a weaver.
-async function claimOwner($: EngineInterface, claims: readonly string[]): Promise<void> {
+async function claimOwner($: EngineInterface, config: PaneConfig, claims: readonly string[]): Promise<void> {
   if (await read($, weaveSeen)) return
   const claimed = ownerClaimFrom(claims, await read($, worktreeRoot))
   if (claimed === null || claimed === (await read($, ownWorktree))) return
   await update($, ownWorktree, () => claimed)
   await update($, role, () => 'owner')
   await refreshWorktrees($)
-  await showStatus($)
+  if (config.status) await showStatus($)
   $.ui.log(`loom-pane: owner of ${claimed}`, { to: 'debug' })
 }
 
@@ -340,9 +343,9 @@ async function adoptLaunchedSafely($: EngineInterface, agentId: string, cwd: str
   }
 }
 
-async function markWeave($: EngineInterface, cwd: string): Promise<void> {
+async function markWeave($: EngineInterface, config: PaneConfig, cwd: string): Promise<void> {
   await update($, weaveSeen, () => true)
-  await detect($, cwd)
+  await detect($, config, cwd)
 }
 
 // Asks before a removal that would lose work. A dismissed dialog keeps the
@@ -406,8 +409,7 @@ async function isIntegratedBranch($: EngineInterface, branch: string, cwd: strin
 }
 
 export const register: Register = (on, options) => {
-  const isGuarding = options.guards !== false
-  const isListing = options.members !== false
+  const config = readConfig(options)
 
   // A session start (a hot reload after `members` was switched off included)
   // drops members a past refresh left in the state, so the line never shows
@@ -416,7 +418,7 @@ export const register: Register = (on, options) => {
     const started = await next(e)
     $.ui.log('loom-pane: loaded', { to: 'debug' })
     await update($, isInteractive, () => e.isInteractive)
-    await redetect($, e.cwd, await sessionId($), isListing)
+    await redetect($, config, e.cwd, await sessionId($))
     return started
   }).catch(skipOnFailure)
 
@@ -428,7 +430,7 @@ export const register: Register = (on, options) => {
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       const id = await sessionId($)
-      if (id !== (await read($, detectedSession))) await redetect($, await $.session.cwd(), id, isListing)
+      if (id !== (await read($, detectedSession))) await redetect($, config, await $.session.cwd(), id)
     }
     return next(e)
   }).catch(skipOnFailure)
@@ -438,13 +440,13 @@ export const register: Register = (on, options) => {
   // or went idle). Observers only; the results pass on unchanged.
   on('agent.spawn', async ($, e, next) => {
     const spawned = await next(e)
-    if (isListing) await refreshMembers($)
+    if (config.members) await refreshMembers($)
     return spawned
   }).catch(skipOnFailure)
 
   on('turn.complete', async ($, e, next) => {
     const completed = await next(e)
-    if (isListing && e.agentId === undefined) await refreshMembers($)
+    if (config.members && e.agentId === undefined) await refreshMembers($)
     return completed
   }).catch(skipOnFailure)
 
@@ -453,17 +455,17 @@ export const register: Register = (on, options) => {
   // watches.
   on('prompt.submit', { text: /^\/loom\b/ }, async ($, e, next) => {
     const args = loomArgsOf(e.text)
-    if (args !== null && isWeaveArgs(args)) await markWeave($, await $.session.cwd())
+    if (args !== null && isWeaveArgs(args)) await markWeave($, config, await $.session.cwd())
     return next(e)
   }).catch(skipOnFailure)
 
   on('command.run', { command: 'loom' }, async ($, e, next) => {
-    if (isWeaveArgs(e.args)) await markWeave($, await $.session.cwd())
+    if (isWeaveArgs(e.args)) await markWeave($, config, await $.session.cwd())
     return next(e)
   }).catch(skipOnFailure)
 
   on('tool.call', { tool: 'Skill', skill: 'loom' }, async ($, e, next) => {
-    if (e.agentId === undefined && isWeaveArgs(e.args ?? '')) await markWeave($, await $.session.cwd())
+    if (e.agentId === undefined && isWeaveArgs(e.args ?? '')) await markWeave($, config, await $.session.cwd())
     return next(e)
   }).catch(skipOnFailure)
 
@@ -471,7 +473,7 @@ export const register: Register = (on, options) => {
   // else of the repo. Paths outside the repo are none of the loom's business,
   // and a subagent in an isolation worktree is its own owner.
   on('tool.call', { tool: ['Write', 'Edit'] }, async ($, e, next) => {
-    if (!isGuarding || e.agentId !== undefined || (await read($, role)) !== 'owner') return next(e)
+    if (!config.guards || e.agentId !== undefined || (await read($, role)) !== 'owner') return next(e)
     const home = await $.env.get('HOME')
     const path = resolvePath(e.file_path, await $.session.cwd(), home ?? null)
     if (path === null) return next(e)
@@ -494,7 +496,7 @@ export const register: Register = (on, options) => {
     const analysis = analyzeBash(e.command, { cwd, home: home ?? null })
     if (analysis.isUncertain || (!isMainLoop && analysis.creates.length === 0)) return next(e)
     const layout = await layoutOf($)
-    if (isMainLoop && isGuarding && (await read($, role)) === 'owner') {
+    if (isMainLoop && config.guards && (await read($, role)) === 'owner') {
       const reason = ownerDenyReason(analysis, layout, await read($, createdWorktrees))
       if (reason !== null) return { deny: reason }
     }
@@ -506,7 +508,7 @@ export const register: Register = (on, options) => {
     if (ran.deny !== undefined || ran.isError === true) return ran
     try {
       await recordCreated($, analysis.creates, layout)
-      if (isMainLoop) await claimOwner($, analysis.claims)
+      if (isMainLoop) await claimOwner($, config, analysis.claims)
     } catch (err) {
       $.ui.log(`loom-pane: claim not recorded (${errorText(err)})`, { to: 'debug' })
     }
@@ -539,7 +541,7 @@ export const register: Register = (on, options) => {
   // Any role, main loop only: a force-delete or worktree removal that would
   // lose commits or uncommitted changes asks first. Cancel denies the call.
   on('tool.call', { tool: 'Bash', command: /\bgit\b[\s\S]*\b(branch|worktree)\b/ }, async ($, e, next) => {
-    if (!isGuarding || e.agentId !== undefined) return next(e)
+    if (!config.guards || e.agentId !== undefined) return next(e)
     const canon = await read($, canonical)
     if (canon === null) return next(e)
     const home = await $.env.get('HOME')
