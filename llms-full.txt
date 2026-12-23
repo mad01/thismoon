@@ -2525,10 +2525,11 @@ Two pieces of repo configuration the workflow depends on:
   3. Create the App, note its App ID, then Generate a private key
      (downloads a `.pem`).
   4. Install the App on this repo only (App → Install App).
-  5. Add two repo secrets under
-     `Settings → Secrets and variables → Actions`: `RELEASE_APP_ID` (the App
+  5. Add two secrets to the `release` environment under
+     `Settings → Environments → release`: `RELEASE_APP_ID` (the App
      ID) and `RELEASE_APP_PRIVATE_KEY` (the full `.pem`, including the
-     `BEGIN`/`END` lines).
+     `BEGIN`/`END` lines). The environment runs from `main` only, so a
+     workflow on another branch cannot read the key.
 
   The `release.yml` `create-github-app-token` step exchanges these for a
   short-lived installation token each run. The private key itself doesn't

@@ -30,6 +30,9 @@ jobs:
     name: release-please
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    # The App secrets live in the release environment, which runs from main
+    # only, so a workflow on another branch cannot read the key.
+    environment: release
     permissions:
       contents: write
       pull-requests: write
@@ -64,6 +67,7 @@ jobs:
     needs: release-please
     if: needs.release-please.outputs.prs_created == 'true'
     runs-on: ubuntu-latest
+    environment: release
     steps:
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app-token
@@ -330,6 +334,7 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && github.event_name == 'push' && needs.plan.result == 'success' && needs.plan.outputs.paths != '' && needs.plan.outputs.paths != '[]' }}
     runs-on: ubuntu-latest
+    environment: release
     env:
       BRANCH: docs/upgrade-notes-fill
       TITLE: "docs: update upgrade notes after a release"
