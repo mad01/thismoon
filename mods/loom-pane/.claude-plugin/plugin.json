@@ -1,6 +1,6 @@
 {
   "name": "loom-pane",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "A status line naming the session's loom role and the members beside it, plus guards that keep an owner inside its own worktree and ask before a removal loses work.",
   "types": "./types/index.d.ts",
   "author": {
@@ -17,6 +17,12 @@
       "type": "boolean",
       "title": "Members",
       "description": "List the members (this session's agents and the sessions in the repo's worktrees) on the status line, from the engine's agent list and belt's ledger.",
+      "default": true
+    },
+    "status": {
+      "type": "boolean",
+      "title": "Status line",
+      "description": "Pin the session's role and members in the status line. Off pins nothing and skips the member probes; role detection, claims and guards stay the same.",
       "default": true
     }
   }

@@ -47,8 +47,10 @@ let pinned: string | undefined | null = null
 let recheck: Timer | null = null
 
 // Recomposes the status line and pins it when it changed; undefined clears
-// it. Then arms one timer for the next change the clock alone brings.
+// it. Then arms one timer for the next change the clock alone brings. With
+// `status` off it does neither: the timer only serves the line.
 async function refreshStatus($: EngineInterface, config: PolicyConfig): Promise<void> {
+  if (!config.status) return
   const now = await $.clock.now()
   const list = await read($, members)
   const text = statusText(list, now, config)

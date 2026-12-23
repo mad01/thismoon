@@ -24,6 +24,8 @@ export type PolicyConfig = {
   fanoutHold: number
   /** Minutes a member may stay in flight before it counts as stale; 0 never. */
   staleMinutes: number
+  /** Whether the mod pins its status line; everything else ignores it. */
+  status: boolean
 }
 
 /** Returned, still in flight, or in flight past the stale budget. */
@@ -51,6 +53,7 @@ const DEFAULTS: PolicyConfig = {
   fanoutToast: 4,
   fanoutHold: 0,
   staleMinutes: 30,
+  status: true,
 }
 
 const MINUTE_MS = 60_000
@@ -171,6 +174,7 @@ export function readConfig(options: Readonly<Record<string, unknown>>): PolicyCo
     fanoutToast: count(options.fanoutToast, DEFAULTS.fanoutToast),
     fanoutHold: count(options.fanoutHold, DEFAULTS.fanoutHold),
     staleMinutes: count(options.staleMinutes, DEFAULTS.staleMinutes),
+    status: bool(options.status, DEFAULTS.status),
   }
 }
 

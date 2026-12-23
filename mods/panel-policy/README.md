@@ -22,6 +22,7 @@ A reviewer moves to `reviewModel` when the caller set a model `overrideFrom` lis
 | `fanoutToast` | `4` | toast once when a turn's spawn count reaches this; `0` is off |
 | `fanoutHold` | `0` | ask Proceed or Cancel on the Nth spawn of a turn; `0` never asks |
 | `staleMinutes` | `30` | a member in flight longer than this is stale: it leaves the in-flight count and no longer holds the band open; `0` never marks one stale |
+| `status` | `true` | `false` pins no status line and arms no timer; the model rule, toast, hold and member tracking stay the same |
 
 The fan-out count takes the main loop's own spawns, not a subagent's or a teammate's. With `fanoutHold` set, spawns the model issues in parallel after the Nth proceed while the dialog is open; Cancel refuses that one spawn only.
 
@@ -45,6 +46,7 @@ Each member is keyed by the `agentId` the engine returns from the spawn. The sub
 claude --plugin-dir mods/panel-policy        # from the repo root; reloads on save
 claude plugin validate mods/panel-policy     # what the engine would refuse
 node --test mods/panel-policy/test/*.test.mjs
+claude plugin test mods/panel-policy         # the status line switch against the engine's test kit
 ```
 
 The engine writes `.claude-plugin/types/` beside the mod on load; those files are the authority on event shapes for the build you run.

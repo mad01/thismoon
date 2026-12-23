@@ -31,6 +31,8 @@ export type GateConfig = {
   holdOnCommitError: boolean
   feedbackWarnings: boolean
   minSeverity: Severity
+  /** Whether the mod pins its status line; the scans and the gates ignore it. */
+  status: boolean
 }
 
 export const DEFAULT_CONFIG: GateConfig = {
@@ -38,9 +40,10 @@ export const DEFAULT_CONFIG: GateConfig = {
   holdOnCommitError: false,
   feedbackWarnings: true,
   minSeverity: 'warning',
+  status: true,
 }
 
-type ConfigFlag = 'holdOnError' | 'holdOnCommitError' | 'feedbackWarnings'
+type ConfigFlag = 'holdOnError' | 'holdOnCommitError' | 'feedbackWarnings' | 'status'
 
 function isSeverity(value: unknown): value is Severity {
   return typeof value === 'string' && (SEVERITIES as readonly string[]).includes(value)
@@ -57,6 +60,7 @@ export function readConfig(options: Readonly<Record<string, unknown>>): GateConf
     holdOnCommitError: flag('holdOnCommitError'),
     feedbackWarnings: flag('feedbackWarnings'),
     minSeverity: isSeverity(options.minSeverity) ? options.minSeverity : DEFAULT_CONFIG.minSeverity,
+    status: flag('status'),
   }
 }
 

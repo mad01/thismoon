@@ -268,6 +268,18 @@ test('members off: no probes, and members a past refresh stored are not shown', 
   expect(last(world)).toBe('owner feat-pane')
 })
 
+test('status off: nothing is pinned or probed, and claims and guards stay', { options: { status: false } }, async ($, on) => {
+  const world = seat(on, {}, CANONICAL)
+  await $.session.start(start(CANONICAL))
+  await $.tool.call({ tool: 'Bash', command: `git -C ${CANONICAL} worktree add ~/.worktrees/thismoon/feat-new -b feat/new` })
+  const write = await $.tool.call({ tool: 'Write', file_path: `${CANONICAL}/README.md`, content: 'x' })
+  expect(refusalOf(write)).toMatch(/belongs to the canonical checkout/)
+  await $.turn.complete(mainTurn('t1'))
+  expect(world.statuses).toEqual([])
+  expect(world.listings).toBe(0)
+  expect(world.fetches).toBe(0)
+})
+
 const CLAIM_AND_PULL = `git -C ${CANONICAL} pull --ff-only && git -C ${CANONICAL} worktree add ~/.worktrees/thismoon/feat-new -b feat/new`
 
 test('a claim denied beneath the mod records no ownership', async ($, on) => {

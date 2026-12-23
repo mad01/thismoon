@@ -1,6 +1,6 @@
 {
   "name": "humanizer-gate",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Runs humanizer detection on prose as it leaves the session: markdown writes get a status line; a PR body or commit message with a warning-level finding goes back to the model once with the findings, and an error-level one can be held for a yes/no.",
   "types": "./types/index.d.ts",
   "author": {
@@ -31,6 +31,12 @@
       "description": "The lowest severity humanizer detect reports; suggestion counts everything.",
       "default": "warning",
       "options": ["suggestion", "warning", "error"]
+    },
+    "status": {
+      "type": "boolean",
+      "title": "Status line",
+      "description": "Pin the last scan's finding counts in the status line. Off pins nothing; the scans, dialogs and denies stay the same.",
+      "default": true
     }
   }
 }
