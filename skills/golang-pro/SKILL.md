@@ -39,8 +39,8 @@ Load detailed guidance based on context:
 Goroutine with proper context cancellation and error propagation:
 
 ```go
-// worker runs until ctx is cancelled or an error occurs.
-// Errors are returned via the errCh channel; the caller must drain it.
+// worker runs until jobs is closed, ctx is cancelled or a job fails.
+// It sends exactly one result on errCh: nil when every job succeeded.
 func worker(ctx context.Context, jobs <-chan Job, errCh chan<- error) {
     for {
         select {
@@ -49,7 +49,8 @@ func worker(ctx context.Context, jobs <-chan Job, errCh chan<- error) {
             return
         case job, ok := <-jobs:
             if !ok {
-                return // jobs channel closed; clean exit
+                errCh <- nil // jobs channel closed; every job succeeded
+                return
             }
             if err := process(ctx, job); err != nil {
                 errCh <- fmt.Errorf("process job %v: %w", job.ID, err)
@@ -64,7 +65,7 @@ func runPipeline(ctx context.Context, jobs []Job) error {
     defer cancel()
 
     jobCh := make(chan Job, len(jobs))
-    errCh := make(chan error, 1)
+    errCh := make(chan error, 1) // buffered, so worker can always send and exit
 
     go worker(ctx, jobCh, errCh)
 
