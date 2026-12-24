@@ -11,7 +11,7 @@ the MIT license; `skills/golang-pro/LICENSE` carries the upstream notice and
 the skill's frontmatter names the author. Refresh it by copying the upstream
 `skills/golang-pro/` directory over ours and recording the upstream commit in
 the commit message. `SKILL.md` carries local edits on top of upstream (its
-constraints and done criteria), so after a refresh, reapply them from this
+constraints, done criteria and worker example), so after a refresh, reapply them from this
 directory's git history.
 
 This recipe is consumed remotely: a machine's ralph config declares a
