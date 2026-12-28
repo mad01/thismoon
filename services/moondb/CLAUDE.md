@@ -125,7 +125,7 @@ Edit's bytes in its observed read and after content. When the two after
 blobs coincide, the newest-edit tie-break keeps the commit link and `why`
 with the Edit.
 
-`record` follows belt's record contract (docs/adr/0024): nothing on stdout,
+`record` follows belt's record contract (belt ADR-0005): nothing on stdout,
 exit 0 always, panics recovered. It works within `RecordBudget` (200 ms, in
 `facts.go`) and spools whatever it has gathered when the budget runs out.
 The async Bash hook, which nobody waits on, gets `BashBudget` (2 s) instead:

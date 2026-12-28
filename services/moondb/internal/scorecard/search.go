@@ -28,7 +28,7 @@ type searchOutcome struct {
 }
 
 // The csl result grammar a search outcome relies on, in the default text
-// format (services/csl, internal/mcpserver/render_text.go). csl_search:
+// format (mad01/code-search-local, internal/mcpserver/render_text.go). csl_search:
 //
 //	no matches                       nothing found; the lines after it, when
 //	parsed query: ...                any, are the zero_result_hint

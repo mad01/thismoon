@@ -1,7 +1,7 @@
 // Package record is the capture side of moondb: the logic behind `moondb
 // record`, which a harness hook runs with one event payload on stdin. It
 // turns the payload into spool envelopes and returns; serve does the rest.
-// It copies belt's record contract (docs/adr/0024): nothing on stdout, exit
+// It copies belt's record contract (belt ADR-0005): nothing on stdout, exit
 // 0 always, and a session that never waits long. Every git call is bounded
 // by a deadline, and when the budget runs out an edit is written with what
 // was gathered so far. A file a Bash command changed that the budget never

@@ -8,7 +8,7 @@ run, so `flows get` shows it, and nothing is written to a file.
 
 It starts on a Claude Code hook event. belt's ledger runs on the
 SessionEnd hook and posts `belt-ledger.session-end` to the events service
-([belt](../../../../tools/belt/README.md#ledger-and-watcher)).
+([belt](https://github.com/mad01/belt#ledger-and-watcher)).
 
 | File | What it is |
 |---|---|

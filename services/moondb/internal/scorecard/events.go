@@ -20,7 +20,7 @@ const (
 	sourceLedger = "belt-ledger"
 )
 
-// The belt ledger events a scorecard counts (tools/belt, internal/ledger).
+// The belt ledger events a scorecard counts (mad01/belt, internal/ledger).
 const (
 	ledgerSubagentStart    = "subagent-start"
 	ledgerSubagentStop     = "subagent-stop"
