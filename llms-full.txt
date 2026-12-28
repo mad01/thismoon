@@ -759,9 +759,9 @@ What happens on this run:
    port 7423, `csl-web` on 7424, and so on) and starts. Service recipes
    depend on t-man, so it's in place before they need it.
 
-Later runs are incremental: a component rebuilds when its source changed,
-and a service restarts only when the installed binary's bytes actually
-differ.
+Later runs are incremental: a component rebuilds when its source repo has a
+new commit, even one outside the component's own directory. A service
+restarts only when the installed binary's bytes actually differ.
 
 ### 6. Register the d-man daemon (the one sudo)
 
@@ -991,9 +991,9 @@ repo.
 ## Updating
 
 **Fleet:** merging to main is the deploy. The next `ralph up` on each
-machine pulls the source cache, rebuilds components whose source changed,
-and restarts their services when the installed binary changed. d-man
-restarts itself when its binary changes, so updates stay sudo-free. If an
+machine pulls the source cache, rebuilds the components of each source repo
+that has a new commit, and restarts their services when the installed
+binary changed. d-man restarts itself when its binary changes, so updates stay sudo-free. If an
 install ever lands without a restart, `status.this` shows the service as
 "Stale binary" and fires a notification; `t-man restart <name>` clears it.
 
@@ -7964,7 +7964,7 @@ The base image of the build-only container (`webkit/Dockerfile.build`) has no wa
 
 ## Merge a weekly pull request
 
-- A Go modules bump touches only the root `go.mod` and `go.sum`. The root belongs to no component, so the bump alone cuts no release and rebuilds nothing on a machine. Each component picks it up with its next change. To rebuild sooner, run `ralph up --reset-builds`. If a new version needs a code change in a component, add it to the same pull request, and the `fix` prefix gives that component a patch release.
+- A Go modules bump touches only the root `go.mod` and `go.sum`. The root belongs to no component, so the bump alone cuts no component release. A Mac that follows main still gets it: the next plain `ralph up` rebuilds every component (see [Get a merged bump onto a Mac](#get-a-merged-bump-onto-a-mac)). An install from a release gets it with the component's next release. If a new version needs a code change in a component, add it to the same pull request, and the `fix` prefix gives that component a patch release.
 - In a `webkit` npm bump, a new `esbuild` or `prismjs` can change the committed bundle, and then the `webkit` CI job fails. Run `make -C webkit build` on the branch and commit `webkit/dist/`. The bump cuts no release.
 - For a GitHub Actions bump, CI runs the new versions in `ci.yml`. `release.yml` runs only after the merge, so watch the next release.
 
@@ -7979,10 +7979,24 @@ To reproduce a finding, run `go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./.
 1. Run `go mod edit -go=<version>` at the repo root. CI reads its Go version from `go.mod`.
 2. Move the golang base image. `services/present/Dockerfile` pins a digest: take the new one from `docker buildx imagetools inspect golang:<version>-bookworm`.
 3. Update the docs that name the old version, found with `git grep -n '<old version>'`.
-4. Add an upgrade note, `docs/upgrade-notes/<id>.yaml`. A change to the root `go.mod` alone rebuilds no component, so each machine needs `ralph up --reset-builds`.
-5. Move the consuming repo's Go pin to the same version, so code outside this repo builds on it too. thismoon builds switch to the version in `go.mod` through `GOTOOLCHAIN=auto` either way, so the two changes can merge in either order.
+4. Move the consuming repo's Go pin to the same version, so code outside this repo builds on it too. thismoon builds switch to the version in `go.mod` through `GOTOOLCHAIN=auto` either way, so the two changes can merge in either order.
 
-After `ralph up --reset-builds`, `go version -m ~/code/bin/present | head -1` prints the new version.
+The bump needs no upgrade note, because a plain `ralph up` rebuilds every component on the new Go version.
+
+## Get a merged bump onto a Mac
+
+1. Run `ralph up`. It pulls main and rebuilds every component when main has a new commit, even one that changes only the root `go.mod`. Each component's recipe sets `version_check = true`, so ralph compares the commit the installed binary reports with the newest commit of the source, and rebuilds when they differ. It then restarts each service whose binary changed.
+2. Start new agent sessions. A running session keeps its MCP servers on the old binaries.
+3. Check a binary that uses the module, here `present` and `goldmark`:
+
+   ```sh
+   go version -m ~/code/bin/present | grep -E 'goldmark|vcs.revision'
+   git -C ~/.config/ralph/sources/thismoon rev-parse HEAD
+   ```
+
+   The `dep` line shows the version the binary was built with, and `vcs.revision` matches the commit the second command prints. A binary with no `dep` line for a module doesn't contain it. For a Go bump, `go version ~/code/bin/present` prints the Go version.
+
+`ralph up --reset-builds` is for a rebuild that no new commit asks for, such as after a change to the build tools on the Mac. It is also the way to rebuild a package whose recipe has no `version_check`: ralph then looks only at the package's own directory and misses a change to the root `go.mod`. The flag clears every build record, so ralph rebuilds the packages of all its sources and runs each `once` build again. It doesn't help when the recipe source is pinned to a tag or an older commit: move the pin first.
 </document>
 
 <document path="webkit/README.md">
