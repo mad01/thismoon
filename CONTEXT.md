@@ -72,6 +72,10 @@ _Avoid_: plugin on its own (ambiguous with command-hook plugins and MCP plugins)
 A release tag in the form `svc/vX.Y.Z` (component path prefix, slash separator), cut by release-please.
 _Avoid_: version tag, release tag (ambiguous — repo-wide vs per-component)
 
+**Module tag**:
+A tag in the form `vX.Y.Z` with no prefix: the version of the Go module `github.com/mad01/thismoon`, which other repos pin when they import its shared packages. Cut by the module-tag workflow, not by release-please (docs/adr/0065).
+_Avoid_: root tag, repo tag, version tag, release tag
+
 **Clean import**:
 Bringing code in from a source repo without its git history; the import commit message records the source repo and SHA.
 _Avoid_: migration (too broad), fork

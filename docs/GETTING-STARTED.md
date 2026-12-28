@@ -175,8 +175,12 @@ tool needs is yours to add, by hand or from your own config repo:
 Without mise, everything also installs from the module path:
 
 ```sh
-go install github.com/mad01/thismoon/services/present/cmd/present@latest
+go install github.com/mad01/thismoon/services/present/cmd/present@main
 ```
+
+`@main` builds the newest commit. `@latest` picks the last
+[module tag](RELEASING.md#the-module-tag), which moves only when the
+shared packages change, so it can build an older present.
 
 or from a checkout:
 

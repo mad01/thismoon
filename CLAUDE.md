@@ -103,6 +103,7 @@ Full reference: `docs/RELEASING.md`. The short version for working here:
 - Merge with squash. A PR whose commits bump different components by different types lands with a rebase merge, so release-please reads each commit with its own files; merge commits are off.
 - The workflow authenticates with a token minted from the `mad01-release-please` GitHub App (secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` in the `release` environment, via actions/create-github-app-token). "Error adding to tree" or a missing release PR usually means the App lost Contents or Pull requests write access on this repo. Or the private-key secret no longer matches the App.
 - New component → must be added to `release-please-config.json` and to `llms.txt`; CI fails the PR otherwise.
+- The Go module has a version of its own for the repos that import `kit/`, `buildinfo/` and `webkit/`: the module tag, `vX.Y.Z` with no prefix. `.github/workflows/module-tag.yml` cuts it on a push to main that changes those packages or `go.mod`, and release-please never sees it. A `feat` or breaking commit there moves the minor version, anything else the patch version. Leave the tagging to the workflow: a module tag is for good, and the tag ruleset refuses to move or delete one (docs/adr/0065).
 
 ## Shipping a change to machines
 

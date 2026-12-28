@@ -1,0 +1,64 @@
+name: module tag
+
+# Cuts the module tag, vX.Y.Z with no prefix: the version of the Go module
+# github.com/mad01/thismoon, for the repos that import kit/, buildinfo/ and
+# webkit/ and pin it in their own go.mod. release-please is left out on
+# purpose (docs/adr/0065), and release.yml never sees this tag: it gets no
+# GitHub Release and no artifact.
+#
+# Every push to main asks .github/scripts/module-tag.sh whether a tag is due.
+# The script holds the rule, so no paths filter repeats it here.
+on:
+  push:
+    branches:
+      - main
+  # The first module tag is cut by a manual run, so a person starts the line.
+  # After that a manual run does what a push does.
+  workflow_dispatch:
+
+# The script reads the last tag and the run pushes the next: one run at a
+# time. A queued run that a newer one replaces loses nothing, because each
+# run looks at everything since the last tag.
+concurrency:
+  group: module-tag
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  module-tag:
+    name: module tag
+    # A manual run can start from any branch. Only main is ever tagged.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag
+    steps:
+      # Full history and every tag: the script compares the commit with the
+      # last module tag. The token is not kept: nothing here pushes with git.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The tag ruleset refuses to move or delete a tag, and the Go module
+      # proxy keeps every version it has served, so a tag is for good. The
+      # tag is made through the API: git push with this token can be refused
+      # for a commit behind main when a workflow file changed in between. A
+      # tag made with GITHUB_TOKEN starts no other workflow, and none runs on
+      # a tag.
+      - name: Cut the tag when one is due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_FIRST: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+        run: |
+          tag=$(.github/scripts/module-tag.sh)
+          sha=$(git rev-parse HEAD)
+          if [ -z "$tag" ]; then
+            echo "No module tag is due at ${sha}." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f "ref=refs/tags/${tag}" -f "sha=${sha}" > /dev/null
+          echo "Cut ${tag} at ${sha}." >> "$GITHUB_STEP_SUMMARY"

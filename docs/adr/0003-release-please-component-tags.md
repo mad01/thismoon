@@ -24,3 +24,10 @@ App, not on the default `GITHUB_TOKEN`.
   repo only. Issues is for the release-please labels.
 
 The alternatives were not recorded.
+
+## Amendment (2026-12-28)
+
+The Go module has a tag of its own beside the component tags: `vX.Y.Z` with
+no prefix, the version other repos pin this module at. A workflow cuts it,
+not release-please, and it gets no GitHub Release and no artifact. ADR-0065
+has the rule and the reason.

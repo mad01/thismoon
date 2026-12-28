@@ -14,7 +14,7 @@ The docs below are also in one file, [llms-full.txt](https://raw.githubuserconte
 - [Memory stack](https://raw.githubusercontent.com/mad01/thismoon/main/docs/MEMORY-STACK.md): which store holds what an agent should remember, and the hook behind each
 - [Sandboxing](https://raw.githubusercontent.com/mad01/thismoon/main/docs/SANDBOXING.md): how services and MCP servers run under sandbox-runtime, and how to sandbox a new process
 - [Upgrading](https://raw.githubusercontent.com/mad01/thismoon/main/docs/UPGRADING.md): actions a change needs on machines that already run the tools, newest first, generated at release from the note files in docs/upgrade-notes
-- [Releasing](https://raw.githubusercontent.com/mad01/thismoon/main/docs/RELEASING.md): per-component tags, artifacts, and how to verify a download
+- [Releasing](https://raw.githubusercontent.com/mad01/thismoon/main/docs/RELEASING.md): per-component tags, the module tag other repos pin, artifacts, and how to verify a download
 
 ## Services
 
