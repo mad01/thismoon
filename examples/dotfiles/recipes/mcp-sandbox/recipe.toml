@@ -3,14 +3,14 @@
 #
 # The server is github-mcp-server (github/github-mcp-server), a Go binary
 # built from source below. github-mcp-wrapper.sh resolves the token outside
-# the sandbox and execs the binary through thismoon's srt-run launcher with
+# the sandbox and execs the binary through srtspec's srt-run launcher with
 # the settings in github-mcp.srt.json: no egress host of its own, $HOME
 # reads denied except ~/code/bin, writes to temp only. The GitHub host
 # reaches the allow-list from the wrapper at launch (SRT_RUN_ALLOW_DOMAINS),
 # so one settings file serves every machine and no hostname is committed.
 #
-# The settings are rendered from access.yaml by srtspec (thismoon
-# thismoon ADR-0027). Edit the manifest, then re-render:
+# The settings are rendered from access.yaml by srtspec
+# (thismoon ADR-0027). Edit the manifest, then re-render:
 #   srtspec render recipes/mcp-sandbox/access.yaml -o recipes/mcp-sandbox/github-mcp.srt.json
 # and `srtspec check recipes/mcp-sandbox/access.yaml recipes/mcp-sandbox/github-mcp.srt.json`
 # in CI, so a hand edit to the JSON never merges.
@@ -25,8 +25,8 @@
 # profile-gated work source that brings an Enterprise instance of the same
 # server: its own drop-in, the same wrapper, its host as the argument.
 #
-# srt-run (~/code/bin/srt-run) and srtspec come from thismoon's srtspec
-# recipe, and srt itself from mise (recipes/mise/
+# srt-run (~/code/bin/srt-run) and srtspec come from the srtspec source
+# (srtspec/srtspec), and srt itself from mise (recipes/mise/
 # here, wave 0).
 #
 # Wave 1 like agent-config. The drop-in and the settings link are dotfiles,

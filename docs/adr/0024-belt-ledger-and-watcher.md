@@ -1,7 +1,12 @@
 # ADR-0024: belt records lifecycle events, and one command wakes sessions
 
 **Date:** 2026-10-16
-**Status:** Accepted, amended 2026-12-06
+**Status:** Retired
+
+`tools/belt` left this repository for its own, and this decision moved
+with it: it is now `belt ADR-0005` in the
+[mad01/belt records](https://github.com/mad01/belt/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/belt`. Amends ADR-0008. Decided in PR #216, the hook
 layer for running one orchestrator session with worker subagents and

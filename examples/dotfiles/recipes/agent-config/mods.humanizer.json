@@ -1,0 +1,13 @@
+{
+  "_comment": "The mod that ships from mad01/humanizer, in the shape mods.json explains. The agent-config recipe links this file to ~/.config/claude-mods/mods.d/humanizer.json, where agent-sync reads it as a second marketplace. The skill comes from the humanizer recipe, so the marketplace's own `humanizer` plugin is left out.",
+  "marketplace": {
+    "name": "humanizer",
+    "path": "~/.config/ralph/sources/humanizer"
+  },
+  "mods": {
+    "humanizer-gate": {
+      "_comment": "on: humanizer detection on markdown writes, PR bodies and commit messages",
+      "enabled": true
+    }
+  }
+}

@@ -1,7 +1,14 @@
 # ADR-0021: mods are an additive, Claude-only interface layer
 
 **Date:** 2026-10-05
-**Status:** Accepted; the Claude-only clause is superseded by ADR-0023
+**Status:** Retired
+
+The mods left this repository, and this decision moved with them. It is
+`skills ADR-0021` now, under the same number, in the
+[mad01/skills records](https://github.com/mad01/skills/tree/main/docs/adr),
+and it holds for the humanizer-gate mod in
+[mad01/humanizer](https://github.com/mad01/humanizer) too. Nothing here
+implements it any more.
 
 **Scope:** `mods/`, the root `.claude-plugin/marketplace.json`, and how
 consuming machines load them.

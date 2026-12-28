@@ -1,9 +1,11 @@
-# tools/suspenders and its scanner in kit/secretscan are full of
-# secret-shaped fixtures by design: detection rules, test inputs, and README
-# examples. Suppress scan findings from those paths instead of obfuscating
-# the fixtures into dummy values that no longer exercise the rules (carried
-# over from the standalone repo's own .suspenders.yaml, scoped to the
-# component).
+# kit/secretscan is full of secret-shaped fixtures by design: detection rules
+# and test inputs. Suppress scan findings from those paths instead of
+# obfuscating the fixtures into dummy values that no longer exercise the
+# rules.
+#
+# The tools/suspenders paths stay listed although the tool moved to its own
+# repo: its fixtures are still in this repo's git history, and a history scan
+# reads the same list.
 paths:
   - "**/tools/suspenders/**/*_test.go"
   - "**/tools/suspenders/**/rules.go"

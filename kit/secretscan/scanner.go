@@ -56,7 +56,7 @@ type Allowance struct {
 
 // SkippedFile records a tracked or staged file that was not content-scanned,
 // with the reason it was skipped (too large, unreadable, a submodule pointer).
-// A skip is surfaced, never silent (tools/suspenders/docs/adr/0001).
+// A skip is surfaced, never silent (suspenders ADR-0001).
 type SkippedFile struct {
 	Path   string
 	Reason string
@@ -189,10 +189,10 @@ func (s *Scanner) loadIgnoreOnce() (*IgnoreConfig, error) {
 // applyIgnoreConfig checks that every entry of ic compiles, then adds the
 // per-repo allowlist entries and watch rules to the scanner and returns the
 // config the scan applies. Under IgnoreChecksOnly that is ic.ChecksOnly(),
-// and only the watch rules are added (tools/suspenders/docs/adr/0003). An
+// and only the watch rules are added (suspenders ADR-0003). An
 // entry that does not compile is an error, never skipped, a dropped one
 // included: a skipped watch rule weakens the scan, and a skipped allowance
-// or ignore glob silently does nothing (tools/suspenders/docs/adr/0001).
+// or ignore glob silently does nothing (suspenders ADR-0001).
 func (s *Scanner) applyIgnoreConfig(ic *IgnoreConfig) (*IgnoreConfig, error) {
 	var allowances []Allowance
 	for i, a := range ic.Allowlist {
@@ -500,7 +500,7 @@ type trackedFile struct {
 
 // notRegularReason is the skip reason for a file that is not a regular file.
 // A gitlink's folder is a checked-out submodule, named as the staged scan
-// names it (tools/suspenders/docs/adr/0001).
+// names it (suspenders ADR-0001).
 func notRegularReason(f trackedFile) string {
 	if f.gitlink {
 		return gitlinkSkipReason
@@ -590,7 +590,7 @@ func (s *Scanner) ScanStaged(repoPath string) ([]Finding, error) {
 	}
 	// Bound work the same way ScanDir does, but read the size from the
 	// index. A blob we cannot read fails closed (returns an error, per
-	// tools/suspenders/docs/adr/0001); one that merely exceeds the cap is surfaced as a skip.
+	// suspenders ADR-0001); one that merely exceeds the cap is surfaced as a skip.
 	if err := blobSizes(repoPath, entries); err != nil {
 		return nil, err
 	}

@@ -1,0 +1,19 @@
+id: mods-moved-out
+date: 2026-12-28
+components: [mods]
+since: [main only]
+title: the Claude Code mods move, and the thismoon plugin marketplace is gone
+change: |
+  thismoon #770. The mods leave this repo, and with them the plugin marketplace named `thismoon`. `ask-box`, `loom-pane`, `panel-policy`, `session-band` and `status-table` are in `mad01/skills`, whose marketplace is named `skills`. `humanizer-gate` is in `mad01/humanizer`, whose marketplace is named `humanizer`. A mod's id changes with its marketplace, so `session-band@thismoon` becomes `session-band@skills` and `humanizer-gate@thismoon` becomes `humanizer-gate@humanizer`. Options set under the old id do not follow. The pi package manifest moves from `~/.config/ralph/sources/thismoon/mods` to `~/.config/ralph/sources/skills/mods`.
+run: |
+  on every machine that installed a mod from the `thismoon` marketplace. Make the config edits of steps 1 and 2 before the next `ralph up`: that run pulls this change into the thismoon source and applies the new config in one go. In this order:
+
+  1. Get the two checkouts. With ralph: add the `skills` source (see the skills note of the same date) and, for `humanizer-gate`, the `humanizer` source, to your dotfiles repo's ralph config. Without ralph: `claude plugin marketplace add mad01/skills`, and `claude plugin marketplace add mad01/humanizer` for `humanizer-gate`.
+  2. Switch the marketplace. With agent-sync: in your mods file (`recipes/agent-config/mods.json` in this repo's example), set the marketplace to `"name": "skills"` and `"path": "~/.config/ralph/sources/skills"`, and take `humanizer-gate` out. Put `humanizer-gate` in a second file with `"name": "humanizer"` and `"path": "~/.config/ralph/sources/humanizer"` (`mods.humanizer.json` in the example), since a mods file holds one marketplace. Then `ralph up`. Without agent-sync: `claude plugin install <mod>@skills --scope user` for each mod you use, and `claude plugin install humanizer-gate@humanizer --scope user`.
+  3. Remove the old installs, since nothing does it for you and two copies of a mod draw everything twice: `claude plugin uninstall <mod>@thismoon --scope user` for each one, then `claude plugin marketplace remove thismoon`.
+  4. If your Claude settings hold `pluginConfigs["<mod>@thismoon"]`, rename the key to `<mod>@skills`, or `humanizer-gate@humanizer`, and keep its body. Rename the ids under `enabledPlugins` the same way if a settings template sets them.
+  5. If pi loads the mods from `~/.config/ralph/sources/thismoon/mods`, change that path to `~/.config/ralph/sources/skills/mods`. `humanizer-gate` for pi is in the `humanizer` source now, and its README has the line.
+
+  A machine that pulls this change first has installed mods whose folder is gone. They stop drawing, and nothing else breaks, because no skill, hook or service needs a mod. The same steps fix it.
+verify: |
+  `claude plugin list --json` shows each mod you use once, with an id that ends in `@skills` or `@humanizer`, and none that ends in `@thismoon`. A new session draws the mods, for example the `session-band` line under the prompt.

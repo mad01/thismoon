@@ -37,7 +37,7 @@ anthropics/sandbox-runtime, the sandbox every service and MCP server in the flee
 _Avoid_: seatbelt (for a process that runs under srt), jail, container
 
 **Access manifest**:
-What one sandboxed process may reach, declared beside its code: the `spec.access` block of a component's `service-info.yaml`, or a recipe's standalone `access.yaml`. It is the source of truth; the srt settings file is rendered from it. docs/SANDBOXING.md covers the fields.
+What one sandboxed process may reach, declared beside its code: the `spec.access` block of a component's `service-info.yaml`, or a recipe's standalone `access.yaml`. It is the source of truth; the srt settings file is rendered from it. docs/SANDBOXING.md covers how it is used here, and srtspec's docs cover the fields.
 _Avoid_: sandbox profile (the hand-written seatbelt file), policy file, settings file (the rendered JSON)
 
 **srt settings**:
@@ -49,7 +49,7 @@ _Avoid_: profile, policy file, overlay
 _Avoid_: override (it can't narrow or replace), local settings
 
 **srt-run**:
-The fleet launcher path, `~/code/bin/srt-run`: a shim (`recipes/srtspec/srt-run.sh`) over `srtspec run`. The launcher starts a process under srt with its srt settings. It merges the wrapper's `SRT_RUN_ALLOW_DOMAINS` hosts and the expansion layer into them, and adds the `SRT_RUN=<label>` marker sandbox-watch attributes denials by.
+The fleet launcher path, `~/code/bin/srt-run`: a shim over `srtspec run`, shipped by the srtspec recipe in mad01/srtspec. The launcher starts a process under srt with its srt settings. It merges the wrapper's `SRT_RUN_ALLOW_DOMAINS` hosts and the expansion layer into them, and adds the `SRT_RUN=<label>` marker sandbox-watch attributes denials by.
 _Avoid_: wrapper (the per-process script that calls srt-run is the wrapper)
 
 **Seatbelt sandbox**:
@@ -65,7 +65,7 @@ A ralph recipe under `recipes/` that installs a component on a machine. Consumed
 _Avoid_: config, manifest
 
 **Mod**:
-A Claude Code plugin under `mods/<name>/` whose hooks are TypeScript functions running in-process: it draws a band or a pane and observes events. The root `thismoon` marketplace lists it. Additive only: nothing in the repo may require one, and it is never a component.
+A Claude Code plugin whose hooks are TypeScript functions running in-process: it draws a band or a pane and observes events. None ships from this repo: they live in mad01/skills and mad01/humanizer, each repo its own marketplace. agent-sync installs the ones a machine lists. Additive only: nothing in this repo may require one.
 _Avoid_: plugin on its own (ambiguous with command-hook plugins and MCP plugins), extension, hook module
 
 **Component tag**:

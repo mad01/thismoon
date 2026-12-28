@@ -6,13 +6,9 @@
 /dist
 .github
 .claude
-services/csl/csl
 services/deps/deps
 services/events/events
 services/present/present
 services/speak/speak
 services/status/status
-tools/belt/belt
-tools/suspenders/suspenders
-tools/worklog/worklog
 **/node_modules

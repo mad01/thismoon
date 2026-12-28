@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "existing release tag, e.g. belt/v2.4.0"
+        description: "existing release tag, e.g. present/v1.31.0"
         required: true
         type: string
 
@@ -190,9 +190,8 @@ jobs:
     # even past a plan job that ran. !cancelled() stops the cascade; the
     # explicit result check keeps a failed plan from building anything.
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.paths != '' && needs.plan.outputs.paths != '[]' }}
-    # macOS arm64 runner: artifacts are darwin/arm64 only (docs/adr/0007),
-    # and csl needs cgo (tree-sitter grammars) — building natively on the
-    # target platform sidesteps cross-compilation entirely.
+    # macOS arm64 runner: artifacts are darwin/arm64 only (docs/adr/0007), so
+    # the runner builds and packs on the platform the binary runs on.
     runs-on: macos-15
     permissions:
       contents: write # upload assets to the GitHub Release
@@ -213,9 +212,8 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # darwin/arm64 only — the platform targets macOS (docs/adr/0007).
-      # cgo stays off except for csl, whose tree-sitter grammars compile as
-      # C; the runner is already darwin/arm64 so no cross-compile happens.
+      # darwin/arm64 only: the platform targets macOS (docs/adr/0007). cgo
+      # stays off; no component here compiles C.
       # checksums.txt covers every tarball so a single cosign verify-blob
       # vouches for all artifacts of the release.
       - name: Build platform tarballs
@@ -230,13 +228,11 @@ jobs:
           ldflags="$ldflags -X ${buildinfo}.Commit=$(git rev-parse HEAD)"
           ldflags="$ldflags -X ${buildinfo}.Tag=${TAG}"
           ldflags="$ldflags -X ${buildinfo}.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          cgo=0
-          if [ "$COMPONENT_PATH" = "services/csl" ]; then cgo=1; fi
           mkdir -p dist
           for platform in darwin/arm64; do
             goos="${platform%/*}"
             goarch="${platform#*/}"
-            CGO_ENABLED="$cgo" GOOS="$goos" GOARCH="$goarch" \
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
               go build -trimpath -ldflags "$ldflags" \
               -o "dist/${name}" "./${COMPONENT_PATH}/cmd/${name}"
             tar -C dist -czf "dist/${name}_${version}_${goos}_${goarch}.tar.gz" "$name"
@@ -322,8 +318,8 @@ jobs:
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish --skip-existing mcpb/server.json
 
-  # Writes each released version into the upgrade notes ("belt unreleased"
-  # becomes "belt 2.21.0"), rebuilds docs/UPGRADING.md on every release, and
+  # Writes each released version into the upgrade notes ("events unreleased"
+  # becomes "events 1.2.0"), rebuilds docs/UPGRADING.md on every release, and
   # lands either change as a docs: PR that merges itself. A docs: commit
   # bumps no component, so its merge cuts no release and this job skips that
   # run. Runs queue on the workflow's release concurrency group, so two

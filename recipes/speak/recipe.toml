@@ -23,7 +23,7 @@ wave = 0
 # process). It lives here rather than with the engine: it is wanted on every
 # machine that runs a sandboxed process, not just the ones with the TTS
 # engine. The launcher path itself, ~/code/bin/srt-run, is the srtspec
-# recipe's. docs/SANDBOXING.md has the pattern.
+# recipe's, from the srtspec source. docs/SANDBOXING.md has the pattern.
 
 [packages.speak]
 source = "local"

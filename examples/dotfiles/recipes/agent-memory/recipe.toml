@@ -3,7 +3,7 @@
 # Agent memory is a plain private git repo of durable facts — one fact per
 # file, indexed by MEMORY.md — cloned to ~/.config/agent-memory. belt's
 # agent-memory hint injects the index into every Claude Code session at
-# SessionStart (thismoon tools/belt/docs/hooks.md), so a fact recorded once
+# SessionStart (docs/hooks.md in mad01/belt), so a fact recorded once
 # arrives as context on every machine that has the clone. The store is
 # agent-agnostic: anything that can read a directory of markdown files can
 # use it.

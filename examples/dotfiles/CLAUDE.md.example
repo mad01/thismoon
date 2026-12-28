@@ -2,26 +2,26 @@
 
 An example `~/.claude/CLAUDE.md` (user-global instructions, applied to every
 project) tuned for someone running the `*.this` platform locally. It wires
-Claude Code to the thismoon MCP servers (csl, worklog, events, deps,
-present, speak), plus humanizer from its own repo (mad01/humanizer), and sets
-sensible defaults for commits, PRs, code search, and agent discipline.
+Claude Code to the thismoon MCP servers (events, deps, present, speak), plus
+three from their own repos: csl (mad01/code-search-local), worklog
+(mad01/worklog) and humanizer (mad01/humanizer). It also sets sensible
+defaults for commits, PRs, code search, and agent discipline.
 
 Copy the parts you want into your own `~/.claude/CLAUDE.md`. Everything here is
 portable: no machine-private hostnames, secrets, or private tracker IDs.
 
-Every MCP server named here but humanizer is a thismoon component; each component's README
-covers what it does. Registering them is the `agent-config` recipe's job in
+Each server's README covers what it does. Registering them is the `agent-config` recipe's job in
 this example repo (`recipes/agent-config/servers.json`).
 
 Two more pieces this file leans on are not MCP servers. **belt**
-(`tools/belt` in thismoon) shapes every session from the hook side: its guards
+(mad01/belt) shapes every session from the hook side: its guards
 and hints fire without any instruction here, once the hooks block in the
 settings template registers it (`recipes/agent-config/settings.json`, with
-the config in `recipes/claude-hooks/`). The repo's **skills** (`skills/` at
-the repo root: `/golang-pro`, `/golang-style`, `/handoff`,
-`/loom`, `/present`, `/worklog`) load on demand when invoked by
-name or when a task matches their description; their recipes symlink them
-into `~/.claude/skills`. Other skill references you might carry (like
+the config in `recipes/claude-hooks/`). The **skills** load on demand when
+invoked by name or when a task matches their description: `/golang-pro`,
+`/golang-style`, `/handoff` and `/loom` from mad01/skills, `/present` from
+thismoon, `/worklog` from mad01/worklog. Their recipes symlink them into
+`~/.claude/skills`. Other skill references you might carry (like
 `/simplify`) are your own.
 
 ---
@@ -119,7 +119,7 @@ once arrive as context everywhere without any instruction prose.
 
 ## Worklog: resumable cross-session work state
 For long tasks that span multiple sessions and multiple repos (often started
-from a tmp dir), use **worklog** (a thismoon tool) to keep "where I am" in a
+from a tmp dir), use **worklog** (mad01/worklog) to keep "where I am" in a
 stable, searchable place keyed by **ticket id or topic**, not by working
 directory. This is the fix for work that auto-memory loses because it started
 in a tmp dir.
@@ -147,12 +147,12 @@ in a tmp dir.
 - Go for CLI tools and infrastructure tooling (install to `~/code/bin`, use
   `go env GOBIN`/`GOPATH`).
 - Python 3 for agents/bots/services; use `pip3` not `pip`.
-- Use /golang-style (shipped by thismoon) when writing new Go or reviewing a
+- Use /golang-style (shipped by mad01/skills) when writing new Go or reviewing a
   Go diff for structure and idioms; skip it for mechanical few-line edits.
   Use /golang-pro for concurrency, generics depth, pprof, and gRPC.
 - Use /humanizer (shipped by mad01/humanizer) for documentation and external-facing
   text.
-- Use /worklog (shipped by thismoon) to checkpoint and resume long
+- Use /worklog (shipped by mad01/worklog) to checkpoint and resume long
   cross-session tasks, /handoff when a session ends mid-task, and /present to
   publish a briefing page of a work summary or research result.
 - Use /loom when several sessions work one repo in parallel, each in its own
@@ -166,7 +166,7 @@ in a tmp dir.
 
 ## Local Code Search: Global Default (csl)
 The csl rules live in one file: when to use csl, when to use its MCP tools
-and when its CLI, and the zoekt query rules. thismoon's csl recipe links it
+and when its CLI, and the zoekt query rules. The csl recipe links it
 to `~/.claude/CLAUDE.csl.md`, and this line imports it (`csl docs
 --claude-md` prints the same text):
 

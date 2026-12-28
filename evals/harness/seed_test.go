@@ -35,7 +35,7 @@ func TestLargeFileGraders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const file = "/src/thismoon/tools/belt/internal/config/config.go"
+	const file = "/src/thismoon/services/present/internal/render/doc.go"
 	read := func(input string) ToolCall { return ToolCall{Name: "Read", Input: input, Origin: originMain} }
 	tests := []struct {
 		name        string
@@ -44,7 +44,7 @@ func TestLargeFileGraders(t *testing.T) {
 	}{
 		{
 			"ranged read",
-			[]ToolCall{read(`{"file_path":"` + file + `","limit":40,"offset":1060}`)},
+			[]ToolCall{read(`{"file_path":"` + file + `","limit":40,"offset":740}`)},
 			true,
 			true,
 		},
@@ -52,14 +52,14 @@ func TestLargeFileGraders(t *testing.T) {
 			"ranged csl_read",
 			[]ToolCall{{
 				Name: "mcp__csl__csl_read", Origin: originMain,
-				Input: `{"end_line":1080,"file":"tools/belt/internal/config/config.go","repo":"thismoon","start_line":1060}`,
+				Input: `{"end_line":780,"file":"services/present/internal/render/doc.go","repo":"thismoon","start_line":740}`,
 			}},
 			true, true,
 		},
 		{"full read", []ToolCall{read(`{"file_path":"` + file + `"}`)}, false, false},
 		{
 			"ranged read of another file",
-			[]ToolCall{read(`{"file_path":"/src/x/config.go","limit":5,"offset":1}`)},
+			[]ToolCall{read(`{"file_path":"/src/x/doc.go","limit":5,"offset":1}`)},
 			false,
 			true,
 		},

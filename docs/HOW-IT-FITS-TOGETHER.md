@@ -1,7 +1,8 @@
 # How it fits together
 
-Every component in this repo works standalone: install one with mise and stop
-reading. This page is for the other path. It covers what the pieces add up to
+Every component in this repo works standalone, and so does each tool that
+[moved to its own repo](../README.md#tools-promoted-out-of-the-monorepo):
+install one with mise and stop reading. This page is for the other path. It covers what the pieces add up to
 when they run as a fleet, the vocabulary the recipes are written in, and the
 order to roll it out. The step-by-step install lives in
 [GETTING-STARTED.md](GETTING-STARTED.md); a worked private-config repo lives
@@ -63,14 +64,21 @@ your agent settings lives in your own private repo as small companion
 recipes layered on top. That is why the repo can be public while the setup
 it describes is personal.
 
-Two components are the platform's foundations rather than peers: **t-man**
-runs every service as a launchd agent, and **d-man** gives each one its
+Three components are the platform's foundations rather than peers: **t-man**
+runs every service as a launchd agent, **srtspec** ships `srt-run`, the
+launcher that puts each one in its sandbox, and **d-man** gives each one its
 `<name>.this` address. They are the only recipes anything else may hard
 depend on across the source boundary. Each lives in its own repo with its
-recipe beside it: [mad01/t-man](https://github.com/mad01/t-man) and
+recipe beside it: [mad01/t-man](https://github.com/mad01/t-man),
+[mad01/srtspec](https://github.com/mad01/srtspec) and
 [mad01/d-man](https://github.com/mad01/d-man). A machine that runs
-thismoon's service recipes adds the t-man repo as a second recipe source,
-named `t-man`, because every service recipe depends on it.
+thismoon's service recipes adds the first two as recipe sources, named
+`t-man` and `srtspec`, because the service recipes depend on them.
+
+belt, csl, suspenders, worklog, humanizer and the general skills are peers
+with repos of their own. Each is one more recipe source, and a machine takes
+the ones it wants.
+
 ## The ralph vocabulary
 
 The recipes are written in ralph's terms. Five of them carry the whole
@@ -85,10 +93,10 @@ detail.
 - **Recipe source**: a `[[recipe_sources]]` stanza in your ralph config
   pointing at a git repo of recipes. ralph clones it to
   `~/.config/ralph/sources/<name>` and merges each recipe under the identity
-  `<source>/<recipe>` (so this repo's belt recipe becomes `thismoon/belt`).
+  `<source>/<recipe>` (so this repo's present recipe becomes `thismoon/present`).
   With `ref = "main"` and `update = true`, merging to main is the deploy.
-- **Item key**: the name of one item (`packages.belt`,
-  `builds.csl_register`). Keys are global across all loaded sources, so a
+- **Item key**: the name of one item (`packages.present`,
+  `builds.present_service`). Keys are global across all loaded sources, so a
   `depends_on` in one source can name an item another source defines.
   docs/adr/0006 allows that only onto the platform foundations: your private
   recipe may declare `depends_on = ["packages.t_man"]`, but not
@@ -127,12 +135,14 @@ order is written down somewhere.
    not a sketch.
 3. **Declare your profiles**: `ralph profile set personal` (or `work`, or
    both). This writes `config.local.toml`, which stays out of git.
-4. **Add the thismoon, t-man and d-man sources** (the `[[recipe_sources]]`
+4. **Add the thismoon, t-man, srtspec and d-man sources**, plus one for each
+   other tool you want (the `[[recipe_sources]]`
    stanzas in your `config.toml`, shown in
    [GETTING-STARTED.md](GETTING-STARTED.md), step 3) and run **`ralph up`**.
    Everything builds from source into `~/code/bin`; services register with
-   t-man. Without the `t-man` source, validation fails on every service
-   recipe, since each one depends on `packages.t_man`.
+   t-man. Without the `t-man` and `srtspec` sources, validation fails on the
+   service recipes, since they depend on `packages.t_man` and
+   `packages.srtspec`.
 5. **The one sudo step**: write your `routes.toml` and register the d-man
    daemon ([GETTING-STARTED.md](GETTING-STARTED.md), step 6). Verify with
    `ralph doctor`, `t-man list`, and `status.this`.
@@ -149,12 +159,14 @@ order is written down somewhere.
    daily-driven file, the instruction-layer counterpart of everything
    above.
 
-From then on: a change merges to thismoon's main, the next `ralph up`
+From then on: a change merges to main in thismoon or a tool's own repo, the next `ralph up`
 rebuilds it, t-man restarts the service. Verify with the component's
 `/version` endpoint; ralph can report ok while an old binary keeps running.
 
 ## The guardrail pair: belt and suspenders
 
+The two live in [mad01/belt](https://github.com/mad01/belt) and
+[mad01/suspenders](https://github.com/mad01/suspenders).
 Both exist because of the same retrospective: a session pushed straight to
 master, and internal names reached `git commit` twice before anything caught
 them. They cover the same risks at different moments:
@@ -164,7 +176,7 @@ them. They cover the same risks at different moments:
 | Sits at | the agent session (Claude Code hooks) | git (pre-commit hook) |
 | Blocks | risky tool calls before they run | secrets and internal names before they commit |
 | Sees | only what the agent does | everything that reaches git, human edits included |
-| Reference | [tools/belt/docs/hooks.md](../tools/belt/docs/hooks.md) | [tools/suspenders/README.md](../tools/suspenders/README.md) |
+| Reference | [docs/hooks.md](https://github.com/mad01/belt/blob/main/docs/hooks.md) | [README](https://github.com/mad01/suspenders#readme) |
 
 Each tool reads only its own config (docs/adr/0010), but the two
 internal-name sections share one shape and one derivation. Both build the
@@ -200,31 +212,27 @@ the hook behind each.
 
 ## Skills
 
-Eight agent skills ship in `skills/` at the repo root, one directory per
-skill. Each recipe symlinks its skill into `~/.claude/skills` and
-`~/.agents/skills`, so a provisioned machine has them in every session (for
-Claude Code and Codex both). Invoke one by name (`/decision-records`, `/golang-pro`, `/golang-style`, `/handoff`,
-`/loom`, `/present`, `/upgrade-note`, `/worklog`) or let the agent load it when
-a task matches its description.
+Agent skills load on demand in Claude Code and Codex. A recipe symlinks each
+one into `~/.claude/skills` and `~/.agents/skills`, so a provisioned machine
+has them in every session. Invoke one by name (`/present`) or let the agent
+load it when a task matches its description. Two ship in `skills/` here; the
+rest come from their own sources.
 
-| Skill | Use it when | Needs |
-|---|---|---|
-| `decision-records` | a design decision needs one record in `docs/adr/` and a pointer from the code | nothing |
-| `golang-pro` | Go concurrency, generics, profiling, or gRPC needs specialist depth | nothing |
-| `golang-style` | writing or reviewing Go in this codebase's idiom | nothing |
-| `handoff` | a session ends mid-task and the next one starts cold | nothing |
-| `loom` | several sessions work one repo in parallel, each in its own git worktree | nothing |
-| `present` | a work summary or research result deserves a readable briefing page | the present service running |
-| `upgrade-note` | a change needs an action on machines that already run the tools | nothing |
-| `worklog` | a long task needs checkpointing across sessions | the worklog MCP registered |
+| Skill | Use it when | Needs | Ships from |
+|---|---|---|---|
+| `present` | a work summary or research result deserves a readable briefing page | the present service running | this repo |
+| `upgrade-note` | a change needs an action on machines that already run the tools | nothing | this repo |
+| `decision-records` | a design decision needs one record in `docs/adr/` and a pointer from the code | nothing | [mad01/skills](https://github.com/mad01/skills) |
+| `golang-pro` | Go concurrency, generics, profiling, or gRPC needs specialist depth | nothing | mad01/skills |
+| `golang-style` | writing or reviewing Go in this codebase's idiom | nothing | mad01/skills |
+| `handoff` | a session ends mid-task and the next one starts cold | nothing | mad01/skills |
+| `loom` | several sessions work one repo in parallel, each in its own git worktree | nothing | mad01/skills |
+| `worklog` | a long task needs checkpointing across sessions | the worklog MCP registered | [mad01/worklog](https://github.com/mad01/worklog) |
+| `humanizer` | text needs a pass for AI-writing patterns before it goes out | the humanizer MCP registered | [mad01/humanizer](https://github.com/mad01/humanizer) |
 
 The skill is the workflow; the MCP server is its hands. Without the backing
 MCP a skill still loads, but its tool-backed steps have nothing to call;
 MCP registration is machine-private wiring (step 6 above).
-
-The `humanizer` skill, with the tool and MCP server behind the
-`humanizer_detect` nudge above, ships from its own repo:
-[mad01/humanizer](https://github.com/mad01/humanizer).
 
 ## Where to go next
 
@@ -232,12 +240,13 @@ The `humanizer` skill, with the tool and MCP server behind the
   for one tool and for the fleet.
 - [`examples/dotfiles/`](../examples/dotfiles/): the private-repo layout,
   every overlay pattern worked, and the example global CLAUDE.md.
-- [tools/belt/docs/hooks.md](../tools/belt/docs/hooks.md): every guard and
-  hint in depth.
+- [belt's docs/hooks.md](https://github.com/mad01/belt/blob/main/docs/hooks.md): every guard
+  and hint in depth.
 - [MEMORY-STACK.md](MEMORY-STACK.md): the memory stores, how each reaches a
   session, and which one a new fact belongs in.
 - [docs/adr/0006](adr/0006-recipe-layering-and-platform-deps.md): why the
-  public/private split is a rule; [docs/adr/0008](adr/0008-belt-hints-alongside-guards.md):
+  public/private split is a rule;
+  [belt ADR-0001](https://github.com/mad01/belt/tree/main/docs/adr):
   why hints advise instead of deny.
 - [RELEASING.md](RELEASING.md): per-component releases, for the
   non-fleet path.

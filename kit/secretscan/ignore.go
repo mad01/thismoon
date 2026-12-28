@@ -90,7 +90,7 @@ func (ic *IgnoreConfig) ShouldIgnore(f Finding) bool {
 		g, err := glob.Compile(pattern, '/')
 		if err != nil {
 			// applyIgnoreConfig rejects a glob that does not compile when the
-			// file loads (tools/suspenders/docs/adr/0001), so the scanner
+			// file loads (suspenders ADR-0001), so the scanner
 			// never gets here.
 			continue
 		}

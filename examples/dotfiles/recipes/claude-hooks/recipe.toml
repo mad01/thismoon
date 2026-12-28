@@ -1,11 +1,11 @@
 # Example overlay: belt's config for this machine, and the names file it
 # shares with suspenders.
 #
-# The belt binary ships from the thismoon source (thismoon/belt, wave 0).
+# The belt binary ships from the belt source (belt/belt, wave 0).
 # Its hooks fire only once ~/.claude/settings.json registers them. That
 # hooks block lives in the settings template the agent-config recipe syncs
-# (recipes/agent-config/settings.json, key "hooks"); tools/belt/docs/hooks.md
-# in the thismoon repo explains every entry. Codex reads the same schema
+# (recipes/agent-config/settings.json, key "hooks"); docs/hooks.md in the
+# mad01/belt repo explains every entry. Codex reads the same schema
 # from ~/.codex/hooks.json, and the PreToolUse and PostToolUse entries work
 # there verbatim (hooks.md, "Other harnesses").
 #
@@ -22,7 +22,7 @@
 #      same file is what the suspenders config's guard.include points at, so
 #      the two guards read one list without reading each other's config.
 #
-# Wave 1: the belt binary (wave 0, from the thismoon source) must exist
+# Wave 1: the belt binary (wave 0, from the belt source) must exist
 # before anything points at it.
 [recipe]
 name = "claude-hooks"

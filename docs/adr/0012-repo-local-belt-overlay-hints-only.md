@@ -1,7 +1,12 @@
 # ADR-0012: repo-local belt overlay is hints-only and can never deny
 
 **Date:** 2026-08-31
-**Status:** Accepted, amended 2026-12-18
+**Status:** Retired
+
+`tools/belt` left this repository for its own, and this decision moved
+with it: it is now `belt ADR-0002` in the
+[mad01/belt records](https://github.com/mad01/belt/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/belt`. Decided while building the commit-policy hint
 (follow-up to PR #46).

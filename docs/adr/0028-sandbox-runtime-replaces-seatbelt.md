@@ -1,7 +1,7 @@
 # ADR-0028: sandbox-runtime replaces hand-written seatbelt profiles
 
 **Date:** 2026-10-26
-**Status:** Accepted, amended 2026-12-06
+**Status:** Accepted, amended 2026-12-06 and 2026-12-28
 
 **Scope:** every process the fleet confines: the t-man services whose
 settings ship here, and the MCP servers and install steps a consuming repo
@@ -56,6 +56,9 @@ srt replaces the hand-written profiles.
   **Amended by PR #500 (2026-11-14):** the launcher is now
   `recipes/srtspec/srt-run.sh`. It moved from the speak recipe to the
   srtspec recipe, and the link target `~/code/bin/srt-run` is unchanged.
+  **Amended 2026-12-28:** that recipe is now in
+  [mad01/srtspec](https://github.com/mad01/srtspec). The link target is
+  still the same.
 - **Egress by hostname, with per-machine hosts chosen at launch.** The
   settings name the hosts every machine uses. A host that differs per
   machine (an LLM proxy, a GitHub Enterprise instance, a shared present)

@@ -1,7 +1,12 @@
 # ADR-0042: belt denies a hook payload it cannot decode, and only the fields guards read are strict
 
 **Date:** 2026-10-19
-**Status:** Accepted, amended 2026-12-09 and 2026-12-13
+**Status:** Retired
+
+`tools/belt` left this repository for its own, and this decision moved
+with it: it is now `belt ADR-0009` in the
+[mad01/belt records](https://github.com/mad01/belt/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/belt/internal/hook`, the payload decode behind
 `belt hook`, `belt hint` and `belt record`. Recorded from the code on

@@ -1,7 +1,7 @@
 # ADR-0027: An access manifest beside the code is the source of sandbox policy
 
 **Date:** 2026-10-25
-**Status:** Accepted, amended 2026-12-12
+**Status:** Accepted, amended 2026-12-12 and 2026-12-28
 
 **Scope:** every process the fleet sandboxes: the t-man services whose srt
 settings ship here, and the consuming repo's MCP servers and install steps.
@@ -12,6 +12,12 @@ and makes `catalog validate` require the manifest. Builds on the
 **Amended by PR #500 (2026-11-14):** the launcher is now
 `recipes/srtspec/srt-run.sh`. It moved from the speak recipe to the srtspec
 recipe, and the installed path is unchanged.
+
+**Amended 2026-12-28:** `tools/srtspec` and its recipe, the launcher
+included, moved to [mad01/srtspec](https://github.com/mad01/srtspec).
+`kit/access` stays here, since flows renders its grants through it, and
+srtspec imports it as a module. The settings files here are rendered and
+checked by the srtspec version the root `Makefile` pins.
 
 ## Context
 

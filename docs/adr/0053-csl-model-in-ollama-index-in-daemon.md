@@ -1,7 +1,12 @@
 # ADR-0053: csl keeps the embedding model in Ollama and the code vector index in the daemon, and a bulk index run unloads the model and stops the daemon
 
 **Date:** 2026-07-11
-**Status:** Accepted
+**Status:** Retired
+
+`services/csl` left this repository for its own, and this decision moved
+with it: it is now `code-search-local ADR-0003` in the
+[mad01/code-search-local records](https://github.com/mad01/code-search-local/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `services/csl`: the Ollama embedder
 (`internal/semantic/ollama.go`), the search daemon (`internal/daemon`),

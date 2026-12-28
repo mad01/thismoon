@@ -1,0 +1,17 @@
+id: srtspec-moved-out
+date: 2026-12-28
+components: [srtspec]
+since: [main only]
+title: the tool, the srt-run launcher and the recipe move to their own repo
+change: |
+  thismoon #770. srtspec, the `srt-run` launcher and their recipe leave this repo for their own, `mad01/srtspec`. The recipe's identity changes from `thismoon/srtspec` to `srtspec/srtspec`, and its source must be named `srtspec`, because the recipe builds from `~/.config/ralph/sources/srtspec`. The item keys stay `packages.srtspec`, `dotfiles.srt_run` and `hooks.builds.srtspec_chmod_srt_run`. The binary and the launcher still install to `~/code/bin/srtspec` and `~/code/bin/srt-run`, and `~/.config/srt` is unchanged. The deps, events, flows, moondb, present, speak and status recipes here keep the srtspec keys in `depends_on`, so a machine that applies them now needs the `srtspec` source as well. The releases already cut here, up to `srtspec/v0.3.2`, stay. New releases come from the new repo, tagged `vX.Y.Z`, from `v0.4.0`.
+run: |
+  on every machine that applies a service recipe from this repo. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipe, the same config works before the pull and after it. In this order:
+
+  1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "srtspec"`, `url = "git@github.com:mad01/srtspec.git"`, `ref = "main"` and `update = true`. In the same edit, switch the old recipe off: `[recipes_config.overrides."thismoon/srtspec"]` with `enable = false`. Item keys are global in ralph, so without that line an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. If the config already has an override with `hosts` or `vars` for the old recipe, copy that body to `[recipes_config.overrides."srtspec/srtspec"]`.
+  2. With ralph: `ralph up`. The item keys are the same, so the binary stays in place and `~/code/bin/srt-run` links into the new source. Running services keep running. Without ralph: nothing to run. The binary you installed keeps working. To follow the new releases with mise, run `mise unuse -g srtspec`, then `mise tool-alias unset srtspec`, then `mise use -g github:mad01/srtspec`.
+  3. Once the thismoon source is past this change, delete the `enable = false` override. It matches no recipe then, and ralph ignores it.
+
+  A machine that pulls this change first has a `~/code/bin/srt-run` link to a file that is gone, so a sandboxed service or MCP server that restarts does not start. `ralph up` also fails validation there, with an error that names `packages.srtspec` or `builds.srtspec_chmod_srt_run`, and applies nothing. Step 1 and a new `ralph up` fix both.
+verify: |
+  `ralph up` finishes with no error that names `srtspec`. `readlink ~/code/bin/srt-run` ends in `sources/srtspec/recipes/srtspec/srt-run.sh`, `srtspec version` prints 0.4.0 or later, and `t-man list` still shows every agent it showed before. Without ralph and with mise: `mise ls github:mad01/srtspec` lists an installed version.

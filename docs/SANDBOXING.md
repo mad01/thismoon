@@ -106,9 +106,10 @@ in the consuming repo's mise config).
 Three pieces, split along the recipe layering in
 [docs/adr/0006](adr/0006-recipe-layering-and-platform-deps.md):
 
-1. `srt-run`, shipped here by the srtspec recipe as `~/code/bin/srt-run`
-   ([`recipes/srtspec/srt-run.sh`](../recipes/srtspec/srt-run.sh)): a shim
-   that execs `srtspec run` ([`tools/srtspec`](../tools/srtspec/)). Usage:
+1. `srt-run`, shipped by the recipe in
+   [mad01/srtspec](https://github.com/mad01/srtspec) as `~/code/bin/srt-run`
+   ([`srt-run.sh`](https://github.com/mad01/srtspec/blob/main/recipes/srtspec/srt-run.sh)):
+   a shim that execs `srtspec run`. Usage:
    `srt-run <settings-file> <argv...>`. It expands a leading `~` in the
    settings path, merges the machine's layers into a copy srt reads, finds
    srt through the mise shims dir, sets the child's `TMPDIR`, and runs
@@ -240,9 +241,15 @@ Every sandboxed process declares what it may reach in an access manifest
 beside its code. The srt settings file is rendered from the manifest and
 never edited by hand: the YAML is what a reviewer reads, the JSON is what
 srt enforces
-([docs/adr/0027](adr/0027-access-manifest-source-of-truth.md)). The
-[`srtspec`](../tools/srtspec/CLAUDE.md) tool renders it, and the schema
-lives in [`kit/access`](../kit/access/access.go).
+([docs/adr/0027](adr/0027-access-manifest-source-of-truth.md)).
+[srtspec](https://github.com/mad01/srtspec), which has its own repo, renders
+it. The schema and the renderer live here in
+[`kit/access`](../kit/access/access.go), because flows renders its grants
+through the same package.
+
+This section covers how thismoon uses it. The reference for every field, the
+default every render starts from, the commands and the srt keys is srtspec's
+[Declaring access](https://github.com/mad01/srtspec/blob/main/docs/declaring-access.md).
 
 ### The manifest
 
@@ -260,88 +267,46 @@ spec:
 ```
 
 A recipe directory with no component, such as an MCP server's settings in
-the consuming repo, holds the same block as a standalone `access.yaml`:
+the consuming repo, holds the same block as a standalone `access.yaml`
+([worked example](../examples/dotfiles/recipes/mcp-sandbox/access.yaml)).
 
-```yaml
-# recipes/claude-mcp/access.yaml
-sandbox: srt
-label: github-mcp
-egress: [via SRT_RUN_ALLOW_DOMAINS]
-reads: [~/code/bin]
-writes: [temp]
-tls: true
-```
-
-| Field | Meaning | Renders to |
-|---|---|---|
-| `sandbox` | `srt`, `seatbelt` or `none`. Required. | Only `srt` renders a file. |
-| `reason` | Why the process isn't under srt. Required for `seatbelt` and `none`. | Nothing. |
-| `label` | The srt-run label. Defaults to the component name, or to the directory name for an `access.yaml`. | The file name, `<label>.srt.json`. |
-| `workdir` | The process's own state directory. | The `workdir` symbol's value. |
-| `listen` | The loopback port it serves on. | `network.allowLocalBinding: true` |
-| `local` | Loopback peers it calls, by name (`events`). | `network.allowLocalBinding: true` |
-| `egress` | External hosts: `host`, `*.domain` or `host:port`. A host that differs per machine is the literal `via SRT_RUN_ALLOW_DOMAINS`. | `network.allowedDomains`. The literal renders nothing. |
-| `reads` | Paths carved out of the `~` read deny. | `filesystem.allowRead` |
-| `writes` | Paths it may write. | `filesystem.allowWrite` |
-| `tls` | It checks TLS certificates in-process, as Go binaries do. | `enableWeakerNetworkIsolation: true` |
-| `deny` | Extra read denies under the `reads` roots. | `filesystem.denyRead`, after `~` |
-| `extra` | Raw srt settings for anything the fields can't say. | Merged last: objects merge, lists union, scalars override. |
-
-`reads` and `writes` take two symbols: `workdir`, and `temp` for
-`/private/tmp` and `/private/var/folders`. Paths start with `/` or `~/`;
-globs work. Write `temp` wherever the process writes temp files, even
-though the render adds both roots anyway: the manifest is documentation
-first. `extra` is the escape hatch for keys such as `allowAppleEvents`,
-`allowPty` or `network.allowMachLookup`.
-
-### The fleet default
-
-Every render starts from the same floor: `denyRead: ["~"]`, both temp roots
-in `allowWrite`, and empty `allowedDomains`, `deniedDomains` and
-`denyWrite`. `allowLocalBinding` is on only when `listen` or `local` is
-set. After `extra`, the renderer checks the result still holds three
-invariants. No `*` or `*:port` host, `~` stays read-denied, and no write
-reaches `~/.config/srt` or the ralph sources cache. A manifest that breaks
-one doesn't render. The decoder is strict, so a misspelled field fails
-instead of silently dropping a deny. A `~/` deny that sits under no `reads`
-root is refused as a likely typo, since `~` already covers it.
+The home directory is off until `reads` names a path in it, and there is no
+network until `egress` names a host. A `*` host, a lifted `~` deny and a write
+into `~/.config/srt` don't render. The
+[fields](https://github.com/mad01/srtspec/blob/main/docs/declaring-access.md#fields)
+and the [default](https://github.com/mad01/srtspec/blob/main/docs/declaring-access.md#the-fleet-default)
+are spelled out there.
 
 ### Render, check, generate, verify
 
 ```bash
-srtspec render services/events/service-info.yaml        # JSON to stdout
-srtspec check services/events/service-info.yaml recipes/events/events.srt.json
-make sandbox-settings                                    # render every manifest in the repo
-make sandbox-verify                                      # the CI gate; srtspec verify . elsewhere
+make sandbox-settings    # render every manifest in the repo
+make sandbox-verify      # the CI gate: every committed render matches its manifest
 ```
 
-`make sandbox-settings` runs `srtspec generate`. It renders a component's
-manifest to `recipes/<component dir>/<label>.srt.json`, and an
-`access.yaml` into the directory it sits in. Output is deterministic:
-sorted keys, list entries in manifest order, two-space indent.
+Both run srtspec through `go run`, at the version `SRTSPEC_VERSION` pins in the
+root `Makefile`, so neither needs srtspec installed and CI renders with the
+same version you do. `make sandbox-settings` writes a component's settings to
+`recipes/<component dir>/<label>.srt.json`, and those of an `access.yaml` into
+the directory it sits in. `make sandbox-verify` writes nothing. It fails on a
+settings file that is not its manifest's render, on one with no manifest, and
+on an expansion layer that does more than widen. A consuming repo runs
+`srtspec verify .` over its own recipes the same way.
 
-`make sandbox-verify` runs `srtspec verify`, the gate CI runs. It writes
-nothing and prints one line per check. It fails when a committed settings
-file is not its manifest's render byte for byte. It also fails when a
-`recipes/*/*.srt.json` has no manifest, and when a `<label>.local.json` kept
-beside a recipe does more than widen. So neither a hand edit to a settings
-file nor a manifest change without its render can merge. A consuming repo runs `srtspec verify .`
-over its own recipes the same way. `check` compares one pair by meaning,
-ignoring key and list order, and exits 1 with a diff on drift.
+A new srtspec version can render differently. Bump `SRTSPEC_VERSION` in a pull
+request of its own, together with the settings files it changes.
+
+Settings are read at spawn time. After a manifest change, render, then
+restart the process: a new agent session or `/mcp` reconnect for an MCP
+server, `t-man restart` for a service. After editing an expansion layer,
+only the restart is needed.
 
 ### The machine-local expansion layer
 
 Some machines need more than the shipped policy: another code root, a
 cache, a host only that machine talks to. That goes in
 `~/.config/srt/<label>.local.json`, never in the manifest. srt-run merges it
-at launch, together with `SRT_RUN_ALLOW_DOMAINS`, into
-`~/.config/srt/merged/<label>.json`. The layer may only widen. It can:
-
-- add to `network.allowedDomains`, `network.allowMachLookup`,
-  `network.allowUnixSockets`, `filesystem.allowRead` and
-  `filesystem.allowWrite`;
-- set `network.allowLocalBinding` or `enableWeakerNetworkIsolation` to
-  `true`.
+at launch, together with `SRT_RUN_ALLOW_DOMAINS`. The layer may only widen:
 
 ```json
 {
@@ -351,11 +316,8 @@ at launch, together with `SRT_RUN_ALLOW_DOMAINS`, into
 ```
 
 Anything else makes srt-run exit 1 before srt starts, naming each problem.
-That covers any other key, and an allow that undoes a deny: one equal to a
-deny entry, or `~` itself. It also covers a write that reaches
-`~/.config/srt` or the sources cache, and a `*` or `*:port` host. Invalid
-JSON or a failed merge stops the launch as well. The layer lives in
-`~/.config/srt`, which no sandbox may write.
+The keys a layer may hold and the ones it refuses are in srtspec's
+[expansion layer reference](https://github.com/mad01/srtspec/blob/main/docs/declaring-access.md#the-machine-local-expansion-layer).
 
 A config file reached through a machine-specific symlink is the common
 case. srt matches resolved paths, so the manifest's path alone does not
@@ -375,41 +337,8 @@ Without it speak-web starts, but every read of the config fails with
 `operation not permitted`. speak logs that error at startup together with
 the layer file to add.
 
-### Explain
-
-`srtspec explain <label>` prints the policy a launch would get. Each row is
-one entry with the layer it came from: `base` (the settings file), `local`
-(the expansion layer) or `env` (`SRT_RUN_ALLOW_DOMAINS`, read from the
-calling shell). Where `srtspec run` would refuse to launch, explain says
-why and exits 1. The two commands merge through one package, and both run
-the cases in
-[`recipes/srtspec/testdata/srt-local`](../recipes/srtspec/testdata/srt-local).
-
-### srt keys
-
-What the renderer writes, for reading a render or writing `extra`. srt
-requires all four `filesystem` lists and both domain lists, even when empty.
-`~` expands inside the file. A `_comment` key is accepted.
-
-| Key | Effect |
-|---|---|
-| `network.allowedDomains` | Hosts the proxies let through, as `host` or `host:port`, wildcards allowed. Empty means no network. |
-| `network.allowLocalBinding` | Allows binding local ports and connecting to localhost, which the fire-and-forget POST to events on `127.0.0.1:7430` needs. |
-| `network.allowMachLookup` | Extra mach services to reach. A trailing `*` matches a prefix. |
-| `filesystem.denyRead` / `allowRead` | Reads are allowed except under `denyRead`; `allowRead` carves exceptions back out. The most specific rule wins. Globs work. |
-| `filesystem.allowWrite` / `denyWrite` | Writes are denied except under `allowWrite`, minus `denyWrite`. |
-| `enableWeakerNetworkIsolation` | Adds `com.apple.trustd.agent`, which Go binaries need for TLS certificate checks. |
-| `allowAppleEvents` | Lets the process send Apple Events. Off by default. |
-| `allowPty` | Lets the process open a pseudo-terminal. |
-
-The temp roots are in every render because `srt-run` points the child's
-`TMPDIR` at the caller's temp dir or `/private/tmp`, and srt doesn't allow
-that dir on its own.
-
-Settings are read at spawn time. After a manifest change, render, then
-restart the process: a new agent session or `/mcp` reconnect for an MCP
-server, `t-man restart` for a service. After editing an expansion layer,
-only the restart is needed.
+`srtspec explain <label>` prints the policy a launch would get, with the layer
+each entry came from.
 
 ## Reads policy
 
@@ -503,7 +432,7 @@ What carries over to the next one:
   per machine, the service declares `spec.access` in its `service-info.yaml`
   and `make sandbox-settings` renders `recipes/<svc>/<label>.srt.json`,
   linked to `~/.config/srt/<label>.json` by a `[dotfiles.<svc>_srt_settings]`
-  item. `recipes/srtspec/srt-settings-test.sh`, part of `make test-recipes`,
+  item. `recipes/lib/srt-settings-test.sh`, part of `make test-recipes`,
   checks every shipped file and its wiring.
 - **A wrapper only when there is something to resolve.** launchd starts an
   agent in `/` with a small environment, so the cwd and env reasons for an
@@ -519,14 +448,16 @@ What carries over to the next one:
   the registration hook. ralph's `depends_on` accepts only `builds.` and
   `packages.` keys, so the hook depends on `builds.srtspec_chmod_srt_run`,
   which keeps `srt-run.sh` executable, and on `packages.srtspec`, the
-  binary the shim execs. Both are the srtspec recipe's, which sits in wave 0
-  with the services for that reason.
+  binary the shim execs. Both come from the `srtspec` recipe source, whose
+  recipe sits in wave 0 with the services for that reason. A machine without
+  that source fails `ralph up` validation on every sandboxed service recipe.
 - **Start minimal.** `listen` with the port (and `local: [events]` if it
   posts to events), `reads: [~/code/bin, workdir]`, `writes: [workdir,
   temp]`, no `egress`. Add only what a probe shows the service needs.
 
-Four services stay outside srt: csl-web, sandbox-watch,
-[d-man](https://github.com/mad01/d-man) and flows serve. The ADR amendments in
+Four services of the fleet stay outside srt: sandbox-watch and flows serve
+from this repo, [csl](https://github.com/mad01/code-search-local)'s csl-web and
+[d-man](https://github.com/mad01/d-man). The ADR amendments in
 [docs/adr/0006](adr/0006-recipe-layering-and-platform-deps.md) record why.
 Their components say so with `sandbox: none` and the reason.
 
@@ -538,14 +469,14 @@ rendered settings come from this repo, and one layer file names where the
 binary lives. events is the example; the other sandboxed services follow it
 with their own label.
 
-Install the service, srtspec, srt and bun with mise. srtspec takes an alias
-like every other component
-([Getting started](GETTING-STARTED.md#one-tool-with-mise)), and
-[The pattern](#the-pattern) covers srt and the runtime:
+Install the service, srtspec, srt and bun with mise. The service takes an
+alias like every component here
+([Getting started](GETTING-STARTED.md#one-tool-with-mise)). srtspec has its
+own repo and needs none, and [The pattern](#the-pattern) covers srt and the
+runtime:
 
 ```sh
-mise tool-alias set srtspec github:mad01/thismoon
-mise use -g "srtspec[version_prefix=srtspec/]"
+mise use -g github:mad01/srtspec
 ```
 
 Fetch the rendered settings for the service. Take the file from the tag of

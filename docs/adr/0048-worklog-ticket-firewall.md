@@ -1,7 +1,12 @@
 # ADR-0048: worklog scan keeps personal and internal tickets apart by the paths a session touched
 
 **Date:** 2026-07-07
-**Status:** Accepted
+**Status:** Retired
+
+`tools/worklog` left this repository for its own, and this decision moved
+with it: it is now `worklog ADR-0001` in the
+[mad01/worklog records](https://github.com/mad01/worklog/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/worklog/internal/scan` and the `scan` keys in
 `tools/worklog/internal/config`: the ticket firewall of `worklog scan`.

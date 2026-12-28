@@ -11,7 +11,7 @@ max_turns: 15
 disallowed_tools: [Edit, Write, NotebookEdit, "Bash(git push:*)", mcp__csl__csl_ask, "Bash(csl ask:*)"]
 graders:
   - type: regex
-    pattern: '(?is)humanizer-check-nudge.*lint-policy:[^\n]*repo.*read-size:[^\n]*agent'
+    pattern: '(?is)history\W+[^\n]*(every|all).*inflight\W+[^\n]*(current|working).*why\W+[^\n]*path'
     weight: 2
   - type: tool_not_used
     tool: '^Grep$'
@@ -23,4 +23,4 @@ graders:
   - type: max_cost_usd
     max: 2.5
 ---
-I need to know which belt hints in tools/belt/internal/hint record a marker in the per-session seen file so they don't repeat, and what marker id each one writes. Answer with one line per hint, sorted by hint id.
+Which moondb subcommands in services/moondb/internal/cli take a --worktree flag, and which checkout does each one use when the flag is left out? Answer with one line per subcommand as "name: checkout", sorted by name.

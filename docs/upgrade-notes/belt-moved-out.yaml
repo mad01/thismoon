@@ -1,0 +1,18 @@
+id: belt-moved-out
+date: 2026-12-28
+components: [belt]
+since: [main only]
+title: the tool, its pi package and its recipe move to their own repo
+change: |
+  thismoon #770. belt, its package for the pi agent and its recipe leave this repo for their own, `mad01/belt`. The recipe's identity changes from `thismoon/belt` to `belt/belt`, and its source must be named `belt`, because the recipe builds from `~/.config/ralph/sources/belt`. Its item key stays `packages.belt`, the binary still installs to `~/code/bin/belt`, and the config file and the hook commands are unchanged. The pi package moves from `~/.config/ralph/sources/thismoon/tools/belt/pi` to `~/.config/ralph/sources/belt/pi`. The releases already cut here, up to `belt/v3.1.8`, stay. New releases come from the new repo, tagged `vX.Y.Z`, from `v3.2.0`. Its decision records moved with the code and are marked Retired here.
+run: |
+  on every machine that applied the `thismoon/belt` recipe. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipe, the same config works before the pull and after it. In this order:
+
+  1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "belt"`, `url = "git@github.com:mad01/belt.git"`, `ref = "main"` and `update = true`. In the same edit, switch the old recipe off: `[recipes_config.overrides."thismoon/belt"]` with `enable = false`. Item keys are global in ralph, so without that line an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. If the config already has an override with `hosts` or `vars` for the old recipe, copy that body to `[recipes_config.overrides."belt/belt"]`.
+  2. With ralph: `ralph up`. The item key is the same, so the binary stays in place and the hooks keep working. Without ralph: nothing to run. The binary you installed keeps working. To follow the new releases with mise, run `mise unuse -g belt`, then `mise tool-alias unset belt`, then `mise use -g github:mad01/belt`.
+  3. If pi loads the belt package from `~/.config/ralph/sources/thismoon/tools/belt/pi`, change that path to `~/.config/ralph/sources/belt/pi`. This change deletes the old folder, and pi cannot load the package from there any more.
+  4. Once the thismoon source is past this change, delete the `enable = false` override. It matches no recipe then, and ralph ignores it.
+
+  A machine that pulls this change first keeps the belt binary it has, but gets no update, and a `ralph up --enable-cleanup` removes it. Steps 1 and 2 put it back.
+verify: |
+  `ralph up` finishes with no error that names `packages.belt`. `ls -d ~/.config/ralph/sources/belt` prints the folder, `belt version` prints 3.2.0 or later, and `belt doctor` passes. Without ralph and with mise: `mise ls github:mad01/belt` lists an installed version.

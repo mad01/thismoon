@@ -1,7 +1,14 @@
 # ADR-0023: a mod may carry a pi face loaded from the same directory
 
 **Date:** 2026-10-09
-**Status:** Accepted
+**Status:** Retired
+
+The mods left this repository, and this decision moved with them. It is
+`skills ADR-0023` now, under the same number, in the
+[mad01/skills records](https://github.com/mad01/skills/tree/main/docs/adr),
+and it holds for the humanizer-gate mod in
+[mad01/humanizer](https://github.com/mad01/humanizer) too. Nothing here
+implements it any more.
 
 **Scope:** `mods/`, `mods/package.json`, and how the pi coding agent loads
 mods. Amends the Claude-only clause of ADR-0021.

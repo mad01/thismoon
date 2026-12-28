@@ -3,7 +3,7 @@
 // its own numbers. A record is a file NNNN-slug.md straight in one.
 //
 // A pointer is a path that ends in adr/NNNN, with or without -slug.md:
-// docs/adr/NNNN, tools/suspenders/docs/adr/NNNN, ../../docs/adr/NNNN-slug.md,
+// docs/adr/NNNN, tools/scan/docs/adr/NNNN, ../../docs/adr/NNNN-slug.md,
 // or adr/NNNN-slug.md from a file in docs/. Text such as ADR-NNNN is no
 // pointer. A bare number resolves from the repository root only, so
 // docs/adr/NNNN is always the root folder. A pointer with a file name is a
@@ -54,15 +54,6 @@ var fixtureSources = []*regexp.Regexp{
 	regexp.MustCompile(`(^|/)CHANGELOG\.md$`),
 	// Test fixtures and eval cases copy text from other repositories.
 	regexp.MustCompile(`(^|/)(testdata|evals)/`),
-	// csl's docs search ranks the records of made-up acme/ repositories: the
-	// tests that hold those record paths, their shared fixture package and the
-	// sample output in its CLI reference. Its other tests are checked.
-	regexp.MustCompile(`^services/csl/(` +
-		`internal/cli/search_docs_test\.go|` +
-		`internal/mcpserver/(tools_search_docs|render_text)_test\.go|` +
-		`internal/semantic/docs_test\.go|` +
-		`internal/lexical/lexicaltest/.+|` +
-		`docs/cli\.md)$`),
 	// This package's tests.
 	regexp.MustCompile(`^kit/adrcheck/[^/]+_test\.go$`),
 }

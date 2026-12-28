@@ -1,7 +1,12 @@
 # ADR-0033: belt lets a named in-place edit pass
 
 **Date:** 2026-11-23
-**Status:** Accepted
+**Status:** Retired
+
+`tools/belt` left this repository for its own, and this decision moved
+with it: it is now `belt ADR-0007` in the
+[mad01/belt records](https://github.com/mad01/belt/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/belt`, the file-discard guard.
 

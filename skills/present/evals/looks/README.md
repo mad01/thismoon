@@ -117,7 +117,7 @@ A pairwise vote is two calls. Three votes over all 16 pairs of 8 cases on 2 mode
 
 ## Cases
 
-Each case is real material from this repo, copied whole at a pinned commit (`case.json` records the path and SHA; none needed trimming), plus a one-line ask in the user's voice.
+Each case is real material from this repo, copied whole at a pinned commit (`case.json` records the path and SHA; none needed trimming), plus a one-line ask in the user's voice. A copy is never updated, so it can name tools that have since moved to their own repos, and its source path exists at the pinned commit even where main no longer has it (`effort-sweep-talk-deck`).
 
 | Case | Source | Kind | What it stresses |
 |---|---|---|---|

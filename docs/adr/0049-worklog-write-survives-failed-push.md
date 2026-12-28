@@ -1,7 +1,12 @@
 # ADR-0049: a worklog write succeeds once it is committed locally, and a failed clone or push only warns
 
 **Date:** 2026-08-21
-**Status:** Accepted
+**Status:** Retired
+
+`tools/worklog` left this repository for its own, and this decision moved
+with it: it is now `worklog ADR-0002` in the
+[mad01/worklog records](https://github.com/mad01/worklog/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/worklog/internal/store` and its two frontends,
 `tools/worklog/internal/cli` and `tools/worklog/internal/mcpserver`.

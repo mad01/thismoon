@@ -7,7 +7,7 @@
 #   the working directory. stdout, stderr and the exit code are the
 #   command's.
 #
-# The command runs under ~/code/bin/srt-run (thismoon's launcher) with the
+# The command runs under ~/code/bin/srt-run (srtspec's launcher) with the
 # settings file ~/.config/srt/agent-shell.json, which this recipe symlinks
 # from agent-shell.srt.json: $HOME reads denied outside the code roots and
 # toolchains, writes to the workspace and temp, no network host of its own.

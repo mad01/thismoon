@@ -26,7 +26,7 @@ covers both paths, what each one gives you, and how to verify the result.
 A single tool standalone is fully functional. The fleet makes each tool
 better. [status](../services/status/README.md) watches every service with a
 30-day uptime history, every service reports problems to one audit log at
-`events.this`, and [belt](../tools/belt/README.md) turns your agent memory
+`events.this`, and [belt](https://github.com/mad01/belt) turns your agent memory
 and other sessions' uncommitted edits into hints inside your agent sessions.
 
 ## Prerequisites
@@ -36,22 +36,23 @@ and other sessions' uncommitted edits into hints inside your agent sessions.
 - **Go 1.27.5 or newer**, for the fleet path and `go install`. Everything
   builds from source.
 - **Xcode Command Line Tools** (`xcode-select --install`), for the fleet path
-  and `go install`. csl compiles its tree-sitter grammars with cgo, which
-  needs a C toolchain; the release tarballs have them compiled in.
+  and `go install`. csl, from
+  [its own repo](https://github.com/mad01/code-search-local), compiles its
+  tree-sitter grammars with cgo, which needs a C toolchain.
 - **[mise](https://mise.jdx.dev)**, for the one-tool path and the easiest
   ralph install.
 
 ## One tool with mise
 
 [mise](https://mise.jdx.dev) reaches the same release tarballs through its
-`github` backend. Every component releases from this one repository under
-its own tag prefix (`csl/v0.18.2`, `present/v1.20.0`). So mise
+`github` backend. Every component here releases from this one repository
+under its own tag prefix (`deps/v0.22.0`, `present/v1.31.0`). So mise
 needs a tool alias per component and a `version_prefix` that picks the
-component's tags out of the shared feed. Two commands put csl on your PATH:
+component's tags out of the shared feed. Two commands put present on your PATH:
 
 ```sh
-mise tool-alias set csl github:mad01/thismoon
-mise use -g "csl[version_prefix=csl/]"
+mise tool-alias set present github:mad01/thismoon
+mise use -g "present[version_prefix=present/]"
 ```
 
 The first writes a `[tool_alias]` entry to `~/.config/mise/config.toml` and
@@ -59,10 +60,10 @@ the second a `[tools]` entry, so the same setup as config is:
 
 ```toml
 [tool_alias]
-csl = "github:mad01/thismoon"
+present = "github:mad01/thismoon"
 
 [tools]
-csl = { version = "latest", version_prefix = "csl/" }
+present = { version = "latest", version_prefix = "present/" }
 ```
 
 The alias is the binary name and the prefix is the component's directory
@@ -71,31 +72,27 @@ every component below:
 
 | Component | Alias | `version_prefix` |
 |-----------|-------|------------------|
-| belt | `belt` | `belt/` |
-| csl | `csl` | `csl/` |
 | deps | `deps` | `deps/` |
 | events | `events` | `events/` |
 | present | `present` | `present/` |
 | speak | `speak` | `speak/` |
 | status | `status` | `status/` |
-| suspenders | `suspenders` | `suspenders/` |
-| worklog | `worklog` | `worklog/` |
 
-That is every proven component from the [README](../README.md) tables plus
-belt and suspenders. The other components release the same way, but they
-are still settling and aren't worth installing standalone yet.
+That is every proven component from the [README](../README.md) tables. The
+other components release the same way, but they are still settling and aren't
+worth installing standalone yet.
 
-t-man, the launchd agent manager, lives in its own repo:
-[mad01/t-man](https://github.com/mad01/t-man). Its releases are tagged plain
-`vX.Y.Z`, so mise needs no alias and no `version_prefix` for it:
+A tool that moved to its own repo tags its releases plain `vX.Y.Z`, so mise
+needs no alias and no `version_prefix` for it. csl, belt, suspenders, worklog,
+srtspec, humanizer, t-man, d-man and toss-bin are such tools:
 
 ```sh
+mise use -g github:mad01/code-search-local   # csl
 mise use -g github:mad01/t-man
 ```
 
-humanizer moved to its own repo, [mad01/humanizer](https://github.com/mad01/humanizer),
-which tags its releases plain `vX.Y.Z`. So it needs no alias and no prefix:
-`mise use -g github:mad01/humanizer`.
+The README's [list of promoted tools](../README.md#tools-promoted-out-of-the-monorepo)
+has the command for each.
 
 Each alias installs into its own directory, so any number of components sit
 side by side, and `mise upgrade` re-resolves each one within its own
@@ -132,7 +129,6 @@ straight from your shell and serves until you stop it:
 
 | Component | Command | Port |
 |-----------|---------|------|
-| csl | `csl web --port 7424` | 7424 |
 | deps | `deps serve` | 7429 |
 | events | `events serve --port 7430` | 7430 |
 | present | `present serve` | 7423 |
@@ -147,7 +143,7 @@ from the table. t-man bakes the resolved command into the launchd plist, and
 a versioned install path stays on the old build after `mise upgrade`:
 
 ```sh
-t-man add --name csl-web -- "$HOME/.local/share/mise/shims/csl" web --port 7424
+t-man add --name present -- "$HOME/.local/share/mise/shims/present" serve
 ```
 
 Two components need more than the command. deps runs its Go scans with
@@ -167,13 +163,14 @@ No binary ships config, and neither mise nor a service writes any. What a
 tool needs is yours to add, by hand or from your own config repo:
 
 - **The tool's config file.** Each component's README says what it reads.
-  csl indexes nothing until a `config.yaml` names the directories that hold
-  your checkouts; the walkthrough is
-  [services/csl/docs/getting-started.md](../services/csl/docs/getting-started.md).
+  csl, for one, indexes nothing until a `config.yaml` names the directories
+  that hold your checkouts; the walkthrough is in
+  [its own guide](https://github.com/mad01/code-search-local/blob/main/docs/getting-started.md).
 - **MCP servers, hooks and instruction files.** See
   [Wire up your agent](#wire-up-your-agent).
-- **Skills.** Symlink a directory under `skills/` from a clone of this repo
-  into `~/.claude/skills`.
+- **Skills.** Symlink a directory under `skills/` from a clone of this repo,
+  or of [mad01/skills](https://github.com/mad01/skills), into
+  `~/.claude/skills`.
 
 Without mise, everything also installs from the module path:
 
@@ -212,7 +209,7 @@ An interactive setup that creates `~/.config/ralph/config.toml`. ralph is a
 dotfiles manager first, and the fleet rides on its package and recipe
 machinery, so init also asks where your dotfiles repo lives.
 
-### 3. Point ralph at this repo, t-man and d-man
+### 3. Point ralph at this repo, t-man, srtspec and d-man
 
 Add to `~/.config/ralph/config.toml` (or to the config in your own dotfiles
 repo):
@@ -227,6 +224,12 @@ update = true
 [[recipe_sources]]
 name = "t-man"
 url = "git@github.com:mad01/t-man.git"
+ref = "main"
+update = true
+
+[[recipe_sources]]
+name = "srtspec"
+url = "git@github.com:mad01/srtspec.git"
 ref = "main"
 update = true
 
@@ -251,9 +254,21 @@ depends on it (`packages.t_man`). The second stanza adds it, cached under
 source name must be `t-man`, because the recipe builds from that cache
 path.
 
-The third stanza brings d-man, the `.this` front door, from its own repo.
+srtspec, the sandbox launcher behind `~/code/bin/srt-run`, is the same: every
+sandboxed service recipe here depends on `packages.srtspec` and
+`builds.srtspec_chmod_srt_run`, and the third stanza is what defines them. Its
+name must be `srtspec`.
+
+The fourth stanza brings d-man, the `.this` front door, from its own repo.
 Keep its name `d-man`: its recipe builds from
 `~/.config/ralph/sources/d-man`.
+
+These four run the services. The rest of the fleet is one more stanza each,
+in the same form: `belt`, `code-search-local` (csl), `suspenders`, `worklog`,
+`skills`, `humanizer` and `toss-bin`. The later steps on this page assume
+`belt` and `code-search-local`;
+[`examples/dotfiles/config.toml`](../examples/dotfiles/config.toml) has every
+stanza but `toss-bin` written out.
 
 ### 4. Declare the machine's profiles
 
@@ -282,15 +297,14 @@ ralph up            # add --dry-run to preview
 
 What happens on this run:
 
-1. ralph pulls the source caches under `~/.config/ralph/sources/thismoon`,
-   `~/.config/ralph/sources/t-man` and `~/.config/ralph/sources/d-man`.
+1. ralph pulls each source into its cache, `~/.config/ralph/sources/<name>`.
 2. Each component builds with its own Makefile out of that cache and
    installs to `~/code/bin` (codesigned with a local identity when one is
    present; the `codesign` recipe creates it first, which prompts once for
    your login password). Add `~/code/bin` to your PATH if it isn't there
    yet; the verify commands below run from it.
-3. Each web service registers as a t-man launchd user agent (`csl-web` on
-   port 7424, `present` on 7423, and so on) and starts. Service recipes
+3. Each web service registers as a t-man launchd user agent (`present` on
+   port 7423, `csl-web` on 7424, and so on) and starts. Service recipes
    depend on t-man, so it's in place before they need it.
 
 Later runs are incremental: a component rebuilds when its source changed,
@@ -384,8 +398,9 @@ you want them):
 | `status.this` | status | 7426 |
 
 The names are whatever your `routes.toml` says; each recipe fixes its
-service's port. The CLI tools (belt, suspenders, t-man, worklog) sit in
-`~/code/bin`.
+service's port. The `csl.this` row needs the
+`code-search-local` source. The CLI tools (agent-sync, t-man, and the ones you
+added a source for) sit in `~/code/bin`.
 
 A `<name>.this` address needs d-man running; every service in the table
 above also answers on plain `http://localhost:<port>` with no d-man setup
@@ -430,8 +445,9 @@ vocabulary, and the full rollout order including the private overlay layer.
 ## Wire up your agent
 
 The MCP column in the [README](../README.md) component tables marks which
-components ship an MCP server. Each of those serves MCP over stdio through a
-subcommand (`csl mcp`, for example). Register that command as a stdio server
+components ship an MCP server; csl, worklog and humanizer ship one from their
+own repos. Each of those serves MCP over stdio through a subcommand
+(`csl mcp`, for example). Register that command as a stdio server
 in your agent's MCP configuration and the agent reads the same local data
 you do. For Claude Code that's one command per tool:
 
@@ -462,7 +478,7 @@ Every piece of that wiring has a worked example in
 [`recipes/agent-config/`](../examples/dotfiles/recipes/agent-config/)
 is for the MCP server set and for the settings block that turns belt's
 guards and hints on (explained hook by hook in
-[tools/belt/docs/hooks.md](../tools/belt/docs/hooks.md)). agent-sync
+[belt's docs/hooks.md](https://github.com/mad01/belt/blob/main/docs/hooks.md)). agent-sync
 ([tools/agent-sync/README.md](../tools/agent-sync/README.md)) applies both
 on every `ralph up`.
 [`recipes/claude-hooks/`](../examples/dotfiles/recipes/claude-hooks/) is for
@@ -472,47 +488,53 @@ belt's own config file. The
 the `csl_search` call after it.
 [`CLAUDE.md.example`](../examples/dotfiles/CLAUDE.md.example) is for the
 instruction file that teaches the agent when to reach for which tool. The
-eight skills under `skills/` load without registration of their own: their
-recipes symlink them into `~/.claude/skills`, and they load when invoked by
-name (`/decision-records`, `/golang-pro`, `/golang-style`, `/handoff`, `/loom`,
-`/present`, `/upgrade-note`, `/worklog`) or when a task matches. The MCP-backed ones
-assume their server from this section is registered.
+skills load without registration of their own: their recipes symlink them into
+`~/.claude/skills`, and they load when invoked by name or when a task matches.
+`/present` and `/upgrade-note` come from this repo, `/decision-records`,
+`/golang-pro`, `/golang-style`, `/handoff` and `/loom` from
+[mad01/skills](https://github.com/mad01/skills), and `/worklog` and
+`/humanizer` from their tools' repos. The MCP-backed ones assume their server
+from this section is registered.
 
 ### Claude Code mods
 
 Mods are optional Claude Code plugins that run inside the session: status
-lines under the prompt, bands above it, and observers on tool calls. Each
-one lives under [`mods/`](../mods/), and the repo's plugin marketplace,
-named `thismoon`, lists them all in
-[`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json).
+lines under the prompt, bands above it, and observers on tool calls. They live
+in two repos, and each repo is its own plugin marketplace:
+
+| Marketplace | Repo | Mods |
+|---|---|---|
+| `skills` | [mad01/skills](https://github.com/mad01/skills) | ask-box, loom-pane, panel-policy, session-band, status-table |
+| `humanizer` | [mad01/humanizer](https://github.com/mad01/humanizer) | humanizer-gate |
+
 They only add to what you see. No skill, hook, or service needs a mod.
 belt stays the guard: a mod hook that throws or times out is skipped, so no
 rule may rely on one
 ([docs/adr/0021](adr/0021-mods-additive-claude-ui-layer.md)). Codex never
 loads a mod.
 
-Register the marketplace from a thismoon checkout, then install the mods
-you want:
+Register a marketplace from its checkout, then install the mods you want:
 
 ```sh
-claude plugin marketplace add ~/.config/ralph/sources/thismoon
-claude plugin install session-band@thismoon --scope user
+claude plugin marketplace add ~/.config/ralph/sources/skills
+claude plugin install session-band@skills --scope user
 ```
 
 On a fleet machine the checkout is ralph's sources cache, as above;
-elsewhere any clone works. The marketplace is a local directory, so Claude
-Code runs each installed mod from its folder in that checkout;
-`claude plugin list --json` names the folder as `readFromFolder`. A new
-session loads the folder as it stands, and `/reload-plugins` loads it into
-one that's already open. Each mod's README says what it shows and where its
-signals come from.
+elsewhere any clone works, and `claude plugin marketplace add mad01/skills`
+needs none. When the marketplace is a local directory, Claude Code runs each
+installed mod from its folder in that checkout; `claude plugin list --json`
+names the folder as `readFromFolder`. A new session loads the folder as it
+stands, and `/reload-plugins` loads it into one that's already open. Each
+mod's README says what it shows and where its signals come from.
 
 Like the MCP set, which mods a machine runs is machine-private.
 [`recipes/agent-config/`](../examples/dotfiles/recipes/agent-config/) keeps
-the list in your config repo (`mods.json`, each mod marked on, off or
-retired), and agent-sync reconciles it on every `ralph up`. To work on a mod,
-`claude --plugin-dir mods/<name>` loads it from a checkout for one session;
-the dev loop is in [mods/CLAUDE.md](../mods/CLAUDE.md).
+the list in your config repo (one file per marketplace, each mod marked on,
+off or retired), and agent-sync reconciles it on every `ralph up`. To work on
+a mod, see the
+[dev loop](https://github.com/mad01/skills/blob/main/mods/CLAUDE.md) in its
+repo.
 
 ## Updating
 
@@ -539,10 +561,10 @@ cache; elsewhere, pull the clone. A new session loads the change, and
 version in the mod's `.claude-plugin/plugin.json` to mark the change, but
 the bump isn't what ships it. `claude plugin list --json` shows the install
 record's `version` beside `folderVersion`, the version in the folder, and
-`claude plugin update <mod>@thismoon --scope user` brings the record in
+`claude plugin update <mod>@skills --scope user` brings the record in
 step.
 
-To retire a mod, run `claude plugin uninstall <mod>@thismoon --scope user`.
+To retire a mod, run `claude plugin uninstall <mod>@skills --scope user`.
 It removes the install record, the `enabledPlugins` entry, and the mod's
 data folder (`--keep-data` keeps the folder). The cached copy stays on
 disk, marked as orphaned.

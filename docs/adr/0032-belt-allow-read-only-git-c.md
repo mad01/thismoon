@@ -1,7 +1,12 @@
 # ADR-0032: belt may answer allow, for read-only `git -C` calls
 
 **Date:** 2026-11-12
-**Status:** Accepted
+**Status:** Retired
+
+`tools/belt` left this repository for its own, and this decision moved
+with it: it is now `belt ADR-0006` in the
+[mad01/belt records](https://github.com/mad01/belt/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/belt`. Amends ADR-0008. Decided in PR #429.
 

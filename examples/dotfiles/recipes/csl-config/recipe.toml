@@ -1,7 +1,8 @@
 # Example overlay: the csl index list for this machine.
 #
 # The csl binary, the csl-web t-man agent, and the `repo` / `repo-sync` shell
-# functions all ship from the thismoon source (thismoon/csl). Which directories
+# functions all ship from the code-search-local source
+# (code-search-local/csl). Which directories
 # a machine indexes is machine-private, so the config file lives here and is
 # symlinked into place. The CLI and the MCP server re-read it on every
 # command; the long-lived `csl web` process loads it once at startup, so
@@ -9,7 +10,7 @@
 # and its refresh loop onto the new dirs.
 [recipe]
 name = "csl-config"
-description = "Per-machine csl config: which directories to index (binary ships from the thismoon source)"
+description = "Per-machine csl config: which directories to index (binary ships from the code-search-local source)"
 wave = 1
 
 [directories.csl_config]

@@ -1,7 +1,12 @@
 # ADR-0034: file-discard trusts a delete it cannot read in code git holds committed
 
 **Date:** 2026-11-22
-**Status:** Accepted
+**Status:** Retired
+
+`tools/belt` left this repository for its own, and this decision moved
+with it: it is now `belt ADR-0008` in the
+[mad01/belt records](https://github.com/mad01/belt/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/belt/internal/guard`, the file-discard guard. Recorded
 from the code on 2026-12-06; the decision is older.

@@ -8,7 +8,7 @@
 # confined server gets the token via env and can't reach the keychain or
 # ~/.config/gh itself.
 #
-# The server then runs under ~/code/bin/srt-run (thismoon's launcher) with
+# The server then runs under ~/code/bin/srt-run (srtspec's launcher) with
 # the settings file ~/.config/srt/github-mcp.json, which this recipe symlinks
 # from github-mcp.srt.json: $HOME reads denied outside ~/code/bin, writes to
 # temp only, and no egress host of its own. srt doesn't filter the
