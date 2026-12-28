@@ -98,7 +98,7 @@ Claude Code on every machine that syncs mods or MCP servers.
 
    ```
    settings already in sync
-   mods already in sync (2 enabled, 1 disabled, 1 retired, 0 gated off; marketplace thismoon -> /Users/you/.config/ralph/sources/thismoon)
+   mods already in sync (2 enabled, 1 disabled, 1 retired, 0 gated off; marketplace skills -> /Users/you/.config/ralph/sources/skills)
    mcpServers already in sync (9 tracked) [cached]
    ```
 
@@ -170,8 +170,8 @@ Claude Code on every machine that syncs mods or MCP servers.
 
 6. Run the hooks in wave 1 or later. The binary builds in wave 0 from
    the thismoon source. Your recipe cannot `depends_on` `packages.agent-sync`:
-   a dependency across sources is reserved for t-man and d-man (thismoon
-   `docs/adr/0006`). The wave is the ordering instead. ralph pulls the
+   a dependency across sources is reserved for t-man, d-man and srtspec
+   (thismoon `docs/adr/0006`). The wave is the ordering instead. ralph pulls the
    sources cache before any wave, and finishes wave 0 before wave 1
    starts. Recipe items default to wave 1, but items in ralph's main
    `config.toml` run in wave 0. Keep the hooks in a recipe, and leave its
@@ -206,7 +206,7 @@ Claude Code on every machine that syncs mods or MCP servers.
    - A machine with no live settings file gets the template with the
      overlay merged.
    - A marketplace registered at another path is registered again at the
-     path in `mods.json`, shown as `+ marketplace thismoon -> <path>`.
+     path in `mods.json`, shown as `+ marketplace skills -> <path>`.
 
 ## Retire a settings key
 
@@ -286,8 +286,8 @@ touches a mod the files do not name. Retire it first.
 
    ```
    $ ~/code/bin/agent-sync mods plan
-   - uninstall loom-pane@thismoon
-     $ /Users/you/.local/bin/claude plugin uninstall loom-pane@thismoon --scope user
+   - uninstall loom-pane@skills
+     $ /Users/you/.local/bin/claude plugin uninstall loom-pane@skills --scope user
    (dry-run, no changes applied)
    ```
 
@@ -304,7 +304,7 @@ touches a mod the files do not name. Retire it first.
    retired:
 
    ```
-   mods already in sync (1 enabled, 0 disabled, 1 retired, 0 gated off; marketplace thismoon -> /Users/you/.config/ralph/sources/thismoon)
+   mods already in sync (1 enabled, 0 disabled, 1 retired, 0 gated off; marketplace skills -> /Users/you/.config/ralph/sources/skills)
    ```
 
 4. Delete the entry once every machine has run `ralph up`. A machine that

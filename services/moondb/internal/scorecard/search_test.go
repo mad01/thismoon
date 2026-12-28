@@ -6,7 +6,7 @@ import (
 )
 
 // TestClassifySearch reads csl results in each form csl answers with: the
-// text grammar (services/csl, render_text.go), the JSON format, an error,
+// text grammar (mad01/code-search-local, render_text.go), the JSON format, an error,
 // a result saved to a file, and a subagent's result cut to its head. Each
 // case is a csl_search unless it names another tool.
 func TestClassifySearch(t *testing.T) {
