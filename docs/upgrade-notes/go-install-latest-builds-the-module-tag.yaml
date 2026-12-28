@@ -4,7 +4,7 @@ components: [agent-sync, deps, events, flows, moondb, present, speak, status]
 since: [main only]
 title: go install with @latest builds the last module tag, not main
 change: |
-  thismoon #<number>. The Go module gets a version of its own, the module tag: `vX.Y.Z` with no prefix, cut when the shared packages under `kit/`, `buildinfo/` and `webkit/` change, or `go.mod` does. From the first module tag on, `go install github.com/mad01/thismoon/<path>@latest` builds the commit of the newest module tag. Before, with no such tag, it built the newest commit on main. A component installed with `@latest` can so be behind main. An install through ralph, mise or a release tarball does not change.
+  thismoon #775. The Go module gets a version of its own, the module tag: `vX.Y.Z` with no prefix, cut when the shared packages under `kit/`, `buildinfo/` and `webkit/` change, or `go.mod` does. From the first module tag on, `go install github.com/mad01/thismoon/<path>@latest` builds the commit of the newest module tag. Before, with no such tag, it built the newest commit on main. A component installed with `@latest` can so be behind main. An install through ralph, mise or a release tarball does not change.
 run: |
   whoever installs or updates a component with `go install` and `@latest`. With ralph or mise: nothing to run. With `go install`: write `@main` where you wrote `@latest`, for example `go install github.com/mad01/thismoon/services/present/cmd/present@main`. A machine that keeps `@latest` gets no error. It builds the component as it was at the last module tag.
 verify: |
