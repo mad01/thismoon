@@ -4,7 +4,7 @@
 # Pin what is a security boundary; let the rest float.
 [tools]
 go = "1.27"
-node = "24"
+node = "26"
 # bun: srt-run runs the sandbox-runtime CLI under bun when one is
 # installed, which halves each srt parent's memory (thismoon
 # docs/SANDBOXING.md, "bun or node"). Optional: without it srt-run uses
