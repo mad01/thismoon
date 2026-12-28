@@ -1,37 +1,61 @@
-# Security updates only. Dependabot security updates, a repository setting,
-# open a pull request when an advisory hits a dependency listed here. The zero
-# open-pull-requests-limit turns weekly version updates off, so nothing else
-# arrives. docs/SECURITY-UPDATES.md has the reasoning.
+# Weekly version updates, one grouped pull request per ecosystem. Dependabot
+# waits 3 days by default before it proposes a new release, so a bad one can be
+# pulled first. No cooldown key is set on purpose: the default is the wait we
+# want. Security updates, a repository setting, skip the schedule, the wait and
+# these groups: they open when an advisory hits a dependency listed here.
+# docs/SECURITY-UPDATES.md says what to do with each pull request.
 version: 2
 updates:
+  # The one go.mod. It sits outside every release-please package, so this bump
+  # alone cuts no release. "fix" counts only for a component whose own files
+  # change in the same pull request: that component gets a patch release.
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 0
+      day: monday
+      time: "06:00" # UTC
+    groups:
+      go-modules:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+    assignees: [mad01]
     commit-message:
       prefix: fix
       include: scope
 
+  # webkit has the only npm lockfile; services/moondb/pi/package.json lists no
+  # dependencies. webkit is no release-please package, so this cuts no release.
   - package-ecosystem: npm
-    directories:
-      - /webkit
+    directory: /webkit
     schedule:
       interval: weekly
-    open-pull-requests-limit: 0
+      day: monday
+      time: "06:00" # UTC
+    groups:
+      webkit-npm:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+    assignees: [mad01]
     commit-message:
       prefix: fix
       include: scope
 
   # "/" covers .github/workflows only, so the composite actions are listed.
+  # "ci" cuts no release.
   - package-ecosystem: github-actions
     directories:
       - /
-      - /.github/actions/go-cache
-      - /.github/actions/present-image
+      - /.github/actions/*
     schedule:
       interval: weekly
-    open-pull-requests-limit: 0
+      day: monday
+      time: "06:00" # UTC
+    groups:
+      github-actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+    assignees: [mad01]
     commit-message:
       prefix: ci
       include: scope
