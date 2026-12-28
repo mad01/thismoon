@@ -311,9 +311,9 @@ What happens on this run:
    port 7423, `csl-web` on 7424, and so on) and starts. Service recipes
    depend on t-man, so it's in place before they need it.
 
-Later runs are incremental: a component rebuilds when its source changed,
-and a service restarts only when the installed binary's bytes actually
-differ.
+Later runs are incremental: a component rebuilds when its source repo has a
+new commit, even one outside the component's own directory. A service
+restarts only when the installed binary's bytes actually differ.
 
 ### 6. Register the d-man daemon (the one sudo)
 
@@ -543,9 +543,9 @@ repo.
 ## Updating
 
 **Fleet:** merging to main is the deploy. The next `ralph up` on each
-machine pulls the source cache, rebuilds components whose source changed,
-and restarts their services when the installed binary changed. d-man
-restarts itself when its binary changes, so updates stay sudo-free. If an
+machine pulls the source cache, rebuilds the components of each source repo
+that has a new commit, and restarts their services when the installed
+binary changed. d-man restarts itself when its binary changes, so updates stay sudo-free. If an
 install ever lands without a restart, `status.this` shows the service as
 "Stale binary" and fires a notification; `t-man restart <name>` clears it.
 
