@@ -312,8 +312,12 @@ command is in the [table below](#tools-promoted-out-of-the-monorepo).
 Everything here installs from the module path too:
 
 ```sh
-go install github.com/mad01/thismoon/services/present/cmd/present@latest
+go install github.com/mad01/thismoon/services/present/cmd/present@main
 ```
+
+`@main` builds the newest commit. `@latest` picks the last
+[module tag](docs/RELEASING.md#the-module-tag), which moves only when the
+shared packages change, so it can build an older present.
 
 or from a checkout:
 
