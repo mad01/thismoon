@@ -174,7 +174,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.component == 'services/present' || matrix.component == 'services/moondb'
         with:
-          node-version: 24
+          node-version: 26
 
       # The real-ELK layout test reads the bundle from the asset cache, which
       # cache-assets.sh fills with its pinned sha256; under CI the test fails
@@ -227,7 +227,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Install
         run: npm ci
