@@ -1,7 +1,12 @@
 # ADR-0008: belt gains advisory hints alongside deny-only guards
 
 **Date:** 2026-07-18
-**Status:** Accepted, amended 2026-12-06 and 2026-12-09
+**Status:** Retired
+
+`tools/belt` left this repository for its own, and this decision moved
+with it: it is now `belt ADR-0001` in the
+[mad01/belt records](https://github.com/mad01/belt/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/belt`. Decided after a 14-day audit of local session
 transcripts measured how often the documented tool conventions are actually

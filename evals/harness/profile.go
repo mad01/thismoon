@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/mad01/thismoon/kit/repofind"
 )
 
 // Profiles pick what a case run has for code search. full is the user's
@@ -24,12 +26,12 @@ const (
 var profileNames = []string{profileFull, profileCSLMCP, profileCSLCLI, profileNone}
 
 // defaultSteerFile is the steer file the csl profiles append to the system
-// prompt when -steer-file names none, relative to the repo root, where the
-// harness runs. It is the rules fragment csl embeds and its recipe links to
-// ~/.claude/CLAUDE.csl.md, so a run carries the text a workspace imports.
-const defaultSteerFile = "services/csl/claude-md.md"
+// prompt when -steer-file names none. It is the rules fragment csl embeds,
+// at the path its recipe (mad01/code-search-local) links it to, so a run
+// carries the text a workspace imports.
+const defaultSteerFile = "~/.claude/CLAUDE.csl.md"
 
-// defaultDenyCLIs are the thismoon CLIs a non-full profile takes away, so
+// defaultDenyCLIs are the fleet's CLIs a non-full profile takes away, so
 // a run cannot route around the profile through a tool the workspace
 // under test would not have. csl itself is handled per profile.
 var defaultDenyCLIs = []string{
@@ -129,12 +131,12 @@ func cslProfile(o profileOptions) (profile, error) {
 }
 
 // readSteer reads the steer file, def when file is "", and returns its
-// text and the path it read.
+// text and the path it read, as written. A leading ~ is the home directory.
 func readSteer(file, def string) (string, string, error) {
 	if file == "" {
 		file = def
 	}
-	data, err := os.ReadFile(file)
+	data, err := os.ReadFile(repofind.ExpandHome(file))
 	if err != nil {
 		return "", "", fmt.Errorf("steer file: %w", err)
 	}

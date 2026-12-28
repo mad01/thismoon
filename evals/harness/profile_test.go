@@ -88,6 +88,32 @@ func TestLoadProfileCSLMCP(t *testing.T) {
 	}
 }
 
+// TestLoadProfileDefaultSteer: with no -steer-file, a csl profile reads the
+// fragment the csl recipe links into the home directory, and records the
+// path unexpanded.
+func TestLoadProfileDefaultSteer(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	o := profileOptions{Name: profileCSLCLI}
+	if _, err := loadProfile(o); err == nil {
+		t.Error("no fragment in the home directory: want an error")
+	}
+	path := filepath.Join(home, ".claude", "CLAUDE.csl.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("# csl rules\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := loadProfile(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(p.Steer, "# csl rules\n") || p.SteerFile != defaultSteerFile {
+		t.Errorf("steer = %q from %q", p.Steer, p.SteerFile)
+	}
+}
+
 func TestLoadProfileNone(t *testing.T) {
 	p, err := loadProfile(profileOptions{Name: profileNone, DenyCLIs: defaultDenyCLIs})
 	if err != nil {
@@ -147,7 +173,7 @@ func TestCSLCalls(t *testing.T) {
 		{Name: "Bash", Input: `{"command":"grep -r csl .","description":"d"}`, Origin: originMain},
 		{
 			Name:   "Bash",
-			Input:  `{"command":"go test ./services/csl/...","description":"d"}`,
+			Input:  `{"command":"go test ./cmd/csl/...","description":"d"}`,
 			Origin: originMain,
 		},
 		{Name: "Grep", Input: `{"pattern":"csl search"}`, Origin: originMain},

@@ -1,7 +1,12 @@
 # ADR-0017: csl reads catalog descriptors from checkouts, not from the catalog service
 
 **Date:** 2026-09-12
-**Status:** Accepted
+**Status:** Retired
+
+`services/csl` left this repository for its own, and this decision moved
+with it: it is now `code-search-local ADR-0001` in the
+[mad01/code-search-local records](https://github.com/mad01/code-search-local/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `services/csl` (repo discovery, `csl repo`, `csl_repo_lookup`),
 `services/csl/internal/repo/catalogspec`.

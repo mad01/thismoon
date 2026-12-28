@@ -1,5 +1,5 @@
-# Repo-local belt overlay (hints-only; guards never read this file — see
-# docs/adr/0012). Read by the commit-policy and lint-policy hints after a
+# Repo-local belt overlay (hints only; belt's guards never read this file, see
+# belt ADR-0002). Read by the commit-policy and lint-policy hints after a
 # `git commit` here.
 hints:
   commit-policy:

@@ -44,13 +44,18 @@ Consumers turn discovered repos into blocked names the same way. Each repo
 contributes its **org segment**, its **repo segment**, and its **checkout
 directory basename** as three separate names, never the combined
 `org/repo`. Segments are lowercased and deduplicated. suspenders applies
-this in its guard (`tools/suspenders/internal/guard`), belt in
-`write-internal-names` (`tools/belt/internal/guard/writenames.go`, which
-adds a minimum-length floor). Changing how this package walks or parses
+this in its guard (`internal/guard` in
+[mad01/suspenders](https://github.com/mad01/suspenders)), belt in
+`write-internal-names` (`internal/guard/writenames.go` in
+[mad01/belt](https://github.com/mad01/belt), which adds a minimum-length
+floor). Changing how this package walks or parses
 changes both tools' derived block sets at once — which is the point, and
 also the caution.
 
 ## Who uses it
+
+Both consumers live in their own repos and import this package at a pinned
+thismoon version, so a change here reaches each one with its next bump.
 
 | Consumer | Walks | For |
 |---|---|---|
@@ -60,12 +65,13 @@ also the caution.
 
 csl deliberately does **not** use this walker. Indexing scans every checkout
 on the machine often, so csl carries its own subprocess-free BFS
-(`services/csl/internal/repo/finder`) that reads `.git/config` directly and
+(`internal/repo/finder` in
+[mad01/code-search-local](https://github.com/mad01/code-search-local)) that reads `.git/config` directly and
 also captures the host; it imports only `ExpandHome` from here. The two
 walkers agree on the shape of the result (stop at the first `.git`, follow
 a `.git` pointer file to its git directory, name from the origin remote,
 directory-name fallback) without sharing code — see
-`services/csl/docs/architecture.md`, "Repo discovery".
+that repo's `docs/architecture.md`, "Repo discovery".
 
 Everything above is walk-time discovery, run while a tool builds a name set
 or an index. Per-invocation code (belt's hooks, the pre-commit script) never

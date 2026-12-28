@@ -1,0 +1,17 @@
+id: suspenders-moved-out
+date: 2026-12-28
+components: [suspenders]
+since: [main only]
+title: the tool and its recipe move to their own repo
+change: |
+  thismoon #770. suspenders and its recipe leave this repo for their own, `mad01/suspenders`. The recipe's identity changes from `thismoon/suspenders` to `suspenders/suspenders`, and its source must be named `suspenders`, because the recipe builds from `~/.config/ralph/sources/suspenders`. Its item key stays `packages.suspenders`, the binary still installs to `~/code/bin/suspenders`, and the git hooks it installed and every `.suspenders.yaml` keep working. The releases already cut here, up to `suspenders/v1.0.0`, stay. New releases come from the new repo, tagged `vX.Y.Z`, from `v1.1.0`.
+run: |
+  on every machine that applied the `thismoon/suspenders` recipe. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipe, the same config works before the pull and after it. In this order:
+
+  1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "suspenders"`, `url = "git@github.com:mad01/suspenders.git"`, `ref = "main"` and `update = true`. In the same edit, switch the old recipe off: `[recipes_config.overrides."thismoon/suspenders"]` with `enable = false`. Item keys are global in ralph, so without that line an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. If the config already has an override with `hosts` or `vars` for the old recipe, copy that body to `[recipes_config.overrides."suspenders/suspenders"]`.
+  2. With ralph: `ralph up`. The item key is the same, so the binary stays in place. Without ralph: nothing to run. The binary you installed keeps working. To follow the new releases with mise, run `mise unuse -g suspenders`, then `mise tool-alias unset suspenders`, then `mise use -g github:mad01/suspenders`.
+  3. Once the thismoon source is past this change, delete the `enable = false` override. It matches no recipe then, and ralph ignores it.
+
+  A machine that pulls this change first keeps the suspenders binary it has, but gets no update, and a `ralph up --enable-cleanup` removes it. Steps 1 and 2 put it back.
+verify: |
+  `ralph up` finishes with no error that names `packages.suspenders`. `ls -d ~/.config/ralph/sources/suspenders` prints the folder, and `suspenders version` prints 1.1.0 or later. Without ralph and with mise: `mise ls github:mad01/suspenders` lists an installed version.

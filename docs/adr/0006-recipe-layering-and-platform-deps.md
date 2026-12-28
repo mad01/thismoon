@@ -1,7 +1,7 @@
 # ADR-0006: Two-layer recipes, hard deps allowed on platform foundations
 
 **Date:** 2026-07-05
-**Status:** Accepted, amended 2026-12-19
+**Status:** Accepted, amended 2026-12-19 and 2026-12-28
 
 **Scope:** every recipe under `recipes/`. Decided after the reminder pilot
 and the five-service batch that established the recipe pattern.
@@ -184,3 +184,19 @@ that consumes the service recipes needs the `t-man` source as well, and
 without it ralph validation fails on `packages.t_man`, the signal the
 Decision calls correct. srtspec stays in this repo, so dependencies on it
 stay same-source.
+
+## Amendment (2026-12-28): srtspec has its own repo
+
+srtspec and its recipe left this repo for
+[mad01/srtspec](https://github.com/mad01/srtspec). That ends the last
+sentence above: all three platform foundations are now cross-source. The
+recipe comes from a source named `srtspec`, so its identity is
+`srtspec/srtspec`, and the item keys stay `packages.srtspec` and
+`builds.srtspec_chmod_srt_run`. ralph resolves `depends_on` by item key over
+all sources together, so the service recipes here keep both names unchanged.
+Without the `srtspec` source, ralph validation fails on the first of them, as
+it does for `packages.t_man`.
+
+belt, csl, suspenders, worklog, humanizer and the skills have repos of their
+own too. They are peers, not foundations, so no recipe here may name one of
+their items in `depends_on`.

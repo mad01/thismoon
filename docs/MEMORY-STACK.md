@@ -1,9 +1,11 @@
 # The memory stack
 
 Every agent session starts with an empty context window. On a machine running
-the fleet, six stores carry what one session learned into the next. Five of
-them ship here or are set up from the examples here. The sixth, auto
-memory, is built into Claude Code. Each store answers one question. Two of
+the fleet, six stores carry what one session learned into the next. events
+and moondb ship here, and agent-memory is set up from the examples here.
+worklog and handoff ship from [mad01/worklog](https://github.com/mad01/worklog)
+and [mad01/skills](https://github.com/mad01/skills). The sixth, auto memory,
+is built into Claude Code. Each store answers one question. Two of
 them don't wait for the agent to ask. At session start, belt's hooks put the
 agent-memory indexes in front of the agent, along with moondb's list of the
 files other sessions edited and no commit has taken yet.
@@ -11,7 +13,7 @@ files other sessions edited and no commit has taken yet.
 This page says which store holds what, how a fact gets in and back out,
 whether a command line tool exists for it, and which hook does the prompting.
 The short version is in [HOW-IT-FITS-TOGETHER.md](HOW-IT-FITS-TOGETHER.md);
-every hook in depth is in [tools/belt/docs/hooks.md](../tools/belt/docs/hooks.md).
+every hook in depth is in [belt's docs/hooks.md](https://github.com/mad01/belt/blob/main/docs/hooks.md).
 
 ## The stores at a glance
 
@@ -92,11 +94,11 @@ file (`AGENTS.md`) has to tell it to read the index.
   `/tmp/foo` that spans three repos ends up filed under a tmp directory
   nobody finds again. `worklog_checkpoint` writes, `worklog_show` resumes,
   and the store is a git repo that can push to a private remote. See
-  [tools/worklog/README.md](../tools/worklog/README.md).
+  [its README](https://github.com/mad01/worklog#readme).
 - handoff is a one-off bridge document. When a session ends mid-task,
   the `/handoff` skill writes it to `~/.handoff/`, a directory every agent
   can read, and persists any durable learnings to memory. See
-  [skills/handoff/SKILL.md](../skills/handoff/SKILL.md).
+  [its SKILL.md](https://github.com/mad01/skills/blob/main/skills/handoff/SKILL.md).
 - events is the record of what happened: every guard deny, every hint,
   belt's ledger of subagent and session lifecycle, and the services' own
   audit trails, on one queryable timeline. Nothing from it is injected; you
@@ -176,7 +178,7 @@ leaves nothing in the ledger; Codex can still read the ledger through the
 events service.
 
 To turn all of this on, register the hooks in your agent settings. The
-wiring is in [tools/belt/docs/hooks.md](../tools/belt/docs/hooks.md), and a
+wiring is in [belt's docs/hooks.md](https://github.com/mad01/belt/blob/main/docs/hooks.md), and a
 worked settings block is in
 [`examples/dotfiles/recipes/agent-config/settings.json`](../examples/dotfiles/recipes/agent-config/settings.json).
 Check the result with `belt doctor`.

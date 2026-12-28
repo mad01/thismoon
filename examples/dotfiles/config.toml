@@ -36,8 +36,66 @@ url = "git@github.com:mad01/d-man.git"
 ref = "main"
 update = true
 
+# srtspec renders the sandbox settings and ships srt-run, the launcher every
+# sandboxed service starts through. Its recipe merges as srtspec/srtspec. Keep
+# the name "srtspec": the recipe builds from ~/.config/ralph/sources/srtspec.
+# The thismoon service recipes depend on its packages.srtspec and
+# builds.srtspec_chmod_srt_run items.
+[[recipe_sources]]
+name = "srtspec"
+url = "git@github.com:mad01/srtspec.git"
+ref = "main"
+update = true
+
+# The sources below are optional: no thismoon recipe depends on one. Each
+# recipe builds from ~/.config/ralph/sources/<name>, so keep the names.
+
+# belt, the hook guards, merged as belt/belt. recipes/claude-hooks/ here holds
+# its config, and the settings template registers its hooks.
+[[recipe_sources]]
+name = "belt"
+url = "git@github.com:mad01/belt.git"
+ref = "main"
+update = true
+
+# csl, local code search, merged as code-search-local/csl. It ships the binary,
+# the csl-web agent, the rules file and the MCP launcher that servers.json
+# names. recipes/csl-config/ here lists what it indexes.
+[[recipe_sources]]
+name = "code-search-local"
+url = "git@github.com:mad01/code-search-local.git"
+ref = "main"
+update = true
+
+# suspenders, the secret scanner and git hook runner, merged as
+# suspenders/suspenders.
+[[recipe_sources]]
+name = "suspenders"
+url = "git@github.com:mad01/suspenders.git"
+ref = "main"
+update = true
+
+# worklog, task state across sessions, merged as worklog/worklog. It ships the
+# binary and the /worklog skill.
+[[recipe_sources]]
+name = "worklog"
+url = "git@github.com:mad01/worklog.git"
+ref = "main"
+update = true
+
+# The agent skills, one recipe each: skills/decision-records,
+# skills/golang-pro, skills/golang-style, skills/handoff and skills/loom. The
+# checkout is also the marketplace recipes/agent-config/mods.json registers.
+[[recipe_sources]]
+name = "skills"
+url = "git@github.com:mad01/skills.git"
+ref = "main"
+update = true
+
 # humanizer lives in its own repo. Its recipe merges as humanizer/humanizer and
-# ships the binary, the skill and the MCP wrapper that servers.json names.
+# ships the binary, the skill and the MCP wrapper that servers.json names. The
+# checkout is also the marketplace of the humanizer-gate mod
+# (recipes/agent-config/mods.humanizer.json).
 [[recipe_sources]]
 name = "humanizer"
 url = "git@github.com:mad01/humanizer.git"

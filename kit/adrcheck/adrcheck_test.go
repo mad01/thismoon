@@ -214,24 +214,20 @@ func TestCheck(t *testing.T) {
 		{
 			name: "fixture, generated and non-text files are no pointer source",
 			files: map[string]string{
-				".git/COMMIT_EDITMSG.md":                         "docs/adr/0009\n",
-				"tools/x/CHANGELOG.md":                           "* a rule (docs/adr/0009)\n",
-				"services/x/internal/y/testdata/a.sh":            "# docs/adr/0009\n",
-				"skills/x/evals/cases/a/source.md":               "See docs/adr/0009-pick.md.\n",
-				"skills/present/gallery/talk.json":               `{"url": "docs/adr/0009-pick.md"}`,
-				"services/csl/internal/cli/search_docs_test.go":  `"acme/b/docs/adr/0009-pick.md"`,
-				"services/csl/internal/lexical/lexicaltest/x.go": `"docs/adr/0009-pick.md"`,
-				"services/csl/docs/cli.md":                       "acme/platform/docs/adr/0009-pick.md\n",
-				"services/csl/internal/semantic/docs_test.go":    `"acme/platform/docs/adr/0009-pick.md"`,
-				"kit/adrcheck/x_test.go":                         "// docs/adr/0009\n",
-				"kit/adrcheck/sub/x_test.go":                     "// docs/adr/0009\n",
-				"services/csl/README.md":                         "See docs/adr/0009.\n",
-				"services/csl/internal/mcpserver/server_test.go": "// Capped at three lines (docs/adr/0009).\n",
+				".git/COMMIT_EDITMSG.md":                       "docs/adr/0009\n",
+				"tools/x/CHANGELOG.md":                         "* a rule (docs/adr/0009)\n",
+				"services/x/internal/y/testdata/a.sh":          "# docs/adr/0009\n",
+				"skills/x/evals/cases/a/source.md":             "See docs/adr/0009-pick.md.\n",
+				"skills/present/gallery/talk.json":             `{"url": "docs/adr/0009-pick.md"}`,
+				"kit/adrcheck/x_test.go":                       "// docs/adr/0009\n",
+				"kit/adrcheck/sub/x_test.go":                   "// docs/adr/0009\n",
+				"services/x/README.md":                         "See docs/adr/0009.\n",
+				"services/x/internal/mcpserver/server_test.go": "// Capped at three lines (docs/adr/0009).\n",
 			},
 			want: []string{
 				"kit/adrcheck/sub/x_test.go:1: docs/adr/0009 names no record",
-				"services/csl/README.md:1: docs/adr/0009 names no record",
-				"services/csl/internal/mcpserver/server_test.go:1: docs/adr/0009 names no record",
+				"services/x/README.md:1: docs/adr/0009 names no record",
+				"services/x/internal/mcpserver/server_test.go:1: docs/adr/0009 names no record",
 			},
 		},
 		{
@@ -265,7 +261,7 @@ func TestFindPointers(t *testing.T) {
 	}{
 		{line: "see docs/adr/0032.", want: []string{"docs/adr/0032"}},
 		{line: "(docs/adr/0032-some-slug.md)", want: []string{"docs/adr/0032-some-slug.md"}},
-		{line: "tools/suspenders/docs/adr/0001", want: []string{"tools/suspenders/docs/adr/0001"}},
+		{line: "tools/scan/docs/adr/0001", want: []string{"tools/scan/docs/adr/0001"}},
 		{
 			line: "[adr/0006-x.md](../../docs/adr/0006-x.md)",
 			want: []string{"adr/0006-x.md", "../../docs/adr/0006-x.md"},
@@ -301,9 +297,11 @@ func TestCheckSkipsNestedCheckout(t *testing.T) {
 		"docs/adr/0001-a.md": {Data: []byte("# ADR-0001: a\n\n**Status:** Accepted\n")},
 		"main.go":            {Data: []byte("// rule (docs/adr/0001)\n")},
 		// A linked worktree inside the repo: a second copy with a stale pointer.
-		".claude/worktrees/x/.git":               {Data: []byte("gitdir: elsewhere\n")},
-		".claude/worktrees/x/docs/adr/0001-a.md": {Data: []byte("# ADR-0001: a\n\n**Status:** Accepted\n")},
-		".claude/worktrees/x/main.go":            {Data: []byte("// rule (docs/adr/0009)\n")},
+		".claude/worktrees/x/.git": {Data: []byte("gitdir: elsewhere\n")},
+		".claude/worktrees/x/docs/adr/0001-a.md": {
+			Data: []byte("# ADR-0001: a\n\n**Status:** Accepted\n"),
+		},
+		".claude/worktrees/x/main.go": {Data: []byte("// rule (docs/adr/0009)\n")},
 	}
 	problems, err := Check(fsys)
 	if err != nil {

@@ -1,6 +1,6 @@
 # ~/.config/belt/config.yaml (symlinked there by this recipe).
 # Every key is optional; guards and hints default to enabled when a key is
-# missing. Full reference: tools/belt/config.md in the thismoon repo, or
+# missing. Full reference: config.md in the mad01/belt repo, or
 # `belt config --help`. Verify the resolved result with `belt doctor`.
 
 # There is no machine-profile concept in this file: render one config per
@@ -64,14 +64,14 @@ guards:
   # The outbound half: PR/issue text, branch and tag names, commit messages,
   # gh CLI bodies, and gh MCP calls headed for github.com. Same name set as
   # write-internal-names; allow_repos is kept as a copy of that guard's list
-  # on purpose (thismoon ADR-0013). mode: soft warns instead of denying while
+  # on purpose (belt ADR-0003). mode: soft warns instead of denying while
   # the name set is tuned.
   publish-internal-names:
     enabled: true
 
 # Repos whose workflow is direct-to-main. Read by git-push-main (push
 # allowed) and the commit-policy hint (advice silenced) only, so editing it
-# cannot disarm an unrelated guard (thismoon ADR-0013).
+# cannot disarm an unrelated guard (belt ADR-0003).
 direct_main_repos:
   - github.com/you/dotfiles
 
@@ -81,7 +81,7 @@ direct_main_repos:
 # included, they are allowed. Exact host/owner/repo or a trailing /* org
 # wildcard; a repo missing here is not guarded, so list every public or
 # public-bound repo agents work in. Leaving the key out keeps the older
-# rule, every github.com repo is public-bound (thismoon ADR-0015).
+# rule, every github.com repo is public-bound (belt ADR-0004).
 public_repos:
   - github.com/you/your-open-source-tool
   - github.com/you/your-public-site

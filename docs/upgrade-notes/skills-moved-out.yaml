@@ -1,0 +1,17 @@
+id: skills-moved-out
+date: 2026-12-28
+components: [decision-records, golang-pro, golang-style, handoff, loom]
+since: [main only, main only, main only, main only, main only]
+title: five skills and their recipes move to one repo of their own
+change: |
+  thismoon #770. The skills `decision-records`, `golang-pro`, `golang-style`, `handoff` and `loom` and their recipes leave this repo for `mad01/skills`. Each recipe's identity changes from `thismoon/<name>` to `skills/<name>`, and the source must be named `skills`. The item keys stay `dotfiles.<name>_skill` and `dotfiles.<name>_codex_skill` (with `_` for each `-` in the name), and each skill still links to `~/.claude/skills/<name>` and `~/.agents/skills/<name>`. The new repo has no releases: a machine follows its main. `present` and `upgrade-note` stay here. The `worklog` skill moved with its tool (see that note).
+run: |
+  on every machine that applied one of the five recipes. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipes, the same config works before the pull and after it. In this order:
+
+  1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "skills"`, `url = "git@github.com:mad01/skills.git"`, `ref = "main"` and `update = true`. In the same edit, switch the five old recipes off, each with its own override: `[recipes_config.overrides."thismoon/decision-records"]` with `enable = false`, and the same for `golang-pro`, `golang-style`, `handoff` and `loom`. Item keys are global in ralph, so without those lines an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. If a skill was already off on the machine, or had a `hosts` list, give `[recipes_config.overrides."skills/<name>"]` the same body, or the new recipe switches it on.
+  2. With ralph: `ralph up`. The skill links then point into the new source. An older ralph keeps each replaced link next to the new one as `<name>.bak.<timestamp>`, and Claude Code then lists the skill twice: delete those links from `~/.claude/skills` and `~/.agents/skills` when they exist. Without ralph: clone `mad01/skills` and link the skill folders from that clone instead of this one, or run `/plugin marketplace add mad01/skills` and then `/plugin install <name>@skills` in Claude Code. Use one of the two per skill.
+  3. Once the thismoon source is past this change, delete the five `enable = false` overrides. They match no recipe then, and ralph ignores them.
+
+  A machine that pulls this change first has skill links that point at folders that are gone, so the five skills are missing until steps 1 and 2 are done.
+verify: |
+  `readlink ~/.claude/skills/loom` ends in `sources/skills/skills/loom`, and `ls ~/.claude/skills/{decision-records,golang-pro,golang-style,handoff,loom}/SKILL.md` prints five paths. A new Claude Code session lists each of the five once.

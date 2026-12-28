@@ -1,7 +1,12 @@
 # ADR-0064: csl's import surface is one public package, services/csl/engine
 
 **Date:** 2026-12-18
-**Status:** Accepted
+**Status:** Retired
+
+`services/csl` left this repository for its own, and this decision moved
+with it: it is now `code-search-local ADR-0004` in the
+[mad01/code-search-local records](https://github.com/mad01/code-search-local/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `services/csl/engine`, and which csl packages another Go module
 may import. Applies the additive-only rule of ADR-0011 to this package.

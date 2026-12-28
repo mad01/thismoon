@@ -1,7 +1,12 @@
 # ADR-0015: the internal-name guards enumerate public-bound repos
 
 **Date:** 2026-09-08
-**Status:** Accepted, amended 2026-12-18 and 2026-12-19
+**Status:** Retired
+
+`tools/belt` left this repository for its own, and this decision moved
+with it: it is now `belt ADR-0004` in the
+[mad01/belt records](https://github.com/mad01/belt/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/belt`, the write-internal-names and publish-internal-names
 guards.

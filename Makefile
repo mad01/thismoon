@@ -14,7 +14,12 @@ RALPH_VERSION := v0.5.0
 RALPH := go run github.com/mad01/ralph/cmd/ralph@$(RALPH_VERSION)
 NOTES_DIR := docs/upgrade-notes
 # Retired components (comma-separated): no longer released, but old notes still name them.
-RETIRED_COMPONENTS := harvest,cards,opener,clipboard,toss-bin,d-man,t-man,humanizer
+RETIRED_COMPONENTS := harvest,cards,opener,clipboard,toss-bin,d-man,t-man,humanizer,belt,csl,suspenders,worklog,srtspec
+
+# The sandbox targets run srtspec the same way, at the version pinned here. It
+# lives in its own repo, and its module never enters go.mod.
+SRTSPEC_VERSION := v0.4.0
+SRTSPEC := go run github.com/mad01/srtspec/cmd/srtspec@$(SRTSPEC_VERSION)
 
 .PHONY: build test test-recipes sandbox-settings sandbox-verify fmt-changed install-all components \
 	notes-check notes-generate notes-fill llms-full
@@ -37,16 +42,16 @@ test-recipes:
 # recipe's access.yaml) to its recipe's <label>.srt.json. The manifest is the
 # source of truth (docs/adr/0027); sandbox-verify is the gate CI runs.
 sandbox-settings:
-	go run ./tools/srtspec/cmd/srtspec generate .
-	go run ./tools/srtspec/cmd/srtspec generate examples/dotfiles
+	$(SRTSPEC) generate .
+	$(SRTSPEC) generate examples/dotfiles
 
 # Fail when a committed settings file is not its manifest's render or has no
 # manifest, when a component's recipe launches a process without spec.access,
 # or when an expansion layer beside a recipe does more than widen. Writes
 # nothing; sandbox-settings fixes the renders.
 sandbox-verify:
-	go run ./tools/srtspec/cmd/srtspec verify .
-	go run ./tools/srtspec/cmd/srtspec verify examples/dotfiles
+	$(SRTSPEC) verify .
+	$(SRTSPEC) verify examples/dotfiles
 
 # Format only the Go files that differ from FMT_BASE: committed on the branch,
 # staged, unstaged or untracked. Components are not golines-clean on main, so

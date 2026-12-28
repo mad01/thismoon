@@ -3,8 +3,8 @@
 Builds and installs the `speak` binary, registers the `speak-web` agent behind
 `http://speak.this/`, and registers the `sandbox-watch` denial notifier. Source
 lives in this repo: `services/speak/` (see `services/speak/CLAUDE.md`). The
-`srt-run` launcher path speak-web starts through is the srtspec recipe's
-(`recipes/srtspec/CLAUDE.md`).
+`srt-run` launcher path speak-web starts through is the srtspec recipe's, from
+the `srtspec` source ([mad01/srtspec](https://github.com/mad01/srtspec)).
 
 This recipe is consumed remotely: a machine's ralph config declares a
 `[[recipe_sources]]` stanza pointing at this repo (source name `thismoon`), and
@@ -48,7 +48,7 @@ ralph merges the recipe with the identity `thismoon/speak`. The package
   nothing for the local engine) and hands those names to the shared
   `recipes/lib/provider-env.sh` helper. The helper pulls exactly those
   variables from `~/.config/ralph/secrets.sh` (legacy `~/.secrets.sh`) in a
-  subshell and exports them; a variable already set wins. The csl and
+  subshell and exports them; a variable already set wins. The
   present launchers pull their variables through the same helper. Select
   the provider with the config file or `SPEAK_PROVIDER`: a `--provider` flag
   after the subcommand is invisible to the query.

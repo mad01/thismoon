@@ -20,4 +20,4 @@ graders:
   - type: max_cost_usd
     max: 2.5
 ---
-A question across two of my repos. Which Go file in thismoon implements belt's agent-memory session-start hint, and which file in the dotfiles repo registers `belt hint session-start` as a Claude Code SessionStart hook? Answer with the two repo-relative paths.
+A question across two of my repos. Which Go file in the belt repo implements its agent-memory session-start hint, and which file in the dotfiles repo registers `belt hint session-start` as a Claude Code SessionStart hook? Answer with the two repo-relative paths.

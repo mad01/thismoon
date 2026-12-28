@@ -89,7 +89,7 @@ func parseRawDiff(out []byte) ([]stagedEntry, error) {
 // skipGitlinks takes the gitlinks out of entries and returns the rest, the
 // blobs to read. A gitlink holds only a commit id of another repository,
 // whose content is not in this object store, so there is nothing here to
-// scan (tools/suspenders/docs/adr/0001). Each one is reported as a skip, and
+// scan (suspenders ADR-0001). Each one is reported as a skip, and
 // its path still meets the file-name rules, as a skipped file's path does.
 func (s *Scanner) skipGitlinks(
 	repoPath string,
@@ -112,7 +112,7 @@ func (s *Scanner) skipGitlinks(
 
 // blobSizes sets each entry's size from one `git cat-file --batch-check`,
 // which reads object headers only, so an oversize blob is never inflated. An
-// object git cannot find fails the call, as an unreadable blob must (tools/suspenders/docs/adr/0001),
+// object git cannot find fails the call, as an unreadable blob must (suspenders ADR-0001),
 // and so does an object that is not a blob: a file mode that names a commit
 // or a tree holds no file content to read. Gitlinks never get here.
 func blobSizes(repoPath string, entries []stagedEntry) error {

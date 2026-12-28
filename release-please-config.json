@@ -7,7 +7,6 @@
   "initial-version": "0.1.0",
   "commit-search-depth": 200,
   "packages": {
-    "services/csl": { "component": "csl" },
     "services/deps": { "component": "deps" },
     "services/events": { "component": "events" },
     "services/flows": { "component": "flows" },
@@ -15,10 +14,6 @@
     "services/present": { "component": "present" },
     "services/speak": { "component": "speak" },
     "services/status": { "component": "status" },
-    "tools/agent-sync": { "component": "agent-sync" },
-    "tools/belt": { "component": "belt" },
-    "tools/srtspec": { "component": "srtspec" },
-    "tools/suspenders": { "component": "suspenders" },
-    "tools/worklog": { "component": "worklog" }
+    "tools/agent-sync": { "component": "agent-sync" }
   }
 }

@@ -5,13 +5,14 @@ remote source and layers machine-private wiring on top. This is the two-layer
 model from `thismoon ADR-0006`: thismoon ships the portable recipes (build,
 install, hooks, skills); the consuming repo owns everything machine-private.
 Copy it, point ralph at it, and `ralph up` gives you a machine whose services,
-agent settings, mods and MCP servers come from this repo and stay in step
-with it.
+agent settings, mods and MCP servers come from thismoon and the repos beside
+it, and stay in step with them.
 
 ```
 your-dotfiles/
-  config.toml                # ralph config: [[recipe_sources]] points at thismoon, t-man
-                             #   and d-man, plus a host-scoping override example
+  config.toml                # ralph config: one [[recipe_sources]] stanza per repo (thismoon,
+                             #   t-man, d-man, srtspec, belt and the rest), plus a
+                             #   host-scoping override example
   config.local.toml.example  # template for the machine-local profiles file
   CLAUDE.md.example          # a global ~/.claude/CLAUDE.md tuned for the fleet
   recipes/
@@ -40,12 +41,19 @@ the real file per machine.
 | Machine-private wiring | your dotfiles repo | the `[[recipe_sources]]` pin, and the overlay patterns below |
 
 Hard `depends_on` across the boundary is allowed only onto the platform
-foundations (`packages.t_man`, `packages.d_man`); see `thismoon ADR-0006`.
+foundations (`packages.t_man`, `packages.d_man`, and srtspec's
+`packages.srtspec` and `builds.srtspec_chmod_srt_run`); see
+`thismoon ADR-0006`.
 
-t-man ships from its own repo, [mad01/t-man](https://github.com/mad01/t-man),
-so `config.toml` declares a second source, named `t-man`, beside thismoon.
-Every thismoon service recipe names `packages.t_man` in `depends_on`, so a
-machine that loads them without the `t-man` source fails ralph validation.
+Two of the foundations have to be there. t-man ships from
+[mad01/t-man](https://github.com/mad01/t-man) and srtspec from
+[mad01/srtspec](https://github.com/mad01/srtspec), so `config.toml` declares a
+source for each beside thismoon. Every thismoon service recipe names
+`packages.t_man` in `depends_on`, and every sandboxed one names
+`packages.srtspec`, so a machine that loads them without those two sources
+fails ralph validation. The other sources (belt, code-search-local,
+suspenders, worklog, skills, humanizer) are optional: leave out what you don't
+use.
 
 Each kind of machine-private wiring has a worked example in `recipes/`:
 
@@ -70,11 +78,11 @@ Each kind of machine-private wiring has a worked example in `recipes/`:
    `~/.config/ralph/sources/thismoon` and discovers every `recipes/*/recipe.toml`
    there, merged under the identity `thismoon/<recipe>`. It declares the
    `t-man` source the same way: cloned to `~/.config/ralph/sources/t-man`,
-   merged as `t-man/t-man`. A third stanza does the same for d-man, the
-   `.this` front door, which ships from its own repo as `d-man/d-man`.
+   merged as `t-man/t-man`. One more stanza per repo does the same for the
+   rest, such as `d-man/d-man`, `srtspec/srtspec` and `belt/belt`.
 2. Your local `recipes/` load as usual. Overlay recipes keep only the items the
-   machine owns. The binary always ships from a source (thismoon, t-man or
-   d-man); the overlay layers wiring on top. `recipes/d-man/`
+   machine owns. The binary always ships from a source; the overlay layers
+   wiring on top. `recipes/d-man/`
    symlinks a personal route set, `recipes/config-overlay/` a service's
    config, `recipes/secrets-env/` a secret resolved at runtime, and
    `recipes/agent-config/` the data agent-sync merges into Claude Code's
@@ -110,7 +118,7 @@ exits 1 on drift, with a one-line summary first. The recipe runs `sync` as a
 | Data | File | Reaches | How |
 |------|------|---------|-----|
 | Claude Code settings | `settings.json`, the template; `settings.local.json.example`, the machine's overlay, copied by hand | `~/.claude/settings.json` | template merged over the live file, overlay merged last |
-| Mods | `mods.json`: one marketplace, each mod on, off or retired, with `profiles` and `hosts` gates | Claude Code's plugin state | `claude plugin` calls for the difference |
+| Mods | `mods.json`, plus drop-ins in `~/.config/claude-mods/mods.d/` such as `mods.humanizer.json`: one marketplace per file, each mod on, off or retired, with `profiles` and `hosts` gates | Claude Code's plugin state | `claude plugin` calls for the difference |
 | MCP servers | `servers.json`, plus drop-ins in `~/.config/claude-mcp/servers.d/` | Claude Code's user-scope registrations | `claude mcp` calls for the difference |
 
 The settings template carries the hooks block that registers belt, the
@@ -124,14 +132,17 @@ Drop-in directories let another recipe or a second recipe source contribute
 without editing this repo's files. `recipes/mcp-sandbox/` symlinks its
 `gh-com.json` into `~/.config/claude-mcp/servers.d/`, and the mcp sync
 merges it over `servers.json` by server name. `~/.config/claude-mods/mods.d/`
-works the same way for a second marketplace. Both paths are agent-sync's
-defaults; the `dropins` key in each section of `config.yaml` moves one.
+works the same way for a second marketplace: `mods.json` names the `skills`
+marketplace, and `agent-config` symlinks `mods.humanizer.json` there for the
+`humanizer` one. Both paths are agent-sync's defaults; the `dropins` key in
+each section of `config.yaml` moves one.
 
 ### Ordering
 
 The agent-sync binary ships from the thismoon source (`thismoon/agent-sync`,
 wave 0, build and install only). The overlay can't `depends_on` it: a
-cross-source dependency is reserved for t-man and d-man (`thismoon ADR-0006`).
+cross-source dependency is reserved for t-man, d-man and srtspec
+(`thismoon ADR-0006`).
 Waves are the ordering instead. ralph finishes every wave-0 package before any
 wave-1 build starts, and it pulls the sources cache before any wave runs. So
 the wave-1 sync hooks in `agent-config` always find the binary, on the first
@@ -151,11 +162,11 @@ guard and no second run.
 3. Optional: copy `recipes/agent-config/settings.local.json.example` to
    `~/.claude/settings.local.json` and edit it. agent-sync merges the overlay
    when it exists and skips it otherwise.
-4. `ralph up`. Wave 0 builds every thismoon component into `~/code/bin`,
-   agent-sync among them. Wave 1 symlinks the configs and runs the three
+4. `ralph up`. Wave 0 builds every component of every source into
+   `~/code/bin`, agent-sync among them. Wave 1 symlinks the configs and runs the three
    syncs. The settings sync writes `~/.claude/settings.json` from the
    template, which turns belt's hooks on. The mods sync registers the
-   thismoon marketplace and installs the mods. The mcp sync registers the
+   `skills` and `humanizer` marketplaces and installs the mods. The mcp sync registers the
    servers. New Claude Code sessions see all of it.
 5. The one sudo step: register the d-man daemon (`recipes/d-man/SETUP.md`
    in the d-man repo). Then verify with `ralph doctor` (one line per sync:
@@ -166,8 +177,8 @@ guard and no second run.
 
 What `ralph up` does for each kind of agent data, and how a retirement
 reaches every machine. The sources-cache pull comes first on every run, so a
-merged thismoon change (a new mod version, a new agent-sync build) is already
-on disk when the syncs run.
+merged change (a new mod version in the skills repo, a new agent-sync build in
+thismoon) is already on disk when the syncs run.
 
 ### Settings
 
@@ -185,8 +196,8 @@ Drop the entry once every machine has synced.
 and runs `claude plugin` for the difference. An `"enabled": true` mod is
 installed and enabled; an `"enabled": false` one is disabled. A mod whose
 install record's version differs from the `plugin.json` in the sources cache
-is updated. The marketplace is that cache, so a session runs each mod from its
-folder there and the pull is what delivers a change; a new session or
+is updated. Each marketplace is one checkout in that cache, so a session runs
+each mod from its folder there and the pull is what delivers a change; a new session or
 `/reload-plugins` loads it. To retire a mod, set `"installed": false`: the
 next sync uninstalls it wherever it has an install record, even after the
 marketplace stops listing it. The marketplace directory must still be on disk:

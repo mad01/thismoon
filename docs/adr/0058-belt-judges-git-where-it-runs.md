@@ -1,7 +1,12 @@
 # ADR-0058: belt judges each git command in the directory it runs in, and never guesses a directory only a shell can resolve
 
 **Date:** 2026-12-08
-**Status:** Accepted
+**Status:** Retired
+
+`tools/belt` left this repository for its own, and this decision moved
+with it: it is now `belt ADR-0010` in the
+[mad01/belt records](https://github.com/mad01/belt/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/belt/internal/guard`: the directory walk in `gitutil.go`
 (`gitCommandsAt`, `walkSegments`, `resolveDir`) and the guards that read

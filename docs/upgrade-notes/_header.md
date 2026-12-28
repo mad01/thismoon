@@ -28,22 +28,22 @@ Each entry has a heading with the date, the components and a title, then these l
 - `Change:` the pull request and what changed.
 - `Run:` what to run. When the steps differ, a "With ralph:" part and a "Without ralph:" part.
 - `Verify:` a command, and the output that shows the step worked. It also passes on a machine where the step was already done.
-- `Since:` each component with the first release that carries the change, for example `belt 2.12.0`. It reads `belt unreleased` until that release exists. It reads `main only` when no component release carries the change, as with a change to a recipe: a machine that follows main has it, and no release ever will.
+- `Since:` each component with the first release that carries the change, for example `present 1.31.0`. It reads `present unreleased` until that release exists. It reads `main only` when no component release carries the change, as with a change to a recipe: a machine that follows main has it, and no release ever will.
 
 ## Adding a note
 
 A pull request that needs a step on machines that already have the tools adds one note file, `docs/upgrade-notes/<id>.yaml`. Examples: an import, a new hook entry in the consuming repo's settings template, a state file that moves, an ordered `ralph up`. A change that needs no step adds no note.
 
 ```yaml
-id: belt-guard-key-renamed   # the file name without .yaml
+id: present-key-renamed      # the file name without .yaml
 date: 2026-12-01             # the day the change lands
-components: [belt]
-since: [belt unreleased]     # the release step writes the version
-title: a guard key is renamed
+components: [present]
+since: [present unreleased]  # the release step writes the version
+title: a config key is renamed
 change: |
   thismoon #<number>. What is different on the machine after the change.
 run: |
-  With ralph: `ralph up`. Without ralph: `make -C tools/belt install`.
+  With ralph: `ralph up`. Without ralph: `make -C services/present install`.
 verify: |
   A command, and the output that shows the step worked.
 ```

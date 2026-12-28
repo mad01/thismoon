@@ -87,7 +87,7 @@ func TestIgnoreChecksOnly_keepsWatchRules(t *testing.T) {
 
 // TestIgnoreChecksOnly_invalidEntryStillFails: a dropped entry that does not
 // compile still fails the scan, so a broken file reads the same whatever its
-// trust (tools/suspenders/docs/adr/0001).
+// trust (suspenders ADR-0001).
 func TestIgnoreChecksOnly_invalidEntryStillFails(t *testing.T) {
 	for _, content := range []string{
 		"allowlist:\n  - match: known-safe\n    paths: [\"[unclosed\"]\n",

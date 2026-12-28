@@ -5,7 +5,7 @@
 # workflow's upgrade-notes job runs it from the repo root, on a checkout with
 # full history and a git identity set.
 #
-#   TAGS='{"tools/belt":"belt/v2.21.0"}' BRANCH=docs/upgrade-notes-fill \
+#   TAGS='{"services/events":"events/v2.21.0"}' BRANCH=docs/upgrade-notes-fill \
 #     TITLE='docs: ...' SLUG=<app slug> GITHUB_REPOSITORY=<owner>/<repo> \
 #     .github/scripts/notes-fill-pr.sh
 #

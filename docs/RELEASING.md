@@ -58,8 +58,8 @@ note, and CI runs it. The PR does not edit [UPGRADING.md](UPGRADING.md): the
 release step builds that page from the notes.
 
 When a release run cuts tags, a job in `release.yml` writes each new version
-into the notes that read `<component> unreleased`, so `belt unreleased`
-becomes `belt 2.12.0`. It fills only notes the release commit held, the
+into the notes that read `<component> unreleased`, so `present unreleased`
+becomes `present 1.31.0`. It fills only notes the release commit held, the
 commit the tags point at, so a note merged after the release waits for the
 next one. It then rebuilds `UPGRADING.md`, also when no note was filled, so a
 `main only` note reaches the page too. When a note or the page changed, it
@@ -94,8 +94,7 @@ commits, and they do not link to the upgrade notes. The README and the
 Each released component gets, on its GitHub Release:
 
 - `<name>_vX.Y.Z_darwin_arm64.tar.gz`: the binary, built natively on a
-  macOS arm64 runner with `-trimpath` (`CGO_ENABLED=0` for everything
-  except csl, which needs cgo for its tree-sitter grammars), build metadata
+  macOS arm64 runner with `-trimpath` and `CGO_ENABLED=0`, build metadata
   embedded via ldflags
 - `<name>_vX.Y.Z_darwin_arm64.mcpb`: only for a component with a
   `server.json`. An MCP Bundle (MCPB), a zip of the same binary and a

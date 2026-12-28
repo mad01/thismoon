@@ -1,7 +1,7 @@
 ---
 id: fleet-cobra-repos
 title: Which repos in a fleet of checkouts import one Go library
-notes: "Ground truth 2026-10-29 by rg over ~/code/src/github.com/mad01: thismoon, kitty-session, ralph and one private repo import github.com/spf13/cobra. The graders name the three public ones. Budgets are estimates; no run of this case has been measured yet."
+notes: "Ground truth 2026-10-29 by rg over ~/code/src/github.com/mad01: thismoon, kitty-session, ralph and one private repo import github.com/spf13/cobra. The graders name the three public ones. By 2026-12-28 the tools that moved out of thismoon import it from their own repos too; the three graders still hold. Budgets are estimates; no run of this case has been measured yet."
 workspace: repo:thismoon
 timeout: 300
 max_turns: 10

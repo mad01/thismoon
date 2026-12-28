@@ -7,7 +7,7 @@
 # the code roots and toolchains, denies secret-shaped files under them,
 # writes the workspace and temp, and names no network host. agent-shell.sh
 # is what the agent's tool spawns in place of `bash -c`. It scrubs the
-# environment and execs the command through thismoon's srt-run launcher,
+# environment and execs the command through srtspec's srt-run launcher,
 # and srt-run merges the machine's expansion layer and the caller's
 # SRT_RUN_ALLOW_DOMAINS into the settings and tags the command with the
 # label. ignore.conf keeps the agent's denials out of Notification Center;
@@ -19,8 +19,8 @@
 # merges. A root only this machine has goes in
 # ~/.config/srt/agent-shell.local.json, the expansion layer, not here.
 #
-# srt-run (~/code/bin/srt-run) and srtspec come from thismoon's srtspec
-# recipe, and srt itself from mise (recipes/mise/
+# srt-run (~/code/bin/srt-run) and srtspec come from the srtspec source
+# (srtspec/srtspec), and srt itself from mise (recipes/mise/
 # here, wave 0). Wave 1 like agent-config: the settings link and the ignore
 # list are dotfiles, laid down before any build hook runs.
 [recipe]

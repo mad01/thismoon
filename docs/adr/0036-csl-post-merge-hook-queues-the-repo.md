@@ -1,7 +1,12 @@
 # ADR-0036: the csl post-merge hook queues the repo and does not index it
 
 **Date:** 2026-07-07
-**Status:** Accepted, amended 2026-08-29
+**Status:** Retired
+
+`services/csl` left this repository for its own, and this decision moved
+with it: it is now `code-search-local ADR-0002` in the
+[mad01/code-search-local records](https://github.com/mad01/code-search-local/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `services/csl/internal/cli/hooks.go`, the git post-merge hook
 that `csl hooks install` writes. Recorded from the code on 2026-12-06;

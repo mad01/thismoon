@@ -1,7 +1,12 @@
 # ADR-0014: worktree coordination is skill-only; git is the state store
 
 **Date:** 2026-09-01
-**Status:** Accepted
+**Status:** Retired
+
+`skills/loom` left this repository for mad01/skills, and this decision moved
+with it: it is now `skills ADR-0014`, under the same number, in the
+[mad01/skills records](https://github.com/mad01/skills/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `skills/loom` (replaces `skills/commit-pipeline`). Decided in
 PR #51.

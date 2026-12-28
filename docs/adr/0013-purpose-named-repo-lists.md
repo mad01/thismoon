@@ -1,7 +1,12 @@
 # ADR-0013: repo scoping is purpose-named, never a generic global exclude
 
 **Date:** 2026-08-31
-**Status:** Accepted
+**Status:** Retired
+
+`tools/belt` left this repository for its own, and this decision moved
+with it: it is now `belt ADR-0003` in the
+[mad01/belt records](https://github.com/mad01/belt/tree/main/docs/adr).
+Nothing here implements it any more.
 
 **Scope:** `tools/belt`. Decided after a four-reviewer critical panel on the
 repo-scoping config design (follow-up work to the commit-policy hint).

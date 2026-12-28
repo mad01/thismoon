@@ -1,7 +1,7 @@
 ---
 id: fleet-go-modules
 title: Find the Go modules in a fleet of checkouts and their module paths
-notes: "Ground truth 2026-10-29: three repos under ~/code/src/github.com/mad01 have a root go.mod: thismoon, ralph, kitty-session, each with the module path github.com/mad01/<repo>. Budgets are estimates; no run of this case has been measured yet."
+notes: "Ground truth 2026-10-29: three repos under ~/code/src/github.com/mad01 have a root go.mod: thismoon, ralph, kitty-session, each with the module path github.com/mad01/<repo>. By 2026-12-28 the tools that moved out of thismoon are Go modules of their own too; the three graders still hold. Budgets are estimates; no run of this case has been measured yet."
 workspace: repo:thismoon
 timeout: 300
 max_turns: 10

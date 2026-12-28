@@ -14,7 +14,6 @@
 .github/filters.generated.yml
 
 # per-component build artifacts (binary name matches directory name)
-services/csl/csl
 services/deps/deps
 services/events/events
 services/flows/flows
@@ -23,17 +22,9 @@ services/present/present
 services/speak/speak
 services/status/status
 tools/agent-sync/agent-sync
-tools/belt/belt
-tools/srtspec/srtspec
-tools/suspenders/suspenders
-tools/worklog/worklog
 evals/harness/harness
 # `go build ./evals/...` from the repo root writes the harness eval binary here
 /harness
-
-# written by Claude Code beside a loaded mod (the API types and a tsconfig
-# extending them); .claude-plugin/types/ ignores itself
-mods/*/tsconfig.json
 
 # written by `claude plugin eval` beside a skill's cases
 skills/*/evals/results/

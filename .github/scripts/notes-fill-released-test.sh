@@ -42,7 +42,7 @@ change: |
 run: |
   \`ralph up\`.
 verify: |
-  \`belt doctor\` passes.
+  \`events doctor\` passes.
 NOTE
 }
 
@@ -56,19 +56,19 @@ for note in "$repo"/docs/upgrade-notes/*.yaml; do
   sed '/^since:/s/ unreleased/ 0.0.0/g' "$note" > "$note.tmp"
   mv "$note.tmp" "$note"
 done
-sample_note "$repo" sample-belt belt "belt unreleased"
-sample_note "$repo" sample-csl csl "csl unreleased"
-sample_note "$repo" sample-both "belt, csl" "belt unreleased, csl unreleased"
+sample_note "$repo" sample-events events "events unreleased"
+sample_note "$repo" sample-present present "present unreleased"
+sample_note "$repo" sample-both "events, present" "events unreleased, present unreleased"
 sgit -C "$repo" init -q -b main
 sgit -C "$repo" add -A
 sgit -C "$repo" commit -q -m base
 sgit -C "$repo" tag release
 
 # After the release commit: a new note for each component, and a note that
-# names csl only from now on.
-sample_note "$repo" late-belt belt "belt unreleased"
-sample_note "$repo" late-csl csl "csl unreleased"
-sample_note "$repo" sample-belt "belt, csl" "belt unreleased, csl unreleased"
+# names present only from now on.
+sample_note "$repo" late-events events "events unreleased"
+sample_note "$repo" late-present present "present unreleased"
+sample_note "$repo" sample-events "events, present" "events unreleased, present unreleased"
 sgit -C "$repo" add -A
 sgit -C "$repo" commit -q -m "after the release"
 
@@ -104,27 +104,27 @@ expect_changed() {
 # One component released: the notes the release holds are filled. The other
 # component stays unreleased, also inside a note that names both, and so do
 # the notes added after the release commit.
-run_case one '{"tools/belt":"belt/v2.21.0"}'
+run_case one '{"services/events":"events/v2.21.0"}'
 expect_ok one
-expect_since sample-belt "belt 2.21.0, csl unreleased" one
-expect_since sample-both "belt 2.21.0, csl unreleased" one
-expect_since late-belt "belt unreleased" one
-expect_changed "sample-belt sample-both " one
+expect_since sample-events "events 2.21.0, present unreleased" one
+expect_since sample-both "events 2.21.0, present unreleased" one
+expect_since late-events "events unreleased" one
+expect_changed "sample-both sample-events " one
 
-# Two components released in one run: each gets its own version. sample-belt
-# named csl only after the release, so it keeps "csl unreleased".
-run_case two '{"tools/belt":"belt/v2.21.0","services/csl":"csl/v1.3.0"}'
+# Two components released in one run: each gets its own version. sample-events
+# named present only after the release, so it keeps "present unreleased".
+run_case two '{"services/events":"events/v2.21.0","services/present":"present/v1.3.0"}'
 expect_ok two
-expect_since sample-belt "belt 2.21.0, csl unreleased" two
-expect_since sample-both "belt 2.21.0, csl 1.3.0" two
-expect_since sample-csl "csl 1.3.0" two
-expect_since late-belt "belt unreleased" two
-expect_since late-csl "csl unreleased" two
-expect_changed "sample-belt sample-both sample-csl " two
+expect_since sample-events "events 2.21.0, present unreleased" two
+expect_since sample-both "events 2.21.0, present 1.3.0" two
+expect_since sample-present "present 1.3.0" two
+expect_since late-events "events unreleased" two
+expect_since late-present "present unreleased" two
+expect_changed "sample-both sample-events sample-present " two
 
 # A re-run after the fill landed on main finds nothing left to fill.
 sgit -C "$dir" commit -q -am "fill"
-run_case two '{"tools/belt":"belt/v2.21.0","services/csl":"csl/v1.3.0"}'
+run_case two '{"services/events":"events/v2.21.0","services/present":"present/v1.3.0"}'
 expect_ok two
 expect_changed "" "two again"
 
@@ -132,12 +132,12 @@ expect_changed "" "two again"
 # the new fill keeps it.
 dir="$scratch/earlier"
 sgit clone -q "$repo" "$dir"
-sample_note "$dir" sample-both "belt, csl" "belt 2.20.0, csl unreleased"
+sample_note "$dir" sample-both "events, present" "events 2.20.0, present unreleased"
 sgit -C "$dir" commit -q -am "earlier fill"
-run_case earlier '{"services/csl":"csl/v1.3.0"}'
+run_case earlier '{"services/present":"present/v1.3.0"}'
 expect_ok earlier
-expect_since sample-both "belt 2.20.0, csl 1.3.0" earlier
-expect_changed "sample-both sample-csl " earlier
+expect_since sample-both "events 2.20.0, present 1.3.0" earlier
+expect_changed "sample-both sample-present " earlier
 
 # A component no note names: a clean no-op.
 run_case none '{"tools/opener":"opener/v0.4.0"}'
@@ -151,9 +151,9 @@ expect_changed "" empty
 
 # A tag not in the form name/vX.Y.Z fails before any note is written, also
 # when a good tag comes first.
-run_case bad '{"tools/belt":"belt/v2.21.0","services/csl":"csl-1.3.0"}'
+run_case bad '{"services/events":"events/v2.21.0","services/present":"present-1.3.0"}'
 [ "$status" -ne 0 ] || fail "bad: exit 0, want a failure"
-grep -q "csl-1.3.0" "$scratch/bad.log" || fail "bad: the error does not name the tag"
+grep -q "present-1.3.0" "$scratch/bad.log" || fail "bad: the error does not name the tag"
 expect_changed "" bad
 
 echo "PASS: notes-fill-released"

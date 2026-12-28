@@ -1,0 +1,17 @@
+id: worklog-moved-out
+date: 2026-12-28
+components: [worklog]
+since: [main only]
+title: the tool, its skill and its recipe move to their own repo
+change: |
+  thismoon #770. worklog, its skill and its recipe leave this repo for their own, `mad01/worklog`. The recipe's identity changes from `thismoon/worklog` to `worklog/worklog`, and its source must be named `worklog`, because the recipe builds from `~/.config/ralph/sources/worklog`. The item keys stay `packages.worklog`, `dotfiles.worklog_skill` and `dotfiles.worklog_codex_skill`. The binary still installs to `~/code/bin/worklog`, the skill still links to `~/.claude/skills/worklog` and `~/.agents/skills/worklog`, and the store and its config are unchanged. The releases already cut here, up to `worklog/v0.15.0`, stay. New releases come from the new repo, tagged `vX.Y.Z`, from `v0.16.0`. Its decision records moved with the code and are marked Retired here.
+run: |
+  on every machine that applied the `thismoon/worklog` recipe. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipe, the same config works before the pull and after it. In this order:
+
+  1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "worklog"`, `url = "git@github.com:mad01/worklog.git"`, `ref = "main"` and `update = true`. In the same edit, switch the old recipe off: `[recipes_config.overrides."thismoon/worklog"]` with `enable = false`. Item keys are global in ralph, so without that line an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. If the config already has an override with `hosts` or `vars` for the old recipe, copy that body to `[recipes_config.overrides."worklog/worklog"]`.
+  2. With ralph: `ralph up`. The item keys are the same, so the binary stays in place and the skill links point into the new source. An older ralph keeps each replaced link next to the new one as `worklog.bak.<timestamp>`, and Claude Code then lists the skill twice: delete `~/.claude/skills/worklog.bak.*` and `~/.agents/skills/worklog.bak.*` when they exist. Without ralph: nothing to run. The binary you installed keeps working. To follow the new releases with mise, run `mise unuse -g worklog`, then `mise tool-alias unset worklog`, then `mise use -g github:mad01/worklog`.
+  3. Once the thismoon source is past this change, delete the `enable = false` override. It matches no recipe then, and ralph ignores it.
+
+  A machine that pulls this change first keeps the worklog binary it has, but its skill links point at a folder that is gone, so the `/worklog` skill is missing until steps 1 and 2 are done.
+verify: |
+  `ralph up` finishes with no error that names `packages.worklog`. `readlink ~/.claude/skills/worklog` ends in `sources/worklog/skills/worklog`, `worklog version` prints 0.16.0 or later, and `worklog list` still shows your items. Without ralph and with mise: `mise ls github:mad01/worklog` lists an installed version.

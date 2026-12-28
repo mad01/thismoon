@@ -3,8 +3,9 @@
 #
 #   settings   settings.json, a template merged into ~/.claude/settings.json,
 #              with settings.local.json beside it as the machine's own overlay
-#   mods       mods.json: which thismoon mods Claude Code runs, marked on,
-#              off or retired, reconciled through the `claude plugin` CLI
+#   mods       mods.json: which mods from mad01/skills Claude Code runs,
+#              marked on, off or retired, reconciled through the
+#              `claude plugin` CLI, plus drop-ins from mods.d/
 #   mcp        servers.json: which MCP servers Claude Code sees, reconciled
 #              through the `claude mcp` CLI, plus drop-ins from servers.d/
 #
@@ -21,9 +22,9 @@
 # and it pulls the sources cache in its sync step before any wave. So the
 # first `ralph up` on a fresh machine builds agent-sync and then runs the
 # three syncs below, in that one run. A depends_on on packages.agent-sync
-# would say the same thing, but a cross-source dep is reserved for t-man and
-# d-man (thismoon ADR-0006), so the wave is the ordering here. The hooks name
-# the binary by its install path instead of relying on PATH.
+# would say the same thing, but a cross-source dep is reserved for t-man,
+# d-man and srtspec (thismoon ADR-0006), so the wave is the ordering here. The
+# hooks name the binary by its install path instead of relying on PATH.
 [recipe]
 name = "agent-config"
 description = "Claude Code settings, mods and MCP servers from the data files beside this recipe, applied by agent-sync on every ralph up"
@@ -42,6 +43,13 @@ target = "~/.config/claude-mcp/servers.d"
 
 [directories.claude_mods_d]
 target = "~/.config/claude-mods/mods.d"
+
+# A mods file names one marketplace, so the mod from mad01/humanizer comes in
+# as a drop-in beside mods.json.
+[dotfiles.claude_mods_humanizer]
+source = "mods.humanizer.json"
+target = "~/.config/claude-mods/mods.d/humanizer.json"
+action = "symlink"
 
 # agent-sync reads this path by default, so the hooks pass no --config.
 [dotfiles.agent_sync_config]

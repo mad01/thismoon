@@ -23,7 +23,6 @@ jobs:
     outputs:
       components: ${{ steps.matrix.outputs.components }}
       has_components: ${{ steps.matrix.outputs.has_components }}
-      has_mods: ${{ steps.filter.outputs.mods }}
       has_webkit: ${{ steps.filter.outputs.webkit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,11 +39,11 @@ jobs:
       # llms.txt is the docs index agents and LLM crawlers read. A component,
       # skill or guide with no line there is invisible to them, and a link to
       # a moved file is dead: fail the PR on either.
-      - name: llms.txt covers all components, operating docs, skills, mods and guides
+      - name: llms.txt covers all components, operating docs, skills and guides
         run: |
           fail=0
           for f in services/*/README.md tools/*/README.md services/*/operating.md tools/*/operating.md \
-            skills/*/SKILL.md mods/*/README.md webkit/README.md docs/*.md; do
+            skills/*/SKILL.md webkit/README.md docs/*.md; do
             grep -qF "/main/${f})" llms.txt || { echo "::error file=llms.txt::${f} has no line in llms.txt"; fail=1; }
           done
           for p in $(grep -o '/main/[^)]*' llms.txt | sed 's|^/main/||'); do
@@ -65,9 +64,8 @@ jobs:
 
       # Serve-bearing components must ship a doctor subcommand
       # (docs/adr/0009). The list is explicit,
-      # not inferred from directories: some tools carry MCP subcommands with
-      # no doctor obligation, and belt/suspenders keep best-effort doctors
-      # outside the requirement.
+      # not inferred from directories: a CLI tool that serves nothing has no
+      # doctor obligation.
       - name: Serve-bearing components ship a doctor
         run: |
           required='
@@ -78,7 +76,6 @@ jobs:
             services/present
             services/speak
             services/status
-            services/csl
           '
           fail=0
           for c in $required; do
@@ -101,10 +98,6 @@ jobs:
             echo "  - 'go.sum'"
             echo "  - '.golangci.yml'"
             echo "  - '.github/workflows/**'"
-            echo "mods:"
-            echo "  - 'mods/**'"
-            echo "  - '.claude-plugin/marketplace.json'"
-            echo "  - '.github/scripts/mods-skipped-events.mjs'"
             echo "webkit:"
             echo "  - 'webkit/**'"
             for dir in services/*/ tools/*/; do
@@ -137,9 +130,9 @@ jobs:
           if echo "$CHANGES" | jq -e 'index("fanout")' > /dev/null; then
             components="$all"
           else
-            # mods and webkit are filters of their own (each drives its own
-            # job), not component directories, so they never enter the Go matrix.
-            components=$(echo "$CHANGES" | jq -c '. - ["mods", "webkit"]')
+            # webkit is a filter of its own (it drives its own job), not a
+            # component directory, so it never enters the Go matrix.
+            components=$(echo "$CHANGES" | jq -c '. - ["webkit"]')
           fi
           echo "components=$components" >> "$GITHUB_OUTPUT"
           echo "has_components=$(echo "$components" | jq 'length > 0')" >> "$GITHUB_OUTPUT"
@@ -176,10 +169,10 @@ jobs:
           COMPONENT: ${{ matrix.component }}
         run: go test "./${COMPONENT}/..."
 
-      # present's viz.js helpers and the pi packages of belt and moondb run
-      # under node's test runner.
+      # present's viz.js helpers and moondb's pi package run under node's test
+      # runner.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: matrix.component == 'services/present' || matrix.component == 'tools/belt' || matrix.component == 'services/moondb'
+        if: matrix.component == 'services/present' || matrix.component == 'services/moondb'
         with:
           node-version: 24
 
@@ -198,10 +191,6 @@ jobs:
           PRESENT_WORKDIR: ${{ runner.temp }}/present
         run: node --test services/present/internal/server/test/*.test.mjs
 
-      - name: pi package tests
-        if: matrix.component == 'tools/belt'
-        run: make -C tools/belt test-js
-
       - name: moondb pi package tests
         if: matrix.component == 'services/moondb'
         run: make -C services/moondb test-js
@@ -215,48 +204,6 @@ jobs:
         with:
           scope: ${{ matrix.component }}
           save: "true"
-
-  # Mods are Claude Code plugin modules, not components (docs/adr/0021): no
-  # Go, no release line. The runner has no Claude Code binary, so `claude
-  # plugin validate` stays a local gate; CI checks the manifests parse, every
-  # mod is listed in the marketplace, no mod hooks an event the built-in
-  # guard skips, and the pure-function and pi-face tests pass.
-  mods:
-    name: mods
-    needs: changes
-    if: needs.changes.outputs.has_mods == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The tests import lib/*.ts straight into node, which strips the types
-      # without a build step from 23.6 on.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - name: Manifests parse
-        run: |
-          for f in .claude-plugin/marketplace.json mods/package.json mods/*/.claude-plugin/plugin.json mods/*/hooks/hooks.json; do
-            jq -e . "$f" > /dev/null || { echo "::error::${f} is not valid JSON"; exit 1; }
-          done
-
-      - name: Every mod is listed in the marketplace
-        run: |
-          diff \
-            <(jq -r '.plugins[].name' .claude-plugin/marketplace.json | sort) \
-            <(for dir in mods/*/; do basename "$dir"; done | sort) \
-            || { echo "::error::.claude-plugin/marketplace.json plugins out of sync with mods/*"; exit 1; }
-
-      # The built-in guard mod, when seated, forwards these events past the
-      # user tier, so a mod's hook on one never runs (mods/CLAUDE.md, Rules).
-      # A node script, not a grep: it reads a call split across lines and
-      # leaves commented-out code alone.
-      - name: No mod hooks an event the built-in guard skips
-        run: node .github/scripts/mods-skipped-events.mjs
-
-      - name: Test
-        run: node --test mods/*/test/*.test.mjs
 
   # webkit commits its built dist/ so consumers go:embed it without a node
   # toolchain. This is make test's check: locally it runs in a container VM to
@@ -415,7 +362,8 @@ jobs:
       # The srt settings files are rendered from the access manifests
       # (docs/adr/0027). srtspec verify fails on a hand edit, a stale render,
       # a render nobody committed, a component that launches a process
-      # without spec.access, and an expansion layer that narrows.
+      # without spec.access, and an expansion layer that narrows. The target
+      # runs srtspec through go run at the version the Makefile pins.
       - name: Sandbox settings match their manifests
         run: make sandbox-verify
 
@@ -470,7 +418,6 @@ jobs:
     needs:
       - changes
       - component
-      - mods
       - webkit
       - present-kind
       - repo-safety-net

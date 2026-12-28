@@ -8,16 +8,35 @@ Give your coding agent the same tools you use, on your own disk.
 
 thismoon is a fleet of local-first developer tools for macOS on Apple
 Silicon, built to share with coding agents such as Claude Code and Codex.
-It covers code search, agent memory, guard hooks, secret and dependency
-scanning, briefing pages, and text to speech.
+It covers dependency scanning, briefing pages and slide decks, text to
+speech, an event log, the edit history of agent sessions, workflows, and
+uptime monitoring.
 Each one is a small web service on its own `http://<name>.this/` address and
 a CLI; most are also [MCP](https://modelcontextprotocol.io) servers, so you
-and your agent work against the same local data. The code search you run in
-a browser is the index Claude queries; the briefing an agent writes is the
-page you read at `present.this`. Services are sandboxed launchd agents, the
+and your agent work against the same local data. The event log you browse
+is the one Claude queries; the briefing an agent writes is the page you read
+at `present.this`. Services are sandboxed launchd agents, the
 MCP servers run sandboxed too, notifications are native, binaries are
 codesigned. No cloud, no accounts: your code, notes, and dashboards stay
 on your disk.
+
+This monorepo is the starting point for a project. A tool starts here, and
+when it is mature, or relevant on its own, it is
+[promoted to a stand-alone repo](#tools-promoted-out-of-the-monorepo). Promoted so far:
+
+- [t-man](https://github.com/mad01/t-man): launchd agent and daemon manager
+- [d-man](https://github.com/mad01/d-man): front door for the `.this` names
+- [toss-bin](https://github.com/mad01/toss-bin): moves files to a dated trash
+- [humanizer](https://github.com/mad01/humanizer): finds AI-writing patterns in prose
+- [belt](https://github.com/mad01/belt): guard and hint hooks for agents
+- [code-search-local (csl)](https://github.com/mad01/code-search-local): code search over local checkouts
+- [suspenders](https://github.com/mad01/suspenders): git secret scanner and hook runner
+- [worklog](https://github.com/mad01/worklog): task state that survives a session
+- [srtspec](https://github.com/mad01/srtspec): sandbox settings renderer and launcher
+- [skills](https://github.com/mad01/skills): agent skills and Claude Code mods
+
+What each one is and how to install it is in
+[Tools promoted out of the monorepo](#tools-promoted-out-of-the-monorepo), at the end of this page.
 
 One of the things I use daily is the reading support. The shared web chrome
 has a fixation toggle that bolds the first half of every word to pull your
@@ -41,8 +60,12 @@ record of what has stuck on mine.
 > I run this as one system: [ralph](https://github.com/mad01/ralph) installs
 > and updates everything. The core set (ralph,
 > [t-man](https://github.com/mad01/t-man),
-> [d-man](https://github.com/mad01/d-man), csl, belt, suspenders,
-> [humanizer](https://github.com/mad01/humanizer), worklog, events, present,
+> [d-man](https://github.com/mad01/d-man),
+> [csl](https://github.com/mad01/code-search-local),
+> [belt](https://github.com/mad01/belt),
+> [suspenders](https://github.com/mad01/suspenders),
+> [humanizer](https://github.com/mad01/humanizer),
+> [worklog](https://github.com/mad01/worklog), events, present,
 > [toss-bin](https://github.com/mad01/toss-bin)) is what I use
 > daily, wired together. Every tool works standalone, but some run degraded
 > that way: belt does nothing until its hooks are wired, and events is only
@@ -51,12 +74,12 @@ record of what has stuck on mine.
 > remaining services are easier to leave out. If you take just one thing,
 > csl is the best standalone pick.
 
-Start with one tool, csl for code search over your local checkouts, through
-[mise](https://mise.jdx.dev):
+From this repo, start with one tool: present, for the briefing pages your
+agent writes, through [mise](https://mise.jdx.dev):
 
 ```sh
-mise tool-alias set csl github:mad01/thismoon
-mise use -g "csl[version_prefix=csl/]"
+mise tool-alias set present github:mad01/thismoon
+mise use -g "present[version_prefix=present/]"
 ```
 
 or install the whole fleet with [ralph](https://github.com/mad01/ralph)
@@ -86,7 +109,6 @@ address, managed as launchd agents by
 
 | Service | What it does | Interfaces | State |
 |---------|--------------|------------|-------|
-| [csl](services/csl/README.md) | Code search over local checkouts (zoekt index) | web · CLI · MCP | proven |
 | [deps](services/deps/README.md) | Supply-chain scanner: checks dependencies against OSV.dev, flags advisories | web · CLI · MCP | proven |
 | [events](services/events/README.md) | Local event and audit log in a JSONL store that readers follow with their own cursor | web · CLI · MCP | proven |
 | [present](services/present/README.md) | Single-page HTML briefings and slide decks, authored as structured JSON | web · CLI · MCP | proven |
@@ -95,7 +117,7 @@ address, managed as launchd agents by
 | [flows](services/flows/README.md) | Runs declared workflows that events start: durable runs of commands and named waits | web · CLI | experimental |
 | [moondb](services/moondb/README.md) | Edit history between commits: every file edit an agent session makes, linked to the turn and prompt behind it | web · CLI · MCP | experimental |
 
-d-man, the `.this` front door (managed `/etc/hosts` entries and a reverse proxy), lives in its own repo: [mad01/d-man](https://github.com/mad01/d-man).
+The `.this` names come from d-man, which has [its own repo](#tools-promoted-out-of-the-monorepo).
 
 ## Tools
 
@@ -103,24 +125,20 @@ CLI tools under `tools/`, installed to your local bin.
 
 | Tool | What it does | Interfaces | State |
 |------|--------------|------------|-------|
-| [worklog](tools/worklog/README.md) | Resumable cross-session work state, keyed by ticket or topic | CLI · MCP | proven |
-| [belt](tools/belt/README.md) | Claude Code guard and hint hooks: denies risky tool calls, injects context | CLI | experimental |
-| [suspenders](tools/suspenders/README.md) | Git secret scanner and pre-commit hook orchestrator | CLI | experimental |
 | [agent-sync](tools/agent-sync/README.md) | Syncs Claude Code settings, mods and MCP servers from a data repo onto the machine | CLI | experimental |
 
-Two tools live in their own repos: toss-bin, the safe `rm` replacement, in [mad01/toss-bin](https://github.com/mad01/toss-bin), and humanizer, AI-writing detection and voice profiling (CLI and MCP), in [mad01/humanizer](https://github.com/mad01/humanizer). The humanizer repo also ships the `humanizer` skill and its recipe.
-
-t-man, the declarative launchd agent and daemon manager, lives in its own repo: [mad01/t-man](https://github.com/mad01/t-man).
+The other CLI tools that started here have [their own repos](#tools-promoted-out-of-the-monorepo),
+listed at the end of this page.
 
 The MCP column is the AI half of the toolbox. Register those components as
-stdio MCP servers. Then your agent gets the code search, the audit log, and
-the work-state checkpoints you already use, reading the same files you do
-rather than a copy of them.
+stdio MCP servers. Then your agent gets the audit log, the briefing pages,
+and the edit history you already use, reading the same files you do rather
+than a copy of them.
 
 ## Skills
 
-Alongside the binaries, `skills/` ships eight agent skills: instructions
-Claude Code and Codex load on demand. Invoke one by name (`/golang-style`)
+Alongside the binaries, `skills/` ships two agent skills: instructions
+Claude Code and Codex load on demand. Invoke one by name (`/present`)
 or let the agent pick it up when a task matches its description. Each
 skill's ralph recipe symlinks it into `~/.claude/skills` and
 `~/.agents/skills`, so a fleet machine has them in every session; without
@@ -128,14 +146,13 @@ ralph, symlink the skill directory there yourself.
 
 | Skill | Use it when | Backed by |
 |-------|-------------|-----------|
-| [decision-records](skills/decision-records/SKILL.md) | a design decision needs writing down once in `docs/adr/`, or a change touches code that points at a record | nothing (guidance only) |
-| [golang-pro](skills/golang-pro/SKILL.md) | Go work needs specialist depth on concurrency, generics, profiling, or gRPC (vendored from [jeffallan/claude-skills](https://github.com/jeffallan/claude-skills), MIT) | nothing — guidance only |
-| [golang-style](skills/golang-style/SKILL.md) | writing or reviewing Go: naming, package layout, error handling, the HTTP/CLI/store patterns this codebase uses | nothing — guidance only |
-| [handoff](skills/handoff/SKILL.md) | a session is ending mid-task and the next one must continue from a cold start | nothing — guidance only |
-| [loom](skills/loom/SKILL.md) | several agent sessions work one repo in parallel: each claims its own git worktree and commits there, one weaver session lands the branches in order | nothing — guidance only |
 | [present](skills/present/SKILL.md) | a work summary or research result deserves a scrollable briefing page with graphs and charts | the present service |
 | [upgrade-note](skills/upgrade-note/SKILL.md) | a change to this repo needs an action on machines that already run the tools, and its note file in `docs/upgrade-notes/` has to be written or reviewed | nothing (guidance only) |
-| [worklog](skills/worklog/SKILL.md) | a long task spans sessions and repos and needs to be resumable by ticket or topic | the worklog MCP |
+
+The skills that work in any repo (`decision-records`, `golang-pro`,
+`golang-style`, `handoff`, `loom`) are in
+[mad01/skills](https://github.com/mad01/skills), and `worklog` and
+`humanizer` ship beside their tools.
 
 The skill is the workflow; the MCP server or service behind it is its hands.
 A skill loads fine without its backing component, but its tool-backed steps
@@ -151,8 +168,8 @@ inject the memory store without the agent having to ask:
 | Store | Holds | Reaches the session through |
 |-------|-------|-----------------------------|
 | agent-memory | facts about you, for every agent on every machine (a directory of one-fact files, usually a private git clone, set up from [`examples/dotfiles/recipes/agent-memory/`](examples/dotfiles/recipes/agent-memory/)) | belt's `agent-memory` hint at session start |
-| [worklog](tools/worklog/README.md) | where a task stands, keyed by ticket or topic | the `/worklog` skill |
-| [handoff](skills/handoff/SKILL.md) | a bridge document for the next session | the `/handoff` skill |
+| [worklog](https://github.com/mad01/worklog) | where a task stands, keyed by ticket or topic | the `/worklog` skill |
+| [handoff](https://github.com/mad01/skills/blob/main/skills/handoff/SKILL.md) | a bridge document for the next session | the `/handoff` skill |
 | [events](services/events/README.md) | what the guards, hints and services did | belt's ledger writes it; you query it |
 
 Claude Code's built-in auto memory sits beside these: per repo, per machine,
@@ -168,9 +185,10 @@ before they run: a push to main, a command that discards uncommitted work,
 internal names headed for a public repo. Its other hints advise afterwards,
 such as handing back a `csl_search` in place of a recursive grep, or asking
 for a humanizer pass before text leaves the machine. Its ledger records
-session lifecycle to events. [tools/belt/README.md](tools/belt/README.md)
-lists every guard and hint, and
-[tools/belt/docs/hooks.md](tools/belt/docs/hooks.md) has the wiring.
+session lifecycle to events. [belt's README](https://github.com/mad01/belt#readme)
+lists every guard and hint, and its
+[docs/hooks.md](https://github.com/mad01/belt/blob/main/docs/hooks.md) has
+the wiring.
 
 ## Sandboxed by default
 
@@ -191,9 +209,9 @@ spec:
     writes: [workdir, temp]
 ```
 
-`srtspec` renders that to the settings file srt enforces, and CI fails when
-the two drift. `srt-run`, the one launcher every sandboxed process goes
-through, merges the hosts a machine adds at launch and tags each process.
+[`srtspec`](https://github.com/mad01/srtspec) renders that to the settings
+file srt enforces, and CI fails when the two drift. `srt-run`, the one
+launcher every sandboxed process goes through, merges the hosts a machine adds at launch and tags each process.
 So when the kernel denies something, `sandbox-watch` can name the process:
 a banner, a line in the denial ledger, an event. A third-party binary you
 install (an MCP server, a theme watcher) gets the same treatment from a
@@ -218,10 +236,11 @@ your config repo       machine-private wiring: secrets, host config, overlays
 ```
 
 Each component ships with a recipe under `recipes/` that builds it, installs
-it, and (for services) registers it as a launchd agent with t-man. t-man
-ships its recipe from its own repo, and every service recipe here depends on
-it (`packages.t_man`). ralph consumes both sets of recipes remotely through
-two `[[recipe_sources]]` stanzas in its config:
+it, and (for services) registers it as a launchd agent with t-man. t-man and
+srtspec ship their recipes from their own repos. Every service recipe here
+depends on t-man (`packages.t_man`), and every sandboxed one on srtspec
+(`packages.srtspec` and `builds.srtspec_chmod_srt_run`). ralph consumes all
+three repos remotely through `[[recipe_sources]]` stanzas in its config:
 
 ```toml
 [[recipe_sources]]
@@ -235,15 +254,23 @@ name = "t-man"
 url = "git@github.com:mad01/t-man.git"
 ref = "main"
 update = true
+
+[[recipe_sources]]
+name = "srtspec"
+url = "git@github.com:mad01/srtspec.git"
+ref = "main"
+update = true
 ```
 
-Recipes merge under the identity `thismoon/<recipe>`, and t-man's as
-`t-man/t-man`. Without the `t-man` source, `ralph up` fails validation on
-the service recipes, because they name `packages.t_man`. With `ref = "main"` and
+Recipes merge under the identity `thismoon/<recipe>`, and the other two as
+`t-man/t-man` and `srtspec/srtspec`. Without the `t-man` and `srtspec`
+sources, `ralph up` fails validation on the service recipes, because they name
+items those two define. With `ref = "main"` and
 `update = true`, every `ralph up` pulls main and converges the machine on the
 latest recipes; pin `ref` to a tag or commit to stay put. d-man, which gives
-the `.this` names, ships its recipe from its own repo too: add a third stanza
-with `name = "d-man"` and `url = "git@github.com:mad01/d-man.git"`.
+the `.this` names, is one more stanza, with `name = "d-man"` and
+`url = "git@github.com:mad01/d-man.git"`. So is each of the
+[other repos](#tools-promoted-out-of-the-monorepo) you want.
 
 The recipes here are deliberately the public layer only: portable build and
 install steps. Anything machine-private lives in your own config repo as small
@@ -270,18 +297,19 @@ The fastest path is [mise](https://mise.jdx.dev). It installs the release
 tarballs through its `github` backend, one tool alias per component:
 
 ```sh
-mise tool-alias set csl github:mad01/thismoon
-mise use -g "csl[version_prefix=csl/]"
-csl web --port 7424   # web UI on http://127.0.0.1:7424
+mise tool-alias set present github:mad01/thismoon
+mise use -g "present[version_prefix=present/]"
+present serve   # web UI on http://127.0.0.1:7423
 ```
 
 The same two commands with another component's name install it;
 [the getting-started guide](docs/GETTING-STARTED.md#one-tool-with-mise)
 lists every component worth installing on its own. To keep a service
 running, register it as a [t-man](https://github.com/mad01/t-man) agent instead of
-running it in a terminal.
+running it in a terminal. A tool with its own repo needs no alias; its
+command is in the [table below](#tools-promoted-out-of-the-monorepo).
 
-Everything installs from the module path too:
+Everything here installs from the module path too:
 
 ```sh
 go install github.com/mad01/thismoon/services/present/cmd/present@latest
@@ -305,7 +333,7 @@ symlinks) on a fresh machine:
 1. Install ralph: `mise use -g github:mad01/ralph`
    (or `go install github.com/mad01/ralph/cmd/ralph@latest`)
 2. Run `ralph init`, then add the `[[recipe_sources]]` stanzas for thismoon,
-   t-man and d-man shown above to `~/.config/ralph/config.toml` (or to your
+   t-man, srtspec and d-man shown above to `~/.config/ralph/config.toml` (or to your
    private config repo)
 3. Run `ralph up`
 4. Register the d-man daemon (the one sudo step) and verify — walkthrough in
@@ -359,7 +387,6 @@ component, is in [docs/RELEASING.md](docs/RELEASING.md).
 | `buildinfo/` | Shared build-metadata package behind every `/version` |
 | `recipes/` | ralph recipes, consumed remotely via `[[recipe_sources]]` |
 | `skills/` | Agent skills (Claude Code + Codex), symlinked in by their recipes |
-| `mods/` | Claude Code mods: optional status lines and hooks, installed from the `thismoon` plugin marketplace |
 | `examples/dotfiles/` | Worked private config repo: overlays + example CLAUDE.md |
 | `llms.txt` | Index of the docs for agents and LLM crawlers, one line per component and guide |
 | `llms-full.txt` | The docs `llms.txt` links, whole and in one file, written by `make llms-full` |
@@ -375,6 +402,31 @@ Everything is one Go module: `github.com/mad01/thismoon`. Each component
 under `services/` or `tools/` has its own Makefile with `build`, `test`, and
 `install` targets; the root Makefile discovers and delegates to them
 (`make components` lists them).
+
+## Tools promoted out of the monorepo
+
+These started here and grew into repos of their own. Each one releases there
+as plain `vX.Y.Z`, except the skills repo, which has no releases. The ralph
+column is the `name` of its `[[recipe_sources]]` stanza, with
+`url = "git@github.com:mad01/<repo>.git"`. The name has to match, because the
+recipes build from `~/.config/ralph/sources/<name>`.
+
+| What it is | Repo | ralph source | Without ralph |
+|---|---|---|---|
+| **t-man**: declarative launchd agent and daemon manager; every service recipe here needs it | [mad01/t-man](https://github.com/mad01/t-man) | `t-man` | `mise use -g github:mad01/t-man` |
+| **d-man**: the `.this` front door, managed `/etc/hosts` entries and a reverse proxy | [mad01/d-man](https://github.com/mad01/d-man) | `d-man` | `mise use -g github:mad01/d-man` |
+| **toss-bin**: moves files to a dated trash folder instead of deleting them | [mad01/toss-bin](https://github.com/mad01/toss-bin) | `toss-bin` | `mise use -g github:mad01/toss-bin` |
+| **humanizer**: AI-writing detection and voice profiling (CLI and MCP), with its skill and the humanizer-gate mod | [mad01/humanizer](https://github.com/mad01/humanizer) | `humanizer` | `mise use -g github:mad01/humanizer`; the mod is `/plugin marketplace add mad01/humanizer`, then `/plugin install humanizer-gate@humanizer` |
+| **belt**: guard, hint and ledger hooks for agent sessions, with a package for the pi agent | [mad01/belt](https://github.com/mad01/belt) | `belt` | `mise use -g github:mad01/belt` |
+| **code-search-local (csl)**: code search over local checkouts (web, CLI and MCP) | [mad01/code-search-local](https://github.com/mad01/code-search-local) | `code-search-local` | `mise use -g github:mad01/code-search-local` |
+| **suspenders**: git secret scanner and hook runner | [mad01/suspenders](https://github.com/mad01/suspenders) | `suspenders` | `mise use -g github:mad01/suspenders` |
+| **worklog**: work state that survives a session, keyed by ticket or topic (CLI and MCP), with its skill | [mad01/worklog](https://github.com/mad01/worklog) | `worklog` | `mise use -g github:mad01/worklog` |
+| **srtspec**: renders the sandbox settings and ships `srt-run`; every sandboxed service recipe here needs it | [mad01/srtspec](https://github.com/mad01/srtspec) | `srtspec` | `mise use -g github:mad01/srtspec` |
+| **skills**: the skills decision-records, golang-pro, golang-style, handoff and loom, and the Claude Code mods ask-box, loom-pane, panel-policy, session-band and status-table | [mad01/skills](https://github.com/mad01/skills) | `skills` (the skills only) | `/plugin marketplace add mad01/skills`, then `/plugin install <name>@skills` |
+
+The releases cut here before each move stay on this repo's release page. A
+machine that ran a tool from here needs the steps in its `<name>-moved-out`
+note, under [docs/upgrade-notes/](docs/upgrade-notes/).
 
 ## License
 

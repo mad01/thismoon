@@ -1,6 +1,6 @@
 # CLAUDE.md - thismoon
 
-Monorepo for the `*.this` platform: local web services, CLI tools, the shared webkit package, and their ralph recipes. A macOS-first local development toolbox — every service is a web UI + CLI for the human and (where it makes sense) an MCP server for agents, all on local data. Public under the BSD-3-Clause LICENSE.
+Monorepo for the `*.this` platform: local web services, CLI tools, the shared webkit package, and their ralph recipes. A macOS-first local development toolbox: every service is a web UI + CLI for the human and (where it makes sense) an MCP server for agents, all on local data. A tool starts here, and when it is mature, or relevant on its own, it is promoted to a stand-alone repo (README, "Tools promoted out of the monorepo"). Public under the BSD-3-Clause LICENSE.
 
 ## Quick reference
 
@@ -28,8 +28,6 @@ buildinfo.mk Makefile fragment every component includes to inject it
 recipes/     ralph recipes, consumed remotely via [[recipe_sources]];
              recipes/lib holds shell helpers the launchers source (no
              recipe.toml, so ralph never loads it as a recipe)
-mods/        Claude Code mods (in-process plugin modules), one directory per
-             mod, listed by the root .claude-plugin/marketplace.json
 skills/      agent skills (Claude + Codex), one directory per skill; each is
              symlinked into ~/.claude/skills and ~/.agents/skills by its
              paired recipe (skill-only recipes for skills with no binary)
@@ -42,7 +40,8 @@ docs/adr/    architecture decision records
 docs/GETTING-STARTED.md install guide: one tool via mise vs the fleet via ralph
 docs/HOW-IT-FITS-TOGETHER.md fleet pitch, ralph vocabulary, rollout order
 docs/MEMORY-STACK.md    memory stores (auto memory, agent-memory, worklog,
-             handoff, events, moondb) and the belt hooks that surface them
+             handoff, events, moondb) and the belt hooks that surface them,
+             across this repo and the repos of the tools promoted out of it
 docs/RELEASING.md       release process (release-please, tags, artifacts, verification)
 docs/UPGRADING.md       actions a change needs on consuming machines (newest
              first), generated at release from docs/upgrade-notes/; never
@@ -70,42 +69,36 @@ docs/CONTAINER-BUILDS.md package-manager build steps (npm, pip, gem) in a throwa
 - Release artifacts ship with checksums.txt and cosign keyless signatures; local installs use the "mad01 Local Signing" codesign identity, which `recipes/codesign` creates.
 - Code imported from another repo comes in clean (no git history); the import commit message records the source repo and SHA it came from (docs/adr/0001).
 - Recipes under `recipes/` must use absolute or `~`-prefixed `working_dir` in builds/packages — ralph resolves remote recipe paths against its sources cache, not the consuming machine's checkout.
-- Recipes are the **public layer** only: portable build/install, t-man-guarded hooks, skills. Machine-private wiring (`[[recipe_sources]]` pins, MCP registration, host enables, env/secrets, config overlays) lives in the consuming repo as companion recipes. Hard `depends_on` on the platform foundations t-man and d-man is allowed; on anything else cross-source deps are banned. t-man and d-man ship with their recipes from their own repos, mad01/t-man and mad01/d-man, so every `packages.t_man` dependency here crosses sources. See docs/adr/0006.
-- Mods under `mods/` are additive, not components: no skill, hook, or service may require one, and they carry no Makefile or release line. The consuming repo registers their marketplace, never this one (docs/adr/0021).
+- Recipes are the **public layer** only: portable build/install, t-man-guarded hooks, skills. Machine-private wiring (`[[recipe_sources]]` pins, MCP registration, host enables, env/secrets, config overlays) lives in the consuming repo as companion recipes. Hard `depends_on` on the platform foundations t-man, d-man and srtspec is allowed; on anything else cross-source deps are banned. All three ship with their recipes from their own repos, mad01/t-man, mad01/d-man and mad01/srtspec, so every `packages.t_man`, `packages.srtspec` and `builds.srtspec_chmod_srt_run` dependency here crosses sources. See docs/adr/0006.
+- Claude Code mods, belt, csl, suspenders, worklog, srtspec and most skills moved out of this repo; the README section "Tools promoted out of the monorepo" lists each one and its repo. Change them there. The moved tools compile against `kit/` and `webkit/` here at a version pinned in their own `go.mod`, so a `kit/` package with no importer in this repo can still have one there. Search their repos before you remove or change an exported name.
 - Every change lands through a PR: branch, push, PR, CI green, merge. For CI green, wait on the `ci-ok` job's conclusion, not the full check list: `gh pr checks --watch` can exit before the matrix jobs register. Never push to main directly; a GitHub ruleset and belt's `git-push-main` guard both refuse it, and merging to main is the deploy (ralph pulls main on every `ralph up`).
 - Stores are plain JSON or JSONL files: single-writer serve, full state in memory, atomic temp-and-rename saves. An embedded database solves nothing the fleet has and costs git-diffable files you can read with cat and jq; bbolt was assessed and declined in 2026-07. Revisit only if a store outgrows memory, such as an unbounded events history. When several services need the same load and save code, share a package instead.
 - Discovery surfaces stay in step with the code. Three places tell search engines and agents what the repo holds:
-  - The root `llms.txt` indexes the docs for agents and LLM crawlers. A new, renamed, or removed component, skill, mod, or `docs/*.md` guide changes its line there in the same PR. A component has two lines: its README under Services or Tools, and its `operating.md` under Operating docs. CI fails the PR when a line is missing or a link is dead. Keep each line to what the component does, in the words of its row in the README tables.
-  - The root `llms-full.txt` holds the docs `llms.txt` links, whole and in one file. It is generated: after a change to `llms.txt` or to a doc it links, run `make llms-full` and commit the result in the same PR. CI fails the PR when the file is stale. Two docs are left out: `docs/UPGRADING.md`, because the release rebuilds that page in a PR of its own, and the suspenders README, because its example keys pass the secret scan in that one file only.
+  - The root `llms.txt` indexes the docs for agents and LLM crawlers. A new, renamed, or removed component, skill, or `docs/*.md` guide changes its line there in the same PR. A component has two lines: its README under Services or Tools, and its `operating.md` under Operating docs. CI fails the PR when a line is missing or a link is dead. Keep each line to what the component does, in the words of its row in the README tables.
+  - The root `llms-full.txt` holds the docs `llms.txt` links, whole and in one file. It is generated: after a change to `llms.txt` or to a doc it links, run `make llms-full` and commit the result in the same PR. CI fails the PR when the file is stale. One doc is left out: `docs/UPGRADING.md`, because the release rebuilds that page in a PR of its own.
   - The README opening names what the tools cover in plain search words. Update that sentence when a component adds or drops a whole area (a new kind of scanner, a new store).
   - The GitHub description and topics are set by hand with `gh repo edit` and no check covers them. Revisit them when the README opening changes.
-- Install the secret-scanning pre-commit hook after cloning: `suspenders hook install`.
+- Install the secret-scanning pre-commit hook after cloning: `suspenders hook install` ([mad01/suspenders](https://github.com/mad01/suspenders)).
 - Every `CLAUDE.md` in the repo has a sibling `AGENTS.md` symlink pointing at it, so non-Claude agents (Codex and others that read `AGENTS.md`) discover the same instructions. New components get the symlink alongside the `CLAUDE.md`.
 
 ## Skills
 
-The repo ships eight agent skills under `skills/`, one directory per skill. Each is a `SKILL.md` that Claude Code and Codex load on demand. The paired recipe under `recipes/<skill>/` symlinks it into `~/.claude/skills` and `~/.agents/skills` when the fleet applies recipes, so a provisioned machine has it in every session. Invoke one explicitly with `/<skill-name>`, or let the agent load it when the task matches the skill's description.
+The repo ships two agent skills under `skills/`, one directory per skill. Each is a `SKILL.md` that Claude Code and Codex load on demand. The paired recipe under `recipes/<skill>/` symlinks it into `~/.claude/skills` and `~/.agents/skills` when the fleet applies recipes, so a provisioned machine has it in every session. Invoke one explicitly with `/<skill-name>`, or let the agent load it when the task matches the skill's description.
 
 | Skill | What it does | Backed by |
 |-------|--------------|-----------|
-| `decision-records` | Records a design decision once in `docs/adr/` and points at it from code as `docs/adr/NNNN`: when a reason stays a comment, the record format, the pointer form, the check for dead pointers, and the steps when a change touches a decision. | nothing (guidance only) |
-| `golang-pro` | Go concurrency, channels, generics depth, pprof profiling, and gRPC — the specialist scope `golang-style` defers to. Vendored from [jeffallan/claude-skills](https://github.com/jeffallan/claude-skills) under MIT; `skills/golang-pro/LICENSE` carries the notice. | nothing (guidance only) |
-| `golang-style` | Idiomatic Go review and authoring — naming, package layout, error handling, the HTTP/CLI/store patterns used across this codebase. Covers every Go component here. | nothing (guidance only) |
-| `handoff` | Writes a cold-start handoff document and persists key learnings to memory so the next agent or session can continue work without re-discovering context. | nothing (guidance only; writes to `~/.handoff/` and durable memory) |
-| `loom` | Coordinates parallel sessions on one repo with git worktrees: each session claims its own worktree under `~/.worktrees/` and commits there. A single weaver session rebases the finished branches and lands them in order. | nothing (guidance only; creates worktrees under `~/.worktrees/`) |
 | `present` | Generates a scrollable briefing page with fixation reading, graphs, and inline charts for digesting a work summary or research. | the `present` service (`services/present`) |
 | `upgrade-note` | Writes and checks an upgrade note file in `docs/upgrade-notes/`: the input to collect, when a note is needed, the note form and the result to report. | nothing (guidance only; `make notes-check` checks the form from a checkout) |
-| `worklog` | Saves and resumes cross-session work state keyed by ticket or topic, not by working directory. | the `worklog` MCP, with the `worklog` CLI as fallback |
 
-Prerequisites: `decision-records`, `golang-pro`, `golang-style`, `handoff`, `loom`, and `upgrade-note` need nothing beyond the checkout. The other two need their backing MCP or service registered: that wiring is machine-private and lives in the consuming repo alongside the recipe (see docs/adr/0006), not here. Without the backing MCP the skill still loads, but its tool-backed steps are unavailable.
+Prerequisites: `upgrade-note` needs nothing beyond the checkout. `present` needs its MCP server registered and its service running: that wiring is machine-private and lives in the consuming repo alongside the recipe (see docs/adr/0006), not here. Without the MCP the skill still loads, but its tool-backed steps are unavailable.
 
-The `humanizer` skill moved with its tool to its own repo, [mad01/humanizer](https://github.com/mad01/humanizer).
+The skills that work in any repo (`decision-records`, `golang-pro`, `golang-style`, `handoff`, `loom`) live in [mad01/skills](https://github.com/mad01/skills). `worklog` and `humanizer` moved with their tools to [mad01/worklog](https://github.com/mad01/worklog) and [mad01/humanizer](https://github.com/mad01/humanizer).
 
 ## Release process
 
 Full reference: `docs/RELEASING.md`. The short version for working here:
 
-- release-please (manifest mode) runs on merge to main, keyed by the `packages` map in `release-please-config.json`. Conventional commits scoped by path drive per-component bumps. Merging a release PR cuts the `name/vX.Y.Z` tag + GitHub Release. The artifacts matrix builds darwin/arm64 tarballs with checksums.txt + cosign keyless bundle, natively on a macOS arm64 runner. csl builds with cgo for its tree-sitter grammars; everything else stays CGO_ENABLED=0.
+- release-please (manifest mode) runs on merge to main, keyed by the `packages` map in `release-please-config.json`. Conventional commits scoped by path drive per-component bumps. Merging a release PR cuts the `name/vX.Y.Z` tag + GitHub Release. The artifacts matrix builds darwin/arm64 tarballs with checksums.txt + cosign keyless bundle, natively on a macOS arm64 runner with CGO_ENABLED=0.
 - Release PRs merge themselves: release.yml turns on auto-merge, so one lands once its required checks pass, and merge = release. Never hand-edit `.release-please-manifest.json`.
 - Merge with squash. A PR whose commits bump different components by different types lands with a rebase merge, so release-please reads each commit with its own files; merge commits are off.
 - The workflow authenticates with a token minted from the `mad01-release-please` GitHub App (secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` in the `release` environment, via actions/create-github-app-token). "Error adding to tree" or a missing release PR usually means the App lost Contents or Pull requests write access on this repo. Or the private-key secret no longer matches the App.
@@ -115,7 +108,7 @@ Full reference: `docs/RELEASING.md`. The short version for working here:
 
 Two delivery paths, independent of each other:
 
-- **Fleet (ralph):** consuming machines point a `[[recipe_sources]]` stanza at this repo (`ref = "main"`, `update = true`), plus one named `t-man` at mad01/t-man for the t-man recipe the service recipes depend on and one named `d-man` at mad01/d-man for the `.this` names, so recipes merge as `thismoon/<recipe>` and every `ralph up` pulls main, rebuilds from source, and restarts services via t-man. Merging to main IS the deploy; no release tag needed. After merging recipe changes, verify with the service's `/version` — ralph can report ok while an old binary keeps running.
+- **Fleet (ralph):** consuming machines point a `[[recipe_sources]]` stanza at this repo (`ref = "main"`, `update = true`), plus one named `t-man` at mad01/t-man and one named `srtspec` at mad01/srtspec for the recipes the service recipes depend on, and one named `d-man` at mad01/d-man for the `.this` names, so recipes merge as `thismoon/<recipe>` and every `ralph up` pulls main, rebuilds from source, and restarts services via t-man. Merging to main IS the deploy; no release tag needed. After merging recipe changes, verify with the service's `/version`: ralph can report ok while an old binary keeps running.
 - **Artifacts (releases):** the per-component tags/tarballs above serve `go install` and manual downloads; the fleet does not consume them.
 - **Changes that need an action on consuming machines** (a migration, a re-import, a new hook entry in the consuming repo's settings template, an ordered `ralph up`) ship with three things in the same PR. An upgrade note, `docs/upgrade-notes/<id>.yaml`, in the form `docs/upgrade-notes/_header.md` describes: `id`, `date`, `components`, `since`, `title`, `change` (with the PR number), `run` and `verify`. `run` gets a "With ralph:" and a "Without ralph:" part when the steps differ. Each `since` item reads `<component> unreleased` at merge, or `main only` when no component release carries the change. The `upgrade-note` skill walks through it, and `make notes-check` checks the form in CI. The PR never edits `docs/UPGRADING.md`: at every release, a job writes the new versions into the notes, rebuilds the page, and lands any change in a `docs:` PR that merges itself. The same steps in the PR body. A doctor check when the missing action is detectable: the author of the change adds it to the component's own doctor command, in the same PR. A change that breaks a working setup (a renamed or removed config key, command or flag) is a `feat!:` commit, so the component gets a major version. The fleet pulls main without reading release notes, so a CHANGELOG line alone reaches nobody.
 
@@ -163,10 +156,9 @@ report ok while leaving the old binary in place.
 
 The reason for a design decision is written once, in an Architecture
 Decision Record (ADR) at `docs/adr/NNNN-slug.md`. Code, docs and this file
-point at a record as `docs/adr/NNNN`. A record
-under a component's own folder is written with its path from the repo root:
-`tools/suspenders/docs/adr/0001`. A record in another repo is its repo name
-and then `ADR-NNNN`.
+point at a record as `docs/adr/NNNN`. A record in another repo is its repo
+name and then `ADR-NNNN`, such as `belt ADR-0005`. A record marked Retired
+with a new home moved to the repo it names.
 
 - Before you change code, open the record behind any pointer near it
   (`docs/adr/NNNN`, or `ADR-NNNN` in older code), and check `docs/adr/`

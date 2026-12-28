@@ -18,7 +18,6 @@ The docs below are also in one file, [llms-full.txt](https://raw.githubuserconte
 
 ## Services
 
-- [csl](https://raw.githubusercontent.com/mad01/thismoon/main/services/csl/README.md): code search over local git checkouts on a zoekt index (web, CLI, MCP)
 - [deps](https://raw.githubusercontent.com/mad01/thismoon/main/services/deps/README.md): supply-chain scanner that checks dependencies against OSV.dev advisories (web, CLI, MCP)
 - [events](https://raw.githubusercontent.com/mad01/thismoon/main/services/events/README.md): local event and audit log in a JSONL store that readers follow with their own cursor (web, CLI, MCP)
 - [flows](https://raw.githubusercontent.com/mad01/thismoon/main/services/flows/README.md): runs declared workflows that events start: durable runs of commands and named waits (web, CLI)
@@ -29,17 +28,12 @@ The docs below are also in one file, [llms-full.txt](https://raw.githubuserconte
 
 ## Tools
 
-- [belt](https://raw.githubusercontent.com/mad01/thismoon/main/tools/belt/README.md): Claude Code guard and hint hooks that deny risky tool calls and inject context (CLI)
-- [suspenders](https://raw.githubusercontent.com/mad01/thismoon/main/tools/suspenders/README.md): git secret scanner and pre-commit hook orchestrator (CLI)
-- [worklog](https://raw.githubusercontent.com/mad01/thismoon/main/tools/worklog/README.md): resumable cross-session work state, keyed by ticket or topic (CLI, MCP)
 - [agent-sync](https://raw.githubusercontent.com/mad01/thismoon/main/tools/agent-sync/README.md): syncs Claude Code settings, mods, and MCP servers from a data repo onto the machine (CLI)
-- [srtspec](https://raw.githubusercontent.com/mad01/thismoon/main/tools/srtspec/README.md): renders each component's access manifest to the sandbox settings file (CLI)
 
 ## Operating docs
 
 The text each CLI prints with `<bin> docs`, written for an agent that has to run or repair the tool. In the raw file `{{.Bin}}` stands for the binary name, and `{{.BaseURL}}`, `{{.StorePath}}` and `{{.LogPath}}` for values the binary fills in.
 
-- [csl](https://raw.githubusercontent.com/mad01/thismoon/main/services/csl/operating.md): how `csl` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [deps](https://raw.githubusercontent.com/mad01/thismoon/main/services/deps/operating.md): how `deps` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [events](https://raw.githubusercontent.com/mad01/thismoon/main/services/events/operating.md): how `events` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [flows](https://raw.githubusercontent.com/mad01/thismoon/main/services/flows/operating.md): how `flows` runs, where its config and state live, its failure modes and the first moves when it breaks
@@ -47,32 +41,27 @@ The text each CLI prints with `<bin> docs`, written for an agent that has to run
 - [speak](https://raw.githubusercontent.com/mad01/thismoon/main/services/speak/operating.md): how `speak` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [status](https://raw.githubusercontent.com/mad01/thismoon/main/services/status/operating.md): how `status` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [moondb](https://raw.githubusercontent.com/mad01/thismoon/main/services/moondb/operating.md): how `moondb` runs, where its config and state live, its failure modes and the first moves when it breaks
-- [belt](https://raw.githubusercontent.com/mad01/thismoon/main/tools/belt/operating.md): how `belt` runs, where its config and state live, its failure modes and the first moves when it breaks
-- [suspenders](https://raw.githubusercontent.com/mad01/thismoon/main/tools/suspenders/operating.md): how `suspenders` runs, where its config and state live, its failure modes and the first moves when it breaks
-- [worklog](https://raw.githubusercontent.com/mad01/thismoon/main/tools/worklog/operating.md): how `worklog` runs, where its config and state live, its failure modes and the first moves when it breaks
 - [agent-sync](https://raw.githubusercontent.com/mad01/thismoon/main/tools/agent-sync/operating.md): how `agent-sync` runs, where its config and state live, its failure modes and the first moves when it breaks
-- [srtspec](https://raw.githubusercontent.com/mad01/thismoon/main/tools/srtspec/operating.md): how `srtspec` runs, where its config and state live, its failure modes and the first moves when it breaks
 
 ## Skills
 
-- [decision-records](https://raw.githubusercontent.com/mad01/thismoon/main/skills/decision-records/SKILL.md): one record per design decision in docs/adr/, pointed at from code
-- [golang-style](https://raw.githubusercontent.com/mad01/thismoon/main/skills/golang-style/SKILL.md): writing and reviewing idiomatic Go
-- [golang-pro](https://raw.githubusercontent.com/mad01/thismoon/main/skills/golang-pro/SKILL.md): Go concurrency, generics, profiling, and gRPC
-- [handoff](https://raw.githubusercontent.com/mad01/thismoon/main/skills/handoff/SKILL.md): a cold-start document for the next session
-- [loom](https://raw.githubusercontent.com/mad01/thismoon/main/skills/loom/SKILL.md): parallel agent sessions on one repo with git worktrees
 - [present](https://raw.githubusercontent.com/mad01/thismoon/main/skills/present/SKILL.md): builds a briefing page or slide deck
 - [upgrade-note](https://raw.githubusercontent.com/mad01/thismoon/main/skills/upgrade-note/SKILL.md): writes and checks an upgrade note file in docs/upgrade-notes
-- [worklog](https://raw.githubusercontent.com/mad01/thismoon/main/skills/worklog/SKILL.md): saves and resumes work state across sessions
 
-## Mods
+## Promoted to their own repos
 
-- [Mods](https://raw.githubusercontent.com/mad01/thismoon/main/mods/CLAUDE.md): optional Claude Code mods, installed from the `thismoon` plugin marketplace
-- [session-band](https://raw.githubusercontent.com/mad01/thismoon/main/mods/session-band/README.md): a status line under the prompt that counts belt denials this session
-- [humanizer-gate](https://raw.githubusercontent.com/mad01/thismoon/main/mods/humanizer-gate/README.md): runs humanizer detection on prose as it leaves the session, with a hold dialog on pull request bodies and commit messages
-- [panel-policy](https://raw.githubusercontent.com/mad01/thismoon/main/mods/panel-policy/README.md): runs review and verifier subagents on the review model and counts the agents a turn spawns
-- [loom-pane](https://raw.githubusercontent.com/mad01/thismoon/main/mods/loom-pane/README.md): a status line naming the session's loom role, plus guards that keep an owner inside its own worktree
-- [status-table](https://raw.githubusercontent.com/mad01/thismoon/main/mods/status-table/README.md): draws a reply's status block as a table with a mark and a color per row
-- [ask-box](https://raw.githubusercontent.com/mad01/thismoon/main/mods/ask-box/README.md): draws a reply's ask block as a box, so a go-ahead word or an open question stands out
+These started in this repo. Each has its own docs, releases and ralph recipe source.
+
+- [t-man](https://github.com/mad01/t-man): declarative launchd agent and daemon manager; every service recipe here needs it (CLI)
+- [d-man](https://github.com/mad01/d-man): the `.this` front door, managed hosts entries and a reverse proxy (CLI, daemon)
+- [toss-bin](https://github.com/mad01/toss-bin): moves files to a dated trash folder instead of deleting them (CLI)
+- [humanizer](https://github.com/mad01/humanizer): AI-writing detection and voice profiling, with its skill and the humanizer-gate mod (CLI, MCP)
+- [belt](https://github.com/mad01/belt): guard, hint and ledger hooks for agent sessions (CLI)
+- [csl](https://github.com/mad01/code-search-local): code search over local git checkouts (web, CLI, MCP)
+- [suspenders](https://github.com/mad01/suspenders): git secret scanner and pre-commit hook orchestrator (CLI)
+- [worklog](https://github.com/mad01/worklog): resumable cross-session work state, keyed by ticket or topic, with its skill (CLI, MCP)
+- [srtspec](https://github.com/mad01/srtspec): renders access manifests to sandbox settings and ships `srt-run`; every sandboxed service recipe here needs it (CLI)
+- [skills](https://github.com/mad01/skills): the decision-records, golang-pro, golang-style, handoff and loom skills, and five Claude Code mods
 
 ## Optional
 

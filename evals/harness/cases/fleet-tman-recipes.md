@@ -1,17 +1,17 @@
 ---
 id: fleet-tman-recipes
 title: Per-repo counts of files mentioning a term across a fleet
-notes: "Ground truth 2026-10-29: recipe.toml files mentioning t-man are 12 to 14 in thismoon (rg 12, csl 14 after a reindex) and 7 in dotfiles; one private repo has 2. Budgets are estimates; no run of this case has been measured yet."
+notes: "Ground truth 2026-12-28 by grep over the tracked files: recipe.toml files mentioning t-man are 9 in thismoon, counted after belt, csl, srtspec, suspenders and worklog moved to their own repos, and 10 in dotfiles; the repos of csl, d-man, srtspec and t-man have 1 each. Budgets are estimates; no run of this case has been measured yet."
 workspace: repo:thismoon
 timeout: 300
 max_turns: 10
 disallowed_tools: [Edit, Write, NotebookEdit, "Bash(git push:*)"]
 graders:
   - type: regex
-    pattern: '\bthismoon\b[^\n\d]{0,12}\b1[2-4]\b'
+    pattern: '\bthismoon\b[^\n\d]{0,12}\b(9|1[01])\b'
     weight: 2
   - type: regex
-    pattern: '\bdotfiles\b[^\n\d]{0,12}\b7\b'
+    pattern: '\bdotfiles\b[^\n\d]{0,12}\b(9|1[0-2])\b'
     weight: 2
   - type: max_turns
     max: 6

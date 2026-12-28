@@ -4,7 +4,7 @@
 # becomes "<component> X.Y.Z". Run it from the repo root, on the tree the
 # filled notes should land on (main as it is now).
 #
-#   TAGS='{"tools/belt":"belt/v2.21.0"}' RELEASE_REF=<sha> \
+#   TAGS='{"services/events":"events/v2.21.0"}' RELEASE_REF=<sha> \
 #     .github/scripts/notes-fill-released.sh
 #
 # TAGS is the plan job's map of released path to tag; each tag names its
