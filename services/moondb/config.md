@@ -49,11 +49,20 @@ out.
 An unparseable `MOONDB_PORT` warns once on stderr and falls back to the next
 source.
 
-The scorecard reads one loopback service, set by environment only and read
-by `serve`:
+## Environment variables
 
-- `EVENTS_BASE_URL` (default `http://127.0.0.1:7430`): the events service,
-  for the belt hints and the belt ledger.
+Each flag above names its own variable. These have no flag:
+
+- `EVENTS_BASE_URL` (default `http://127.0.0.1:7430`): the events service.
+  `serve` reads the belt hints and the belt ledger from it for the scorecard.
+- `MOONDB_SESSION_TAGS`: comma-separated tags `record` keeps on the session,
+  such as `eval`. A launcher sets it for the sessions it starts. A tag is
+  lowercase letters, digits and dashes; an invalid one is dropped.
+- `MOONDB_HARNESS`: the agent runtime that calls `record`, for one that sends
+  Claude Code's hook payloads, such as `pi`. Unset or unknown means Claude
+  Code.
+- `CLAUDE_CODE_ENTRYPOINT`: set by Claude Code itself. `record` keeps it as
+  the way the session was started, such as `cli` or `sdk-cli`.
 
 ## Config file keys
 

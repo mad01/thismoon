@@ -5,7 +5,7 @@ where it runs, and a config directory that declares what it runs. serve
 reads the config directory once, when it starts. A change takes effect at
 the next start of `flows serve`.
 
-## Flags and environment variables
+## Environment variables and flags
 
 Persistent flags, accepted by every subcommand:
 
@@ -28,7 +28,7 @@ shell, so nothing expands it before flows sees it).
 serve listens on `127.0.0.1` only. The run commands reach it at
 `http://localhost:<port>`.
 
-## The config directory
+## Where config lives
 
 ```
 ~/.config/flows/
@@ -785,6 +785,19 @@ command. `recipes/flows/CLAUDE.md` gives the PATH the recipe hands serve
 and the `env PATH=... flows doctor` line that checks with it. A running
 serve keeps the config it started with until you restart it.
 
-[A first workflow](README.md#a-first-workflow) in the README is a full
-example: a workflow file, a step script, and one run from start to the
-event it emits.
+## Example
+
+`~/.config/flows/workflows/disk.toml`, which looks at the disk each morning:
+
+```toml
+[workflow.disk]
+schedule = { daily = "07:30" }
+
+[[workflow.disk.step]]
+name = "usage"
+run  = ["df", "-h", "/"]
+```
+
+[A first workflow](README.md#a-first-workflow) in the README goes further:
+a workflow file, a step script, and one run from start to the event it
+emits.
