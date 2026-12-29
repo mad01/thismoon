@@ -189,6 +189,12 @@ boundary (`["--name two", "words"]` to `["--name", "two words"]`): get
 prints the arguments joined by spaces, so both read the same. Run
 `claude mcp remove --scope user <name>`, then sync to add it again.
 
+## version skew
+
+Nothing runs between commands, so the only skew is a stale binary:
+`{{.Bin}} version -o json` reports the installed build. A new build is in
+use from the next run, with nothing to restart.
+
 ## first moves
 
 1. `{{.Bin}} doctor` (config valid, data readable, live writable, claude on PATH)
