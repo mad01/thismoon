@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/mad01/thismoon/kit/agentdoc/agentcli"
-	"github.com/mad01/thismoon/kit/doctor"
+	"github.com/mad01/moon-kit/agentdoc/agentcli"
+	"github.com/mad01/moon-kit/doctor"
 	"github.com/mad01/thismoon/services/events"
 )
 

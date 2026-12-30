@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mad01/thismoon/kit/agentdoc/agentcli"
-	"github.com/mad01/thismoon/kit/doctor"
+	"github.com/mad01/moon-kit/agentdoc/agentcli"
+	"github.com/mad01/moon-kit/doctor"
 	deps "github.com/mad01/thismoon/services/deps"
 	"github.com/mad01/thismoon/services/deps/internal/store"
 )

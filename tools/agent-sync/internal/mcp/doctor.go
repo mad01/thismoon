@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/mad01/thismoon/kit/doctor"
+	"github.com/mad01/moon-kit/doctor"
 	"github.com/mad01/thismoon/tools/agent-sync/internal/config"
 	"github.com/mad01/thismoon/tools/agent-sync/internal/gate"
 )

@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/mad01/thismoon/kit/timespan"
+	"github.com/mad01/moon-kit/timespan"
 	"github.com/mad01/thismoon/services/moondb/internal/query"
 	"github.com/mad01/thismoon/services/moondb/internal/store"
 	"github.com/mad01/thismoon/services/moondb/internal/trace"
@@ -313,7 +313,7 @@ func parseBool(q url.Values, name string) (bool, error) {
 }
 
 // ParseSince reads a lower time bound in the fleet's shared grammar
-// (kit/timespan): an RFC 3339 time, or a positive span before now such as
+// (moon-kit/timespan): an RFC 3339 time, or a positive span before now such as
 // 90m, 24h or 7d. Empty means no bound.
 func ParseSince(raw string, now time.Time) (time.Time, error) {
 	t, err := timespan.Since(raw, now)

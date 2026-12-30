@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mad01/thismoon/kit/progstatus"
+	"github.com/mad01/moon-kit/progstatus"
 	"github.com/mad01/thismoon/services/deps/internal/api"
 	"github.com/mad01/thismoon/services/deps/internal/client"
 	"github.com/mad01/thismoon/services/deps/internal/store"

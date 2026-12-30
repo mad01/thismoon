@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/agentdoc"
+	"github.com/mad01/moon-kit/agentdoc"
+	"github.com/mad01/moon-kit/buildinfo"
 
 	"github.com/mad01/thismoon/services/moondb"
 	"github.com/mad01/thismoon/services/moondb/internal/query"
@@ -222,7 +222,7 @@ func (c *Client) Chunk(ctx context.Context, sha string) ([]byte, error) {
 }
 
 // Health reports whether serve answers and its store answers Ping. Its
-// signature fits a kit/doctor Check's Run.
+// signature fits a moon-kit/doctor Check's Run.
 func (c *Client) Health(ctx context.Context) error {
 	_, err := c.get(ctx, c.http, "/healthz", nil)
 	return err

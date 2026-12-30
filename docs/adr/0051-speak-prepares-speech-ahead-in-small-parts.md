@@ -76,8 +76,9 @@ alternatives were not recorded.
   client gives up. A 10-second probe (doctor, `/enginez`) has no room for a
   retry, so it never retries.
 - None of these limits is configurable.
-- `webkit/src/sentences.ts` mirrors the ramps in `internal/chunk` for the
-  browser player, and the two change together.
+- `src/sentences.ts` in [moon-webkit](https://github.com/mad01/moon-webkit)
+  mirrors the ramps in `internal/chunk` for the browser player. A change to
+  one needs the same change in the other.
 - The numbers were measured on Gemini 3.1 Flash TTS (preview) through
   OpenRouter. What would make the decision worth revisiting was not
   recorded.

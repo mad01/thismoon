@@ -25,10 +25,10 @@ const goListStream = `{
 	"Indirect": true
 }
 {
-	"Path": "github.com/mad01/thismoon/webkit",
+	"Path": "github.com/mad01/moon-webkit",
 	"Version": "v0.1.0",
 	"Replace": {
-		"Path": "../webkit",
+		"Path": "../moon-webkit",
 		"Version": ""
 	}
 }`
@@ -74,7 +74,7 @@ func TestParseGoList(t *testing.T) {
 		t.Error("asm should be indirect")
 	}
 
-	if _, ok := byName["github.com/mad01/thismoon/webkit"]; ok {
+	if _, ok := byName["github.com/mad01/moon-webkit"]; ok {
 		t.Error("locally-replaced module (no version) should be dropped")
 	}
 	if _, ok := byName["github.com/mad01/thismoon/services/deps"]; ok {
@@ -106,8 +106,8 @@ const goListDepsStream = `{
 	"Module": { "Path": "github.com/spf13/cobra" }
 }
 {
-	"ImportPath": "github.com/mad01/thismoon/webkit",
-	"Module": { "Path": "github.com/mad01/thismoon/webkit", "Replace": { "Path": "../webkit" } }
+	"ImportPath": "github.com/mad01/moon-webkit",
+	"Module": { "Path": "github.com/mad01/moon-webkit", "Replace": { "Path": "../moon-webkit" } }
 }`
 
 func TestParseGoListDeps(t *testing.T) {
@@ -118,10 +118,10 @@ func TestParseGoListDeps(t *testing.T) {
 	if _, want := set["github.com/spf13/cobra"]; !want {
 		t.Error("cobra should be in the import set")
 	}
-	if _, want := set["github.com/mad01/thismoon/webkit"]; !want {
+	if _, want := set["github.com/mad01/moon-webkit"]; !want {
 		t.Error("replaced module original path should be in the import set")
 	}
-	if _, want := set["../webkit"]; !want {
+	if _, want := set["../moon-webkit"]; !want {
 		t.Error("replaced module replacement path should be in the import set")
 	}
 	if _, in := set[""]; in {

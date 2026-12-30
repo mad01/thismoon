@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/mad01/thismoon/kit/agentdoc"
+	"github.com/mad01/moon-kit/agentdoc"
 	agentsync "github.com/mad01/thismoon/tools/agent-sync"
 	"github.com/mad01/thismoon/tools/agent-sync/internal/apply"
 	"github.com/mad01/thismoon/tools/agent-sync/internal/config"

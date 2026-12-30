@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mad01/thismoon/kit/repofind"
+	"github.com/mad01/moon-kit/repofind"
 )
 
 // Profiles pick what a case run has for code search. full is the user's

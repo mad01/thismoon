@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mad01/thismoon/kit/timespan"
+	"github.com/mad01/moon-kit/timespan"
 	"github.com/mad01/thismoon/services/events/internal/client"
 )
 

@@ -11,8 +11,8 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mad01/thismoon/kit/doctor"
-	"github.com/mad01/thismoon/kit/timespan"
+	"github.com/mad01/moon-kit/doctor"
+	"github.com/mad01/moon-kit/timespan"
 	"github.com/mad01/thismoon/services/events/internal/client"
 	"github.com/mad01/thismoon/services/events/internal/event"
 )

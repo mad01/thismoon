@@ -74,7 +74,7 @@ wires to a flag; callers only ever see their built-in defaults:
   and crash-loop detection. The post is best-effort and fire-and-forget: if
   the events service is down or `EVENTS_BASE_URL` points nowhere, the event
   is dropped silently and status keeps running. Read by the shared
-  `kit/notify` package, not exposed as a flag.
+  `moon-kit/notify` package, not exposed as a flag.
 
 ## Example
 

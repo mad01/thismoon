@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 )
 
 // The reasons Wait returns.

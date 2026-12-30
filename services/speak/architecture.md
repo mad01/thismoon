@@ -41,7 +41,7 @@ internal/playback/   afplay engine: sessions, flock, part prefetch,
 internal/mcpserver/  go-sdk MCP server: the 8 speak_* tools over playback
 ```
 
-`internal/web` mounts the in-module webkit Go package with
+`internal/web` mounts the shared moon-webkit Go package with
 `webkit.Mount(mux)`; `index.html` carries the `<wk-header>` and the landing
 page's own layout. The reading UI, webkit's `<wk-read-aloud>` in prepared
 mode, is mounted by present and talks to the document routes here.
@@ -109,7 +109,7 @@ keep working while a page from the internet cannot start a synthesis.
 
 Every outcome feeds one `tts.Health`. A failure is answered with a JSON
 error body naming the reason and emits an `error` event through
-`kit/notify`. `GET /enginez` reports that health, running a test synthesis
+`moon-kit/notify`. `GET /enginez` reports that health, running a test synthesis
 when nothing fresh is recorded. `GET /healthz` proves only that serve is up.
 
 MCP path: `speak_text`/`speak_file` extract plain text from the input and

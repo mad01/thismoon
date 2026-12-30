@@ -8,9 +8,11 @@ hardware. Those run in a throwaway VM via
 [Apple container](https://github.com/apple/container), and only the named
 artifacts come back out.
 
-Reference implementation: [`webkit/Makefile`](../webkit/Makefile). Its
-`make build` runs `npm ci` and `npm run build` inside a container and copies
-the built files into `dist/`.
+Reference implementation: the
+[`Makefile`](https://github.com/mad01/moon-webkit/blob/main/Makefile) of
+moon-webkit, the web UI kit the services import. Its `make build` runs
+`npm ci` and `npm run build` inside a container and copies the built files
+into `dist/`.
 
 ## When a container is the right tool
 
@@ -25,8 +27,8 @@ Use a container VM when all of these hold:
 - Its output is a set of files. Builds produce artifacts; services hold
   ports and state, which is t-man and srt territory.
 
-The two tools compose: webkit's `dist/` is built in a container, while the
-runtime processes that serve it run under srt.
+The two tools compose: moon-webkit's `dist/` is built in a container, while
+the runtime processes that serve it run under srt.
 
 ## The extraction pattern
 
@@ -94,6 +96,6 @@ machine:
   `container system start --enable-kernel-install` does it
   non-interactively.
 
-Without the runtime, `make build` in webkit isn't available and only the
+Without the runtime, `make build` in moon-webkit isn't available and only the
 unsandboxed `build-local` path works. Install the pkg rather than getting
 comfortable with the fallback.

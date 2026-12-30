@@ -2,7 +2,7 @@
 
 Go CLI and HTTP server. flows runs workflows declared in config files:
 durable runs of commands and named waits, started by events from the
-events service's feed or by a schedule, on top of `kit/workflow`. One
+events service's feed or by a schedule, on top of `moon-kit/workflow`. One
 `flows serve` owns the state directory; every other command is an HTTP
 client of it. The shape (config-declared steps that are commands, one
 engine per workflow, a feed reader with its own cursor, a scheduler that
@@ -102,7 +102,7 @@ flows/
   complete. Loosen one only with a change to the record (`docs/adr/0063`).
 - **The limiter saves before it grants.** A try is counted in
   `limits.json` before it runs; a failed save holds the try.
-- **emit reads kit/notify's error text.** `refusedPrefix` in
+- **emit reads moon-kit/notify's error text.** `refusedPrefix` in
   `app/emit.go` parses the status out of `notify.Send`'s error;
   `TestRefusedStatusReadsNotifySend` pins it.
 
@@ -110,10 +110,10 @@ flows/
 
 - Port 7434 (`--port`, env `FLOWS_PORT`), bound to 127.0.0.1 only.
 - State: `--state-dir`, env `FLOWS_STATE_DIR`, else `$XDG_STATE_HOME/flows`,
-  else `~/.local/state/flows` (`kit/confdir`).
+  else `~/.local/state/flows` (`moon-kit/confdir`).
 - Config: `--config`, else `$XDG_CONFIG_HOME/flows`, else `~/.config/flows`.
 - `events_url` from `config.toml`, else `EVENTS_BASE_URL`, else
-  `http://127.0.0.1:7430` (`kit/notify`).
+  `http://127.0.0.1:7430` (`moon-kit/notify`).
 - Step defaults in `config/config.go`: 3 tries, backoff 10s then 1m, a
   30m timeout; `workers` 1; `prune_after` 336h.
 
@@ -180,5 +180,5 @@ changes the doc that lists it in the same change.
   workflow, and may call any service that listens on this machine
   (`docs/adr/0063`).
 - **Version probe.** `GET /version` and `flows version -o json` both
-  return the shared four-key object from `github.com/mad01/thismoon/buildinfo`;
+  return the shared four-key object from `github.com/mad01/moon-kit/buildinfo`;
   plain `flows version` stays a bare token.

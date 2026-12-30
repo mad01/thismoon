@@ -20,7 +20,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/gobwas/glob"
 
-	"github.com/mad01/thismoon/kit/confdir"
+	"github.com/mad01/moon-kit/confdir"
 )
 
 // FileName is the discovery config's name inside the deps config directory.

@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/cobratest"
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/cobratest"
+	"github.com/mad01/moon-kit/workflow"
 	"github.com/mad01/thismoon/services/flows/internal/app"
 	"github.com/mad01/thismoon/services/flows/internal/app/apptest"
 	"github.com/mad01/thismoon/services/flows/internal/client"

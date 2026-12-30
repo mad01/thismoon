@@ -31,3 +31,9 @@ The Go module has a tag of its own beside the component tags: `vX.Y.Z` with
 no prefix, the version other repos pin this module at. A workflow cuts it,
 not release-please, and it gets no GitHub Release and no artifact. ADR-0065
 has the rule and the reason.
+
+## Amendment (2026-12-30)
+
+The module tag ended when the shared packages moved to repos of their own.
+The workflow is gone, and `v0.1.0` is the only module tag it cut. ADR-0065
+is retired. The component tags are the only tags this repo cuts now.

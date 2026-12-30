@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mad01/thismoon/kit/confdir"
-	"github.com/mad01/thismoon/kit/envdefault"
+	"github.com/mad01/moon-kit/confdir"
+	"github.com/mad01/moon-kit/envdefault"
 	"github.com/mad01/thismoon/services/moondb"
 )
 

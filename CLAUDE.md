@@ -1,6 +1,6 @@
 # CLAUDE.md - thismoon
 
-Monorepo for the `*.this` platform: local web services, CLI tools, the shared webkit package, and their ralph recipes. A macOS-first local development toolbox: every service is a web UI + CLI for the human and (where it makes sense) an MCP server for agents, all on local data. A tool starts here, and when it is mature, or relevant on its own, it is promoted to a stand-alone repo (README, "Tools promoted out of the monorepo"). Public under the BSD-3-Clause LICENSE.
+Monorepo for the `*.this` platform: local web services, CLI tools, and their ralph recipes. A macOS-first local development toolbox: every service is a web UI + CLI for the human and (where it makes sense) an MCP server for agents, all on local data. A tool starts here, and when it is mature, or relevant on its own, it is promoted to a stand-alone repo (README, "Tools promoted out of the monorepo"). Public under the BSD-3-Clause LICENSE.
 
 ## Quick reference
 
@@ -20,11 +20,10 @@ Monorepo for the `*.this` platform: local web services, CLI tools, the shared we
 services/    *.this local web services (one directory per service; present also
              runs as a shared instance in Kubernetes)
 tools/       CLI tools installed to the local bin
-webkit/      shared Go web UI package (in-module, no separate versioning)
-kit/         shared Go packages for cross-tool functionality (one subpackage
-             per concern, e.g. kit/repofind for git repo discovery)
-buildinfo/   shared build-metadata package (ldflags targets, /version handler)
-buildinfo.mk Makefile fragment every component includes to inject it
+internal/repocheck/ tests that gate the repo as a whole: decision record
+             pointers and tracker IDs
+buildinfo.mk Makefile fragment every component includes to link in its build
+             metadata
 recipes/     ralph recipes, consumed remotely via [[recipe_sources]];
              recipes/lib holds shell helpers the launchers source (no
              recipe.toml, so ralph never loads it as a recipe)
@@ -70,7 +69,8 @@ docs/CONTAINER-BUILDS.md package-manager build steps (npm, pip, gem) in a throwa
 - Code imported from another repo comes in clean (no git history); the import commit message records the source repo and SHA it came from (docs/adr/0001).
 - Recipes under `recipes/` must use absolute or `~`-prefixed `working_dir` in builds/packages — ralph resolves remote recipe paths against its sources cache, not the consuming machine's checkout.
 - Recipes are the **public layer** only: portable build/install, t-man-guarded hooks, skills. Machine-private wiring (`[[recipe_sources]]` pins, MCP registration, host enables, env/secrets, config overlays) lives in the consuming repo as companion recipes. Hard `depends_on` on the platform foundations t-man, d-man and srtspec is allowed; on anything else cross-source deps are banned. All three ship with their recipes from their own repos, mad01/t-man, mad01/d-man and mad01/srtspec, so every `packages.t_man`, `packages.srtspec` and `builds.srtspec_chmod_srt_run` dependency here crosses sources. See docs/adr/0006.
-- Claude Code mods, belt, csl, suspenders, worklog, srtspec and most skills moved out of this repo; the README section "Tools promoted out of the monorepo" lists each one and its repo. Change them there. The moved tools compile against `kit/` and `webkit/` here at a version pinned in their own `go.mod`, so a `kit/` package with no importer in this repo can still have one there. Search their repos before you remove or change an exported name.
+- Claude Code mods, belt, csl, suspenders, worklog, srtspec and most skills moved out of this repo; the README section "Tools promoted out of the monorepo" lists each one and its repo. Change them there.
+- The shared Go packages live in two repos of their own, pinned in the root `go.mod`: [mad01/moon-kit](https://github.com/mad01/moon-kit) (config directories, doctor, build metadata, workflows and more, one package per concern) and [mad01/moon-webkit](https://github.com/mad01/moon-webkit) (the web UI kit, package name `webkit`). Change a shared package there: it gets a release, and a `go.mod` bump brings it here. To try the change here first, point a `replace` line in `go.mod` at your checkout, and take it out before the merge: `go install` refuses a module that has one.
 - Every change lands through a PR: branch, push, PR, CI green, merge. For CI green, wait on the `ci-ok` job's conclusion, not the full check list: `gh pr checks --watch` can exit before the matrix jobs register. Never push to main directly; a GitHub ruleset and belt's `git-push-main` guard both refuse it, and merging to main is the deploy (ralph pulls main on every `ralph up`).
 - Stores are plain JSON or JSONL files: single-writer serve, full state in memory, atomic temp-and-rename saves. An embedded database solves nothing the fleet has and costs git-diffable files you can read with cat and jq; bbolt was assessed and declined in 2026-07. Revisit only if a store outgrows memory, such as an unbounded events history. When several services need the same load and save code, share a package instead.
 - Discovery surfaces stay in step with the code. Three places tell search engines and agents what the repo holds:
@@ -103,7 +103,6 @@ Full reference: `docs/RELEASING.md`. The short version for working here:
 - Merge with squash. A PR whose commits bump different components by different types lands with a rebase merge, so release-please reads each commit with its own files; merge commits are off.
 - The workflow authenticates with a token minted from the `mad01-release-please` GitHub App (secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` in the `release` environment, via actions/create-github-app-token). "Error adding to tree" or a missing release PR usually means the App lost Contents or Pull requests write access on this repo. Or the private-key secret no longer matches the App.
 - New component → must be added to `release-please-config.json` and to `llms.txt`; CI fails the PR otherwise.
-- The Go module has a version of its own for the repos that import `kit/`, `buildinfo/` and `webkit/`: the module tag, `vX.Y.Z` with no prefix. `.github/workflows/module-tag.yml` cuts it on a push to main that changes those packages or `go.mod`, and release-please never sees it. A `feat` or breaking commit there moves the minor version, anything else the patch version. Leave the tagging to the workflow: a module tag is for good, and the tag ruleset refuses to move or delete one (docs/adr/0065).
 
 ## Shipping a change to machines
 
@@ -125,10 +124,10 @@ in order; each step earned its place:
    import commit message records the source repo and SHA.
 2. **Fold into the module.** Delete the imported `go.mod`/`go.sum`, rewrite
    module paths to `github.com/mad01/thismoon/...`, switch webkit imports to
-   the in-module package.
+   `github.com/mad01/moon-webkit`.
 3. **Drop webkit versioning.** Delete `webkit_version.go`, remove the `webkit`
-   field from `/version`, delete the `update-webkit` Makefile target — there is
-   no pin here, the service compiles against the webkit committed beside it.
+   field from `/version`, delete the `update-webkit` Makefile target. The root
+   `go.mod` holds the one webkit pin, for every service.
 4. **Rewrite docs.** `service-info.yaml` gets `spec.system: thismoon`. Strip
    pin/bump language from the service CLAUDE.md; scan for names and hosts that
    must not appear in a public repo (help text and code comments too, not just
@@ -171,14 +170,14 @@ with a new home moved to the repo it names.
   would repeat, or a decision that is hard to reverse, surprising and a
   real trade-off, gets a record. A short reason for one spot stays a
   comment.
-- `go test ./kit/adrcheck/` fails on a pointer with no record and on a record
-  with no pointer. Run it with the tests.
+- `go test ./internal/repocheck/` fails on a pointer with no record and on a
+  record with no pointer. Run it with the tests.
 
 ## Comments
 
 Three checks keep comments honest, so there is no rule here to remember:
 
-- `go test ./kit/ticketcheck/` fails on a private tracker ID in a Go comment
+- `go test ./internal/repocheck/` fails on a private tracker ID in a Go comment
   or a markdown file. Say what the ID stood for, or name the public pull
   request.
 - Lint fails on a `TODO`, `FIXME` or `HACK` comment. Fix the code, or file

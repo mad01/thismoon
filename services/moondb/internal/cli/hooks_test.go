@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/kit/doctor"
+	"github.com/mad01/moon-kit/doctor"
 )
 
 // wiredSettings is the hook wiring config.md documents, with the binary

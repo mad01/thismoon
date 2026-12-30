@@ -10,8 +10,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mad01/thismoon/kit/agentdoc"
-	"github.com/mad01/thismoon/kit/doctor"
+	"github.com/mad01/moon-kit/agentdoc"
+	"github.com/mad01/moon-kit/doctor"
 	"github.com/mad01/thismoon/services/events"
 	"github.com/mad01/thismoon/services/events/internal/client"
 )

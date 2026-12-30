@@ -1,5 +1,7 @@
 # Shared build metadata for thismoon components, injected into the
-# github.com/mad01/thismoon/buildinfo package at link time.
+# github.com/mad01/moon-kit/buildinfo package at link time. That package is a
+# module dependency; -X sets it by import path. A wrong path sets nothing and
+# reports no error.
 #
 # Include it from a component Makefile after setting COMPONENT (the name the
 # component's release tags are prefixed with), then link with the flags:
@@ -21,7 +23,7 @@ ifndef COMPONENT
 $(error COMPONENT must be set before including buildinfo.mk)
 endif
 
-BUILDINFO_PKG := github.com/mad01/thismoon/buildinfo
+BUILDINFO_PKG := github.com/mad01/moon-kit/buildinfo
 
 GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo "dev")
 GIT_SHA    := $(shell git rev-parse HEAD 2>/dev/null)

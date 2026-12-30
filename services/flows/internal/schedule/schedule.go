@@ -105,7 +105,7 @@ func (s Spec) Next(now time.Time, loc *time.Location) time.Time {
 
 // Key returns the run key of the firing at: KeyPrefix and its UTC instant
 // to the minute, at-2026-12-12-0630z. The run id is <workflow>.<key>, which
-// kit/workflow takes, since the key is lower case and 19 characters long.
+// moon-kit/workflow takes, since the key is lower case and 19 characters long.
 func Key(at time.Time) string {
 	return KeyPrefix + at.UTC().Format(keyLayout) + keyEnd
 }

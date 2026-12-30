@@ -8,7 +8,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mad01/thismoon/kit/doctor"
+	"github.com/mad01/moon-kit/doctor"
 	"github.com/mad01/thismoon/services/speak/internal/playback"
 	"github.com/mad01/thismoon/services/speak/internal/provider"
 )

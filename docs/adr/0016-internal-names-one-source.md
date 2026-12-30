@@ -1,11 +1,18 @@
 # ADR-0016: the internal-name lists have one source both guard tools include
 
 **Date:** 2026-09-09
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-30
 
 **Scope:** `tools/belt`, `tools/suspenders`, `kit/internalnames`. Decided
 after a five-reviewer panel on belt's guard structure and its consuming
 configs.
+
+**Amended 2026-12-30:** all three moved out: belt to
+[mad01/belt](https://github.com/mad01/belt), suspenders to
+[mad01/suspenders](https://github.com/mad01/suspenders), and the parser to
+[mad01/moon-kit](https://github.com/mad01/moon-kit). The record stays here,
+since the rule spans the three repos. In this repo it governs the names file
+that `examples/dotfiles/recipes/claude-hooks` installs for both tools.
 
 ## Context
 
@@ -51,7 +58,7 @@ the file, suspenders fails to load. An absent `include` key means no
 includes, not a fallback. Both doctors print each named file with its status
 and counts.
 
-One parser, `kit/internalnames`, reads the file for both tools, so the
+One parser, `moon-kit/internalnames`, reads the file for both tools, so the
 format has one implementation and ADR-0010's "shared code" clause holds.
 suspenders gains `allow_phrases` in the same change so every reader honors
 every key in the shared file.

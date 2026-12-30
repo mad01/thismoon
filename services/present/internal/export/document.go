@@ -11,9 +11,9 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/mad01/moon-webkit"
 	"github.com/mad01/thismoon/services/present/internal/server"
 	"github.com/mad01/thismoon/services/present/internal/store"
-	"github.com/mad01/thismoon/webkit"
 )
 
 // documentSrc is the exported file's skeleton. It is a text template: every

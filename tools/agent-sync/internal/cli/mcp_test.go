@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/kit/firstlaunchtest"
+	"github.com/mad01/moon-kit/firstlaunchtest"
 )
 
 // mcpCasesDir holds one directory per scenario: case.json (the steps, what

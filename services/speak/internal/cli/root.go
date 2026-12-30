@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/confdir"
-	"github.com/mad01/thismoon/kit/envdefault"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/confdir"
+	"github.com/mad01/moon-kit/envdefault"
 	speak "github.com/mad01/thismoon/services/speak"
 	"github.com/mad01/thismoon/services/speak/internal/web"
 )

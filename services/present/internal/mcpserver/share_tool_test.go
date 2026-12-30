@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/mcptest"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/mcptest"
 	"github.com/mad01/thismoon/services/present/internal/author"
 	"github.com/mad01/thismoon/services/present/internal/server"
 	"github.com/mad01/thismoon/services/present/internal/sharedclient"

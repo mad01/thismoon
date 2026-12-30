@@ -182,15 +182,16 @@ Each tool reads only its own config (docs/adr/0010), but the two
 internal-name sections share one shape and one derivation. Both build the
 blocked set from your checkouts rather than enumerating names in a file (a
 list of internal names would itself be the leak). So identical config blocks
-produce identical block lists. belt is the early, agent-only layer;
-suspenders is the backstop that also covers you. Two things to know going
-in: belt's hooks do nothing until your settings register them (step 6
-above). Both name guards ship with nothing to match until you configure
-their sections: belt's `internal_names` and suspenders' `guard:`. Both
-layers also ship a documented escape ladder (override switches, allowlists,
-per-repo files, kill switches) in the two references above. That is because
-a guard you cannot get past when it is wrong teaches you to bypass the right
-blocks too.
+produce identical block lists. The extra words and the allowlist can sit in
+one names file that both configs include (docs/adr/0016). belt is the early,
+agent-only layer; suspenders is the backstop that also covers you. Two
+things to know going in: belt's hooks do nothing until your settings
+register them (step 6 above). Both name guards ship with nothing to match
+until you configure their sections: belt's `internal_names` and suspenders'
+`guard:`. Both layers also ship a documented escape ladder (override
+switches, allowlists, per-repo files, kill switches) in the two references
+above. That is because a guard you cannot get past when it is wrong teaches
+you to bypass the right blocks too.
 
 ## The memory stack
 

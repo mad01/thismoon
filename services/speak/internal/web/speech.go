@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mad01/thismoon/kit/notify"
+	"github.com/mad01/moon-kit/notify"
 	"github.com/mad01/thismoon/services/speak/internal/audiocache"
 	"github.com/mad01/thismoon/services/speak/internal/tts"
 )

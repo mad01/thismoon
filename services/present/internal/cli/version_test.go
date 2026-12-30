@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/moon-kit/buildinfo"
 )
 
 func TestVersionText(t *testing.T) {

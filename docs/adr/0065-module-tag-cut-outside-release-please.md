@@ -1,7 +1,15 @@
 # ADR-0065: The Go module gets a tag of its own, cut by a workflow and not by release-please
 
 **Date:** 2026-12-28
-**Status:** Accepted
+**Status:** Retired
+
+The shared packages left this repository for modules of their own,
+[mad01/moon-kit](https://github.com/mad01/moon-kit) and
+[mad01/moon-webkit](https://github.com/mad01/moon-webkit), and each repo cuts its own
+versions. Nothing here is left for another repo to import, so the workflow and
+its script are gone and no module tag is cut any more. The only one ever cut,
+`v0.1.0`, stays, since a tag is for good. So `go install <package>@latest`
+keeps building `v0.1.0`, and the docs still say `@main`.
 
 **Scope:** `.github/workflows/module-tag.yml`, `.github/scripts/module-tag.sh`,
 and the version other repos pin `github.com/mad01/thismoon` at. Extends

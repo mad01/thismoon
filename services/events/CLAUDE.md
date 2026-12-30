@@ -44,7 +44,7 @@ file locks.
 Producers reach serve three ways: the `events` CLI (`events emit`), the
 `events_emit` MCP tool, or a direct `POST /api/events`. That's the path other
 tools in this repo use, since they can't import this module's `internal/`
-packages across component boundaries. Go code posts through `kit/notify`: the
+packages across component boundaries. Go code posts through `moon-kit/notify`: the
 Emit functions drop a failure, `Send` returns it, and `notify.Event` carries
 the optional `Kind`, `Key` and `Data`. `Emit`, `EmitSync` and
 `EmitSyncWithin` take a whole `notify.Event`; the `EmitEvent` forms take
@@ -108,7 +108,7 @@ Event{ ID, Time, Source, Component, Level, Kind, Key, Title, Message, Tags, Data
   `demo.done`: 1 to 64 of `a-z`, `0-9`, `.`, `_`, `-`, starting with a letter
   or digit. Only events with a kind reach the feed.
 - `Key` (optional) names one event: 1 to 128 of the same characters, so a key
-  can be part of a `kit/workflow` run id. A value outside either pattern is a
+  can be part of a `moon-kit/workflow` run id. A value outside either pattern is a
   400, never rewritten.
 - A source holds one event per key. A second post with the same source and
   key records nothing and answers 200 `{"id":"<first id>","duplicate":true}`.
@@ -134,7 +134,7 @@ make test     # go test ./...  (hermetic: t.TempDir + injected clock, never touc
 ## HTTP API
 
 - `GET  /`              : webkit-chromed, client-rendered timeline (newest-first; live-tailing; infinite scroll)
-- `GET  /api/events[?source=&level=&kind=&q=&since=&after_id=&before=&limit=]` : JSON array, newest-first. `kind` is an exact match; events with no kind never match it. `since` is a time window in the grammar moondb uses (`kit/timespan`: a span before now such as `90m`, `24h`, `7d`, or an RFC 3339 time). It keeps events stamped at or after it. `after_id`/`before` are exclusive ID cursors: newer-than for tailing, older-than for paging. A `since` that is an event id is read as `after_id`, so pollers written before `after_id` existed keep working. A value of the wrong shape is a 400 whose message names the parameter that fits.
+- `GET  /api/events[?source=&level=&kind=&q=&since=&after_id=&before=&limit=]` : JSON array, newest-first. `kind` is an exact match; events with no kind never match it. `since` is a time window in the grammar moondb uses (`moon-kit/timespan`: a span before now such as `90m`, `24h`, `7d`, or an RFC 3339 time). It keeps events stamped at or after it. `after_id`/`before` are exclusive ID cursors: newer-than for tailing, older-than for paging. A `since` that is an event id is read as `after_id`, so pollers written before `after_id` existed keep working. A value of the wrong shape is a 400 whose message names the parameter that fits.
 - `POST /api/events`    : emit one event (JSON body with `Content-Type: application/json`, else 415). It answers 201 `{"id":"…"}` for a new event, and 200 `{"id":"…","duplicate":true}` when the source already holds the key. A refused event is a 400 and a body over 512 KiB a 413. A fault of the store is a 500, and a retry with a key is safe. A failed append takes its line back out of the file. If that fails too, the event stays stored, so the producer sees 500 and a keyed retry gets the duplicate answer.
 - `GET  /api/feed[?after=&limit=&wait=]` : `{"events":[…],"cursor":"<id>","gap":false}`, the stream readers follow. `events` holds only events with a kind and an id above `after`, oldest first across all sources. `after` is empty (from the oldest event held), an event id, or `head`: no events and the cursor at the newest id, where a new reader starts. `limit` is 1 to 1000, default 200, never above `--global-cap`. `cursor` is the `after` to pass next. On a full page it is the last event's id. Otherwise it is the newest id the store has stamped, so a cursor stays fresh on a quiet stream, or `after` on an empty store. `wait` (a Go duration up to `60s`) holds a read that has nothing to return until an event with a kind is stored; a plain event does not wake it. At the wait limit it returns no events and a fresh cursor, and at shutdown it returns at once. A value of the wrong shape is a 400 naming the parameter.
   - Delivery is at least once: a reader saves the cursor after it handles a page, and handles a repeat.
@@ -198,7 +198,7 @@ leaked before the `testing.Testing()` guards existed). `events purge --source X
   `{id, duplicate?, url}`: records an event; `source` and `title` are
   required. On a repeat of a source and key, `id` is the held event's and
   `duplicate` is true.
-- `events_doctor()` → the `kit/doctor` report: run the same checks as `events
+- `events_doctor()` → the `moon-kit/doctor` report: run the same checks as `events
   doctor` (serve reachable, store readable, no version skew) and return them as
   JSON. It's for a client that can call a tool but has no shell.
 - No `events_purge` tool. Purge is deliberately CLI + API only, so deletion
@@ -212,16 +212,15 @@ human can open to see the timeline.
 
 The web page chrome (`<wk-header>` + theme/font/size controls) and components
 (`<wk-card>`, `<wk-badge>`, `<wk-search>`, `<wk-seg>`, `<wk-page-header>`) come
-from the in-module package **`github.com/mad01/thismoon/webkit`**, mounted at
+from the shared package **`github.com/mad01/moon-webkit`**, mounted at
 `GET /webkit/` via `webkit.Mount(mux)`. events is a webkit consumer like the
-other services in this repo. There is no pin or bump step: the binary compiles
-against the webkit committed alongside it, so a webkit change ships at the next
-build.
+other services in this repo. The root `go.mod` pins the version for all of
+them, and a bump there ships at the next build.
 
 ### How webkit is mounted
 
 ```go
-import "github.com/mad01/thismoon/webkit"
+import "github.com/mad01/moon-webkit"
 webkit.Mount(mux) // mux.Handle("GET /webkit/", webkit.Handler()) - serves webkit.css/.js + /webkit/boot.js + /webkit/version
 ```
 
@@ -258,7 +257,7 @@ controls manually.
 
 ### Version check
 
-`GET /webkit/version` → `{"module":"github.com/mad01/thismoon/webkit","version":"<hash>"}`:
+`GET /webkit/version` → `{"module":"github.com/mad01/moon-webkit","version":"<hash>"}`:
 confirms which embedded webkit assets the running events server serves.
 
 ## Gotchas
@@ -275,7 +274,7 @@ confirms which embedded webkit assets the running events server serves.
 - **Version probe.** `GET /version` and `events version -o json` both return
   the shared four-key build metadata object (`version`, `commit`, `tag`,
   `build_time`, every key present and `""` when unknown) from
-  `github.com/mad01/thismoon/buildinfo`, the cross-tool convention `ralph` and
+  `github.com/mad01/moon-kit/buildinfo`, the cross-tool convention `ralph` and
   `status` use to probe the build a sibling tool is running. Plain
   `events version` stays a bare token.
 

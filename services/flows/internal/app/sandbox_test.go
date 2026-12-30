@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 	"github.com/mad01/thismoon/services/flows/internal/app"
 	"github.com/mad01/thismoon/services/flows/internal/app/apptest"
 	"github.com/mad01/thismoon/services/flows/internal/config"

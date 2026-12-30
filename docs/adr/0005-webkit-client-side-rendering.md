@@ -2,13 +2,13 @@
 
 > Imported from dotfiles `ADR-0017` with the present service
 > migration. Written pre-monorepo: module paths and `make
-> update-webkit` references describe the old layout; webkit is now the
-> in-module `github.com/mad01/thismoon/webkit` package (see ADR-0002).
+> update-webkit` references describe the old layout; webkit is now a
+> module of its own, `github.com/mad01/moon-webkit` (see ADR-0002).
 
 **Date:** 2026-06-29
 **Status:** Accepted (rollout in progress), amended 2026-12-06
 
-**Scope:** the local `*.this` web tools that mount `github.com/mad01/webkit`:
+**Scope:** the local `*.this` web tools that mount `github.com/mad01/moon-webkit`:
 `present`, `status`, `pr`, `reminder`, `deps`, `speak` (server-rendered today),
 plus `csl`, `catalog`, `events` (already client-side). `present` is the
 pilot.
@@ -74,7 +74,7 @@ rendering.** Two sub-questions had real trade-offs:
   update-webkit-all`); adding these helpers is backward compatible, so existing
   consumers take a no-op version bump.
 
-**Repo:** the shared helpers live in `github.com/mad01/webkit` (`src/render.ts`).
+**Repo:** the shared helpers live in `github.com/mad01/moon-webkit` (`src/render.ts`).
 
 ## Amendment (2026-12-06)
 

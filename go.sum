@@ -44,6 +44,10 @@ github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
 github.com/jessevdk/go-flags v1.4.0/go.mod h1:4FA24M0QyGHXBuZZK/XkWh8h0e1EYbRYJSGM75WSRxI=
+github.com/mad01/moon-kit v0.1.0 h1:2Vl2b+zJ21d7qxnaoPEXNW9+0NuqV2tyiSnu2Eh//PA=
+github.com/mad01/moon-kit v0.1.0/go.mod h1:x69WCuVfX5n9gnst0OyeSFU37VxJ4Okwa1vCQQnG0SU=
+github.com/mad01/moon-webkit v0.1.0 h1:vpoOB6QiifhQ61/XQNp2Jm2tw9xFHUs1xG01WhvwRAU=
+github.com/mad01/moon-webkit v0.1.0/go.mod h1:Uh4eso3j8enn8grsJ3DB9FOAmY2HpL7ikbYfr3T1PZo=
 github.com/mattn/go-isatty v0.0.24 h1:tGZZoVgT/KiqK1c8ocVLeDS8BSWMRd47J3Lbz7vsReI=
 github.com/mattn/go-isatty v0.0.24/go.mod h1:nMCL3Zebbrt45jsMDgnfIwz6ydEQApk5oEI3HqDio6A=
 github.com/modelcontextprotocol/go-sdk v1.9.1 h1:rNIV7/c0NLIZpknHmxmdQsl8APoJOUpH/L+vf0NChvI=

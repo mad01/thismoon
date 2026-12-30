@@ -13,9 +13,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/doctor"
-	"github.com/mad01/thismoon/kit/mcptest"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/doctor"
+	"github.com/mad01/moon-kit/mcptest"
 	"github.com/mad01/thismoon/services/events/internal/client"
 	"github.com/mad01/thismoon/services/events/internal/event"
 	"github.com/mad01/thismoon/services/events/internal/server"

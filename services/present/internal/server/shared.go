@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mad01/thismoon/kit/notify"
+	"github.com/mad01/moon-kit/notify"
 	present "github.com/mad01/thismoon/services/present"
 	"github.com/mad01/thismoon/services/present/internal/author"
 	"github.com/mad01/thismoon/services/present/internal/store"

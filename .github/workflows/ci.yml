@@ -23,7 +23,6 @@ jobs:
     outputs:
       components: ${{ steps.matrix.outputs.components }}
       has_components: ${{ steps.matrix.outputs.has_components }}
-      has_webkit: ${{ steps.filter.outputs.webkit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -43,7 +42,7 @@ jobs:
         run: |
           fail=0
           for f in services/*/README.md tools/*/README.md services/*/operating.md tools/*/operating.md \
-            skills/*/SKILL.md webkit/README.md docs/*.md; do
+            skills/*/SKILL.md docs/*.md; do
             grep -qF "/main/${f})" llms.txt || { echo "::error file=llms.txt::${f} has no line in llms.txt"; fail=1; }
           done
           for p in $(grep -o '/main/[^)]*' llms.txt | sed 's|^/main/||'); do
@@ -93,13 +92,10 @@ jobs:
         run: |
           {
             echo "fanout:"
-            echo "  - 'webkit/**'"
             echo "  - 'go.mod'"
             echo "  - 'go.sum'"
             echo "  - '.golangci.yml'"
             echo "  - '.github/workflows/**'"
-            echo "webkit:"
-            echo "  - 'webkit/**'"
             for dir in services/*/ tools/*/; do
               [ -f "${dir}Makefile" ] || continue
               c="${dir%/}"
@@ -130,9 +126,7 @@ jobs:
           if echo "$CHANGES" | jq -e 'index("fanout")' > /dev/null; then
             components="$all"
           else
-            # webkit is a filter of its own (it drives its own job), not a
-            # component directory, so it never enters the Go matrix.
-            components=$(echo "$CHANGES" | jq -c '. - ["webkit"]')
+            components=$(echo "$CHANGES" | jq -c .)
           fi
           echo "components=$components" >> "$GITHUB_OUTPUT"
           echo "has_components=$(echo "$components" | jq 'length > 0')" >> "$GITHUB_OUTPUT"
@@ -205,52 +199,11 @@ jobs:
           scope: ${{ matrix.component }}
           save: "true"
 
-  # webkit commits its built dist/ so consumers go:embed it without a node
-  # toolchain. This is make test's check: locally it runs in a container VM to
-  # keep npm install code off the host; the runner is throwaway, so npm runs on
-  # it directly. A fresh build must match the committed dist/, then the unit
-  # and DOM tests run. esbuild writes the node_modules path into
-  # dist/webkit.js, so the build needs the real webkit/node_modules npm ci makes.
-  webkit:
-    name: webkit
-    needs: changes
-    if: needs.changes.outputs.has_webkit == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: webkit
-    steps:
-      # npm install code runs in this job, so the token stays off the disk.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-
-      - name: Install
-        run: npm ci
-
-      # git status, not only git diff: a file the build adds is untracked.
-      - name: Committed dist/ matches a fresh build
-        run: |
-          npm run build
-          if [ -n "$(git status --porcelain -- dist/)" ]; then
-            git status --short -- dist/
-            git diff -- dist/
-            echo "::error::webkit/dist/ differs from what the sources build to; run make -C webkit build and commit dist/"
-            exit 1
-          fi
-
-      - name: Test
-        run: npm test && npm run test:dom
-
   # present's shared mode runs in Kubernetes: build the image, stand up a
   # kind cluster, roll the manifests, and run the cluster-gated tests (the
   # store conformance suite against the API server and the HTTP end-to-end
   # test through a port-forward). Runs whenever present is in the matrix,
-  # which includes fanout changes, since webkit and go.mod are baked in.
+  # which includes fanout changes, since go.mod is baked in.
   present-kind:
     name: present in kind
     needs: changes
@@ -347,14 +300,14 @@ jobs:
         with:
           scope: repo-wide
 
-      # Component jobs lint only their own directory, so the shared kit
-      # packages get a lint pass here. The go test ./... below runs their
-      # tests.
-      - name: Lint kit
+      # Component jobs lint only their own directory, so the packages under
+      # internal/ get a lint pass here. The go test ./... below runs their
+      # tests, which check the decision record pointers and tracker IDs.
+      - name: Lint internal
         uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.15.0
-          args: ./kit/...
+          args: ./internal/...
 
       - name: Test recipes
         run: make test-recipes
@@ -389,12 +342,6 @@ jobs:
       - name: MCP registry pack script passes its test
         run: bash .github/scripts/mcpb-pack-test.sh
 
-      # The module-tag workflow cuts the tag this script prints, and a tag is
-      # for good (docs/adr/0065); its test runs every rule in a scratch
-      # repository.
-      - name: Module tag script passes its test
-        run: bash .github/scripts/module-tag-test.sh
-
       # go list exits non-zero both when the module has no packages AND when a
       # package is broken — only the first may skip; the second must fail loud
       # (a broken go:embed once turned this job into a silent false green).
@@ -424,7 +371,6 @@ jobs:
     needs:
       - changes
       - component
-      - webkit
       - present-kind
       - repo-safety-net
     if: always()

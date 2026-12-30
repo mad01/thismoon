@@ -9,13 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/kit/notify"
+	"github.com/mad01/moon-kit/notify"
 	"github.com/mad01/thismoon/services/flows/internal/flow"
 )
 
 // TestRefusedStatusReadsNotifySend pins the text form of the error
 // notify.Send returns for a refusal, which refusedStatus reads: a change
-// to that text in kit/notify fails here, not as an emit retried for days.
+// to that text in moon-kit/notify fails here, not as an emit retried for days.
 func TestRefusedStatusReadsNotifySend(t *testing.T) {
 	for _, tc := range []struct {
 		status int

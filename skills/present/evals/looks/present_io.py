@@ -18,9 +18,8 @@ from common import HERE, file_sha256, log
 ASSETS = Path("~/.config/present/assets").expanduser()
 PAGE_ID = re.compile(r"/p/([0-9a-f]{8,})")
 PRESENT_PKG = "./services/present/cmd/present"
-BUILDINFO_PKG = "github.com/mad01/thismoon/buildinfo"
 # What a present binary is built from, for the dirty check on a checkout build.
-PRESENT_PATHS = ("services/present", "webkit", "buildinfo", "kit", "go.mod", "go.sum")
+PRESENT_PATHS = ("services/present", "go.mod", "go.sum")
 
 
 def repo_root():
@@ -34,10 +33,19 @@ def git(root, *args):
                           check=True).stdout.rstrip()  # rstrip: porcelain lines start with a space
 
 
-def ldflags(sha, version):
+def buildinfo_pkg(tree):
+    """The package the linker flags set, as buildinfo.mk in the built tree names
+    it: a ref from before the package moved to moon-kit names another path."""
+    found = re.search(r"^BUILDINFO_PKG := (\S+)$", (Path(tree) / "buildinfo.mk").read_text(), re.M)
+    if not found:
+        raise SystemExit(f"{tree}/buildinfo.mk names no BUILDINFO_PKG")
+    return found.group(1)
+
+
+def ldflags(tree, sha, version):
+    pkg = buildinfo_pkg(tree)
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    return (f"-X {BUILDINFO_PKG}.Version={version} -X {BUILDINFO_PKG}.Commit={sha} "
-            f"-X {BUILDINFO_PKG}.BuildTime={stamp}")
+    return f"-X {pkg}.Version={version} -X {pkg}.Commit={sha} -X {pkg}.BuildTime={stamp}"
 
 
 def build_present(out_dir):
@@ -50,7 +58,7 @@ def build_present(out_dir):
     dirty = git(root, "status", "--porcelain", "--", *PRESENT_PATHS).splitlines()
     version = sha[:7] + ("-dirty" if dirty else "")
     log(f"building present from {root} ({version})")
-    subprocess.run(["go", "build", "-ldflags", ldflags(sha, version), "-o", str(out), PRESENT_PKG],
+    subprocess.run(["go", "build", "-ldflags", ldflags(root, sha, version), "-o", str(out), PRESENT_PKG],
                    cwd=root, check=True)
     return out, {"source": "checkout", "checkout": str(root), "commit": sha, "dirty": dirty}
 
@@ -74,7 +82,7 @@ def build_present_ref(ref, out_dir):
             raise SystemExit(f"git archive {sha} failed")
     log(f"building present from {ref} ({sha[:12]})")
     out.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["go", "build", "-ldflags", ldflags(sha, sha[:7]), "-o", str(out), PRESENT_PKG],
+    subprocess.run(["go", "build", "-ldflags", ldflags(tree, sha, sha[:7]), "-o", str(out), PRESENT_PKG],
                    cwd=tree, check=True)
     return out, source
 

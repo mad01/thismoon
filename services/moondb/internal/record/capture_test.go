@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mad01/thismoon/kit/firstlaunchtest"
+	"github.com/mad01/moon-kit/firstlaunchtest"
 	"github.com/mad01/thismoon/services/moondb"
 	"github.com/mad01/thismoon/services/moondb/internal/ingest"
 	"github.com/mad01/thismoon/services/moondb/internal/ingest/faketest"

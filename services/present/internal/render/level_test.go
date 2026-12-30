@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mad01/moon-webkit"
 	present "github.com/mad01/thismoon/services/present"
-	"github.com/mad01/thismoon/webkit"
 )
 
 // vocabularyLevels maps each fingerprint of the page vocabulary to the

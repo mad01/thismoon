@@ -25,7 +25,7 @@ deps/
     store/             - Dependency/Advisory/Flag model + atomic JSON store; notified + resolved sets
     scanner/           - Engine: discover → check → persist; CheckRepo (per-repo merge); coalesced Notify
     alert/             - Notifier interface + osascript macOS notification (the
-                         events archive is kit/notify, a different concern)
+                         events archive is moon-kit/notify, a different concern)
     api/               - wire DTOs shared by server+client (advisory key + resolved status)
     server/            - HTTP API + webkit web page (embedded index.html)
     client/            - HTTP client for serve (used by CLI + MCP)
@@ -484,7 +484,7 @@ Summary: "…"}`. Follow-up producers build on these rules:
   (at warn). The doctor `registry-answered` check reads the same flag from
   the store through `store.RegistryUnknownByEcosystem`, the store count's
   one source (the scan-complete event tallies its own). It fails above 0
-  and names the ecosystems, since kit/doctor has no warn level. Any other
+  and names the ecosystems, since moon-kit/doctor has no warn level. Any other
   finding that drops out of a scan still reads as gone, and an OSV failure
   still fails the whole check.
 - **A partial read keeps what it read.** A discoverer may return packages
@@ -553,15 +553,15 @@ The annotated key reference lives in `deps config --help`.
 ## Shared UI: webkit
 
 The chrome (header, theme toggle, font/size/fixation controls, toast host) comes
-from the in-module package **`github.com/mad01/thismoon/webkit`**, which embeds
+from the shared package **`github.com/mad01/moon-webkit`**, which embeds
 compiled TypeScript/CSS web components. Don't re-add palette, topbar, or theme
-CSS locally; those live in webkit only. There is no pin or bump step: the
-binary compiles against the webkit committed alongside it.
+CSS locally; those live in webkit only. The root `go.mod` pins its version, and
+a bump there reaches deps at the next build.
 
 ### How webkit is mounted
 
 ```go
-import "github.com/mad01/thismoon/webkit"
+import "github.com/mad01/moon-webkit"
 webkit.Mount(mux) // mux.Handle("GET /webkit/", webkit.Handler()) - serves webkit.css/.js + /webkit/boot.js + /webkit/version
 ```
 
@@ -614,7 +614,7 @@ controls manually.
 
 ### Version check
 
-`GET /webkit/version` → `{"module":"github.com/mad01/thismoon/webkit","version":"<asset hash>"}`:
+`GET /webkit/version` → `{"module":"github.com/mad01/moon-webkit","version":"<asset hash>"}`:
 confirms which embedded webkit assets the running deps server serves.
 
 ## Gotchas
@@ -630,7 +630,7 @@ confirms which embedded webkit assets the running deps server serves.
 - **Version probe.** `GET /version` and `deps version -o json` both return the
   shared four-key build metadata object (`version`, `commit`, `tag`,
   `build_time`, every key present and `""` when unknown) from
-  `github.com/mad01/thismoon/buildinfo`, the cross-tool convention `ralph` and
+  `github.com/mad01/moon-kit/buildinfo`, the cross-tool convention `ralph` and
   `status` use to probe the build a sibling tool is running. Plain
   `deps version` stays a bare token.
 

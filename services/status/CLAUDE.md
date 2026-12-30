@@ -17,7 +17,7 @@ status/
     crashloop/         restart-counter tracker behind crash-loop alerts
     history/           day-bucketed JSON uptime store
     notify/            macOS banner (best-effort); events.this emit comes from
-                       the shared kit/notify package
+                       the shared moon-kit/notify package
     server/            Monitor (poller), handlers, embedded shell.html + app.js
   Makefile             part of module github.com/mad01/thismoon (no own go.mod)
 ```
@@ -131,7 +131,7 @@ make test     # go test ./...
   exit 1 when any service is down (the error names them)
 - `GET /healthz`: 204
 - `GET /version`: the four-key build metadata object (`version`, `commit`, `tag`, `build_time`), same convention as the other services
-- `GET /webkit/`: shared chrome from the in-module `github.com/mad01/thismoon/webkit` package
+- `GET /webkit/`: shared chrome from the `github.com/mad01/moon-webkit` package
 
 ## Gotchas
 
@@ -147,7 +147,7 @@ make test     # go test ./...
 - **Version probe convention.** `GET /version` and `status version -o json`
   both return the shared four-key build metadata object (`version`, `commit`,
   `tag`, `build_time`, every key present and `""` when unknown) from
-  `github.com/mad01/thismoon/buildinfo`. Plain `status version` stays a bare
+  `github.com/mad01/moon-kit/buildinfo`. Plain `status version` stays a bare
   token — `check.BinaryVersion` parses sibling tools' output as one, so a
   `version` command that prints anything else disables drift detection for
   that service.

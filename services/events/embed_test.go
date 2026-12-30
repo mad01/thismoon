@@ -3,7 +3,7 @@ package events
 import (
 	"testing"
 
-	"github.com/mad01/thismoon/kit/agentdoc/agentdoctest"
+	"github.com/mad01/moon-kit/agentdoc/agentdoctest"
 )
 
 // TestOperatingDocRenders is the doc-can't-drift gate: the embedded template

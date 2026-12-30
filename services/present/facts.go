@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mad01/thismoon/kit/agentdoc"
+	"github.com/mad01/moon-kit/agentdoc"
 )
 
 // DefaultWorkdir is the page store directory a fresh install uses when

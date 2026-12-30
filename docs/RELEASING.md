@@ -7,8 +7,8 @@ one release PR open for every component with releasable changes. When that PR
 merges, it cuts a `name/vX.Y.Z` tag plus a GitHub Release for each of those
 components. A CI matrix job then builds and signs the artifacts.
 
-The Go module has a tag of its own, for the repos that import its shared
-packages: see [The module tag](#the-module-tag).
+The Go packages the components share release from two repos of their own: see
+[The shared packages](#the-shared-packages).
 
 ## Version bumps
 
@@ -149,7 +149,7 @@ from the macOS artifacts job, through the composite action in
 ## Build metadata
 
 The ldflags set four variables in the shared
-`github.com/mad01/thismoon/buildinfo` package, the same four every local
+`github.com/mad01/moon-kit/buildinfo` package, the same four every local
 `make build` injects through `buildinfo.mk`:
 
 | Variable | Release build |
@@ -164,68 +164,45 @@ serve the same object from `GET /version`, so you can ask a downloaded or
 deployed binary which release it came from. Plain `<name> version` stays the
 bare version token that status and ralph parse.
 
-## The module tag
+## The shared packages
 
-Other repos import the shared packages under `kit/`, `buildinfo/` and
-`webkit/`, and pin this module in their own `go.mod`. The version they pin is
-the module tag: `vX.Y.Z` with no prefix. A component tag is no version of the
-module, because Go reads `present/v1.31.0` as the version of a module in a
-`present/` folder (`docs/adr/0065`).
+The Go packages the components share are two modules of their own. In each
+repo, release-please cuts plain `vX.Y.Z` tags:
 
-The `module tag` workflow (`.github/workflows/module-tag.yml`) runs on every
-push to main and cuts the next tag when one is due. release-please has no part
-in it. Nothing else comes with the tag: there is no release PR, GitHub
-Release, changelog or artifact for it.
+- [moon-kit](https://github.com/mad01/moon-kit): config directories, doctor
+  checks, build metadata, durable workflows and more
+  ([how it releases](https://github.com/mad01/moon-kit/blob/main/docs/releasing.md)).
+- [moon-webkit](https://github.com/mad01/moon-webkit): the web UI kit
+  ([how it releases](https://github.com/mad01/moon-webkit/blob/main/docs/releasing.md)).
 
-- **When a tag is due.** A file another module compiles differs from the last
-  module tag. Four kinds of file count: a file under `kit/` or `buildinfo/`
-  that is no test and no markdown, a Go file of webkit, a file in webkit's
-  `dist/`, and `go.mod`. A change to a component alone cuts no tag.
-- **Which version.** The module is on v0. A `feat` commit or a breaking
-  change (`!`, or a `BREAKING CHANGE:` footer) among the commits that touched
-  those files moves the minor version. Anything else moves the patch version.
-  The workflow never moves the major version.
-- **The first tag.** `v0.1.0`, cut by a manual run of the workflow:
-  `gh workflow run module-tag.yml`. Until then a push cuts nothing. After it,
-  a manual run does what a push does.
-
-To see what a push would cut, without cutting it:
+The root `go.mod` pins both, for every component at once. Dependabot proposes
+a new version in its weekly pull request. To take one by hand:
 
 ```sh
-git fetch --tags
-.github/scripts/module-tag.sh origin/main
+go get github.com/mad01/moon-kit@vX.Y.Z
+go mod tidy
 ```
 
-It prints the tag that is due, or nothing. The reason goes to stderr.
-`bash .github/scripts/module-tag-test.sh` runs every rule in a scratch
-repository, and CI runs it.
+The bump alone cuts no component release.
+[SECURITY-UPDATES.md](SECURITY-UPDATES.md) says how it reaches a machine.
 
-### In a repo that imports the module
+To try a change to a shared package before it is released, point a `replace`
+line in `go.mod` at your checkout of its repo. Take the line out before the
+merge: `go install` refuses a module that has one.
 
-`go get github.com/mad01/thismoon@latest` moves the pin to the newest module
-tag, and Dependabot proposes a module tag as it does any other tagged
-version. A pin on a commit (`v0.0.0-<time>-<commit>`) sorts below every tag,
-so the first update moves it to a tag.
+### The old module tags
 
-`@latest` means the newest module tag for `go install` too.
-`go install github.com/mad01/thismoon/services/present/cmd/present@latest`
-builds present as it was at that tag, which can be behind main. Use `@main`
-for the newest commit.
+The shared packages used to sit in this repo, and a workflow cut a tag for
+the whole Go module, with no prefix (`docs/adr/0065`). There is exactly one,
+`v0.1.0`, and no more are cut. It stays, because the tag ruleset refuses to
+delete a tag, and the Go module proxy keeps every version it has served.
 
-### A bad module tag
+So `go install` with `@latest` keeps building a component as it was at
+`v0.1.0`. `@main` builds the newest commit:
 
-A module tag is never moved or deleted. The tag ruleset refuses both, and the
-Go module proxy and checksum database keep every version they have served. So
-fix the code: the fix cuts the next tag. To warn off whoever still pins the
-bad version, add a `retract` line to `go.mod` in the same PR:
-
+```sh
+go install github.com/mad01/thismoon/services/present/cmd/present@main
 ```
-retract v0.4.1 // kit/confdir fails on a relative path
-```
-
-The `go` command then leaves that version out of `@latest`, and prints the
-comment to whoever pins it. A PR that only adds the line cuts a tag too,
-because `go.mod` changed.
 
 ## Verifying a release
 

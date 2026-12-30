@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mad01/thismoon/webkit"
+	"github.com/mad01/moon-webkit"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/httpserve"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/httpserve"
 	"github.com/mad01/thismoon/services/speak/internal/audiocache"
 	"github.com/mad01/thismoon/services/speak/internal/tts"
 )

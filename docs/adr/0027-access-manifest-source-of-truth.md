@@ -1,7 +1,7 @@
 # ADR-0027: An access manifest beside the code is the source of sandbox policy
 
 **Date:** 2026-10-25
-**Status:** Accepted, amended 2026-12-12 and 2026-12-28
+**Status:** Accepted, amended 2026-12-12, 2026-12-28 and 2026-12-30
 
 **Scope:** every process the fleet sandboxes: the t-man services whose srt
 settings ship here, and the consuming repo's MCP servers and install steps.
@@ -15,9 +15,13 @@ recipe, and the installed path is unchanged.
 
 **Amended 2026-12-28:** `tools/srtspec` and its recipe, the launcher
 included, moved to [mad01/srtspec](https://github.com/mad01/srtspec).
-`kit/access` stays here, since flows renders its grants through it, and
-srtspec imports it as a module. The settings files here are rendered and
-checked by the srtspec version the root `Makefile` pins.
+The settings files here are rendered and checked by the srtspec version the
+root `Makefile` pins.
+
+**Amended 2026-12-30:** `kit/access`, the manifest schema and its renderer,
+moved to [mad01/moon-kit](https://github.com/mad01/moon-kit) as the package
+`access`. flows renders its grants through it and srtspec imports it too, each
+at the moon-kit version its own `go.mod` pins.
 
 ## Context
 

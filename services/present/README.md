@@ -247,8 +247,9 @@ chrome-only shell and the browser fetches each page as JSON and builds the DOM.
 There is no on-disk template to edit.
 
 Chrome (header, theme toggle, font/size/fixation controls) comes from the
-in-module `webkit` package (served at `GET /webkit/`). Don't re-add those
-controls locally. A webkit change ships at the next build, and the restarted
+shared [moon-webkit](https://github.com/mad01/moon-webkit) package (served at
+`GET /webkit/`). Don't re-add those controls locally. A bump of its version in
+the root `go.mod` ships at the next build, and the restarted
 `present serve` re-renders all pages through the updated renderer on its own.
 
 MCP + sandbox. The MCP server runs under anthropics/sandbox-runtime (srt),

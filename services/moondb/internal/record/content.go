@@ -17,7 +17,7 @@ import (
 )
 
 // pipeGrace bounds how long a git call waits for its stdout pipe after git
-// has exited or been killed, as in kit/gitloc.
+// has exited or been killed, as in moon-kit/gitloc.
 const pipeGrace = 100 * time.Millisecond
 
 // chunkSet collects the chunks one envelope points at, keyed the way the

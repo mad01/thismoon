@@ -78,7 +78,7 @@ against.
 | `GET /api/status` | Full snapshot as JSON |
 | `GET /healthz` | 204 |
 | `GET /version` | Build metadata: `version`, `commit`, `tag`, `build_time` |
-| `GET /webkit/` | Shared chrome from the in-module `webkit` package |
+| `GET /webkit/` | Shared chrome from the `moon-webkit` package |
 
 ## Where things live
 

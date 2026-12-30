@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mad01/thismoon/kit/notify"
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/notify"
+	"github.com/mad01/moon-kit/workflow"
 	"github.com/mad01/thismoon/services/flows/internal/config"
 	"github.com/mad01/thismoon/services/flows/internal/flow"
 )
@@ -22,7 +22,7 @@ import (
 // keeps one event per source and key. They never meet: a run reaches at
 // most one of the two steps, since emitStep runs only once every declared
 // step has a result and emitFailedStep only once one has failed for good,
-// and kit/workflow saves each result and each final failure for the run's
+// and moon-kit/workflow saves each result and each final failure for the run's
 // life.
 const (
 	emitSource     = "flows"        // the source of every event flows sends
@@ -83,7 +83,7 @@ type failedData struct {
 // finishOf returns the steps flows adds after the declared steps of def:
 // with emit set, the step that sends the completed run's event; with
 // emit_failed set, the one that sends the event of a run whose declared
-// step failed for good. Each runs as a kit/workflow step, so it is tried
+// step failed for good. Each runs as a moon-kit/workflow step, so it is tried
 // again on a failure and never runs again once it has succeeded.
 func (a *App) finishOf(def config.Workflow) flow.Finish {
 	var f flow.Finish
@@ -195,7 +195,7 @@ func emitDataOf(state flow.State, failure *flow.Failure) (json.RawMessage, error
 
 // refusedPrefix starts the error notify.Send returns for an answer that is
 // not a 2xx: "notify: events service returned <status>", then ": <message>"
-// when the service gave one. kit/notify has no typed error for it, so this
+// when the service gave one. moon-kit/notify has no typed error for it, so this
 // text is the contract, and TestRefusedStatusReadsNotifySend pins it.
 const refusedPrefix = "notify: events service returned "
 

@@ -3,11 +3,11 @@ package speak
 import (
 	"fmt"
 
-	"github.com/mad01/thismoon/kit/agentdoc"
+	"github.com/mad01/moon-kit/agentdoc"
 )
 
 // Component is the name speak registers under in the shared config and state
-// directories (kit/confdir); Facts reports the same name.
+// directories (moon-kit/confdir); Facts reports the same name.
 const Component = "speak"
 
 // DefaultPort is the port `speak serve` listens on when SPEAK_PORT and --port
@@ -30,7 +30,7 @@ const DefaultModel = "mlx-community/Kokoro-82M-bf16"
 const DefaultVoice = "af_heart"
 
 // ConfigFileName is speak's provider configuration inside its config
-// directory (kit/confdir). ConfigEnv and ProviderEnv back --config and
+// directory (moon-kit/confdir). ConfigEnv and ProviderEnv back --config and
 // --provider. A missing file means the one implicit local provider.
 const (
 	ConfigFileName = "config.yaml"

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 )
 
 // liveIDs returns the ids the hub holds.
