@@ -30,7 +30,7 @@ var (
 	validKind = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	// validKey matches a key: the run id pattern, 1 to 128 of the same
 	// characters, so a key can be part of a run id. Its twin is idPattern in
-	// kit/workflow/filestore.go; this package states it again rather than
+	// moon-kit/workflow/filestore.go; this package states it again rather than
 	// import a workflow engine for one pattern.
 	validKey = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
 )

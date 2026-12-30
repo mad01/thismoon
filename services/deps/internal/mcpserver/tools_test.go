@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mad01/thismoon/kit/doctor"
-	"github.com/mad01/thismoon/kit/mcptest"
+	"github.com/mad01/moon-kit/doctor"
+	"github.com/mad01/moon-kit/mcptest"
 	"github.com/mad01/thismoon/services/deps/internal/api"
 	"github.com/mad01/thismoon/services/deps/internal/client"
 	"github.com/mad01/thismoon/services/deps/internal/store"

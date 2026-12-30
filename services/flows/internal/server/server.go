@@ -26,11 +26,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/httpserve"
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/httpserve"
+	"github.com/mad01/moon-kit/workflow"
+	"github.com/mad01/moon-webkit"
 	"github.com/mad01/thismoon/services/flows/internal/app"
-	"github.com/mad01/thismoon/webkit"
 )
 
 // indexHTML is the status page: a webkit shell whose script reads

@@ -1,15 +1,19 @@
 # ADR-0009: components carry an embedded operating doc for agents
 
 **Date:** 2026-08-21
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-19 and 2026-12-30
 
 **Scope:** every component under `services/` and `tools/`, plus a new
-`kit/agentdoc` package. Decided after a five-reviewer design panel ran two
+shared package, `agentdoc`. Decided after a five-reviewer design panel ran two
 rounds over the proposal.
 
 **Amended 2026-12-19:** toss-bin left the repo for its own,
 [mad01/toss-bin](https://github.com/mad01/toss-bin), so every component
 here now embeds its operating doc with `go:embed`.
+
+**Amended 2026-12-30:** the shared `agentdoc` and `doctor` packages moved to
+[mad01/moon-kit](https://github.com/mad01/moon-kit). The rules here still
+hold for every component in this repo.
 
 ## Context
 
@@ -50,7 +54,7 @@ Each component keeps one `operating.md` beside `why.md` and
 `architecture.md`: 50 to 80 lines, written for an agent with no checkout.
 It is compiled into the binary with `go:embed` (toss-bin, being Swift, gets
 the doc codegenned into a string constant at build time). The shared
-rendering lives in `kit/agentdoc`. Four surfaces expose it, ranked by how
+rendering lives in `moon-kit/agentdoc`. Four surfaces expose it, ranked by how
 reliably they sit on an agent's failure path:
 
 1. **Error-string pointers.** Errors that cross the MCP tool-handler or
@@ -60,7 +64,7 @@ reliably they sit on an agent's failure path:
    chokepoints (tool-handler returns, the backing-service HTTP client),
    not at individual error sites.
 2. **`<bin> doctor`.** Executable checks beat prose and rot visibly. A
-   shared `kit/doctor` helper covers the near-identical checks for
+   shared `moon-kit/doctor` helper covers the near-identical checks for
    serve-bearing components: service reachable, store readable, and a skew
    check comparing the running service's `/version` to the probing binary's
    own build metadata. The skew check is the only surface that catches the
@@ -99,7 +103,7 @@ live values.
 - Rollout is two waves. Wave one is mechanical and covers every component
   in one PR series: the doc, the `docs` subcommand, instructions, and the
   chokepoint error hints. Uniformity is the point; a surface present on
-  half the fleet trains agents not to rely on it. Wave two is `kit/doctor`
+  half the fleet trains agents not to rely on it. Wave two is `moon-kit/doctor`
   plus doctor commands for the serve-bearing components and the CI list
   check.
 - Prose beyond the rendered facts rots silently, and no CI check can catch

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/kit/cobratest"
+	"github.com/mad01/moon-kit/cobratest"
 )
 
 // closedPort is a local port nothing listens on.

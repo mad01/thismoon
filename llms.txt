@@ -14,7 +14,7 @@ The docs below are also in one file, [llms-full.txt](https://raw.githubuserconte
 - [Memory stack](https://raw.githubusercontent.com/mad01/thismoon/main/docs/MEMORY-STACK.md): which store holds what an agent should remember, and the hook behind each
 - [Sandboxing](https://raw.githubusercontent.com/mad01/thismoon/main/docs/SANDBOXING.md): how services and MCP servers run under sandbox-runtime, and how to sandbox a new process
 - [Upgrading](https://raw.githubusercontent.com/mad01/thismoon/main/docs/UPGRADING.md): actions a change needs on machines that already run the tools, newest first, generated at release from the note files in docs/upgrade-notes
-- [Releasing](https://raw.githubusercontent.com/mad01/thismoon/main/docs/RELEASING.md): per-component tags, the module tag other repos pin, artifacts, and how to verify a download
+- [Releasing](https://raw.githubusercontent.com/mad01/thismoon/main/docs/RELEASING.md): per-component tags, the shared packages, artifacts, and how to verify a download
 
 ## Services
 
@@ -50,7 +50,7 @@ The text each CLI prints with `<bin> docs`, written for an agent that has to run
 
 ## Promoted to their own repos
 
-These started in this repo. Each has its own docs, releases and ralph recipe source.
+These started in this repo. Each has its own docs, releases and ralph recipe source, except the last two, which are Go libraries with no recipe.
 
 - [t-man](https://github.com/mad01/t-man): declarative launchd agent and daemon manager; every service recipe here needs it (CLI)
 - [d-man](https://github.com/mad01/d-man): the `.this` front door, managed hosts entries and a reverse proxy (CLI, daemon)
@@ -62,6 +62,8 @@ These started in this repo. Each has its own docs, releases and ralph recipe sou
 - [worklog](https://github.com/mad01/worklog): resumable cross-session work state, keyed by ticket or topic, with its skill (CLI, MCP)
 - [srtspec](https://github.com/mad01/srtspec): renders access manifests to sandbox settings and ships `srt-run`; every sandboxed service recipe here needs it (CLI)
 - [skills](https://github.com/mad01/skills): the decision-records, golang-pro, golang-style, handoff and loom skills, and five Claude Code mods
+- [moon-kit](https://github.com/mad01/moon-kit): the Go packages the tools share, one per concern (Go library)
+- [moon-webkit](https://github.com/mad01/moon-webkit): the shared web component kit the service pages are built from, with one palette and one header (Go library)
 
 ## Optional
 
@@ -70,4 +72,3 @@ These started in this repo. Each has its own docs, releases and ralph recipe sou
 - [Architecture decision records](https://github.com/mad01/thismoon/tree/main/docs/adr): why the structural decisions went the way they did
 - [Container builds](https://raw.githubusercontent.com/mad01/thismoon/main/docs/CONTAINER-BUILDS.md): package-manager build steps in a throwaway Apple container VM
 - [Security updates](https://raw.githubusercontent.com/mad01/thismoon/main/docs/SECURITY-UPDATES.md): how a dependency advisory reaches a fix
-- [webkit](https://raw.githubusercontent.com/mad01/thismoon/main/webkit/README.md): the shared web component kit the service pages are built from, with one palette and one header

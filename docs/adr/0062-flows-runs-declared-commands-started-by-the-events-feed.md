@@ -4,12 +4,12 @@
 **Status:** Accepted, amended 2026-12-12
 
 **Scope:** `services/flows`: the config, the workflow function, the app,
-the feed reader and the HTTP server. Builds on ADR-0060 (`kit/workflow`)
+the feed reader and the HTTP server. Builds on ADR-0060 (`moon-kit/workflow`)
 and ADR-0061 (the events feed). ADR-0037 holds for its store.
 
 ## Context
 
-`kit/workflow` runs durable workflows written as Go functions. The events
+`moon-kit/workflow` runs durable workflows written as Go functions. The events
 service is a log that readers follow with their own cursor. Work that
 should start when something happens on the machine needs a service that
 joins the two: it turns events into runs, runs the work, and keeps the
@@ -183,7 +183,7 @@ general control flow.
   a helper name is used once per run; a condition is the step
   `_if.<name>`. Each saves its decision, so a replay reads it back, and a
   change to `until`, `every`, `rounds`, `at_cap` or a condition's values
-  reaches only what has not run yet. `kit/workflow` needs no change.
+  reaches only what has not run yet. `moon-kit/workflow` needs no change.
 - **The shape sees whether a step has a repeat or a condition, not what
   they hold.** The kind is `run`, `wait` or `repeat`, with a `?` after it
   for a condition. Adding or removing either fails unfinished runs with

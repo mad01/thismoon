@@ -1,9 +1,13 @@
 # ADR-0060: durable workflows replay from the top, in our own kit package
 
 **Date:** 2026-12-11
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-30
 
-**Scope:** `kit/workflow`. Follows ADR-0037 for its store.
+**Scope:** `moon-kit/workflow`. Follows ADR-0037 for its store.
+
+**Amended 2026-12-30:** the package moved from `kit/workflow` to
+[mad01/moon-kit](https://github.com/mad01/moon-kit). The record stays here:
+flows is built on the replay rule, and moon-kit points back at this file.
 
 ## Context
 
@@ -12,7 +16,7 @@ person, a retry minutes later. A restart must not lose that progress or
 run a finished step twice.
 
 The options were to import a workflow engine as a dependency, or to keep
-a helper of our own in `kit/`. The shape of the helper comes from the
+a helper of our own as a shared package. The shape of the helper comes from the
 workflow package of the Laravel Go framework (`go.laravel.com`, MIT): a
 workflow is a plain function, and the engine saves each step's result by
 name.
@@ -23,7 +27,7 @@ whoever has a value for a run also knows which run it is for.
 
 ## Decision
 
-- `kit/workflow` is our own package, standard library only. No workflow
+- `moon-kit/workflow` is our own package, standard library only. No workflow
   engine is imported. It covers named steps with retries, sleeps, waits
   for a value from outside, and parent and child runs.
 - A workflow is a plain Go function. Each advance runs it again from the

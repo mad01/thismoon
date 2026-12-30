@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/net/publicsuffix"
 
-	"github.com/mad01/thismoon/kit/access"
+	"github.com/mad01/moon-kit/access"
 )
 
 // Grant is what the steps of one sandboxed workflow reach beyond the

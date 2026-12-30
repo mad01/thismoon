@@ -120,7 +120,7 @@ curl -sS -X POST http://speak.this/v1/audio/speech \
 | `GET /healthz` | 204; reachability probe for serve |
 | `GET /enginez` | TTS health as JSON (ok, degraded or down, with the reason); 200 when ok, 503 otherwise |
 | `GET /version` | Build metadata: `version`, `commit`, `tag`, `build_time` |
-| `GET /webkit/` | Shared chrome from the in-repo `webkit` package |
+| `GET /webkit/` | Shared chrome from the `moon-webkit` package |
 
 The `<wk-read-aloud>` webkit component on a present page registers the page
 through `POST /read` and plays the prepared parts from `GET /audio/{key}`,

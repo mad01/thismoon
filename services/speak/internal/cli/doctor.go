@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mad01/thismoon/kit/agentdoc/agentcli"
-	"github.com/mad01/thismoon/kit/confdir"
-	"github.com/mad01/thismoon/kit/doctor"
+	"github.com/mad01/moon-kit/agentdoc/agentcli"
+	"github.com/mad01/moon-kit/confdir"
+	"github.com/mad01/moon-kit/doctor"
 	speak "github.com/mad01/thismoon/services/speak"
 	"github.com/mad01/thismoon/services/speak/internal/config"
 	"github.com/mad01/thismoon/services/speak/internal/provider"

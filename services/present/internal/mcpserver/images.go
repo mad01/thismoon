@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/mad01/thismoon/kit/confdir"
+	"github.com/mad01/moon-kit/confdir"
 	present "github.com/mad01/thismoon/services/present"
 	"github.com/mad01/thismoon/services/present/internal/images"
 	"github.com/mad01/thismoon/services/present/internal/render"

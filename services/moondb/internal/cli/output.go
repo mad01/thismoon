@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/mad01/thismoon/kit/gitloc"
+	"github.com/mad01/moon-kit/gitloc"
 	"github.com/mad01/thismoon/services/moondb/internal/client"
 )
 

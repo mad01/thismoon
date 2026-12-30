@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/doctor"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/doctor"
 
 	"github.com/mad01/thismoon/services/moondb/internal/client"
 	"github.com/mad01/thismoon/services/moondb/internal/query"

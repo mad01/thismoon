@@ -12,7 +12,7 @@ import (
 	"time"
 	_ "time/tzdata" // Europe/Stockholm on any machine
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 	"github.com/mad01/thismoon/services/events/eventstest"
 	"github.com/mad01/thismoon/services/flows/internal/app"
 	"github.com/mad01/thismoon/services/flows/internal/app/apptest"

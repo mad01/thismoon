@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mad01/thismoon/buildinfo"
-	kitnotify "github.com/mad01/thismoon/kit/notify"
+	"github.com/mad01/moon-kit/buildinfo"
+	kitnotify "github.com/mad01/moon-kit/notify"
 	"github.com/mad01/thismoon/services/status/internal/check"
 	"github.com/mad01/thismoon/services/status/internal/crashloop"
 	"github.com/mad01/thismoon/services/status/internal/discover"

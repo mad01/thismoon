@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/moon-kit/buildinfo"
 	"github.com/mad01/thismoon/services/speak/internal/config"
 	"github.com/mad01/thismoon/services/speak/internal/provider"
 	"github.com/mad01/thismoon/services/speak/internal/tts"

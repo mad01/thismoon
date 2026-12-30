@@ -65,10 +65,10 @@ internal/mcpserver/  MCP wiring and the present_* tools, one tool set per mode
 internal/export/     a page as one standalone HTML file: our assets inlined,
                      the libraries the page uses from jsDelivr with integrity
                      hashes of the cached files, local images as data URIs
-kit/notify           best-effort event emit to events.this (shared)
+moon-kit/notify      best-effort event emit to events.this (shared)
 ```
 
-`internal/server` mounts the in-module webkit Go package with
+`internal/server` mounts the shared moon-webkit Go package with
 `webkit.Mount(mux)`, serving the shared chrome (header, theme, font, size,
 fixation controls) at `GET /webkit/`. The embedded shells carry only the
 `<wk-header>` markup and present-specific styling (hero, chips, graph and

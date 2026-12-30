@@ -21,8 +21,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/mad01/moon-webkit"
 	"github.com/mad01/thismoon/services/present/internal/images"
-	"github.com/mad01/thismoon/webkit"
 )
 
 // Doc is the structured input format for page content. The model passes this

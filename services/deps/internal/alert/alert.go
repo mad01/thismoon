@@ -4,7 +4,7 @@
 // can be tested against a fake.
 //
 // It is deliberately not called "notify": archiving an event to the events
-// service is kit/notify's job, and the scanner does both in the same file.
+// service is moon-kit/notify's job, and the scanner does both in the same file.
 package alert
 
 import (

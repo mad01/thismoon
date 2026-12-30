@@ -14,7 +14,7 @@ RESULTS_DIR = HERE / "results"
 DEFAULT_SKILL_DIR = HERE.parent.parent  # skills/present
 DEFAULT_SCRATCH = Path("/tmp/present-looks/harness")
 DEFAULT_MODELS = ["claude-fable-5-2", "claude-opus-5-5"]
-# The reading faces webkit offers today (FONT_STACKS in webkit/src/webkit.ts);
+# The reading faces webkit offers today (FONT_STACKS in src/webkit.ts of moon-webkit);
 # any other stored name falls back to Fira Code.
 FONTS = ("Fira Code", "Inter", "Lexend", "Work Sans")
 # What the skill fingerprint hashes, relative to the skill directory.

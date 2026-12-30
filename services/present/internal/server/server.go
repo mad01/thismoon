@@ -17,15 +17,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/notify"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/notify"
+	"github.com/mad01/moon-webkit"
 	"github.com/mad01/thismoon/services/present/internal/author"
 	"github.com/mad01/thismoon/services/present/internal/baseurl"
 	"github.com/mad01/thismoon/services/present/internal/images"
 	"github.com/mad01/thismoon/services/present/internal/sharedclient"
 	"github.com/mad01/thismoon/services/present/internal/store"
 	"github.com/mad01/thismoon/services/present/internal/terminal"
-	"github.com/mad01/thismoon/webkit"
 )
 
 // shellHTML is the static page shell (chrome only). The page body is rendered

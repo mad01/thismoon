@@ -13,10 +13,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/mad01/thismoon/webkit"
+	"github.com/mad01/moon-webkit"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/httpserve"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/httpserve"
 	"github.com/mad01/thismoon/services/status/internal/discover"
 	"github.com/mad01/thismoon/services/status/internal/history"
 )

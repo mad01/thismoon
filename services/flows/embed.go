@@ -8,7 +8,7 @@ import (
 	_ "embed"
 	"fmt"
 
-	"github.com/mad01/thismoon/kit/agentdoc"
+	"github.com/mad01/moon-kit/agentdoc"
 )
 
 // OperatingDoc is the operating doc template (operating.md), embedded at
@@ -18,7 +18,7 @@ import (
 var OperatingDoc string
 
 // Component is the name flows resolves its config and state directories
-// under (kit/confdir).
+// under (moon-kit/confdir).
 const Component = "flows"
 
 // DefaultPort is the port `flows serve` listens on when FLOWS_PORT and

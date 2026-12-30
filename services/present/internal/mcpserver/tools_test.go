@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mad01/thismoon/kit/doctor"
-	"github.com/mad01/thismoon/kit/mcptest"
+	"github.com/mad01/moon-kit/doctor"
+	"github.com/mad01/moon-kit/mcptest"
 	"github.com/mad01/thismoon/services/present/internal/render"
 	"github.com/mad01/thismoon/services/present/internal/store"
 	"github.com/modelcontextprotocol/go-sdk/mcp"

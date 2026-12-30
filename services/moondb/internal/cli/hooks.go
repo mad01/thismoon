@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mad01/thismoon/kit/confdir"
-	"github.com/mad01/thismoon/kit/doctor"
+	"github.com/mad01/moon-kit/confdir"
+	"github.com/mad01/moon-kit/doctor"
 	"github.com/mad01/thismoon/services/moondb"
 )
 

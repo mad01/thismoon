@@ -1,7 +1,9 @@
 // Package chunk splits text into the parts speak synthesizes one request
 // each. Parts run to a few hundred characters, and the first part of live
 // playback stays one sentence (docs/adr/0051). The ramps here are mirrored
-// by webkit/src/sentences.ts for the browser player; change both together.
+// for the browser player by src/sentences.ts in moon-webkit
+// (github.com/mad01/moon-webkit). A change to one needs the same change in
+// the other, and speak has it once go.mod pins the moon-webkit release.
 package chunk
 
 import (

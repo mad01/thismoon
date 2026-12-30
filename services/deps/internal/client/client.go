@@ -13,7 +13,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/mad01/thismoon/kit/agentdoc"
+	"github.com/mad01/moon-kit/agentdoc"
 	deps "github.com/mad01/thismoon/services/deps"
 	"github.com/mad01/thismoon/services/deps/internal/api"
 	"github.com/mad01/thismoon/services/deps/internal/store"

@@ -48,7 +48,7 @@ One markdown file in `cases/`, named after its id: YAML frontmatter, then the pr
 id: where-defined
 title: Find where a Go function is defined
 notes: Where the budgets come from.
-workspace: repo:thismoon
+workspace: repo:moon-kit
 timeout: 300                  # seconds
 max_turns: 12                 # passed to claude
 permission_mode: acceptEdits  # optional; edits outside /tmp need it

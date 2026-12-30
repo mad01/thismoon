@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 	"github.com/mad01/thismoon/services/events/eventstest"
 	"github.com/mad01/thismoon/services/flows/internal/app"
 	"github.com/mad01/thismoon/services/flows/internal/app/apptest"
@@ -267,7 +267,7 @@ func send(t *testing.T, a *app.App, id string) {
 	}
 }
 
-// runRecord is a finished run's saved form, as kit/workflow writes it,
+// runRecord is a finished run's saved form, as moon-kit/workflow writes it,
 // for a run file a test puts in place before the app starts.
 type runRecord struct {
 	ID          string          `json:"id"`

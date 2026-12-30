@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mad01/thismoon/kit/agentdoc"
+	"github.com/mad01/moon-kit/agentdoc"
 )
 
 // DefaultPort is the port `moondb serve` listens on when MOONDB_PORT and

@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
-# present as a shared instance. The build context is the repo root: one Go
-# module, so the service needs go.mod, kit/, webkit/, and buildinfo/ beside
-# it. The build stage runs on the build platform and cross-compiles for
-# TARGETARCH, so a multi-arch image needs no emulation; the final stage only
-# copies files.
+# present as a shared instance. The build context is the repo root, where the
+# one go.mod sits; the shared packages (moon-kit, moon-webkit) come in with
+# go mod download. The build stage runs on the build platform and
+# cross-compiles for TARGETARCH, so a multi-arch image needs no emulation; the
+# final stage only copies files.
 FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build
 ARG TARGETOS TARGETARCH
 ARG VERSION=dev
@@ -19,10 +19,10 @@ COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
-      -ldflags "-X github.com/mad01/thismoon/buildinfo.Version=$VERSION \
-                -X github.com/mad01/thismoon/buildinfo.Commit=$COMMIT \
-                -X github.com/mad01/thismoon/buildinfo.Tag=$TAG \
-                -X github.com/mad01/thismoon/buildinfo.BuildTime=$BUILD_TIME" \
+      -ldflags "-X github.com/mad01/moon-kit/buildinfo.Version=$VERSION \
+                -X github.com/mad01/moon-kit/buildinfo.Commit=$COMMIT \
+                -X github.com/mad01/moon-kit/buildinfo.Tag=$TAG \
+                -X github.com/mad01/moon-kit/buildinfo.BuildTime=$BUILD_TIME" \
       -o /out/present ./services/present/cmd/present
 # The page shell loads fonts and the graph and chart libraries from
 # /assets, which local installs cache into the workdir. The image bakes

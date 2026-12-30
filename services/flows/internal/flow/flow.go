@@ -3,7 +3,7 @@
 // run's state document as the run's output, so the output always shows
 // the input and the results so far.
 //
-// kit/workflow replays a run from the top on each advance and needs the
+// moon-kit/workflow replays a run from the top on each advance and needs the
 // names and order of its steps to stay the same for the run's life. So a
 // run records the Shape of its workflow's steps when it first advances, as
 // a step of its own, and each advance compares it with the declaration it
@@ -39,7 +39,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 	"github.com/mad01/thismoon/services/flows/internal/cond"
 	"github.com/mad01/thismoon/services/flows/internal/config"
 )

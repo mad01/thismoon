@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/notify"
-	"github.com/mad01/thismoon/webkit"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/notify"
+	"github.com/mad01/moon-webkit"
 
 	"github.com/mad01/thismoon/services/deps/internal/api"
 	"github.com/mad01/thismoon/services/deps/internal/scanner"

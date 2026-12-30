@@ -1269,12 +1269,12 @@ serve being down, passes through with its own fix.
 
 ## Shared UI: webkit
 
-The page chrome and components come from the in-module package
-`github.com/mad01/thismoon/webkit`, mounted at `GET /webkit/` by
+The page chrome and components come from the shared package
+`github.com/mad01/moon-webkit`, mounted at `GET /webkit/` by
 `webkit.Mount(mux)` and loaded by the embedded shell page. The page is
 client-rendered from the JSON API (docs/adr/0005). Don't add palette, topbar
-or theme CSS locally; it lives in webkit only. A webkit change ships at the
-next build:
+or theme CSS locally; it lives in webkit only. The root `go.mod` pins the
+version, and a bump there ships at the next build:
 
 ```bash
 make install && t-man restart moondb

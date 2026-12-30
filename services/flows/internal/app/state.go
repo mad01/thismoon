@@ -4,7 +4,7 @@ import (
 	"maps"
 	"time"
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 	"github.com/mad01/thismoon/services/flows/internal/config"
 	"github.com/mad01/thismoon/services/flows/internal/feed"
 	"github.com/mad01/thismoon/services/flows/internal/limit"

@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mad01/thismoon/kit/confdir"
-	"github.com/mad01/thismoon/kit/envdefault"
+	"github.com/mad01/moon-kit/confdir"
+	"github.com/mad01/moon-kit/envdefault"
 	deps "github.com/mad01/thismoon/services/deps"
 	"github.com/mad01/thismoon/services/deps/internal/config"
 	"github.com/mad01/thismoon/services/deps/internal/registry"

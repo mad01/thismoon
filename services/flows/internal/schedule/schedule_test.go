@@ -460,7 +460,7 @@ func TestIsKeyMatchesKeysOnly(t *testing.T) {
 	}
 }
 
-// TestKeyMakesAValidRunID checks the id against the rule kit/workflow
+// TestKeyMakesAValidRunID checks the id against the rule moon-kit/workflow
 // applies: 1 to 128 of a-z, 0-9, '.', '_' and '-', starting with a letter
 // or digit, for the longest workflow name config takes (24).
 func TestKeyMakesAValidRunID(t *testing.T) {

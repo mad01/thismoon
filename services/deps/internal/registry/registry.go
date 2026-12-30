@@ -10,7 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/mad01/thismoon/kit/confdir"
+	"github.com/mad01/moon-kit/confdir"
 )
 
 // FileName is the registry's name inside the catalog config directory.

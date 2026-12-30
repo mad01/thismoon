@@ -34,6 +34,8 @@ when it is mature, or relevant on its own, it is
 - [worklog](https://github.com/mad01/worklog): task state that survives a session
 - [srtspec](https://github.com/mad01/srtspec): sandbox settings renderer and launcher
 - [skills](https://github.com/mad01/skills): agent skills and Claude Code mods
+- [moon-kit](https://github.com/mad01/moon-kit): the Go packages these tools share
+- [moon-webkit](https://github.com/mad01/moon-webkit): the web UI kit behind every service page
 
 What each one is and how to install it is in
 [Tools promoted out of the monorepo](#tools-promoted-out-of-the-monorepo), at the end of this page.
@@ -315,9 +317,9 @@ Everything here installs from the module path too:
 go install github.com/mad01/thismoon/services/present/cmd/present@main
 ```
 
-`@main` builds the newest commit. `@latest` picks the last
-[module tag](docs/RELEASING.md#the-module-tag), which moves only when the
-shared packages change, so it can build an older present.
+`@main` builds the newest commit. `@latest` picks an
+[old module tag](docs/RELEASING.md#the-old-module-tags) that no longer moves,
+so it builds an older present.
 
 or from a checkout:
 
@@ -386,15 +388,14 @@ component, is in [docs/RELEASING.md](docs/RELEASING.md).
 |------|----------|
 | `services/` | Local web services, one directory per service |
 | `tools/` | CLI tools |
-| `webkit/` | Shared Go web UI package, compiled in, no separate versioning |
-| `kit/` | Shared Go packages for cross-tool concerns |
-| `buildinfo/` | Shared build-metadata package behind every `/version` |
+| `internal/repocheck/` | Tests that gate the repo as a whole: decision record pointers and tracker IDs |
+| `buildinfo.mk` | Makefile fragment that links in the build metadata behind every `/version` |
 | `recipes/` | ralph recipes, consumed remotely via `[[recipe_sources]]` |
 | `skills/` | Agent skills (Claude Code + Codex), symlinked in by their recipes |
 | `examples/dotfiles/` | Worked private config repo: overlays + example CLAUDE.md |
 | `llms.txt` | Index of the docs for agents and LLM crawlers, one line per component and guide |
 | `llms-full.txt` | The docs `llms.txt` links, whole and in one file, written by `make llms-full` |
-| `docs/adr/` | Architecture decision records, pointed at from code and docs as `docs/adr/NNNN` and checked by `go test ./kit/adrcheck/` |
+| `docs/adr/` | Architecture decision records, pointed at from code and docs as `docs/adr/NNNN` and checked by `go test ./internal/repocheck/` |
 | `docs/GETTING-STARTED.md` | Install guide: one tool vs the fleet |
 | `docs/HOW-IT-FITS-TOGETHER.md` | The fleet pitch, ralph vocabulary, rollout order |
 | `docs/MEMORY-STACK.md` | Which store holds what an agent should remember, and the hooks behind them |
@@ -402,7 +403,8 @@ component, is in [docs/RELEASING.md](docs/RELEASING.md).
 | `docs/SANDBOXING.md` | Sandboxing with srt: how to sandbox a new process, then the launcher, access manifests, machine layers and denial triage |
 | `docs/CONTAINER-BUILDS.md` | Package-manager build steps in a throwaway Apple container VM: when it is the right tool, the export-only pattern, the runtime setup |
 
-Everything is one Go module: `github.com/mad01/thismoon`. Each component
+Everything here is one Go module: `github.com/mad01/thismoon`. The packages the
+components share come from two others, moon-kit and moon-webkit. Each component
 under `services/` or `tools/` has its own Makefile with `build`, `test`, and
 `install` targets; the root Makefile discovers and delegates to them
 (`make components` lists them).
@@ -413,7 +415,8 @@ These started here and grew into repos of their own. Each one releases there
 as plain `vX.Y.Z`, except the skills repo, which has no releases. The ralph
 column is the `name` of its `[[recipe_sources]]` stanza, with
 `url = "git@github.com:mad01/<repo>.git"`. The name has to match, because the
-recipes build from `~/.config/ralph/sources/<name>`.
+recipes build from `~/.config/ralph/sources/<name>`. The last two rows are Go
+libraries: a machine installs nothing for them.
 
 | What it is | Repo | ralph source | Without ralph |
 |---|---|---|---|
@@ -427,6 +430,8 @@ recipes build from `~/.config/ralph/sources/<name>`.
 | **worklog**: work state that survives a session, keyed by ticket or topic (CLI and MCP), with its skill | [mad01/worklog](https://github.com/mad01/worklog) | `worklog` | `mise use -g github:mad01/worklog` |
 | **srtspec**: renders the sandbox settings and ships `srt-run`; every sandboxed service recipe here needs it | [mad01/srtspec](https://github.com/mad01/srtspec) | `srtspec` | `mise use -g github:mad01/srtspec` |
 | **skills**: the skills decision-records, golang-pro, golang-style, handoff and loom, and the Claude Code mods ask-box, loom-pane, panel-policy, session-band and status-table | [mad01/skills](https://github.com/mad01/skills) | `skills` (the skills only) | `/plugin marketplace add mad01/skills`, then `/plugin install <name>@skills` |
+| **moon-kit**: the Go packages the tools share, such as config directories, doctor checks, build metadata and durable workflows | [mad01/moon-kit](https://github.com/mad01/moon-kit) | none, a library | in a Go module: `go get github.com/mad01/moon-kit` |
+| **moon-webkit**: the web UI kit behind every service page, one palette, one header and a set of web components | [mad01/moon-webkit](https://github.com/mad01/moon-webkit) | none, a library | in a Go module: `go get github.com/mad01/moon-webkit` |
 
 The releases cut here before each move stay on this repo's release page. A
 machine that ran a tool from here needs the steps in its `<name>-moved-out`

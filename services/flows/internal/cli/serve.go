@@ -15,8 +15,8 @@ import (
 	"github.com/gofrs/flock"
 	"github.com/spf13/cobra"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/httpserve"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/httpserve"
 	"github.com/mad01/thismoon/services/flows/internal/app"
 	"github.com/mad01/thismoon/services/flows/internal/config"
 	"github.com/mad01/thismoon/services/flows/internal/server"

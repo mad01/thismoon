@@ -5,7 +5,7 @@ import (
 	"log"
 	"sync"
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 )
 
 // hub holds the latest Info of every unfinished run, kept current by the

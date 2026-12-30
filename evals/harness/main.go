@@ -30,7 +30,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mad01/thismoon/kit/progstatus"
+	"github.com/mad01/moon-kit/progstatus"
 )
 
 // defaultMaxBudgetUSD caps one case run so a runaway case cannot spend

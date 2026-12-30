@@ -1,6 +1,6 @@
 # thismoon
 
-The `*.this` platform in one repo: services, tools, the shared web UI package, and the ralph recipes that install them.
+The `*.this` platform in one repo: services, tools, and the ralph recipes that install them.
 
 This file holds the repo-wide terms and applies to every file in the repo. The
 terms of one service or skill live in a CONTEXT.md beside it and apply only
@@ -21,11 +21,15 @@ A component under `tools/` — a CLI installed to the local bin, not a running p
 _Avoid_: binary, utility
 
 **webkit**:
-The shared Go web UI package that services import in-module. Not a component; it has no release line of its own.
+The shared Go web UI package that services import. Its repo and module are mad01/moon-webkit, where it is released; the package name is `webkit`. Not a component.
 _Avoid_: web kit, ui-lib
 
+**moon-kit**:
+The Go module that holds the shared packages other than webkit, one per concern, in mad01/moon-kit. A package in it is written `moon-kit/confdir`.
+_Avoid_: kit, kit/ (the folder in this repo it came from)
+
 **buildinfo**:
-The shared Go package holding the build metadata every component links in, injected at link time by the `buildinfo.mk` ldflags. Like webkit, an in-module package rather than a component.
+The shared Go package holding the build metadata every component links in, injected at link time by the `buildinfo.mk` ldflags. It is `moon-kit/buildinfo`, a package rather than a component.
 _Avoid_: version package, versioninfo
 
 **Build metadata**:
@@ -57,7 +61,7 @@ The legacy mechanism: a hand-written macOS `sandbox-exec` profile (`*.sb`) run t
 _Avoid_: srt (for the hand-written profile), jail, container
 
 **Container build**:
-The throwaway Apple `container` VM a package-manager build step (npm, pip, gem) runs in, with only the named artifacts exported out; webkit's `make build` is the reference. A different mechanism from srt and the seatbelt sandbox (docs/CONTAINER-BUILDS.md).
+The throwaway Apple `container` VM a package-manager build step (npm, pip, gem) runs in, with only the named artifacts exported out; moon-webkit's `make build` is the reference. A different mechanism from srt and the seatbelt sandbox (docs/CONTAINER-BUILDS.md).
 _Avoid_: sandbox, docker
 
 **Recipe**:
@@ -73,7 +77,7 @@ A release tag in the form `svc/vX.Y.Z` (component path prefix, slash separator),
 _Avoid_: version tag, release tag (ambiguous — repo-wide vs per-component)
 
 **Module tag**:
-A tag in the form `vX.Y.Z` with no prefix: the version of the Go module `github.com/mad01/thismoon`, which other repos pin when they import its shared packages. Cut by the module-tag workflow, not by release-please (docs/adr/0065).
+A tag in the form `vX.Y.Z` with no prefix: a version of the Go module `github.com/mad01/thismoon`, from when other repos imported its shared packages. None is cut any more, and `go install` with `@latest` still picks the last one (docs/adr/0065).
 _Avoid_: root tag, repo tag, version tag, release tag
 
 **Clean import**:

@@ -58,7 +58,7 @@ wakes the held feed reads.
 Reads run the same path in reverse: `GET /api/events` filters by source,
 level, kind, substring, a `since` time window, and `after_id`/`before`
 cursors and returns newest first. `events_query` and `events list` call it over HTTP.
-`since` takes the fleet's shared span grammar (`kit/timespan`, the one moondb
+`since` takes the fleet's shared span grammar (`moon-kit/timespan`, the one moondb
 and worklog use), so `24h` means the same on every tool. Both cursors are
 event IDs, which makes polling for new activity (`after_id`, exclusive lower
 bound) and paging back through history (`before`, exclusive upper bound) a

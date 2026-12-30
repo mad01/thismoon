@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mad01/thismoon/kit/agentdoc"
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/agentdoc"
+	"github.com/mad01/moon-kit/workflow"
 	"github.com/mad01/thismoon/services/flows"
 )
 

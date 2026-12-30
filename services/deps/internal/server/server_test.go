@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/buildinfo"
+	"github.com/mad01/moon-kit/buildinfo"
 	"github.com/mad01/thismoon/services/deps/internal/alert"
 	"github.com/mad01/thismoon/services/deps/internal/discover"
 	"github.com/mad01/thismoon/services/deps/internal/osv"

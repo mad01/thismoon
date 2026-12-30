@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mad01/thismoon/kit/agentdoc/agentcli"
-	"github.com/mad01/thismoon/kit/doctor"
+	"github.com/mad01/moon-kit/agentdoc/agentcli"
+	"github.com/mad01/moon-kit/doctor"
 	agentsync "github.com/mad01/thismoon/tools/agent-sync"
 	"github.com/mad01/thismoon/tools/agent-sync/internal/mcp"
 	"github.com/mad01/thismoon/tools/agent-sync/internal/mods"

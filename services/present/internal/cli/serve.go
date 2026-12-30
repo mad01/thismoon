@@ -17,9 +17,9 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/doctor"
-	"github.com/mad01/thismoon/kit/envdefault"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/doctor"
+	"github.com/mad01/moon-kit/envdefault"
 	present "github.com/mad01/thismoon/services/present"
 	"github.com/mad01/thismoon/services/present/internal/mcpserver"
 	"github.com/mad01/thismoon/services/present/internal/server"

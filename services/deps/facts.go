@@ -3,7 +3,7 @@ package deps
 import (
 	"fmt"
 
-	"github.com/mad01/thismoon/kit/agentdoc"
+	"github.com/mad01/moon-kit/agentdoc"
 )
 
 // DefaultPort is the port `deps serve` listens on when DEPS_PORT and --port

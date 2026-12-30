@@ -223,7 +223,10 @@ jobs:
           name=$(basename "$(find "${COMPONENT_PATH}/cmd" -mindepth 1 -maxdepth 1 -type d | head -1)")
           version="${TAG##*/}"
           short_sha=$(git rev-parse --short HEAD)
-          buildinfo="github.com/mad01/thismoon/buildinfo"
+          # The package path comes from the tag's own buildinfo.mk: a rebuild
+          # of an older release links the package that release was built with.
+          buildinfo=$(sed -n 's/^BUILDINFO_PKG := //p' buildinfo.mk)
+          [ -n "$buildinfo" ] || { echo "::error::buildinfo.mk names no BUILDINFO_PKG"; exit 1; }
           ldflags="-X ${buildinfo}.Version=${version}-${short_sha}"
           ldflags="$ldflags -X ${buildinfo}.Commit=$(git rev-parse HEAD)"
           ldflags="$ldflags -X ${buildinfo}.Tag=${TAG}"

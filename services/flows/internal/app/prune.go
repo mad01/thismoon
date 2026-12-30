@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 )
 
 // PruneEvery is how often the app prunes finished runs, after the first

@@ -3,8 +3,8 @@
 **Date:** 2026-10-01
 **Status:** Accepted
 
-**Scope:** `services/present` (the Doc renderer, the deck view), `webkit`
-(the content blocks, the header's audio toggle), `skills/present`.
+**Scope:** `services/present` (the Doc renderer, the deck view), webkit,
+now in moon-webkit (the content blocks, the header's audio toggle), `skills/present`.
 Supersedes the last consequence of ADR-0019 for decks only. The brief's
 contract is otherwise unchanged.
 

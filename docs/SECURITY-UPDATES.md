@@ -1,20 +1,20 @@
 # Security updates
 
-thismoon moves its dependencies in two ways. A security fix opens its own pull request as soon as an advisory is known. Every other new version of a Go module, a `webkit` npm package or a GitHub Action waits for a weekly pull request. Merging to main deploys to every machine, so a person merges each of these pull requests by hand.
+thismoon moves its dependencies in two ways. A security fix opens its own pull request as soon as an advisory is known. Every other new version of a Go module or a GitHub Action waits for a weekly pull request. Merging to main deploys to every machine, so a person merges each of these pull requests by hand.
 
 ## What watches the dependencies
 
 - govulncheck (`.github/workflows/govulncheck.yml`) checks the Go standard library and every Go module against the Go vulnerability database, and reports only vulnerable code that thismoon calls. The workflow runs on pull requests that change `go.mod` or `go.sum`, every Monday, and on demand from the Actions tab. Because it isn't part of `ci-ok`, a new advisory turns the check red without blocking other merges.
-- Dependabot security updates open a pull request when an advisory hits a Go module, an npm package in the `webkit` lockfile, or a GitHub Action. The two composite actions under `.github/actions` count too. `.github/dependabot.yml` sets the commit prefixes.
-- Dependabot version updates run every Monday and open at most one grouped pull request each for Go modules, `webkit` npm packages and GitHub Actions. A new version is at least three days old before it is proposed.
+- Dependabot security updates open a pull request when an advisory hits a Go module or a GitHub Action. The two composite actions under `.github/actions` count too. `.github/dependabot.yml` sets the commit prefixes.
+- Dependabot version updates run every Monday and open at most one grouped pull request each for Go modules and GitHub Actions. A new version is at least three days old before it is proposed.
 - The deps service (`services/deps`) checks the pinned dependencies of every local repo against the Open Source Vulnerabilities (OSV) database. It reads `go.sum`, so it also flags modules the build never imports. For Go, govulncheck decides.
 
-The base image of the build-only container (`webkit/Dockerfile.build`) has no watcher. It pulls the current image for its tag on each build. The `present` image pins its base images by digest, and the Go bump below moves its build image.
+No npm package is watched here: the web UI kit and its npm lockfile live in [moon-webkit](https://github.com/mad01/moon-webkit), which has its own updates. The `present` image pins its base images by digest, and the Go bump below moves its build image.
 
 ## Merge a weekly pull request
 
 - A Go modules bump touches only the root `go.mod` and `go.sum`. The root belongs to no component, so the bump alone cuts no component release. A Mac that follows main still gets it: the next plain `ralph up` rebuilds every component (see [Get a merged bump onto a Mac](#get-a-merged-bump-onto-a-mac)). An install from a release gets it with the component's next release. If a new version needs a code change in a component, add it to the same pull request, and the `fix` prefix gives that component a patch release.
-- In a `webkit` npm bump, a new `esbuild` or `prismjs` can change the committed bundle, and then the `webkit` CI job fails. Run `make -C webkit build` on the branch and commit `webkit/dist/`. The bump cuts no release.
+- A Go modules bump also brings the new releases of moon-kit and moon-webkit, the shared packages. A fix in one of them is released in its own repo first.
 - For a GitHub Actions bump, CI runs the new versions in `ci.yml`. `release.yml` runs only after the merge, so watch the next release.
 
 ## When govulncheck fails

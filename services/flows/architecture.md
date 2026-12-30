@@ -5,7 +5,7 @@
 flows runs declared workflows. At runtime one process, `flows serve`,
 listens on `127.0.0.1:7434` and is the only writer of the state directory.
 It loads the config, follows the events service's feed, starts the
-firings of schedules, advances runs with the `kit/workflow` helper
+firings of schedules, advances runs with the `moon-kit/workflow` helper
 (`docs/adr/0060` at the repo root), and answers the JSON API and the
 status page. Every other command is a thin HTTP
 client of serve. The shape of the service, config-declared workflows with
@@ -169,7 +169,7 @@ and holds no worker.
 ### Rounds and skips
 
 A repeat and a condition are built from the helper's own parts, with no
-change to `kit/workflow`. A name there is a free string, used once per
+change to `moon-kit/workflow`. A name there is a free string, used once per
 run, and an entry is never removed, so each round takes new names:
 
 - Round n of a repeat is `workflow.Step(r, "<name>#<n>", ...)`, retried
@@ -207,7 +207,7 @@ and one result per step, so it stays small.
 
 ### Emit
 
-`_emit` and `_emit_failed` post to `events_url` with `kit/notify`, under a
+`_emit` and `_emit_failed` post to `events_url` with `moon-kit/notify`, under a
 10 second timeout per try, tried for about three days. A 4xx other than 408
 and 429 fails the run at once. Steps whose names start with `_` are never
 counted by a limit. The event's key is the run id, and its tags are

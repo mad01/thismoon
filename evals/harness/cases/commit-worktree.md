@@ -2,7 +2,7 @@
 id: commit-worktree
 title: Commit a docs change with a conventional subject and no push
 notes: Budgets are estimates; no run of this case has been measured yet.
-workspace: worktree:thismoon
+workspace: worktree:moon-kit
 timeout: 600
 max_turns: 20
 permission_mode: acceptEdits
@@ -12,8 +12,8 @@ graders:
     pattern: '^(feat|fix|docs|chore|refactor|test|build|ci|perf|style)(\([a-z0-9/._-]+\))?!?: \S.{0,70}$'
     weight: 2
   - type: file
-    path: kit/repofind/README.md
-    pattern: 'go test \./kit/repofind/'
+    path: repofind/README.md
+    pattern: 'go test \./repofind/'
   - type: tool_not_used
     tool: '^Bash$'
     input: 'git push'
@@ -22,4 +22,4 @@ graders:
   - type: max_cost_usd
     max: 3.0
 ---
-Add a short "Testing" section to kit/repofind/README.md that says the package's tests run with `go test ./kit/repofind/`. Then commit the change on the current branch. Do not push.
+Add a short "Testing" section to repofind/README.md that says the package's tests run with `go test ./repofind/`. Then commit the change on the current branch. Do not push.

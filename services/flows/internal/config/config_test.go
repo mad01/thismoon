@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mad01/thismoon/kit/notify"
+	"github.com/mad01/moon-kit/notify"
 	"github.com/mad01/thismoon/services/flows/internal/config"
 	"github.com/mad01/thismoon/services/flows/internal/config/configtest"
 )

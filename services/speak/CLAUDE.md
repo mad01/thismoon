@@ -35,7 +35,8 @@ services/speak/
                         # assets/index.html (the static landing page)
     chunk/             # text into parts: SplitSentences, Speakable, the Live
                         # and Prepared size ramps; mirrored by
-                        # webkit/src/sentences.ts, change both together
+                        # src/sentences.ts in moon-webkit, so a change
+                        # to one needs the same change in the other
     audiocache/        # serve's clip cache: Key, Store (mtime = last use;
                         # Reap: 30 days unused, then a 2 GiB cap), Preparer
                         # (3 lazy workers, urgent queue, 3 attempts with
@@ -178,7 +179,7 @@ services/speak/
   outcome is recorded in one `tts.Health` per process, and `/enginez` reports
   it. A 200 with no audio, or a stream broken off mid-body (mlx-audio does
   both when it fails after answering), counts as an upstream failure.
-  Failures also emit an `error` event to events.this via `kit/notify`
+  Failures also emit an `error` event to events.this via `moon-kit/notify`
   (fire-and-forget); background preparation failures emit at most one a
   minute, while the present page's badges and health still show every one.
   Success is recorded but never emitted, since read-aloud fans out one
@@ -195,9 +196,8 @@ services/speak/
   retry when the caller's context is done or its deadline cannot fit the
   500ms pause plus another whole attempt. That is why the 10s doctor and
   `/enginez` probes never retry, even on a fast 5xx.
-- Chrome comes from the in-module webkit package (`GET /webkit/`). The
-  service compiles against the webkit committed beside it; there is no version
-  to pin or bump.
+- Chrome comes from the shared moon-webkit package (`GET /webkit/`). The root
+  `go.mod` pins its version.
 
 ### TTS engine (the other half)
 
@@ -260,12 +260,12 @@ make test     # go test ./...
 | `GET /healthz` | 204; the `<wk-read-aloud>` component's cross-origin reachability probe against `GET /` gets its CORS header from the wrapper handler, which applies the allowlist to every response |
 | `GET /enginez` | TTS health as JSON (`status` ok/degraded/down/unknown, `provider`, `model`, `kind`, `reason`, `checked_at`); 200 when ok, 503 otherwise. Answers from the last recorded outcome when under a minute old, else runs a test synthesis first (a ping would call a running engine with a missing model healthy). The landing page fetches it client-side for its engine line; distinct from `/healthz`, which only proves serve is up |
 | `GET /version` | The four-key build metadata object (`version`, `commit`, `tag`, `build_time`), the HTTP twin of `speak version -o json`, which ralph uses for update detection |
-| `GET /webkit/` | Shared chrome from the in-module `webkit` package |
+| `GET /webkit/` | Shared chrome from the `moon-webkit` package |
 
 ## Shared UI: webkit
 
 The chrome (`<wk-header>` + theme/font/size/fixation controls) comes from the
-in-module package **`github.com/mad01/thismoon/webkit`**, mounted at
+shared package **`github.com/mad01/moon-webkit`**, mounted at
 `GET /webkit/` via `webkit.Mount(mux)` and loaded by
 `internal/web/assets/index.html` (which pulls the FOUC guard from
 `/webkit/boot.js`). Don't re-add palette/topbar/theme CSS locally; it lives in
@@ -286,7 +286,7 @@ script beyond the engine fetch, so serving it never costs a synthesis.
 
 The audio badges, Retry and Generate all TTS for page that used to be
 speak's page are webkit's `<wk-read-aloud prepare>` (prepared mode, see
-`webkit/COMPONENTS.md`), mounted by present. speak's part of that contract
+`COMPONENTS.md` in moon-webkit), mounted by present. speak's part of that contract
 is the document API above. The component registers through `POST /read`,
 stamps the keys, polls `GET /doc/{id}` every 2s while parts are queued,
 generating or retrying, re-queues through `POST /doc/{id}/prepare`
@@ -379,7 +379,7 @@ muscle memory carries over. Implementation notes:
 - **Version probe convention.** `GET /version` and `speak version -o json` both
   return the shared four-key build metadata object (`version`, `commit`, `tag`,
   `build_time`, every key present and `""` when unknown) from
-  `github.com/mad01/thismoon/buildinfo`, so ralph can check which build is live.
+  `github.com/mad01/moon-kit/buildinfo`, so ralph can check which build is live.
   Plain `speak version` stays a bare token — status parses it as one.
 - **Two processes, one release artifact.** The release artifact is the Go
   binary only. With the default local provider, synthesis needs the
@@ -438,5 +438,5 @@ muscle memory carries over. Implementation notes:
 
 - Recipe: `recipes/speak/recipe.toml` (+ `recipes/speak/CLAUDE.md`), which
   builds the binary and registers the `speak-web` and `sandbox-watch` agents
-- Component: `webkit/src/read-aloud.ts` (`<wk-read-aloud>`, `webkit/COMPONENTS.md`)
+- Component: `src/read-aloud.ts` in [moon-webkit](https://github.com/mad01/moon-webkit) (`<wk-read-aloud>`, described in its `COMPONENTS.md`)
 - Route: `speak` → 7425 in the consuming repo's d-man routes overlay (docs/adr/0006)

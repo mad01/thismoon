@@ -57,7 +57,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 	"github.com/mad01/thismoon/services/flows/internal/config"
 	"github.com/mad01/thismoon/services/flows/internal/feed"
 	"github.com/mad01/thismoon/services/flows/internal/flow"
@@ -82,7 +82,7 @@ var (
 	ErrBadInput = errors.New("flows: bad input")
 )
 
-// validID matches a run id as kit/workflow takes one: 1 to 128 of a-z,
+// validID matches a run id as moon-kit/workflow takes one: 1 to 128 of a-z,
 // 0-9, '.', '_' and '-', starting with a letter or digit.
 var validID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
 

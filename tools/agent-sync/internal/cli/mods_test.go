@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/kit/firstlaunchtest"
+	"github.com/mad01/moon-kit/firstlaunchtest"
 )
 
 // modsCasesDir holds one directory per scenario, written by

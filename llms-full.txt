@@ -41,6 +41,8 @@ when it is mature, or relevant on its own, it is
 - [worklog](https://github.com/mad01/worklog): task state that survives a session
 - [srtspec](https://github.com/mad01/srtspec): sandbox settings renderer and launcher
 - [skills](https://github.com/mad01/skills): agent skills and Claude Code mods
+- [moon-kit](https://github.com/mad01/moon-kit): the Go packages these tools share
+- [moon-webkit](https://github.com/mad01/moon-webkit): the web UI kit behind every service page
 
 What each one is and how to install it is in
 [Tools promoted out of the monorepo](#tools-promoted-out-of-the-monorepo), at the end of this page.
@@ -322,9 +324,9 @@ Everything here installs from the module path too:
 go install github.com/mad01/thismoon/services/present/cmd/present@main
 ```
 
-`@main` builds the newest commit. `@latest` picks the last
-[module tag](docs/RELEASING.md#the-module-tag), which moves only when the
-shared packages change, so it can build an older present.
+`@main` builds the newest commit. `@latest` picks an
+[old module tag](docs/RELEASING.md#the-old-module-tags) that no longer moves,
+so it builds an older present.
 
 or from a checkout:
 
@@ -393,15 +395,14 @@ component, is in [docs/RELEASING.md](docs/RELEASING.md).
 |------|----------|
 | `services/` | Local web services, one directory per service |
 | `tools/` | CLI tools |
-| `webkit/` | Shared Go web UI package, compiled in, no separate versioning |
-| `kit/` | Shared Go packages for cross-tool concerns |
-| `buildinfo/` | Shared build-metadata package behind every `/version` |
+| `internal/repocheck/` | Tests that gate the repo as a whole: decision record pointers and tracker IDs |
+| `buildinfo.mk` | Makefile fragment that links in the build metadata behind every `/version` |
 | `recipes/` | ralph recipes, consumed remotely via `[[recipe_sources]]` |
 | `skills/` | Agent skills (Claude Code + Codex), symlinked in by their recipes |
 | `examples/dotfiles/` | Worked private config repo: overlays + example CLAUDE.md |
 | `llms.txt` | Index of the docs for agents and LLM crawlers, one line per component and guide |
 | `llms-full.txt` | The docs `llms.txt` links, whole and in one file, written by `make llms-full` |
-| `docs/adr/` | Architecture decision records, pointed at from code and docs as `docs/adr/NNNN` and checked by `go test ./kit/adrcheck/` |
+| `docs/adr/` | Architecture decision records, pointed at from code and docs as `docs/adr/NNNN` and checked by `go test ./internal/repocheck/` |
 | `docs/GETTING-STARTED.md` | Install guide: one tool vs the fleet |
 | `docs/HOW-IT-FITS-TOGETHER.md` | The fleet pitch, ralph vocabulary, rollout order |
 | `docs/MEMORY-STACK.md` | Which store holds what an agent should remember, and the hooks behind them |
@@ -409,7 +410,8 @@ component, is in [docs/RELEASING.md](docs/RELEASING.md).
 | `docs/SANDBOXING.md` | Sandboxing with srt: how to sandbox a new process, then the launcher, access manifests, machine layers and denial triage |
 | `docs/CONTAINER-BUILDS.md` | Package-manager build steps in a throwaway Apple container VM: when it is the right tool, the export-only pattern, the runtime setup |
 
-Everything is one Go module: `github.com/mad01/thismoon`. Each component
+Everything here is one Go module: `github.com/mad01/thismoon`. The packages the
+components share come from two others, moon-kit and moon-webkit. Each component
 under `services/` or `tools/` has its own Makefile with `build`, `test`, and
 `install` targets; the root Makefile discovers and delegates to them
 (`make components` lists them).
@@ -420,7 +422,8 @@ These started here and grew into repos of their own. Each one releases there
 as plain `vX.Y.Z`, except the skills repo, which has no releases. The ralph
 column is the `name` of its `[[recipe_sources]]` stanza, with
 `url = "git@github.com:mad01/<repo>.git"`. The name has to match, because the
-recipes build from `~/.config/ralph/sources/<name>`.
+recipes build from `~/.config/ralph/sources/<name>`. The last two rows are Go
+libraries: a machine installs nothing for them.
 
 | What it is | Repo | ralph source | Without ralph |
 |---|---|---|---|
@@ -434,6 +437,8 @@ recipes build from `~/.config/ralph/sources/<name>`.
 | **worklog**: work state that survives a session, keyed by ticket or topic (CLI and MCP), with its skill | [mad01/worklog](https://github.com/mad01/worklog) | `worklog` | `mise use -g github:mad01/worklog` |
 | **srtspec**: renders the sandbox settings and ships `srt-run`; every sandboxed service recipe here needs it | [mad01/srtspec](https://github.com/mad01/srtspec) | `srtspec` | `mise use -g github:mad01/srtspec` |
 | **skills**: the skills decision-records, golang-pro, golang-style, handoff and loom, and the Claude Code mods ask-box, loom-pane, panel-policy, session-band and status-table | [mad01/skills](https://github.com/mad01/skills) | `skills` (the skills only) | `/plugin marketplace add mad01/skills`, then `/plugin install <name>@skills` |
+| **moon-kit**: the Go packages the tools share, such as config directories, doctor checks, build metadata and durable workflows | [mad01/moon-kit](https://github.com/mad01/moon-kit) | none, a library | in a Go module: `go get github.com/mad01/moon-kit` |
+| **moon-webkit**: the web UI kit behind every service page, one palette, one header and a set of web components | [mad01/moon-webkit](https://github.com/mad01/moon-webkit) | none, a library | in a Go module: `go get github.com/mad01/moon-webkit` |
 
 The releases cut here before each move stay on this repo's release page. A
 machine that ran a tool from here needs the steps in its `<name>-moved-out`
@@ -626,9 +631,9 @@ Without mise, everything also installs from the module path:
 go install github.com/mad01/thismoon/services/present/cmd/present@main
 ```
 
-`@main` builds the newest commit. `@latest` picks the last
-[module tag](RELEASING.md#the-module-tag), which moves only when the
-shared packages change, so it can build an older present.
+`@main` builds the newest commit. `@latest` picks an
+[old module tag](RELEASING.md#the-old-module-tags) that no longer moves,
+so it builds an older present.
 
 or from a checkout:
 
@@ -1215,15 +1220,16 @@ Each tool reads only its own config (docs/adr/0010), but the two
 internal-name sections share one shape and one derivation. Both build the
 blocked set from your checkouts rather than enumerating names in a file (a
 list of internal names would itself be the leak). So identical config blocks
-produce identical block lists. belt is the early, agent-only layer;
-suspenders is the backstop that also covers you. Two things to know going
-in: belt's hooks do nothing until your settings register them (step 6
-above). Both name guards ship with nothing to match until you configure
-their sections: belt's `internal_names` and suspenders' `guard:`. Both
-layers also ship a documented escape ladder (override switches, allowlists,
-per-repo files, kill switches) in the two references above. That is because
-a guard you cannot get past when it is wrong teaches you to bypass the right
-blocks too.
+produce identical block lists. The extra words and the allowlist can sit in
+one names file that both configs include (docs/adr/0016). belt is the early,
+agent-only layer; suspenders is the backstop that also covers you. Two
+things to know going in: belt's hooks do nothing until your settings
+register them (step 6 above). Both name guards ship with nothing to match
+until you configure their sections: belt's `internal_names` and suspenders'
+`guard:`. Both layers also ship a documented escape ladder (override
+switches, allowlists, per-repo files, kill switches) in the two references
+above. That is because a guard you cannot get past when it is wrong teaches
+you to bypass the right blocks too.
 
 ## The memory stack
 
@@ -1718,9 +1724,9 @@ never edited by hand: the YAML is what a reviewer reads, the JSON is what
 srt enforces
 ([docs/adr/0027](adr/0027-access-manifest-source-of-truth.md)).
 [srtspec](https://github.com/mad01/srtspec), which has its own repo, renders
-it. The schema and the renderer live here in
-[`kit/access`](../kit/access/access.go), because flows renders its grants
-through the same package.
+it. The schema and the renderer are the package
+[`moon-kit/access`](https://github.com/mad01/moon-kit/blob/main/access/access.go),
+and flows renders its grants through the same package.
 
 This section covers how thismoon uses it. The reference for every field, the
 default every render starts from, the commands and the srt keys is srtspec's
@@ -2017,7 +2023,7 @@ built from that step's workflow. The decision and its costs are
   `SRT_RUN_LABEL` from a step's environment, so a host comes only from the
   grant.
 - **The settings.** serve renders each sandboxed workflow's grant through
-  `kit/access`, the renderer `srtspec` uses, and writes the result to
+  `moon-kit/access`, the renderer `srtspec` uses, and writes the result to
   `~/.local/state/flows/sandbox/flows.<workflow>.json` at every start
   (directory mode 700, files 600). It removes the files no workflow
   declares. The file name is the label, so the ledger and the banners say
@@ -2330,8 +2336,8 @@ one release PR open for every component with releasable changes. When that PR
 merges, it cuts a `name/vX.Y.Z` tag plus a GitHub Release for each of those
 components. A CI matrix job then builds and signs the artifacts.
 
-The Go module has a tag of its own, for the repos that import its shared
-packages: see [The module tag](#the-module-tag).
+The Go packages the components share release from two repos of their own: see
+[The shared packages](#the-shared-packages).
 
 ## Version bumps
 
@@ -2472,7 +2478,7 @@ from the macOS artifacts job, through the composite action in
 ## Build metadata
 
 The ldflags set four variables in the shared
-`github.com/mad01/thismoon/buildinfo` package, the same four every local
+`github.com/mad01/moon-kit/buildinfo` package, the same four every local
 `make build` injects through `buildinfo.mk`:
 
 | Variable | Release build |
@@ -2487,68 +2493,45 @@ serve the same object from `GET /version`, so you can ask a downloaded or
 deployed binary which release it came from. Plain `<name> version` stays the
 bare version token that status and ralph parse.
 
-## The module tag
+## The shared packages
 
-Other repos import the shared packages under `kit/`, `buildinfo/` and
-`webkit/`, and pin this module in their own `go.mod`. The version they pin is
-the module tag: `vX.Y.Z` with no prefix. A component tag is no version of the
-module, because Go reads `present/v1.31.0` as the version of a module in a
-`present/` folder (`docs/adr/0065`).
+The Go packages the components share are two modules of their own. In each
+repo, release-please cuts plain `vX.Y.Z` tags:
 
-The `module tag` workflow (`.github/workflows/module-tag.yml`) runs on every
-push to main and cuts the next tag when one is due. release-please has no part
-in it. Nothing else comes with the tag: there is no release PR, GitHub
-Release, changelog or artifact for it.
+- [moon-kit](https://github.com/mad01/moon-kit): config directories, doctor
+  checks, build metadata, durable workflows and more
+  ([how it releases](https://github.com/mad01/moon-kit/blob/main/docs/releasing.md)).
+- [moon-webkit](https://github.com/mad01/moon-webkit): the web UI kit
+  ([how it releases](https://github.com/mad01/moon-webkit/blob/main/docs/releasing.md)).
 
-- **When a tag is due.** A file another module compiles differs from the last
-  module tag. Four kinds of file count: a file under `kit/` or `buildinfo/`
-  that is no test and no markdown, a Go file of webkit, a file in webkit's
-  `dist/`, and `go.mod`. A change to a component alone cuts no tag.
-- **Which version.** The module is on v0. A `feat` commit or a breaking
-  change (`!`, or a `BREAKING CHANGE:` footer) among the commits that touched
-  those files moves the minor version. Anything else moves the patch version.
-  The workflow never moves the major version.
-- **The first tag.** `v0.1.0`, cut by a manual run of the workflow:
-  `gh workflow run module-tag.yml`. Until then a push cuts nothing. After it,
-  a manual run does what a push does.
-
-To see what a push would cut, without cutting it:
+The root `go.mod` pins both, for every component at once. Dependabot proposes
+a new version in its weekly pull request. To take one by hand:
 
 ```sh
-git fetch --tags
-.github/scripts/module-tag.sh origin/main
+go get github.com/mad01/moon-kit@vX.Y.Z
+go mod tidy
 ```
 
-It prints the tag that is due, or nothing. The reason goes to stderr.
-`bash .github/scripts/module-tag-test.sh` runs every rule in a scratch
-repository, and CI runs it.
+The bump alone cuts no component release.
+[SECURITY-UPDATES.md](SECURITY-UPDATES.md) says how it reaches a machine.
 
-### In a repo that imports the module
+To try a change to a shared package before it is released, point a `replace`
+line in `go.mod` at your checkout of its repo. Take the line out before the
+merge: `go install` refuses a module that has one.
 
-`go get github.com/mad01/thismoon@latest` moves the pin to the newest module
-tag, and Dependabot proposes a module tag as it does any other tagged
-version. A pin on a commit (`v0.0.0-<time>-<commit>`) sorts below every tag,
-so the first update moves it to a tag.
+### The old module tags
 
-`@latest` means the newest module tag for `go install` too.
-`go install github.com/mad01/thismoon/services/present/cmd/present@latest`
-builds present as it was at that tag, which can be behind main. Use `@main`
-for the newest commit.
+The shared packages used to sit in this repo, and a workflow cut a tag for
+the whole Go module, with no prefix (`docs/adr/0065`). There is exactly one,
+`v0.1.0`, and no more are cut. It stays, because the tag ruleset refuses to
+delete a tag, and the Go module proxy keeps every version it has served.
 
-### A bad module tag
+So `go install` with `@latest` keeps building a component as it was at
+`v0.1.0`. `@main` builds the newest commit:
 
-A module tag is never moved or deleted. The tag ruleset refuses both, and the
-Go module proxy and checksum database keep every version they have served. So
-fix the code: the fix cuts the next tag. To warn off whoever still pins the
-bad version, add a `retract` line to `go.mod` in the same PR:
-
+```sh
+go install github.com/mad01/thismoon/services/present/cmd/present@main
 ```
-retract v0.4.1 // kit/confdir fails on a relative path
-```
-
-The `go` command then leaves that version out of `@latest`, and prints the
-comment to whoever pins it. A PR that only adds the line cuts a tag too,
-because `go.mod` changed.
 
 ## Verifying a release
 
@@ -2983,7 +2966,7 @@ plain events. A `belt-ledger` entry keeps the `belt-ledger.` prefix when
 | `GET /api/sources` | Sources with counts |
 | `GET /healthz` | 200 |
 | `GET /version` | Build metadata: `version`, `commit`, `tag`, `build_time` |
-| `GET /webkit/` | Shared chrome from the in-module `webkit` package |
+| `GET /webkit/` | Shared chrome from the `moon-webkit` package |
 
 serve authenticates no request, so it refuses the ones a web page could
 send. On every route, a `Host` other than `localhost`, `127.0.0.1` or
@@ -3993,8 +3976,9 @@ chrome-only shell and the browser fetches each page as JSON and builds the DOM.
 There is no on-disk template to edit.
 
 Chrome (header, theme toggle, font/size/fixation controls) comes from the
-in-module `webkit` package (served at `GET /webkit/`). Don't re-add those
-controls locally. A webkit change ships at the next build, and the restarted
+shared [moon-webkit](https://github.com/mad01/moon-webkit) package (served at
+`GET /webkit/`). Don't re-add those controls locally. A bump of its version in
+the root `go.mod` ships at the next build, and the restarted
 `present serve` re-renders all pages through the updated renderer on its own.
 
 MCP + sandbox. The MCP server runs under anthropics/sandbox-runtime (srt),
@@ -4165,7 +4149,7 @@ curl -sS -X POST http://speak.this/v1/audio/speech \
 | `GET /healthz` | 204; reachability probe for serve |
 | `GET /enginez` | TTS health as JSON (ok, degraded or down, with the reason); 200 when ok, 503 otherwise |
 | `GET /version` | Build metadata: `version`, `commit`, `tag`, `build_time` |
-| `GET /webkit/` | Shared chrome from the in-repo `webkit` package |
+| `GET /webkit/` | Shared chrome from the `moon-webkit` package |
 
 The `<wk-read-aloud>` webkit component on a present page registers the page
 through `POST /read` and plays the prepared parts from `GET /audio/{key}`,
@@ -4352,7 +4336,7 @@ against.
 | `GET /api/status` | Full snapshot as JSON |
 | `GET /healthz` | 204 |
 | `GET /version` | Build metadata: `version`, `commit`, `tag`, `build_time` |
-| `GET /webkit/` | Shared chrome from the in-module `webkit` package |
+| `GET /webkit/` | Shared chrome from the `moon-webkit` package |
 
 ## Where things live
 
@@ -7763,7 +7747,7 @@ in the same way.
 <document path="CONTEXT.md">
 # thismoon
 
-The `*.this` platform in one repo: services, tools, the shared web UI package, and the ralph recipes that install them.
+The `*.this` platform in one repo: services, tools, and the ralph recipes that install them.
 
 This file holds the repo-wide terms and applies to every file in the repo. The
 terms of one service or skill live in a CONTEXT.md beside it and apply only
@@ -7784,11 +7768,15 @@ A component under `tools/` — a CLI installed to the local bin, not a running p
 _Avoid_: binary, utility
 
 **webkit**:
-The shared Go web UI package that services import in-module. Not a component; it has no release line of its own.
+The shared Go web UI package that services import. Its repo and module are mad01/moon-webkit, where it is released; the package name is `webkit`. Not a component.
 _Avoid_: web kit, ui-lib
 
+**moon-kit**:
+The Go module that holds the shared packages other than webkit, one per concern, in mad01/moon-kit. A package in it is written `moon-kit/confdir`.
+_Avoid_: kit, kit/ (the folder in this repo it came from)
+
 **buildinfo**:
-The shared Go package holding the build metadata every component links in, injected at link time by the `buildinfo.mk` ldflags. Like webkit, an in-module package rather than a component.
+The shared Go package holding the build metadata every component links in, injected at link time by the `buildinfo.mk` ldflags. It is `moon-kit/buildinfo`, a package rather than a component.
 _Avoid_: version package, versioninfo
 
 **Build metadata**:
@@ -7820,7 +7808,7 @@ The legacy mechanism: a hand-written macOS `sandbox-exec` profile (`*.sb`) run t
 _Avoid_: srt (for the hand-written profile), jail, container
 
 **Container build**:
-The throwaway Apple `container` VM a package-manager build step (npm, pip, gem) runs in, with only the named artifacts exported out; webkit's `make build` is the reference. A different mechanism from srt and the seatbelt sandbox (docs/CONTAINER-BUILDS.md).
+The throwaway Apple `container` VM a package-manager build step (npm, pip, gem) runs in, with only the named artifacts exported out; moon-webkit's `make build` is the reference. A different mechanism from srt and the seatbelt sandbox (docs/CONTAINER-BUILDS.md).
 _Avoid_: sandbox, docker
 
 **Recipe**:
@@ -7836,7 +7824,7 @@ A release tag in the form `svc/vX.Y.Z` (component path prefix, slash separator),
 _Avoid_: version tag, release tag (ambiguous — repo-wide vs per-component)
 
 **Module tag**:
-A tag in the form `vX.Y.Z` with no prefix: the version of the Go module `github.com/mad01/thismoon`, which other repos pin when they import its shared packages. Cut by the module-tag workflow, not by release-please (docs/adr/0065).
+A tag in the form `vX.Y.Z` with no prefix: a version of the Go module `github.com/mad01/thismoon`, from when other repos imported its shared packages. None is cut any more, and `go install` with `@latest` still picks the last one (docs/adr/0065).
 _Avoid_: root tag, repo tag, version tag, release tag
 
 **Clean import**:
@@ -7863,9 +7851,11 @@ hardware. Those run in a throwaway VM via
 [Apple container](https://github.com/apple/container), and only the named
 artifacts come back out.
 
-Reference implementation: [`webkit/Makefile`](../webkit/Makefile). Its
-`make build` runs `npm ci` and `npm run build` inside a container and copies
-the built files into `dist/`.
+Reference implementation: the
+[`Makefile`](https://github.com/mad01/moon-webkit/blob/main/Makefile) of
+moon-webkit, the web UI kit the services import. Its `make build` runs
+`npm ci` and `npm run build` inside a container and copies the built files
+into `dist/`.
 
 ## When a container is the right tool
 
@@ -7880,8 +7870,8 @@ Use a container VM when all of these hold:
 - Its output is a set of files. Builds produce artifacts; services hold
   ports and state, which is t-man and srt territory.
 
-The two tools compose: webkit's `dist/` is built in a container, while the
-runtime processes that serve it run under srt.
+The two tools compose: moon-webkit's `dist/` is built in a container, while
+the runtime processes that serve it run under srt.
 
 ## The extraction pattern
 
@@ -7949,7 +7939,7 @@ machine:
   `container system start --enable-kernel-install` does it
   non-interactively.
 
-Without the runtime, `make build` in webkit isn't available and only the
+Without the runtime, `make build` in moon-webkit isn't available and only the
 unsandboxed `build-local` path works. Install the pkg rather than getting
 comfortable with the fallback.
 </document>
@@ -7957,21 +7947,21 @@ comfortable with the fallback.
 <document path="docs/SECURITY-UPDATES.md">
 # Security updates
 
-thismoon moves its dependencies in two ways. A security fix opens its own pull request as soon as an advisory is known. Every other new version of a Go module, a `webkit` npm package or a GitHub Action waits for a weekly pull request. Merging to main deploys to every machine, so a person merges each of these pull requests by hand.
+thismoon moves its dependencies in two ways. A security fix opens its own pull request as soon as an advisory is known. Every other new version of a Go module or a GitHub Action waits for a weekly pull request. Merging to main deploys to every machine, so a person merges each of these pull requests by hand.
 
 ## What watches the dependencies
 
 - govulncheck (`.github/workflows/govulncheck.yml`) checks the Go standard library and every Go module against the Go vulnerability database, and reports only vulnerable code that thismoon calls. The workflow runs on pull requests that change `go.mod` or `go.sum`, every Monday, and on demand from the Actions tab. Because it isn't part of `ci-ok`, a new advisory turns the check red without blocking other merges.
-- Dependabot security updates open a pull request when an advisory hits a Go module, an npm package in the `webkit` lockfile, or a GitHub Action. The two composite actions under `.github/actions` count too. `.github/dependabot.yml` sets the commit prefixes.
-- Dependabot version updates run every Monday and open at most one grouped pull request each for Go modules, `webkit` npm packages and GitHub Actions. A new version is at least three days old before it is proposed.
+- Dependabot security updates open a pull request when an advisory hits a Go module or a GitHub Action. The two composite actions under `.github/actions` count too. `.github/dependabot.yml` sets the commit prefixes.
+- Dependabot version updates run every Monday and open at most one grouped pull request each for Go modules and GitHub Actions. A new version is at least three days old before it is proposed.
 - The deps service (`services/deps`) checks the pinned dependencies of every local repo against the Open Source Vulnerabilities (OSV) database. It reads `go.sum`, so it also flags modules the build never imports. For Go, govulncheck decides.
 
-The base image of the build-only container (`webkit/Dockerfile.build`) has no watcher. It pulls the current image for its tag on each build. The `present` image pins its base images by digest, and the Go bump below moves its build image.
+No npm package is watched here: the web UI kit and its npm lockfile live in [moon-webkit](https://github.com/mad01/moon-webkit), which has its own updates. The `present` image pins its base images by digest, and the Go bump below moves its build image.
 
 ## Merge a weekly pull request
 
 - A Go modules bump touches only the root `go.mod` and `go.sum`. The root belongs to no component, so the bump alone cuts no component release. A Mac that follows main still gets it: the next plain `ralph up` rebuilds every component (see [Get a merged bump onto a Mac](#get-a-merged-bump-onto-a-mac)). An install from a release gets it with the component's next release. If a new version needs a code change in a component, add it to the same pull request, and the `fix` prefix gives that component a patch release.
-- In a `webkit` npm bump, a new `esbuild` or `prismjs` can change the committed bundle, and then the `webkit` CI job fails. Run `make -C webkit build` on the branch and commit `webkit/dist/`. The bump cuts no release.
+- A Go modules bump also brings the new releases of moon-kit and moon-webkit, the shared packages. A fix in one of them is released in its own repo first.
 - For a GitHub Actions bump, CI runs the new versions in `ci.yml`. `release.yml` runs only after the merge, so watch the next release.
 
 ## When govulncheck fails
@@ -8003,277 +7993,4 @@ The bump needs no upgrade note, because a plain `ralph up` rebuilds every compon
    The `dep` line shows the version the binary was built with, and `vcs.revision` matches the commit the second command prints. A binary with no `dep` line for a module doesn't contain it. For a Go bump, `go version ~/code/bin/present` prints the Go version.
 
 `ralph up --reset-builds` is for a rebuild that no new commit asks for, such as after a change to the build tools on the Mac. It is also the way to rebuild a package whose recipe has no `version_check`: ralph then looks only at the package's own directory and misses a change to the root `go.mod`. The flag clears every build record, so ralph rebuilds the packages of all its sources and runs each `once` build again. It doesn't help when the recipe source is pinned to a tag or an older commit: move the pin first.
-</document>
-
-<document path="webkit/README.md">
-# webkit
-
-Shared web-component UI kit for the mad01 local tools (`present`, `csl`,
-`deps`, `events`, `moondb`, `speak`, `status`): one palette, one header, one full component library. Author once,
-embed everywhere — so the tools look and behave the same.
-
-## What it ships
-
-- **`dist/webkit.css`** — the palette (eight theme families, each light and
-  dark, generated from `src/themes/*.json`), sticky header chrome, layout
-  container (`.wrap`, `max-width: var(--page-width, 1080px)`), and all component
-  styles.
-- **`dist/webkit.js`** — registers `<wk-header>` as a custom element; wires
-  controls and persists state in `localStorage`; exports the theme API
-  (`themeState`, `setThemeMode`, `setPalette`, `resetTheme`), `Webkit.bootSnippet`
-  (FOUC (Flash of Unstyled Content) guard), the render helpers (`el`, `poll`,
-  `escapeHtml`), the format helpers (`timeAgo`, `formatDuration`,
-  `formatDate`, `formatClock`, `dayName`), the URL state helper
-  (`urlState`) and a thin `Webkit.init(config)` shim for backward
-  compatibility.
-- **`dist/themes.json`, `dist/themes.html`, `dist/themes.js`** — the resolved
-  theme collection and the picker page served at `GET /webkit/themes`.
-
-Both are compiled from `src/` (TypeScript + CSS) and **committed** so Go
-consumers can `go:embed` them without a node toolchain.
-
-## Components
-
-See [`COMPONENTS.md`](COMPONENTS.md) for the full design spec. Summary:
-
-| Component | Type | Notes |
-|-----------|------|-------|
-| `<wk-header>` | JS custom element | Brand/nav/back/title + font·fixation·size·reload·theme controls; fires `wk-themechange` on `document`; leads with a skip link to the content, `skip-link="off"` drops it |
-| `<wk-page-header>`, `<wk-title>`, `<wk-subtitle>` | CSS-only | Hero/page header block |
-| `<wk-card>` | CSS-only | Content card; `a.wk-card` / `[href]` / `[interactive]` (a card the page made clickable) gets hover lift; `--accent` left bar |
-| `<wk-panel>`, `<wk-panel-title>`, `<wk-panel-subtitle>` | CSS-only | Info panel |
-| `<wk-badge variant="a\|b\|c\|outline\|stat\|accent\|filter">` | CSS-only | Chips / badges; `variant="filter"` is a clickable pill; `[active]` fills it |
-| `<wk-badge variant="info\|ok\|warn\|error">` | CSS-only | Status badges on the status fill and ink roles, the ink at 4.5:1 on its fill |
-| `<wk-chips>` | CSS-only | A wrapping row of filter badges |
-| `<wk-button variant="primary\|ghost\|danger" [size="md"]>` | CSS-only | Action button, `--wk-control-h` tall; no or an unknown variant gets the ghost look; `size="md"` is the taller dialog size |
-| `<wk-search>` | CSS-only | Search bar; optional first-child `<svg>` becomes a leading icon |
-| `<wk-seg>` | CSS-only | Segmented control; `<button class="active">` marks selected |
-| `<wk-table>` | CSS-only | Wraps a descendant `<table>` as a data table |
-| `<wk-kv>`, `<wk-kv-row>`, `<wk-kv-label>`, `<wk-kv-value>` | CSS-only | Key/value list; `variant="card"` adds border + rounded corners |
-| `<wk-section>`, `<wk-section-heading>`, `<wk-section-subheading>` | CSS-only | Document section with a ruled heading |
-| `<wk-callout variant="info\|warn\|ok\|error">` | CSS-only | Left-bordered callout block |
-| `<wk-columns cols="2\|3">`, `<wk-col>` | CSS-only | Two or three equal columns of blocks; one column under 700px |
-| `<wk-stat>`, `<wk-stat-value>`, `<wk-stat-label>`, `<wk-stat-sub>` | CSS-only | Stat tile: a large figure over a label; the value stays out of fixation |
-| `wk-section blockquote` (+ `<cite>`), `wk-section details` (+ `<summary>`) | CSS-only | Quote with attribution and a closed-by-default disclosure, styled inside a section |
-| `<wk-progress>`, `<wk-progress-bar>`, `<wk-progress-fill>`, `<wk-progress-label>` | CSS-only | Horizontal progress bar |
-| `<wk-toc>`, `<wk-toc-title>` | CSS-only | Table of contents block |
-| `<wk-empty [variant="error"]>`, `<wk-empty-title>` | CSS-only | Empty, loading or failed state of a list or page; `error` takes the callout's frame with the error bar |
-| `.wk-prose` | CSS + JS | Rich-markdown container; fenced code is Prism-highlighted client-side with a language badge + copy button |
-| `<wk-modal>`, `<wk-modal-panel>`, `<wk-modal-head>`, `<wk-modal-actions>` | CSS-only | Fixed overlay modal; `[hidden]` toggles open/closed |
-| `<wk-form>`, `<wk-form-row>`, `<wk-form-hint>` | CSS-only | Form layout, typically inside a modal |
-| `<wk-toast-host>`, `<wk-toast variant="ok\|warn\|err">` | CSS-only | Fixed bottom-right toast stack |
-
-All components use **light DOM** only (no Shadow DOM) — CSS vars and fixation
-text-walk work normally.
-
-## Tokens
-
-`webkit.css` declares its shape, rhythm and motion on `:root`, and its rules
-read them:
-
-- Radius by role: `--wk-radius-mark` (4px), `-control` (6px), `-field` (8px),
-  `-surface` (10px), `-overlay` (14px), `-pill` (999px).
-- Spacing: `--wk-space-N` is N × `0.25rem`, for N in `0-5`, `1`, `1-5`, `2`,
-  `2-5`, `3`, `4`, `5`, `6`, `8` and `10`.
-- `--wk-control-h` (`1.75rem`): the height of a button, a header control and a
-  `wk-seg`.
-- Motion: `--wk-dur-fast` (0.15s), `--wk-dur` (0.2s), `--wk-dur-theme` (0.3s).
-
-Read these from service CSS (`gap: var(--wk-space-2)`,
-`border-radius: var(--wk-radius-surface)`) rather than copying the numbers, so
-a shell stays in line with the kit. The table and the deliberate exceptions are
-in [docs/components.md](docs/components.md#design-tokens-radius-spacing-control-height-motion).
-
-## Format helpers
-
-Pure functions on the `Webkit` global write the time and date text the tools
-share, so a page does not keep its own copy:
-
-```js
-const now = Date.parse('2026-11-13T10:38:30Z'); // leave now out to use the clock
-Webkit.timeAgo('2026-11-13T08:21:25Z', { now })                 // '2h ago'
-Webkit.timeAgo('2026-11-13T08:21:25Z', { now, style: 'long' })  // '2 hours ago'
-Webkit.timeAgo('2026-11-12T04:38:30Z', { now, style: 'medium', daysAfterHours: 48 }) // '30 h ago'
-Webkit.formatDuration(192000)                                   // '3m12s'
-Webkit.formatDuration(3900000, { style: 'coarse' })             // '1h 05m'
-const t = new Date(2026, 9, 28, 15, 4, 5);                      // local time
-Webkit.formatDate(t)                                            // 'Wed Oct 28 15:04'
-Webkit.formatDate(t, { style: 'ymd-hms' })                      // '2026-10-28 15:04:05'
-Webkit.formatClock(t, { seconds: false })                       // '15:04'
-Webkit.dayName(t, { now: t })                                   // 'Today'
-```
-
-A time is a Date, an ISO string or epoch milliseconds, and dates read in the
-browser's local zone. A missing or invalid value returns `opts.fallback`
-(default `''`). Every style and option is in
-[docs/components.md](docs/components.md#format-helpers).
-
-## URL state
-
-`Webkit.urlState` keeps a page's filters in the query string and brings them
-back on back and forward:
-
-```js
-var p = Webkit.urlState.read();                         // { q: 'x', sources: 'a,b' }
-Webkit.urlState.list(p.sources)                          // ['a', 'b']
-Webkit.urlState.write({ q: 'x', sources: ['a'] }, { push: true }) // a new history entry
-Webkit.urlState.subscribe(function (p) { /* show the view p names */ });
-```
-
-Details: [docs/components.md](docs/components.md#url-state).
-
-## Consume it (Go)
-
-```go
-import "github.com/mad01/thismoon/webkit"
-
-webkit.Mount(mux) // serves /webkit/webkit.css + .js + boot.js at "GET /webkit/"
-```
-
-`Mount` is the one-liner; it wraps `mux.Handle("GET /webkit/", webkit.Handler())`.
-
-### Head snippet
-
-Load the FOUC guard and assets in `<head>`. The guard sets `data-theme` and
-font size before paint so persisted dark/large preferences don't flash. It is
-served as a standalone classic script at `/webkit/boot.js` — inject the tag
-with `webkit.BootScript()` (it must come before any paint and before webkit.js):
-
-```html
-<head>
-  {{ .BootScript }}                          <!-- = <script src="/webkit/boot.js"></script> -->
-  <link rel="stylesheet" href="/webkit/webkit.css">
-</head>
-```
-
-Static pages can hardcode `<script src="/webkit/boot.js"></script>`. The same
-snippet is also available at runtime as `Webkit.bootSnippet`; all three
-(boot.js, `BootScript()`, `Webkit.bootSnippet`) come from one source,
-`src/boot.snippet.js`, so they can't drift.
-
-### Markup
-
-```html
-<wk-header brand="csl·search">
-  <a data-nav class="active" href="/">Search</a>
-  <a data-nav href="/examples">Examples</a>
-</wk-header>
-<main class="wrap">
-  <wk-page-header>
-    <wk-title>Search your local code</wk-title>
-    <wk-subtitle>zoekt across every indexed repo</wk-subtitle>
-  </wk-page-header>
-  <wk-search><input placeholder="…"><button>Search</button></wk-search>
-  <wk-card href="/p/x"><wk-title>…</wk-title></wk-card>
-</main>
-<script src="/webkit/webkit.js"></script>
-```
-
-`webkit.js` injects the full control bar (font · fixation · size ± · reload ·
-theme) automatically — do not add those manually.
-
-### Version check + cache busting
-
-`GET /webkit/version` → JSON metadata for the embedded assets:
-
-```json
-{"module":"github.com/mad01/thismoon/webkit","version":"3f8a1c0e9b2d4a76"}
-```
-
-The version is a short SHA-256 over the embedded `dist/` bytes — it changes
-whenever the assets change. It's also the asset `ETag`, so browsers
-(`Cache-Control: no-cache`) revalidate and pick up new bytes immediately instead
-of holding a stale bundle. `/webkit/version` is served `no-store`. `webkit.js`
-polls it every ~5s and reloads the page once the hash changes, so open pages
-catch a redeploy on their own.
-
-To stop browsers heuristically caching your own HTML documents, call
-`webkit.NoCacheHTML(w)` before writing them — it sets `Cache-Control: no-cache`
-so a webkit bump shows up on the next navigation.
-
-### Service version
-
-Each consumer reports its own build at `GET /version`. webkit is an in-module
-package: a binary always embeds the webkit committed alongside it, so there is
-no separate webkit pin to report. Use the `/webkit/version` asset hash (above)
-when checking whether a running tool serves the expected assets.
-
-### Shipping to consumers
-
-There is no bump step: consumers are packages of the same module and compile
-against the committed webkit source. Rebuild and reinstall the consumer binary
-and the new assets ship with it.
-
-## Themes
-
-A theme is a family with a light and a dark variant, authored as one JSON file
-under `src/themes/`. A variant is about twenty colours; the file also carries
-a licence and a source. The build derives the rest (tags, code tokens, graph
-and chart colours) and emits a palette block per variant at the top of
-`webkit.css`. Every tool that embeds webkit therefore ships every family. The
-reader picks a family per mode on `/webkit/themes`, which every consumer
-serves, and the browser keeps the choice for that host. Go callers get the
-collection from `webkit.Themes()` and the role vocabulary from
-`webkit.Roles()`.
-
-## State
-
-Global `localStorage` keys shared across a tool's pages, default theme light
-with the default family:
-
-| Key | Meaning |
-|-----|---------|
-| `webkit-theme` | `light`, `dark`, or `system` (follows the OS appearance) |
-| `webkit-palette-light` | family name for light mode; absent = default |
-| `webkit-palette-dark` | family name for dark mode; absent = default |
-| `webkit-font` | font family choice |
-| `webkit-size` | font size (12–24 px) |
-| `webkit-fixation` | fixation reading on/off |
-| `webkit-audio` | read-aloud controls shown or hidden; a shell may name a per-view key on `<html>` (`data-audio-key`) with its own default (`data-audio-default`) |
-
-Theme changes dispatch `new CustomEvent('wk-themechange', {detail:{theme, palette, mode}})`
-on `document` — listen there to recolor graphs or other dynamic visuals. The
-event also fires when another tab of the same origin changes the theme and
-when the system appearance flips in system mode.
-
-## Gallery
-
-`examples/gallery.html` shows every component in one page. Open it in a browser
-directly (no server needed) or serve it locally.
-
-## Develop
-
-```bash
-make build        # sandboxed build: npm ci + npm run build in an Apple-container VM
-make build-local  # fallback: build on the host
-npm test          # node --test (pure-function unit tests in test/)
-go test ./...     # asserts Handler() serves embedded assets; checks wk-header and wk-card presence
-```
-
-`make build` is the default path: npm install-time code (postinstall scripts
-and the dependency tree) runs inside a throwaway Linux VM (Apple `container`),
-not on your machine. Only the `dist/` artifacts come out, and
-the output is byte-identical to a host build. One-time setup: install
-[apple/container](https://github.com/apple/container/releases) and run
-`container system start`. The general containerized-build guide is
-[docs/CONTAINER-BUILDS.md](../docs/CONTAINER-BUILDS.md); this package is its
-reference implementation.
-
-Edit `src/webkit.ts` and `src/webkit.css`, rebuild, review `git diff dist/`,
-**commit `dist/`** (it's intentionally tracked). Consumers pick the change up
-at their next build.
-
-### Adding a component
-
-1. Add CSS rules in `src/webkit.css` (tag + attribute selectors; CSS-first).
-2. Register the element as a no-op in `src/webkit.ts` (one class per tag — no
-   shared superclass, to keep each element independently tree-shakeable).
-3. Add an example to `examples/gallery.html`.
-4. Document it in `COMPONENTS.md`.
-5. Add an assertion in `embed_test.go` that the token appears in `webkit.css`.
-
-## Docs
-
-- [`docs/components.md`](docs/components.md) — full component reference: every `<wk-*>` element with props, variants, events, and markup examples. Read this before adding or restyling a component.
-- [`docs/working-on-it.md`](docs/working-on-it.md) — build pipeline, dev loop, adding a new component step-by-step, the `go:embed` contract, and the ship-to-all-consumers flow.
 </document>

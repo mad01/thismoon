@@ -1,4 +1,4 @@
-# build output (root-anchored: webkit/dist/ is intentionally committed)
+# build output at the repo root
 /bin/
 /dist/
 

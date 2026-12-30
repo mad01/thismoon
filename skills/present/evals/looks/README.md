@@ -42,7 +42,7 @@ python3 run.py metrics --run <branch-stamp> && python3 run.py report --run <bran
 python3 run.py pairwise results/<main-stamp> results/<branch-stamp> --label renderer
 ```
 
-`--present-bin <path>` takes a built binary. `--present-ref <ref>` builds one from any git ref of this repo through `git archive` into `<scratch>/refs/src/<sha>`, so the checkout is never touched. That binary is kept per commit under `<scratch>/refs/bin/`. With neither flag, present is built from this checkout. A build with uncommitted changes under `services/present`, `webkit`, `buildinfo` or `kit` reports a version ending in `-dirty`. Every build stamps the commit and version through `-ldflags`. `redraw --cases a,b --models x` draws some of the Docs only. The binary, ref and face a run was rendered with stay in its `run.json` under `render`, so `render --run <stamp>` resumes with the same ones. Flags given again replace them; re-render with `--redo` after changing the face.
+`--present-bin <path>` takes a built binary. `--present-ref <ref>` builds one from any git ref of this repo through `git archive` into `<scratch>/refs/src/<sha>`, so the checkout is never touched. That binary is kept per commit under `<scratch>/refs/bin/`. With neither flag, present is built from this checkout. A build with uncommitted changes under `services/present`, or in `go.mod` or `go.sum`, reports a version ending in `-dirty`. Every build stamps the commit and version through `-ldflags`. `redraw --cases a,b --models x` draws some of the Docs only. The binary, ref and face a run was rendered with stay in its `run.json` under `render`, so `render --run <stamp>` resumes with the same ones. Flags given again replace them; re-render with `--redo` after changing the face.
 
 ### Holding the face equal
 

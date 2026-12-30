@@ -178,9 +178,9 @@ Without mise, everything also installs from the module path:
 go install github.com/mad01/thismoon/services/present/cmd/present@main
 ```
 
-`@main` builds the newest commit. `@latest` picks the last
-[module tag](RELEASING.md#the-module-tag), which moves only when the
-shared packages change, so it can build an older present.
+`@main` builds the newest commit. `@latest` picks an
+[old module tag](RELEASING.md#the-old-module-tags) that no longer moves,
+so it builds an older present.
 
 or from a checkout:
 

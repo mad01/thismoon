@@ -17,10 +17,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/mad01/thismoon/buildinfo"
-	"github.com/mad01/thismoon/kit/httpserve"
-	"github.com/mad01/thismoon/kit/timespan"
-	"github.com/mad01/thismoon/webkit"
+	"github.com/mad01/moon-kit/buildinfo"
+	"github.com/mad01/moon-kit/httpserve"
+	"github.com/mad01/moon-kit/timespan"
+	"github.com/mad01/moon-webkit"
 
 	"github.com/mad01/thismoon/services/events/internal/event"
 	"github.com/mad01/thismoon/services/events/internal/store"
@@ -53,7 +53,7 @@ func (s *Server) Handler() http.Handler {
 // serve listens on, and a cross-origin request that changes state, a POST
 // or a DELETE (httpserve.LocalOnly). A page on a rebound name could read
 // the log and purge it, and a forged event starts flows runs. The CLI, the
-// MCP server, kit/notify, curl and the timeline page pass.
+// MCP server, moon-kit/notify, curl and the timeline page pass.
 func guard(next http.Handler) http.Handler {
 	return httpserve.LocalOnly(
 		next,
@@ -312,7 +312,7 @@ func (s *Server) handleSources(w http.ResponseWriter, _ *http.Request) {
 }
 
 // parseWindow reads the two lower bounds a query takes. since is a time
-// window in the fleet's shared grammar (kit/timespan), counted back from now.
+// window in the fleet's shared grammar (moon-kit/timespan), counted back from now.
 // afterID is the exclusive event-id cursor a tail polls with. A since that is
 // itself an event id is read as afterID, so pollers written before after_id
 // existed keep working. Each error names the parameter that would fit.

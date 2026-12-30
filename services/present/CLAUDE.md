@@ -286,22 +286,21 @@ A `terminal` Doc block attaches the browser to a terminal session the local `pre
 - `present_deck(id, action, slide?)` → `{seq, action, slide?, deck_url}`: remote control for the deck open in the browser: `start`/`stop` presenting, `next`, `prev`, `goto` a 1-based `slide`. Registered in local mode only, and only when the store is the raw filesystem store (the one that relays commands); every open tab of the deck follows within a second
 - `present_export(id, deck?)` → `{path, bytes, rendition, libraries?, notes?}`: the same file `present export` writes, under `<workdir>/exports/`, the one place the MCP sandbox may write. Registered in local mode only, and only with a workdir. Annotations: not read-only, idempotent (a second export overwrites the file)
 - `present_share(id, ephemeral?)` → `{url, ephemeral, expires_at?, shared_at, warnings?}`: push the page to the configured shared instance; registered only when `--shared-url` and `--author-key` are set. Sharing again replaces the copy under the same link; `ephemeral` makes it expire 30 days after the last share. `warnings` takes the lint's `{rule, where, message}` shape: one `render-level` entry, `where` the instance's URL, when the instance is behind this binary's render level (see *Render level* under *Gotchas*)
-- `present_doctor()` → the `kit/doctor` report: store readable, serve reachable, no version skew, shared instance answering `GET /api/whoami` (skipped without one); for a client that can call a tool but has no shell
+- `present_doctor()` → the `moon-kit/doctor` report: store readable, serve reachable, no version skew, shared instance answering `GET /api/whoami` (skipped without one); for a client that can call a tool but has no shell
 
 On a shared instance the set is `present_create` (plus an `ephemeral` bool; the bearer becomes the page's author), `present_read`, `present_source`, `present_update` and `present_patch_section` (author-checked; reset an ephemeral page's expiry), and `present_doctor` (store ping only). No `present_list`, no `present_open`, no `present_deck` (the cluster store relays no commands; decks there are keyboard-driven). The deck fields on create, read, source, and update are the same as locally. URLs come from the request's forwarded headers unless `--base-url` overrides them.
 
 ## Shared UI: webkit
 
 The chrome (header, theme toggle, font/size/fixation controls) comes from the
-in-module package **`github.com/mad01/thismoon/webkit`**, which embeds compiled
+shared package **`github.com/mad01/moon-webkit`**, which embeds compiled
 TypeScript/CSS web components. Do NOT re-add palette, topbar, or theme CSS
-locally; those live in webkit only. There is no pin or bump step: the binary
-compiles against the webkit committed alongside it.
+locally; those live in webkit only. The root `go.mod` pins its version.
 
 ### How webkit is mounted
 
 ```go
-import "github.com/mad01/thismoon/webkit"
+import "github.com/mad01/moon-webkit"
 webkit.Mount(mux) // mux.Handle("GET /webkit/", webkit.Handler()) - serves webkit.css/.js + /webkit/boot.js
 ```
 
@@ -369,7 +368,7 @@ theme). Do not add those controls manually.
   `getChartColors` in `app.js` hold no literals: each entry is one `cssVar`
   lookup of a role webkit emits as a literal hex for every family
   (`--graph-leaf-bg`, `--tone-green-border`, `--series-2`, `--chart-grid`,
-  and so on; the full set is in `webkit/src/themes.mjs`). Stored pages carry
+  and so on; the full set is in `src/themes.mjs` of moon-webkit). Stored pages carry
   no colours, so a theme change is a reload at most, never a rerender. A
   chart series names its colour by the legacy names (`terracotta`, `blue`,
   `green`, `purple`) or by role (`series-1` to `series-4`); both map to the
@@ -561,13 +560,12 @@ theme). Do not add those controls manually.
 ### Webkit
 
 present is a webkit consumer like the other services in this repo. The chrome
-comes from the in-module package `github.com/mad01/thismoon/webkit`. There is
-no pin or bump step; the binary compiles against the webkit committed alongside
-it, so a webkit change ships at the next build.
+comes from the shared package `github.com/mad01/moon-webkit`. The root `go.mod`
+pins the version for all of them, and a bump there ships at the next build.
 
 ### Version check
 
-`GET /webkit/version` → `{"module":"github.com/mad01/thismoon/webkit","version":"<asset hash>"}`:
+`GET /webkit/version` → `{"module":"github.com/mad01/moon-webkit","version":"<asset hash>"}`:
 confirms which embedded webkit assets the running present server serves.
 
 ## Gotchas
@@ -617,7 +615,7 @@ confirms which embedded webkit assets the running present server serves.
 - **k8s store tests.** `go test ./...` runs the conformance suite on `dynamic/fake` (`NewSimpleDynamicClientWithCustomListKinds` with `GVR → PageList`, or List fails). The same suite runs against a real cluster only with `PRESENT_KIND_TEST=1` (kubeconfig's current context, a throwaway namespace, the CRD installed and never removed). `PRESENT_E2E_URL` gates the other half: `internal/e2e` skips unless it names a shared instance to drive over HTTP. `scripts/kind-e2e.sh` sets both, with the URL pointing at its own port-forward. The e2e test also reads the page's event stream (version on connect, the new version after a replace, gone after the delete). So it needs a shared instance with a change feed. The page cache has its own suite, `runCacheConformance`, run on the fake client and, with `PRESENT_KIND_TEST=1`, against the cluster. client-go is pinned to the cluster's minor (v0.36 for kind 1.36); keep them within one minor of each other.
 - **`--store k8s` needs `--shared`.** Local present writes the workdir from the MCP process; a cluster store behind a local serve would leave the MCP writing files nobody serves.
 - **`sharedCreateInput` embeds `createInput`.** The schema generator inlines the embedded struct, so the shared tool exposes every create field plus `ephemeral`; keep it embedded rather than copying the field list.
-- **Version probe.** `GET /version` and `present version -o json` both return the shared four-key build metadata object (`version`, `commit`, `tag`, `build_time`, every key present and `""` when unknown) from `github.com/mad01/thismoon/buildinfo`, the cross-tool convention `ralph outdated` uses. Plain `present version` stays a bare token — status parses it as one. The recipe bakes this sha into the t-man service env so a new build reloads the running `serve` agent automatically. Not to be confused with `GET /p/{id}/version`, the per-page revision counter `app.js` polls for live reload.
+- **Version probe.** `GET /version` and `present version -o json` both return the shared four-key build metadata object (`version`, `commit`, `tag`, `build_time`, every key present and `""` when unknown) from `github.com/mad01/moon-kit/buildinfo`, the cross-tool convention `ralph outdated` uses. Plain `present version` stays a bare token, since status parses it as one. The recipe bakes this sha into the t-man service env so a new build reloads the running `serve` agent automatically. Not to be confused with `GET /p/{id}/version`, the per-page revision counter `app.js` polls for live reload.
 
 ## See also
 

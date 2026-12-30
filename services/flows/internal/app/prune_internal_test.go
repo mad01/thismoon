@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/workflow"
 )
 
 // fakePruner is an engine whose Remove answers what remove says, and

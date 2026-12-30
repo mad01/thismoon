@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mad01/thismoon/kit/notify"
-	"github.com/mad01/thismoon/kit/timespan"
+	"github.com/mad01/moon-kit/notify"
+	"github.com/mad01/moon-kit/timespan"
 	"github.com/mad01/thismoon/services/flows/internal/cond"
 	"github.com/mad01/thismoon/services/flows/internal/schedule"
 )

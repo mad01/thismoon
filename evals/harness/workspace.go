@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mad01/thismoon/kit/repofind"
+	"github.com/mad01/moon-kit/repofind"
 )
 
 // gitTimeout bounds every git call the runner makes around a case.

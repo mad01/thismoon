@@ -293,7 +293,7 @@ func MergeUsage(lists ...[]ModelUsage) []ModelUsage {
 }
 
 // Location is where an edited file sits in git, resolved from the file's
-// own directory at capture time (kit/gitloc). Repo is "" for a file outside
+// own directory at capture time (moon-kit/gitloc). Repo is "" for a file outside
 // any repository; such edits are grouped under Worktree "" and keep an
 // absolute Path.
 type Location struct {

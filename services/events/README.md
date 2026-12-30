@@ -159,7 +159,7 @@ plain events. A `belt-ledger` entry keeps the `belt-ledger.` prefix when
 | `GET /api/sources` | Sources with counts |
 | `GET /healthz` | 200 |
 | `GET /version` | Build metadata: `version`, `commit`, `tag`, `build_time` |
-| `GET /webkit/` | Shared chrome from the in-module `webkit` package |
+| `GET /webkit/` | Shared chrome from the `moon-webkit` package |
 
 serve authenticates no request, so it refuses the ones a web page could
 send. On every route, a `Host` other than `localhost`, `127.0.0.1` or

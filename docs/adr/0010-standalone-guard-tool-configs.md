@@ -10,7 +10,7 @@ Decided after a code audit of every exemption mechanism in both tools.
 
 belt and suspenders guard the same risk at different moments: belt denies an
 agent's tool call before it runs, suspenders blocks a commit. Both derive a
-blocked-name set from local checkouts via `kit/repofind`, and their name
+blocked-name set from local checkouts via `moon-kit/repofind`, and their name
 config sections share one shape.
 
 Until this decision, belt also read two configs it does not own. When its
@@ -62,7 +62,7 @@ classes' rendered files. git-push-main's personal-machine bypass becomes
 always meant.
 
 Agreement between the two name guards lives in shared code and shared shape,
-not shared files: both call the same `kit/repofind` derivation. The config
+not shared files: both call the same `moon-kit/repofind` derivation. The config
 sections stay shape-compatible so the provisioning layer (the consuming
 repo's recipes, ADR-0006) can render one authored block into both files.
 Single-point authoring is a provision-time concern, not a read-time

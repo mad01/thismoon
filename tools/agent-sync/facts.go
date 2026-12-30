@@ -1,6 +1,6 @@
 package agentsync
 
-import "github.com/mad01/thismoon/kit/agentdoc"
+import "github.com/mad01/moon-kit/agentdoc"
 
 // Defaults shared by every section. A section's own defaults (the live
 // settings file, say) live as constants in its package.

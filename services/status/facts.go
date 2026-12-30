@@ -3,7 +3,7 @@ package status
 import (
 	"fmt"
 
-	"github.com/mad01/thismoon/kit/agentdoc"
+	"github.com/mad01/moon-kit/agentdoc"
 )
 
 // DefaultPort is the port serve listens on when STATUS_PORT and --port are

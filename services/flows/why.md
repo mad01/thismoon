@@ -24,8 +24,8 @@ repo's rule is one writer per store (`docs/adr/0037`). A CLI the user calls
 by hand could not hold a wait open for two days or retry a step an hour
 later.
 
-The engine underneath, `kit/workflow` (`docs/adr/0060`), is a Go package
-and knows nothing about events, config files or commands. flows is the
+The engine underneath, `moon-kit/workflow` (`docs/adr/0060`), is a shared Go
+package and knows nothing about events, config files or commands. flows is the
 service around it: it turns config into workflows, events into runs, and
 commands into steps.
 

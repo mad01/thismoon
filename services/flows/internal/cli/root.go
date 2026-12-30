@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mad01/thismoon/kit/confdir"
-	"github.com/mad01/thismoon/kit/envdefault"
+	"github.com/mad01/moon-kit/confdir"
+	"github.com/mad01/moon-kit/envdefault"
 	"github.com/mad01/thismoon/services/flows"
 )
 
@@ -81,7 +81,7 @@ func Execute() error {
 }
 
 // defaultConfigDir resolves the config directory: $XDG_CONFIG_HOME/flows,
-// or ~/.config/flows (kit/confdir).
+// or ~/.config/flows (moon-kit/confdir).
 func defaultConfigDir() string {
 	dir, err := confdir.Dir(flows.Component)
 	if err != nil {

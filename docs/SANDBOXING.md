@@ -243,9 +243,9 @@ never edited by hand: the YAML is what a reviewer reads, the JSON is what
 srt enforces
 ([docs/adr/0027](adr/0027-access-manifest-source-of-truth.md)).
 [srtspec](https://github.com/mad01/srtspec), which has its own repo, renders
-it. The schema and the renderer live here in
-[`kit/access`](../kit/access/access.go), because flows renders its grants
-through the same package.
+it. The schema and the renderer are the package
+[`moon-kit/access`](https://github.com/mad01/moon-kit/blob/main/access/access.go),
+and flows renders its grants through the same package.
 
 This section covers how thismoon uses it. The reference for every field, the
 default every render starts from, the commands and the srt keys is srtspec's
@@ -542,7 +542,7 @@ built from that step's workflow. The decision and its costs are
   `SRT_RUN_LABEL` from a step's environment, so a host comes only from the
   grant.
 - **The settings.** serve renders each sandboxed workflow's grant through
-  `kit/access`, the renderer `srtspec` uses, and writes the result to
+  `moon-kit/access`, the renderer `srtspec` uses, and writes the result to
   `~/.local/state/flows/sandbox/flows.<workflow>.json` at every start
   (directory mode 700, files 600). It removes the files no workflow
   declares. The file name is the label, so the ledger and the banners say

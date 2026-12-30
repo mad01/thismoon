@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mad01/thismoon/kit/notify"
+	"github.com/mad01/moon-kit/notify"
 	"github.com/mad01/thismoon/services/events/internal/client"
 	"github.com/mad01/thismoon/services/events/internal/event"
 	"github.com/mad01/thismoon/services/events/internal/store"
@@ -167,7 +167,7 @@ func TestGuardRefusesACrossSiteWrite(t *testing.T) {
 		t.Fatalf("probe holds %d events after the refusals, want the 1 seeded", n)
 	}
 
-	// curl as a launchd script sends it, then kit/notify and the CLI's client.
+	// curl as a launchd script sends it, then moon-kit/notify and the CLI's client.
 	code, body := sendTo(
 		t,
 		http.MethodPost,

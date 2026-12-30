@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mad01/thismoon/kit/agentdoc/agentcli"
-	"github.com/mad01/thismoon/kit/doctor"
-	"github.com/mad01/thismoon/kit/workflow"
+	"github.com/mad01/moon-kit/agentdoc/agentcli"
+	"github.com/mad01/moon-kit/doctor"
+	"github.com/mad01/moon-kit/workflow"
 	"github.com/mad01/thismoon/services/flows"
 	"github.com/mad01/thismoon/services/flows/internal/app"
 	"github.com/mad01/thismoon/services/flows/internal/client"

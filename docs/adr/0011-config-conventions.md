@@ -1,11 +1,11 @@
 # ADR-0011: one configuration surface across components
 
 **Date:** 2026-08-29
-**Status:** Accepted, amended 2026-12-06, 2026-12-18 and 2026-12-19
+**Status:** Accepted, amended 2026-12-06, 2026-12-18, 2026-12-19 and 2026-12-30
 
 **Scope:** every component under `services/` and `tools/`, plus the shared
-`kit/confdir`, `kit/envdefault`, `kit/httpserve`, and `kit/notify`
-packages. Decided after an inventory of every flag, environment variable,
+`confdir`, `envdefault`, `httpserve`, and `notify` packages, now in
+moon-kit. Decided after an inventory of every flag, environment variable,
 and config file in the repo, reviewed against current CLI and MCP practice.
 
 **Amended 2026-12-19:** d-man left this repo for its own,
@@ -13,6 +13,11 @@ and config file in the repo, reviewed against current CLI and MCP practice.
 settings `PATCH` and site list, the root daemon's files, and the root
 daemon's writes and block page in the 2026-12-18 amendment) describe code
 that now lives there. The record lives on there too, as d-man ADR-0011.
+
+**Amended 2026-12-30:** the shared packages moved to
+[mad01/moon-kit](https://github.com/mad01/moon-kit), and the additive-only
+rule for their exported signatures moved with them: moon-kit's `CLAUDE.md`
+holds it now. The conventions below still bind every component here.
 
 ## Context
 
@@ -47,14 +52,14 @@ cannot disagree about which port the service uses.
 
 **Precedence.** Flag, then environment variable, then config file, then
 compiled default. The environment read happens inside the flag's default so
-cobra resolves the whole chain in one pass, and `kit/envdefault` is that
+cobra resolves the whole chain in one pass, and `moon-kit/envdefault` is that
 read. A value that is set but unparseable warns once on stderr and falls
 back. A typo in a port number is worth a word, and not worth refusing to
 start over.
 
 **Config location.** Every component with a config file accepts both
 `--config` and `<NAME>_CONFIG` to relocate it. Paths resolve through
-`kit/confdir`, which honors `XDG_CONFIG_HOME` when it holds an absolute
+`moon-kit/confdir`, which honors `XDG_CONFIG_HOME` when it holds an absolute
 path and uses `~/.config/<component>` otherwise. A home directory that
 cannot be resolved is an error. A relative path is never a fallback.
 
@@ -95,9 +100,9 @@ decorates the links tools return and does not route traffic, and its help
 text has to say so, since the name reads like a client setting.
 
 **Sharing.** Mechanical config code that would otherwise be copied per
-component goes through `kit`: directory resolution and tilde expansion in
-`kit/confdir`, environment defaults in `kit/envdefault`, the events archive
-client in `kit/notify`. Parse-failure semantics stay per component, for the
+component goes through moon-kit: directory resolution and tilde expansion in
+`moon-kit/confdir`, environment defaults in `moon-kit/envdefault`, the events
+archive client in `moon-kit/notify`. Parse-failure semantics stay per component, for the
 reason above.
 
 ## Consequences
@@ -105,8 +110,9 @@ reason above.
 - Migration is per component and lands piecemeal. The rules bind new code
   and touched code first; a component nobody is editing keeps working. The
   inventory this ADR came from is the checklist.
-- `kit` gains three packages and is a cross-repo compatibility surface, so
-  their exported signatures are additive-only from here.
+- The shared packages gain three and are a cross-repo compatibility surface,
+  so their exported signatures are additive-only. moon-kit keeps that rule
+  now, for this repo and every other importer.
 - Honoring XDG moves where a fresh install puts state. The legacy directory
   and its probe are what keep that from being a data-loss event. They are
   load-bearing for csl and present specifically, whose state has lived under
@@ -223,7 +229,7 @@ file holds one. The Go code that reads a key follows this:
   and has no `--api-key` flag, because a key on the command line leaks
   through `ps` and shell history. It took the rule from the Python tool it
   was ported from, on 2026-08-14.
-- `kit/llm` reads `LITELLM_API_KEY` and `OPENROUTER_API_KEY` from the
+- `moon-kit/llm` reads `LITELLM_API_KEY` and `OPENROUTER_API_KEY` from the
   environment, and csl's config file has no key for them.
 - A speak config block names the variable that holds its key
   (`api_key_env`), and speak reads the key from there. speak rejects
@@ -241,7 +247,7 @@ request came in on is a 403. So a page on a rebound name reaches nothing.
 d-man's proxy sends the backend's address as the `Host`, so their `.this`
 names keep working. Then Go's cross-origin protection refuses a request
 from another origin that changes state. The check is `LocalOnly` in
-`kit/httpserve`. A route that reads a body requires a JSON content type:
+`moon-kit/httpserve`. A route that reads a body requires a JSON content type:
 every flows body, and events' `POST /api/events`. csl web's one write,
 `POST /api/refresh`, has no body, and events' `DELETE` has none either.
 
