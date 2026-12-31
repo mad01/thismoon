@@ -5,11 +5,9 @@
 Each doc sits in a `<document>` element that names its path in the repo. Not in this file: the architecture decision records under docs/adr, and docs/UPGRADING.md.
 
 <document path="README.md">
-<p align="center">
-  <img src="docs/assets/logo.png" alt="thismoon logo: an open sardine tin" width="220">
-</p>
-
 # thismoon
+
+![thismoon: local-first developer tools for macOS, shared with your coding agent. A pixel art sardine tin stands open under the moon, three sardines looking out.](docs/assets/banner.png)
 
 Give your coding agent the same tools you use, on your own disk.
 
