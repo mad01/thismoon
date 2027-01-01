@@ -1,7 +1,7 @@
 # ADR-0027: An access manifest beside the code is the source of sandbox policy
 
 **Date:** 2026-10-25
-**Status:** Accepted, amended 2026-12-12, 2026-12-28 and 2026-12-30
+**Status:** Accepted, amended 2026-12-12, 2026-12-28, 2026-12-30 and 2027-01-01
 
 **Scope:** every process the fleet sandboxes: the t-man services whose srt
 settings ship here, and the consuming repo's MCP servers and install steps.
@@ -158,3 +158,36 @@ while it is there. No service carries a per-machine opt-out.
 flows' step settings are a render too, from the same `access.Render`, but
 serve makes them at start from the config, so no file ships here and
 `srtspec verify` does not check them.
+
+## Amendment (2027-01-01): srtspec can observe a process instead of confining it
+
+srt only blocks, so a policy was found one denial at a time: run the
+process, read the denial, widen, run again. One early denial also hides
+every need that comes after it. `srtspec observe` takes the same settings
+file and command as `srtspec run` and merges the same layers. The process
+runs unblocked, and each access the merged policy would deny is written to
+a log. `srtspec audit <label>` groups that log.
+
+- **How.** srt's own library builds the seatbelt profile from the merged
+  settings, so observe and run can't disagree on the policy. A helper then
+  turns the profile's first rule from deny-all into allow-all with a
+  report, and each deny rule into an allow with a report. Rules that
+  already allow stay silent, so the kernel reports only would-be denials.
+  Hosts come from srt's proxy, which asks before it refuses a host that is
+  not on the allow list: the helper allows the host and writes it down.
+- **What it gives up.** An observed process is not confined. The launcher
+  says so on stderr at each start, and nothing turns observe on but the
+  command itself: no environment variable, no marker file and no settings
+  key. A registration switches by naming `observe` where it named `run`,
+  and the diff shows it.
+- **What changes in srtspec.** Its non-goals said it doesn't supervise and
+  doesn't watch for denials. Both still hold for `run`. observe is the one
+  command that ends in a parent that stays, and that parent reads a live
+  system log stream, because the kernel never stores these reports.
+- **What it depends on.** The rewrite reads the text of the profile srt
+  writes. The helper refuses to start when it finds no deny-all rule, and a
+  test pins the shape against a profile captured from the pinned srt
+  version. A report-only switch in srt itself would replace the rewrite.
+
+sandbox-watch still records real denials from confined processes. observe
+answers a different question: what a policy would deny, before it does.
