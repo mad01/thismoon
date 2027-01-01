@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/mad01/thismoon/compare/moondb/v0.22.0...moondb/v0.22.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **moondb:** refuse symlinks that leave the worktree ([#785](https://github.com/mad01/thismoon/issues/785)) ([d178da4](https://github.com/mad01/thismoon/commit/d178da4fb3ffcf7e4af61d6a3e66e3ae7ec1ff07))
+
 ## [0.22.0](https://github.com/mad01/thismoon/compare/moondb/v0.21.2...moondb/v0.22.0) (2026-12-18)
 
 
