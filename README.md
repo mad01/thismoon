@@ -1,6 +1,6 @@
 # thismoon
 
-![thismoon: local-first developer tools for macOS, shared with your coding agent. A pixel art sardine tin stands open under the moon, three sardines looking up.](docs/assets/banner.png)
+![thismoon: local-first developer tools for macOS, shared with your coding agent. A hand-drawn style sardine tin stands open under the moon, and one of its three sardines hands another a wrench.](docs/assets/banner.png)
 
 Give your coding agent the same tools you use, on your own disk.
 
