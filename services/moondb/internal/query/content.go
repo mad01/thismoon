@@ -4,9 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/mad01/thismoon/services/moondb/internal/patch"
@@ -176,10 +175,15 @@ func countNormalized(lines []string) map[string]int {
 // lineAt reads the requested line from the file in the worktree; "" when
 // the file or the line is not there.
 func lineAt(req WhyRequest) string {
-	if req.Line < 1 || !onDisk(req) {
+	if req.Line < 1 || req.Worktree == "" {
 		return ""
 	}
-	data, err := os.ReadFile(filepath.Join(req.Worktree, filepath.FromSlash(req.Path)))
+	f, _, err := openWorktreeFile(req.Worktree, req.Path)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(f)
 	if err != nil {
 		return ""
 	}
@@ -191,12 +195,15 @@ func lineAt(req WhyRequest) string {
 }
 
 // onDisk reports whether the request names a regular file inside its
-// worktree, the only files git and lineAt open.
+// worktree, the only files git blame runs on.
 func onDisk(req WhyRequest) bool {
-	rel := filepath.FromSlash(req.Path)
-	if req.Worktree == "" || !filepath.IsLocal(rel) {
+	if req.Worktree == "" {
 		return false
 	}
-	info, err := os.Stat(filepath.Join(req.Worktree, rel))
-	return err == nil && info.Mode().IsRegular()
+	f, _, err := openWorktreeFile(req.Worktree, req.Path)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
 }
