@@ -3,7 +3,7 @@ package query
 import (
 	"context"
 	"fmt"
-	"os"
+	"io"
 	"path/filepath"
 	"strings"
 
@@ -111,18 +111,18 @@ func (s *Service) knownWorktree(ctx context.Context, worktree string) error {
 
 // readWorktreeFile reads a regular file of at most annotateMaxBytes.
 func readWorktreeFile(worktree, path string) ([]byte, error) {
-	full := filepath.Join(worktree, filepath.FromSlash(path))
-	info, err := os.Stat(full)
-	if err != nil || !info.Mode().IsRegular() {
+	f, size, err := openWorktreeFile(worktree, path)
+	if err != nil {
 		return nil, fmt.Errorf("%w: %s is not a file in %s", ErrInvalidRequest, path, worktree)
 	}
-	if info.Size() > annotateMaxBytes {
+	defer func() { _ = f.Close() }()
+	if size > annotateMaxBytes {
 		return nil, fmt.Errorf("%w: %s is %d bytes, over the %d annotate reads",
-			ErrInvalidRequest, path, info.Size(), annotateMaxBytes)
+			ErrInvalidRequest, path, size, annotateMaxBytes)
 	}
-	data, err := os.ReadFile(full)
+	data, err := io.ReadAll(f)
 	if err != nil {
-		return nil, fmt.Errorf("query: read %s: %w", full, err)
+		return nil, fmt.Errorf("query: read %s in %s: %w", path, worktree, err)
 	}
 	return data, nil
 }
