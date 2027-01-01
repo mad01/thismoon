@@ -30,22 +30,22 @@ Each entry has a heading with the date, the components and a title, then these l
 - `Change:` the pull request and what changed.
 - `Run:` what to run. When the steps differ, a "With ralph:" part and a "Without ralph:" part.
 - `Verify:` a command, and the output that shows the step worked. It also passes on a machine where the step was already done.
-- `Since:` each component with the first release that carries the change, for example `belt 2.12.0`. It reads `belt unreleased` until that release exists. It reads `main only` when no component release carries the change, as with a change to a recipe: a machine that follows main has it, and no release ever will.
+- `Since:` each component with the first release that carries the change, for example `present 1.31.0`. It reads `present unreleased` until that release exists. It reads `main only` when no component release carries the change, as with a change to a recipe: a machine that follows main has it, and no release ever will.
 
 ## Adding a note
 
 A pull request that needs a step on machines that already have the tools adds one note file, `docs/upgrade-notes/<id>.yaml`. Examples: an import, a new hook entry in the consuming repo's settings template, a state file that moves, an ordered `ralph up`. A change that needs no step adds no note.
 
 ```yaml
-id: belt-guard-key-renamed   # the file name without .yaml
+id: present-key-renamed      # the file name without .yaml
 date: 2026-12-01             # the day the change lands
-components: [belt]
-since: [belt unreleased]     # the release step writes the version
-title: a guard key is renamed
+components: [present]
+since: [present unreleased]  # the release step writes the version
+title: a config key is renamed
 change: |
   thismoon #<number>. What is different on the machine after the change.
 run: |
-  With ralph: `ralph up`. Without ralph: `make -C tools/belt install`.
+  With ralph: `ralph up`. Without ralph: `make -C services/present install`.
 verify: |
   A command, and the output that shows the step worked.
 ```
@@ -57,6 +57,132 @@ verify: |
 ## When a component is released
 
 The release step runs `ralph notes fill <component> <version>`, which writes the version into every note that reads `<component> unreleased`. It fills only the notes the release commit held, so a note merged after it waits for the next release. Then `ralph notes generate` rebuilds this page, also when no note was filled, so a `main only` note reaches it too. From a checkout, `make notes-fill COMPONENT=<name> VERSION=<X.Y.Z>` and `make notes-generate` do the same with the pinned ralph.
+
+## 2026-12-28 belt: the tool, its pi package and its recipe move to their own repo
+
+Change: thismoon #770. belt, its package for the pi agent and its recipe leave this repo for their own, `mad01/belt`. The recipe's identity changes from `thismoon/belt` to `belt/belt`, and its source must be named `belt`, because the recipe builds from `~/.config/ralph/sources/belt`. Its item key stays `packages.belt`, the binary still installs to `~/code/bin/belt`, and the config file and the hook commands are unchanged. The pi package moves from `~/.config/ralph/sources/thismoon/tools/belt/pi` to `~/.config/ralph/sources/belt/pi`. The releases already cut here, up to `belt/v3.1.8`, stay. New releases come from the new repo, tagged `vX.Y.Z`, from `v3.2.0`. Its decision records moved with the code and are marked Retired here.
+
+Run: on every machine that applied the `thismoon/belt` recipe. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipe, the same config works before the pull and after it. In this order:
+
+1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "belt"`, `url = "git@github.com:mad01/belt.git"`, `ref = "main"` and `update = true`. In the same edit, switch the old recipe off: `[recipes_config.overrides."thismoon/belt"]` with `enable = false`. Item keys are global in ralph, so without that line an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. If the config already has an override with `hosts` or `vars` for the old recipe, copy that body to `[recipes_config.overrides."belt/belt"]`.
+2. With ralph: `ralph up`. The item key is the same, so the binary stays in place and the hooks keep working. Without ralph: nothing to run. The binary you installed keeps working. To follow the new releases with mise, run `mise unuse -g belt`, then `mise tool-alias unset belt`, then `mise use -g github:mad01/belt`.
+3. If pi loads the belt package from `~/.config/ralph/sources/thismoon/tools/belt/pi`, change that path to `~/.config/ralph/sources/belt/pi`. This change deletes the old folder, and pi cannot load the package from there any more.
+4. Once the thismoon source is past this change, delete the `enable = false` override. It matches no recipe then, and ralph ignores it.
+
+A machine that pulls this change first keeps the belt binary it has, but gets no update, and a `ralph up --enable-cleanup` removes it. Steps 1 and 2 put it back.
+
+Verify: `ralph up` finishes with no error that names `packages.belt`. `ls -d ~/.config/ralph/sources/belt` prints the folder, `belt version` prints 3.2.0 or later, and `belt doctor` passes. Without ralph and with mise: `mise ls github:mad01/belt` lists an installed version.
+
+Since: main only.
+
+## 2026-12-28 csl: the service and its recipe move to their own repo
+
+Change: thismoon #770. csl and its recipe leave this repo for their own, `mad01/code-search-local`. The binary is still `csl`. The recipe's identity changes from `thismoon/csl` to `code-search-local/csl`, and its source must be named `code-search-local`, because the recipe builds from `~/.config/ralph/sources/code-search-local`. The item keys stay `packages.code_search_local`, `hooks.builds.csl_web_service`, `hooks.builds.csl_chmod_scripts`, `dotfiles.csl_claude_md` and the shell functions `repo` and `repo-sync`. The config, the index and port 7424 are unchanged. The MCP launcher moves from `~/.config/ralph/sources/thismoon/recipes/csl/csl-env.sh` to `~/.config/ralph/sources/code-search-local/recipes/csl/csl-env.sh`. The releases already cut here, up to `csl/v2.0.0`, stay. New releases come from the new repo, tagged `vX.Y.Z`, from `v2.1.0`. Its decision records moved with the code and are marked Retired here.
+
+Run: on every machine that applied the `thismoon/csl` recipe. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipe, the same config works before the pull and after it. In this order:
+
+1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "code-search-local"`, `url = "git@github.com:mad01/code-search-local.git"`, `ref = "main"` and `update = true`. In the same edit, switch the old recipe off: `[recipes_config.overrides."thismoon/csl"]` with `enable = false`. Item keys are global in ralph, so without that line an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. The recipe needs the `t-man` source, as before. If the config already has an override with `hosts` or `vars` for the old recipe, copy that body to `[recipes_config.overrides."code-search-local/csl"]`.
+2. If your MCP server set (the agent-sync `servers.json`, `recipes/agent-config/servers.json` in this repo's example) starts csl with `~/.config/ralph/sources/thismoon/recipes/csl/csl-env.sh`, change that path to `~/.config/ralph/sources/code-search-local/recipes/csl/csl-env.sh`. Then, with ralph: `ralph up`. This change deletes the old file, so until both are done the csl MCP server fails to start in a new session. Without ralph: nothing to run. The binary you installed keeps working. To follow the new releases with mise, run `mise unuse -g csl`, then `mise tool-alias unset csl`, then `mise use -g github:mad01/code-search-local`.
+3. The first `ralph up` that cleans up after the switch runs the old recipe's uninstall hooks once, after the builds. That is a run with `--enable-cleanup`, or any `ralph up` when your config sets `auto_cleanup = true`, so with that setting it is already the run in step 2. The hooks remove the git hooks csl installed, the `csl-web` agent and the search indexes. After that run, run `ralph up` once more to register the agent, then `csl index`. Run `csl index --semantic-all` too if you use semantic search, and `csl hooks install` if you had the git hooks.
+4. Once the thismoon source is past this change, delete the `enable = false` override. It matches no recipe then, and ralph ignores it.
+
+A machine that pulls this change first keeps the csl binary it has, but gets no update, and a `ralph up --enable-cleanup` removes it. Steps 1 and 2 put it back.
+
+Verify: `ralph up` finishes with no error that names `packages.code_search_local`. `csl version` prints 2.1.0 or later, `t-man list` shows `csl-web`, `test -x ~/.config/ralph/sources/code-search-local/recipes/csl/csl-env.sh && echo ok` prints `ok`, and `csl doctor` passes. Without ralph and with mise: `mise ls github:mad01/code-search-local` lists an installed version.
+
+Since: main only.
+
+## 2026-12-28 agent-sync, deps, events, flows, moondb, present, speak, status: go install with @latest builds the module tag v0.1.0, not main
+
+Change: thismoon #775. The Go module has one version tag of its own, the module tag `v0.1.0`. No more are cut, because the shared packages moved to repos of their own. `go install github.com/mad01/thismoon/<path>@latest` builds the commit of that tag, and stays on it. Before the tag, it built the newest commit on main. A component installed with `@latest` so falls behind main. An install through ralph, mise or a release tarball does not change.
+
+Run: whoever installs or updates a component with `go install` and `@latest`. With ralph or mise: nothing to run. With `go install`: write `@main` where you wrote `@latest`, for example `go install github.com/mad01/thismoon/services/present/cmd/present@main`. A machine that keeps `@latest` gets no error. It builds the component as it was at `v0.1.0`.
+
+Verify: `go version -m "$(command -v present)"` prints a `mod` line for `github.com/mad01/thismoon` whose version ends in a time and a commit, such as `v0.1.1-0.20270105101010-0123456789ab`. A bare `v0.1.0` on that line means the build came from the module tag.
+
+Since: main only.
+
+## 2026-12-28 mods: the Claude Code mods move, and the thismoon plugin marketplace is gone
+
+Change: thismoon #770. The mods leave this repo, and with them the plugin marketplace named `thismoon`. `ask-box`, `loom-pane`, `panel-policy`, `session-band` and `status-table` are in `mad01/skills`, whose marketplace is named `skills`. `humanizer-gate` is in `mad01/humanizer`, whose marketplace is named `humanizer`. A mod's id changes with its marketplace, so `session-band@thismoon` becomes `session-band@skills` and `humanizer-gate@thismoon` becomes `humanizer-gate@humanizer`. Options set under the old id do not follow. The pi package manifest moves from `~/.config/ralph/sources/thismoon/mods` to `~/.config/ralph/sources/skills/mods`.
+
+Run: on every machine that installed a mod from the `thismoon` marketplace. Make the config edits of steps 1 and 2 before the next `ralph up`: that run pulls this change into the thismoon source and applies the new config in one go. In this order:
+
+1. Get the two checkouts. With ralph: add the `skills` source (see the skills note of the same date) and, for `humanizer-gate`, the `humanizer` source, to your dotfiles repo's ralph config. Without ralph: `claude plugin marketplace add mad01/skills`, and `claude plugin marketplace add mad01/humanizer` for `humanizer-gate`.
+2. Switch the marketplace. With agent-sync: in your mods file (`recipes/agent-config/mods.json` in this repo's example), set the marketplace to `"name": "skills"` and `"path": "~/.config/ralph/sources/skills"`, and take `humanizer-gate` out. Put `humanizer-gate` in a second file with `"name": "humanizer"` and `"path": "~/.config/ralph/sources/humanizer"` (`mods.humanizer.json` in the example), since a mods file holds one marketplace. Then `ralph up`. Without agent-sync: `claude plugin install <mod>@skills --scope user` for each mod you use, and `claude plugin install humanizer-gate@humanizer --scope user`.
+3. Remove the old installs, since nothing does it for you and two copies of a mod draw everything twice: `claude plugin uninstall <mod>@thismoon --scope user` for each one, then `claude plugin marketplace remove thismoon`.
+4. If your Claude settings hold `pluginConfigs["<mod>@thismoon"]`, rename the key to `<mod>@skills`, or `humanizer-gate@humanizer`, and keep its body. Rename the ids under `enabledPlugins` the same way if a settings template sets them.
+5. If pi loads the mods from `~/.config/ralph/sources/thismoon/mods`, change that path to `~/.config/ralph/sources/skills/mods`. `humanizer-gate` for pi is in the `humanizer` source now, and its README has the line.
+
+A machine that pulls this change first has installed mods whose folder is gone. They stop drawing, and nothing else breaks, because no skill, hook or service needs a mod. The same steps fix it.
+
+Verify: `claude plugin list --json` shows each mod you use once, with an id that ends in `@skills` or `@humanizer`, and none that ends in `@thismoon`. A new session draws the mods, for example the `session-band` line under the prompt.
+
+Since: main only.
+
+## 2026-12-28 decision-records, golang-pro, golang-style, handoff, loom: five skills and their recipes move to one repo of their own
+
+Change: thismoon #770. The skills `decision-records`, `golang-pro`, `golang-style`, `handoff` and `loom` and their recipes leave this repo for `mad01/skills`. Each recipe's identity changes from `thismoon/<name>` to `skills/<name>`, and the source must be named `skills`. The item keys stay `dotfiles.<name>_skill` and `dotfiles.<name>_codex_skill` (with `_` for each `-` in the name), and each skill still links to `~/.claude/skills/<name>` and `~/.agents/skills/<name>`. The new repo has no releases: a machine follows its main. `present` and `upgrade-note` stay here. The `worklog` skill moved with its tool (see that note).
+
+Run: on every machine that applied one of the five recipes. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipes, the same config works before the pull and after it. In this order:
+
+1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "skills"`, `url = "git@github.com:mad01/skills.git"`, `ref = "main"` and `update = true`. In the same edit, switch the five old recipes off, each with its own override: `[recipes_config.overrides."thismoon/decision-records"]` with `enable = false`, and the same for `golang-pro`, `golang-style`, `handoff` and `loom`. Item keys are global in ralph, so without those lines an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. If a skill was already off on the machine, or had a `hosts` list, give `[recipes_config.overrides."skills/<name>"]` the same body, or the new recipe switches it on.
+2. With ralph: `ralph up`. The skill links then point into the new source. An older ralph keeps each replaced link next to the new one as `<name>.bak.<timestamp>`, and Claude Code then lists the skill twice: delete those links from `~/.claude/skills` and `~/.agents/skills` when they exist. Without ralph: clone `mad01/skills` and link the skill folders from that clone instead of this one, or run `/plugin marketplace add mad01/skills` and then `/plugin install <name>@skills` in Claude Code. Use one of the two per skill.
+3. Once the thismoon source is past this change, delete the five `enable = false` overrides. They match no recipe then, and ralph ignores them.
+
+A machine that pulls this change first has skill links that point at folders that are gone, so the five skills are missing until steps 1 and 2 are done.
+
+Verify: `readlink ~/.claude/skills/loom` ends in `sources/skills/skills/loom`, and `ls ~/.claude/skills/{decision-records,golang-pro,golang-style,handoff,loom}/SKILL.md` prints five paths. A new Claude Code session lists each of the five once.
+
+Since: main only, main only, main only, main only, main only.
+
+## 2026-12-28 srtspec: the tool, the srt-run launcher and the recipe move to their own repo
+
+Change: thismoon #770. srtspec, the `srt-run` launcher and their recipe leave this repo for their own, `mad01/srtspec`. The recipe's identity changes from `thismoon/srtspec` to `srtspec/srtspec`, and its source must be named `srtspec`, because the recipe builds from `~/.config/ralph/sources/srtspec`. The item keys stay `packages.srtspec`, `dotfiles.srt_run` and `hooks.builds.srtspec_chmod_srt_run`. The binary and the launcher still install to `~/code/bin/srtspec` and `~/code/bin/srt-run`, and `~/.config/srt` is unchanged. The deps, events, flows, moondb, present, speak and status recipes here keep the srtspec keys in `depends_on`, so a machine that applies them now needs the `srtspec` source as well. The releases already cut here, up to `srtspec/v0.3.2`, stay. New releases come from the new repo, tagged `vX.Y.Z`, from `v0.4.0`.
+
+Run: on every machine that applies a service recipe from this repo. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipe, the same config works before the pull and after it. In this order:
+
+1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "srtspec"`, `url = "git@github.com:mad01/srtspec.git"`, `ref = "main"` and `update = true`. In the same edit, switch the old recipe off: `[recipes_config.overrides."thismoon/srtspec"]` with `enable = false`. Item keys are global in ralph, so without that line an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. If the config already has an override with `hosts` or `vars` for the old recipe, copy that body to `[recipes_config.overrides."srtspec/srtspec"]`.
+2. With ralph: `ralph up`. The item keys are the same, so the binary stays in place and `~/code/bin/srt-run` links into the new source. Running services keep running. Without ralph: nothing to run. The binary you installed keeps working. To follow the new releases with mise, run `mise unuse -g srtspec`, then `mise tool-alias unset srtspec`, then `mise use -g github:mad01/srtspec`.
+3. Once the thismoon source is past this change, delete the `enable = false` override. It matches no recipe then, and ralph ignores it.
+
+A machine that pulls this change first has a `~/code/bin/srt-run` link to a file that is gone, so a sandboxed service or MCP server that restarts does not start. `ralph up` also fails validation there, with an error that names `packages.srtspec` or `builds.srtspec_chmod_srt_run`, and applies nothing. Step 1 and a new `ralph up` fix both.
+
+Verify: `ralph up` finishes with no error that names `srtspec`. `readlink ~/code/bin/srt-run` ends in `sources/srtspec/recipes/srtspec/srt-run.sh`, `srtspec version` prints 0.4.0 or later, and `t-man list` still shows every agent it showed before. Without ralph and with mise: `mise ls github:mad01/srtspec` lists an installed version.
+
+Since: main only.
+
+## 2026-12-28 suspenders: the tool and its recipe move to their own repo
+
+Change: thismoon #770. suspenders and its recipe leave this repo for their own, `mad01/suspenders`. The recipe's identity changes from `thismoon/suspenders` to `suspenders/suspenders`, and its source must be named `suspenders`, because the recipe builds from `~/.config/ralph/sources/suspenders`. Its item key stays `packages.suspenders`, the binary still installs to `~/code/bin/suspenders`, and the git hooks it installed and every `.suspenders.yaml` keep working. The releases already cut here, up to `suspenders/v1.0.0`, stay. New releases come from the new repo, tagged `vX.Y.Z`, from `v1.1.0`.
+
+Run: on every machine that applied the `thismoon/suspenders` recipe. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipe, the same config works before the pull and after it. In this order:
+
+1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "suspenders"`, `url = "git@github.com:mad01/suspenders.git"`, `ref = "main"` and `update = true`. In the same edit, switch the old recipe off: `[recipes_config.overrides."thismoon/suspenders"]` with `enable = false`. Item keys are global in ralph, so without that line an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. If the config already has an override with `hosts` or `vars` for the old recipe, copy that body to `[recipes_config.overrides."suspenders/suspenders"]`.
+2. With ralph: `ralph up`. The item key is the same, so the binary stays in place. Without ralph: nothing to run. The binary you installed keeps working. To follow the new releases with mise, run `mise unuse -g suspenders`, then `mise tool-alias unset suspenders`, then `mise use -g github:mad01/suspenders`.
+3. Once the thismoon source is past this change, delete the `enable = false` override. It matches no recipe then, and ralph ignores it.
+
+A machine that pulls this change first keeps the suspenders binary it has, but gets no update, and a `ralph up --enable-cleanup` removes it. Steps 1 and 2 put it back.
+
+Verify: `ralph up` finishes with no error that names `packages.suspenders`. `ls -d ~/.config/ralph/sources/suspenders` prints the folder, and `suspenders version` prints 1.1.0 or later. Without ralph and with mise: `mise ls github:mad01/suspenders` lists an installed version.
+
+Since: main only.
+
+## 2026-12-28 worklog: the tool, its skill and its recipe move to their own repo
+
+Change: thismoon #770. worklog, its skill and its recipe leave this repo for their own, `mad01/worklog`. The recipe's identity changes from `thismoon/worklog` to `worklog/worklog`, and its source must be named `worklog`, because the recipe builds from `~/.config/ralph/sources/worklog`. The item keys stay `packages.worklog`, `dotfiles.worklog_skill` and `dotfiles.worklog_codex_skill`. The binary still installs to `~/code/bin/worklog`, the skill still links to `~/.claude/skills/worklog` and `~/.agents/skills/worklog`, and the store and its config are unchanged. The releases already cut here, up to `worklog/v0.15.0`, stay. New releases come from the new repo, tagged `vX.Y.Z`, from `v0.16.0`. Its decision records moved with the code and are marked Retired here.
+
+Run: on every machine that applied the `thismoon/worklog` recipe. Do steps 1 and 2 before the thismoon source on the machine pulls this change. With `enable = false` on the old recipe, the same config works before the pull and after it. In this order:
+
+1. In your dotfiles repo's ralph config, add a `[[recipe_sources]]` stanza with `name = "worklog"`, `url = "git@github.com:mad01/worklog.git"`, `ref = "main"` and `update = true`. In the same edit, switch the old recipe off: `[recipes_config.overrides."thismoon/worklog"]` with `enable = false`. Item keys are global in ralph, so without that line an older thismoon source next to the new one defines the same keys twice, and `ralph up` fails on the duplicate. If the config already has an override with `hosts` or `vars` for the old recipe, copy that body to `[recipes_config.overrides."worklog/worklog"]`.
+2. With ralph: `ralph up`. The item keys are the same, so the binary stays in place and the skill links point into the new source. An older ralph keeps each replaced link next to the new one as `worklog.bak.<timestamp>`, and Claude Code then lists the skill twice: delete `~/.claude/skills/worklog.bak.*` and `~/.agents/skills/worklog.bak.*` when they exist. Without ralph: nothing to run. The binary you installed keeps working. To follow the new releases with mise, run `mise unuse -g worklog`, then `mise tool-alias unset worklog`, then `mise use -g github:mad01/worklog`.
+3. Once the thismoon source is past this change, delete the `enable = false` override. It matches no recipe then, and ralph ignores it.
+
+A machine that pulls this change first keeps the worklog binary it has, but its skill links point at a folder that is gone, so the `/worklog` skill is missing until steps 1 and 2 are done.
+
+Verify: `ralph up` finishes with no error that names `packages.worklog`. `readlink ~/.claude/skills/worklog` ends in `sources/worklog/skills/worklog`, `worklog version` prints 0.16.0 or later, and `worklog list` still shows your items. Without ralph and with mise: `mise ls github:mad01/worklog` lists an installed version.
+
+Since: main only.
 
 ## 2026-12-19 cards, opener, clipboard: the tools and their recipes are removed
 
